@@ -60,6 +60,7 @@ export function PlayerController() {
       if (store.screen !== 'playing') return;
 
       const key = e.key;
+      if (typeof key !== 'string') return;
       const lower = key.toLowerCase();
 
       // Escape always closes chat cleanly
@@ -132,6 +133,7 @@ export function PlayerController() {
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
+      if (typeof e.key !== 'string') return;
       const lower = e.key.toLowerCase();
       keysRef.current.delete(lower);
       if (lower === 'q') cameraRuntime.rotateLeft = false;
