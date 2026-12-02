@@ -1,6 +1,12 @@
 import { create } from 'zustand';
 import { AVATAR_PRESETS } from '../config/avatars';
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
+import {
+  getNextCameraMode,
+  THIRD_PERSON_DEFAULT_DIST,
+  THIRD_PERSON_MAX_DIST,
+  THIRD_PERSON_MIN_DIST,
+} from '../engine/cameraMath';
 import { computeSafeStandPosition, sanitizeChatMessage } from '../engine/interaction';
 import { findZoneAtPosition } from '../engine/movement';
 import { playerRuntime, resetPlayerRuntime } from '../engine/playerRuntime';
@@ -9,6 +15,7 @@ import type { NetworkAdapter } from '../network/NetworkAdapter';
 import type {
   ActiveEmote,
   ActiveSpeechBubble,
+  CameraMode,
   ChatMessage,
   EmoteType,
   GameScreen,
@@ -50,7 +57,9 @@ interface GameStoreState {
   activeEmote: ActiveEmote | null;
 
   // Camera
+  cameraMode: CameraMode;
   cameraZoom: number;
+  thirdPersonDistance: number;
 
   // Actions
   setNickname: (name: string) => void;
@@ -65,7 +74,10 @@ interface GameStoreState {
   setChatOpen: (open: boolean) => void;
   sendChat: (rawText: string) => boolean;
   triggerEmote: (emote: EmoteType) => void;
+  setCameraMode: (mode: CameraMode) => void;
+  cycleCameraMode: () => void;
   adjustCameraZoom: (delta: number) => void;
+  adjustThirdPersonDistance: (delta: number) => void;
   resetCameraZoom: () => void;
   syncTransformToNetwork: (x: number, y: number, z: number, rotationY: number) => void;
 }
@@ -104,7 +116,9 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
   activeEmote: null,
 
+  cameraMode: 'isometric',
   cameraZoom: DEFAULT_CAMERA_ZOOM,
+  thirdPersonDistance: THIRD_PERSON_DEFAULT_DIST,
 
   setNickname: (name) => set({ nickname: name.slice(0, 24) }),
 
@@ -149,6 +163,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
     if (typeof document !== 'undefined') {
       document.body.dataset.state = 'playing';
+      document.body.dataset.cameraMode = 'isometric';
       if (document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
       }
@@ -162,6 +177,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       nearbyChairId: null,
       currentZone: initialSpawnZone,
       chatOpen: false,
+      cameraMode: 'isometric',
     });
     return true;
   },
@@ -170,6 +186,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     networkAdapter.disconnect();
     if (typeof document !== 'undefined') {
       document.body.dataset.state = 'title';
+      document.body.dataset.cameraMode = 'isometric';
     }
     set({
       screen: 'title',
@@ -178,6 +195,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       chatOpen: false,
       speechBubble: null,
       activeEmote: null,
+      cameraMode: 'isometric',
     });
   },
 
@@ -305,6 +323,24 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     set({ activeEmote: nextEmote });
   },
 
+  setCameraMode: (mode) => {
+    if (get().cameraMode === mode) return;
+    set({ cameraMode: mode });
+    if (typeof document !== 'undefined') {
+      document.body.dataset.cameraMode = mode;
+    }
+  },
+
+  cycleCameraMode: () => {
+    const state = get();
+    if (state.screen !== 'playing') return;
+    const next = getNextCameraMode(state.cameraMode);
+    set({ cameraMode: next });
+    if (typeof document !== 'undefined') {
+      document.body.dataset.cameraMode = next;
+    }
+  },
+
   adjustCameraZoom: (delta) => {
     set((prev) => ({
       cameraZoom: Math.max(
@@ -314,7 +350,20 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }));
   },
 
-  resetCameraZoom: () => set({ cameraZoom: DEFAULT_CAMERA_ZOOM }),
+  adjustThirdPersonDistance: (delta) => {
+    set((prev) => ({
+      thirdPersonDistance: Math.max(
+        THIRD_PERSON_MIN_DIST,
+        Math.min(THIRD_PERSON_MAX_DIST, prev.thirdPersonDistance + delta),
+      ),
+    }));
+  },
+
+  resetCameraZoom: () =>
+    set({
+      cameraZoom: DEFAULT_CAMERA_ZOOM,
+      thirdPersonDistance: THIRD_PERSON_DEFAULT_DIST,
+    }),
 
   syncTransformToNetwork: (x, y, z, rotationY) => {
     networkAdapter.updateLocalTransform(x, y, z, rotationY);

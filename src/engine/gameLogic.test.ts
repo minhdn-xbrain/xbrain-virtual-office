@@ -3,11 +3,20 @@ import assert from 'node:assert/strict';
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import {
   circleIntersectsAABB,
+  computeCameraRelativeMoveVector,
   computeIsometricMoveVector,
   findZoneAtPosition,
   PLAYER_RADIUS,
   resolveMovementWithCollision,
 } from './movement';
+import {
+  buildCameraObstacleBoxes,
+  computeMatchedOrthoZoom,
+  computeMatchedPerspectiveDistance,
+  getNextCameraMode,
+  projectCameraBasisToXZ,
+  resolveThirdPersonCameraDistance,
+} from './cameraMath';
 import {
   computeSafeStandPosition,
   findNearestAvailableChair,
@@ -171,4 +180,110 @@ test('MockNetworkAdapter manages local session, chair occupancy, and chat', asyn
   const msg = adapter.sendChatMessage('Họp nhóm lúc 10h nhé!');
   assert.ok(msg);
   assert.equal(lastChatText, 'Họp nhóm lúc 10h nhé!');
+});
+
+test('camera mode cycles in exact order: isometric -> thirdPerson -> firstPerson -> isometric', () => {
+  assert.equal(getNextCameraMode('isometric'), 'thirdPerson');
+  assert.equal(getNextCameraMode('thirdPerson'), 'firstPerson');
+  assert.equal(getNextCameraMode('firstPerson'), 'isometric');
+});
+
+test('orthographic and perspective matched framing math are exact inverses', () => {
+  const viewportHeight = 900;
+  const orthoZoom = 48;
+  const fov = 52;
+  const dist = computeMatchedPerspectiveDistance(orthoZoom, viewportHeight, fov);
+  const roundTripZoom = computeMatchedOrthoZoom(dist, viewportHeight, fov);
+
+  assert.ok(dist > 10 && dist < 35, `Expected realistic distance, got ${dist}`);
+  assert.ok(Math.abs(roundTripZoom - orthoZoom) < 1e-6);
+});
+
+test('camera-relative WASD follows rotated camera orientation and normalizes diagonals', () => {
+  // Camera facing North (0, -1): W = North (0, -1), D = East (+1, 0)
+  const northFwd = computeCameraRelativeMoveVector(
+    { forward: true, backward: false, left: false, right: false },
+    0,
+    -1,
+  );
+  assert.ok(Math.abs(northFwd.dx) < 1e-6 && northFwd.dz < -0.99);
+
+  const northRight = computeCameraRelativeMoveVector(
+    { forward: false, backward: false, left: false, right: true },
+    0,
+    -1,
+  );
+  assert.ok(northRight.dx > 0.99 && Math.abs(northRight.dz) < 1e-6);
+
+  // Rotate camera 90 degrees right to face East (+1, 0): W = East (+1, 0), D = South (0, +1)
+  const eastBasis = projectCameraBasisToXZ(1, 0);
+  const eastFwd = computeCameraRelativeMoveVector(
+    { forward: true, backward: false, left: false, right: false },
+    eastBasis.forwardX,
+    eastBasis.forwardZ,
+  );
+  assert.ok(eastFwd.dx > 0.99 && Math.abs(eastFwd.dz) < 1e-6);
+
+  const eastDiag = computeCameraRelativeMoveVector(
+    { forward: true, backward: false, left: false, right: true },
+    eastBasis.forwardX,
+    eastBasis.forwardZ,
+  );
+  assert.ok(Math.abs(Math.hypot(eastDiag.dx, eastDiag.dz) - 1) < 1e-6);
+  assert.ok(eastDiag.dx > 0.7 && eastDiag.dz > 0.7);
+});
+
+test('wall sliding preserves tangential movement when walking diagonally into a wall', () => {
+  // Standing near West solid wall (x = -11.75 inner face), radius 0.34 -> safe x >= -11.38
+  // Move diagonally North-West (-1.2, -1.2): X must stop at wall, Z must keep sliding North!
+  const startX = -11.2;
+  const startZ = 4.0;
+  const slid = resolveMovementWithCollision(
+    startX,
+    startZ,
+    -1.2,
+    -1.2,
+    PLAYER_RADIUS,
+    OFFICE_MAP_DATA,
+  );
+
+  assert.ok(slid.x >= -11.45, `Must not penetrate West wall, got x=${slid.x}`);
+  assert.ok(
+    slid.z < startZ - 0.95,
+    `Must slide freely along wall on Z axis, start=${startZ}, got z=${slid.z}`,
+  );
+});
+
+test('third-person multi-ray camera collision pulls camera in front of solid walls', () => {
+  const obstacles = buildCameraObstacleBoxes(OFFICE_MAP_DATA);
+  assert.ok(obstacles.length > 0, 'Should collect solid wall & large furniture boxes');
+
+  // Target inside Reception near West wall (x = -10.5, y = 1.32, z = 5.0),
+  // desired camera behind West wall at x = -15.0 (through wall at x = -11.875)
+  const blocked = resolveThirdPersonCameraDistance(
+    -10.5,
+    1.32,
+    5.0,
+    -15.0,
+    2.4,
+    5.0,
+    obstacles,
+  );
+  assert.equal(blocked.obstructed, true);
+  assert.ok(
+    blocked.distance < 1.35,
+    `Camera should pull safely inside West wall, got dist=${blocked.distance}`,
+  );
+
+  // Open sightline in center corridor should NOT be obstructed
+  const clear = resolveThirdPersonCameraDistance(
+    -3.3,
+    1.32,
+    0.0,
+    -3.3,
+    2.5,
+    3.5,
+    obstacles,
+  );
+  assert.equal(clear.obstructed, false);
 });

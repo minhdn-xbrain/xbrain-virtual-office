@@ -175,6 +175,7 @@ export interface ActiveEmote {
 
 export type GameScreen = 'title' | 'playing';
 export type PlayerActivityStatus = 'idle' | 'walking' | 'sitting';
+export type CameraMode = 'isometric' | 'thirdPerson' | 'firstPerson';
 
 export interface NetworkPlayerSnapshot {
   id: string;

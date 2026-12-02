@@ -1,4 +1,5 @@
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
+import type { CameraMode } from '../types/game';
 
 /**
  * Mutable 60Hz runtime state for the local player.
@@ -8,36 +9,109 @@ export interface PlayerRuntimeState {
   x: number;
   y: number;
   z: number;
+  vx: number;
+  vz: number;
   rotationY: number;
   isMoving: boolean;
   speed: number;
   walkPhase: number;
   sitting: boolean;
   seatY: number;
+  screenX: number;
+  screenY: number;
+  screenVisible: boolean;
 }
+
+/**
+ * Mutable 60Hz camera runtime state shared between IsometricCameraRig
+ * and PlayerController without causing React/Zustand re-renders.
+ */
+export interface CameraRuntimeState {
+  /** Horizontal orbit/look azimuth in radians. Default Math.PI / 4 puts camera at (+X, +Y, +Z). */
+  yaw: number;
+  targetYaw: number;
+  /** Vertical look pitch in radians (used in thirdPerson and firstPerson). */
+  pitch: number;
+  targetPitch: number;
+  /** Horizontal XZ unit forward direction projected from the active camera. */
+  forwardX: number;
+  forwardZ: number;
+  /** Horizontal XZ unit right direction perpendicular to camera forward. */
+  rightX: number;
+  rightZ: number;
+  /** Held keyboard rotation intents from Q / R keys. */
+  rotateLeft: boolean;
+  rotateRight: boolean;
+  /** Current active camera mode mirrored for non-React loops. */
+  activeMode: CameraMode;
+  /** True while smoothly transitioning between camera modes. */
+  transitioning: boolean;
+}
+
+export const DEFAULT_ISO_YAW = Math.PI / 4; // Camera positioned at (+X, +Y, +Z)
+export const DEFAULT_THIRD_PERSON_PITCH = 0.42; // ~24 deg looking slightly down from behind
+export const DEFAULT_FIRST_PERSON_PITCH = 0.0;
 
 export const playerRuntime: PlayerRuntimeState = {
   x: OFFICE_MAP_DATA.spawnPoint.x,
   y: 0,
   z: OFFICE_MAP_DATA.spawnPoint.z,
+  vx: 0,
+  vz: 0,
   rotationY: OFFICE_MAP_DATA.spawnPoint.rotationY,
   isMoving: false,
   speed: 0,
   walkPhase: 0,
   sitting: false,
   seatY: 0,
+  screenX: 0,
+  screenY: 0,
+  screenVisible: false,
+};
+
+export const cameraRuntime: CameraRuntimeState = {
+  yaw: DEFAULT_ISO_YAW,
+  targetYaw: DEFAULT_ISO_YAW,
+  pitch: DEFAULT_THIRD_PERSON_PITCH,
+  targetPitch: DEFAULT_THIRD_PERSON_PITCH,
+  forwardX: -Math.SQRT1_2,
+  forwardZ: -Math.SQRT1_2,
+  rightX: Math.SQRT1_2,
+  rightZ: -Math.SQRT1_2,
+  rotateLeft: false,
+  rotateRight: false,
+  activeMode: 'isometric',
+  transitioning: false,
 };
 
 export function resetPlayerRuntime(): void {
   playerRuntime.x = OFFICE_MAP_DATA.spawnPoint.x;
   playerRuntime.y = 0;
   playerRuntime.z = OFFICE_MAP_DATA.spawnPoint.z;
+  playerRuntime.vx = 0;
+  playerRuntime.vz = 0;
   playerRuntime.rotationY = OFFICE_MAP_DATA.spawnPoint.rotationY;
   playerRuntime.isMoving = false;
   playerRuntime.speed = 0;
   playerRuntime.walkPhase = 0;
   playerRuntime.sitting = false;
   playerRuntime.seatY = 0;
+  playerRuntime.screenX = 0;
+  playerRuntime.screenY = 0;
+  playerRuntime.screenVisible = false;
+
+  cameraRuntime.yaw = DEFAULT_ISO_YAW;
+  cameraRuntime.targetYaw = DEFAULT_ISO_YAW;
+  cameraRuntime.pitch = DEFAULT_THIRD_PERSON_PITCH;
+  cameraRuntime.targetPitch = DEFAULT_THIRD_PERSON_PITCH;
+  cameraRuntime.forwardX = -Math.SQRT1_2;
+  cameraRuntime.forwardZ = -Math.SQRT1_2;
+  cameraRuntime.rightX = Math.SQRT1_2;
+  cameraRuntime.rightZ = -Math.SQRT1_2;
+  cameraRuntime.rotateLeft = false;
+  cameraRuntime.rotateRight = false;
+  cameraRuntime.activeMode = 'isometric';
+  cameraRuntime.transitioning = false;
 }
 
 /**

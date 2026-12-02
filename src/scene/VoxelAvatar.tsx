@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { EMOTES, getAvatarPresetById, getClothingColorById } from '../config/avatars';
+import { getAvatarPresetById, getClothingColorById } from '../config/avatars';
 import { playerRuntime } from '../engine/playerRuntime';
 import { useGameStore } from '../store/useGameStore';
 import { createContactShadowTexture, UNIT_BOX_GEO } from './voxelMaterials';
+
+const _targetQuat = new THREE.Quaternion();
+const _yAxis = new THREE.Vector3(0, 1, 0);
 
 /**
  * 1.75m composite voxel human avatar (bottom-center pivoted at y = 0).
@@ -14,18 +16,15 @@ import { createContactShadowTexture, UNIT_BOX_GEO } from './voxelMaterials';
  */
 export function VoxelAvatar() {
   const screen = useGameStore((s) => s.screen);
-  const nickname = useGameStore((s) => s.nickname);
   const avatarPresetId = useGameStore((s) => s.avatarPresetId);
   const clothingColorId = useGameStore((s) => s.clothingColorId);
-  const speechBubble = useGameStore((s) => s.speechBubble);
   const activeEmote = useGameStore((s) => s.activeEmote);
+  const cameraMode = useGameStore((s) => s.cameraMode);
+
+  const isFirstPerson = screen === 'playing' && cameraMode === 'firstPerson';
 
   const preset = useMemo(() => getAvatarPresetById(avatarPresetId), [avatarPresetId]);
   const clothing = useMemo(() => getClothingColorById(clothingColorId), [clothingColorId]);
-  const activeEmoteDef = useMemo(
-    () => (activeEmote ? EMOTES.find((e) => e.type === activeEmote.type) ?? null : null),
-    [activeEmote],
-  );
 
   const shadowTex = useMemo(() => createContactShadowTexture(), []);
   useEffect(() => () => shadowTex.dispose(), [shadowTex]);
@@ -42,6 +41,9 @@ export function VoxelAvatar() {
   const activeEmoteRef = useRef(activeEmote);
   activeEmoteRef.current = activeEmote;
 
+  const isFirstPersonRef = useRef(isFirstPerson);
+  isFirstPersonRef.current = isFirstPerson;
+
   useFrame(({ clock }, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05);
     const t = clock.getElapsedTime();
@@ -56,7 +58,8 @@ export function VoxelAvatar() {
     if (!root || !bodyRig || !head || !lArm || !rArm || !lLeg || !rLeg) return;
 
     root.position.set(playerRuntime.x, playerRuntime.y, playerRuntime.z);
-    root.rotation.y = playerRuntime.rotationY;
+    _targetQuat.setFromAxisAngle(_yAxis, playerRuntime.rotationY);
+    root.quaternion.slerp(_targetQuat, 1 - Math.exp(-18 * dt));
 
     const damp = 1 - Math.exp(-12 * dt);
 
@@ -137,11 +140,9 @@ export function VoxelAvatar() {
     rLeg.rotation.x += (rLegX - rLeg.rotation.x) * damp;
 
     if (shadowRef.current) {
-      shadowRef.current.visible = !playerRuntime.sitting;
+      shadowRef.current.visible = !playerRuntime.sitting && !isFirstPersonRef.current;
     }
   });
-
-  const displayName = nickname.trim() || 'Khách';
 
   return (
     <group ref={rootRef} name="local-player-avatar">
@@ -155,8 +156,8 @@ export function VoxelAvatar() {
         <meshBasicMaterial map={shadowTex} transparent depthWrite={false} />
       </mesh>
 
-      {/* Articulated 1.75m Voxel Character Rig */}
-      <group ref={bodyRigRef}>
+      {/* Articulated 1.75m Voxel Character Rig (hidden only for local player in First-Person) */}
+      <group ref={bodyRigRef} visible={!isFirstPerson}>
         {/* LEFT LEG (hip at y = 0.625m) */}
         <group ref={leftLegRef} position={[-0.125, 0.625, 0]}>
           <mesh geometry={UNIT_BOX_GEO} position={[0, -0.25, 0]} scale={[0.1875, 0.5, 0.1875]} castShadow>
@@ -322,50 +323,6 @@ export function VoxelAvatar() {
           )}
         </group>
       </group>
-
-      {/* Floating Nickname, Emote Tag & 6-Second Speech Bubble */}
-      {screen === 'playing' && (
-        <Html
-          position={[0, 1.98, 0]}
-          zIndexRange={[10, 0]}
-          style={{
-            pointerEvents: 'none',
-            transform: 'translate3d(-50%, -100%, 0)',
-          }}
-        >
-          <div className="flex flex-col items-center gap-1.5 select-none">
-            {speechBubble && (
-              <div
-                data-testid="player-speech-bubble"
-                className="relative w-max min-w-[120px] max-w-[230px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-center text-xs font-medium leading-snug text-slate-900 shadow-md"
-              >
-                <span className="block break-words">{speechBubble.text}</span>
-                <span
-                  aria-hidden="true"
-                  className="absolute -bottom-1.5 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 border-b border-r border-slate-300 bg-white"
-                />
-              </div>
-            )}
-
-            {activeEmoteDef && (
-              <div
-                data-testid="player-emote-badge"
-                className="rounded-md px-2.5 py-0.5 text-[11px] font-semibold text-white shadow-sm whitespace-nowrap"
-                style={{ backgroundColor: activeEmoteDef.accentColor }}
-              >
-                {activeEmoteDef.labelVi}
-              </div>
-            )}
-
-            <div
-              data-testid="player-nickname-tag"
-              className="rounded-md border border-slate-700/40 bg-slate-900/90 px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-white shadow-sm whitespace-nowrap"
-            >
-              {displayName}
-            </div>
-          </div>
-        </Html>
-      )}
     </group>
   );
 }

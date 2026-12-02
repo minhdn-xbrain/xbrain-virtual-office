@@ -18,33 +18,48 @@ export interface MoveVector {
 }
 
 /**
- * Computes normalized world-space movement relative to an isometric camera
- * looking from (+X, +Y, +Z) toward the origin (camera forward projected on XZ is (-1, -1)/sqrt(2),
- * camera right projected on XZ is (+1, -1)/sqrt(2)).
+ * Computes normalized horizontal world-space movement strictly relative to the
+ * active camera's XZ forward direction (works identically across Isometric,
+ * Third-Person, and First-Person modes at any camera rotation).
  */
-export function computeIsometricMoveVector(input: MoveInput): MoveVector {
-  const screenForward = (input.forward ? 1 : 0) - (input.backward ? 1 : 0);
-  const screenRight = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+export function computeCameraRelativeMoveVector(
+  input: MoveInput,
+  cameraForwardX: number,
+  cameraForwardZ: number,
+): MoveVector {
+  const forwardAxis = (input.forward ? 1 : 0) - (input.backward ? 1 : 0);
+  const rightAxis = (input.right ? 1 : 0) - (input.left ? 1 : 0);
 
-  if (screenForward === 0 && screenRight === 0) {
+  if (forwardAxis === 0 && rightAxis === 0) {
     return { dx: 0, dz: 0, moving: false, facingYaw: 0 };
   }
 
-  // Camera sits at (+1, +Y, +1):
-  // Screen UP   -> world (-1, -1) normalized
-  // Screen RIGHT -> world (+1, -1) normalized
-  const invSqrt2 = Math.SQRT1_2;
-  const rawX = (-screenForward + screenRight) * invSqrt2;
-  const rawZ = (-screenForward - screenRight) * invSqrt2;
+  const fLen = Math.hypot(cameraForwardX, cameraForwardZ);
+  const fx = fLen > 1e-6 ? cameraForwardX / fLen : -Math.SQRT1_2;
+  const fz = fLen > 1e-6 ? cameraForwardZ / fLen : -Math.SQRT1_2;
+
+  // Horizontal right vector = forward x up(0,1,0) => (-fz, fx)
+  const rx = -fz;
+  const rz = fx;
+
+  const rawX = fx * forwardAxis + rx * rightAxis;
+  const rawZ = fz * forwardAxis + rz * rightAxis;
 
   const len = Math.hypot(rawX, rawZ);
-  const dx = len > 0 ? rawX / len : 0;
-  const dz = len > 0 ? rawZ / len : 0;
+  const dx = len > 1e-6 ? rawX / len : 0;
+  const dz = len > 1e-6 ? rawZ / len : 0;
 
   // Yaw where 0 faces +Z, PI/2 faces +X, PI faces -Z
   const facingYaw = Math.atan2(dx, dz);
 
   return { dx, dz, moving: true, facingYaw };
+}
+
+/**
+ * Preserved backward-compatible helper for default isometric camera orientation (+X, +Y, +Z).
+ */
+export function computeIsometricMoveVector(input: MoveInput): MoveVector {
+  return computeCameraRelativeMoveVector(input, -Math.SQRT1_2, -Math.SQRT1_2);
 }
 
 /**
@@ -64,8 +79,82 @@ export function circleIntersectsAABB(
 }
 
 /**
- * Resolves circle-vs-AABB overlaps iteratively so the player slides smoothly
- * along walls and furniture without tunneling or getting stuck.
+ * Finds the deepest circle-vs-AABB collision normal & penetration depth at (x, z).
+ */
+function findDeepestCollision(
+  x: number,
+  z: number,
+  radius: number,
+  colliders: readonly AABB[],
+): { nx: number; nz: number; overlap: number } | null {
+  let deepestOverlap = 0;
+  let bestNx = 0;
+  let bestNz = 0;
+
+  for (let i = 0; i < colliders.length; i++) {
+    const box = colliders[i];
+    const closestX = Math.max(box.minX, Math.min(x, box.maxX));
+    const closestZ = Math.max(box.minZ, Math.min(z, box.maxZ));
+
+    const dx = x - closestX;
+    const dz = z - closestZ;
+    const distSq = dx * dx + dz * dz;
+
+    if (distSq < radius * radius) {
+      let nx = 0;
+      let nz = 0;
+      let overlap = 0;
+
+      if (distSq > 1e-10) {
+        const dist = Math.sqrt(distSq);
+        nx = dx / dist;
+        nz = dz / dist;
+        overlap = radius - dist;
+      } else {
+        // Circle center is inside the AABB: push out along shallowest axis
+        const penLeft = Math.abs(x - box.minX);
+        const penRight = Math.abs(box.maxX - x);
+        const penTop = Math.abs(z - box.minZ);
+        const penBottom = Math.abs(box.maxZ - z);
+        const minPen = Math.min(penLeft, penRight, penTop, penBottom);
+
+        if (minPen === penLeft) {
+          nx = -1;
+          nz = 0;
+          overlap = penLeft + radius;
+        } else if (minPen === penRight) {
+          nx = 1;
+          nz = 0;
+          overlap = penRight + radius;
+        } else if (minPen === penTop) {
+          nx = 0;
+          nz = -1;
+          overlap = penTop + radius;
+        } else {
+          nx = 0;
+          nz = 1;
+          overlap = penBottom + radius;
+        }
+      }
+
+      if (overlap > deepestOverlap) {
+        deepestOverlap = overlap;
+        bestNx = nx;
+        bestNz = nz;
+      }
+    }
+  }
+
+  return deepestOverlap > 0 ? { nx: bestNx, nz: bestNz, overlap: deepestOverlap } : null;
+}
+
+/**
+ * Resolves movement with true surface-normal wall sliding and substep anti-tunneling:
+ * 1. Steps displacement in small safe substeps (<= radius * 0.45).
+ * 2. Detects collision normal against existing AABB colliders.
+ * 3. Strips the inward normal displacement component (dot(disp, n) < 0),
+ *    preserving full tangential displacement so the player glides smoothly along walls.
+ * 4. Enforces map boundaries and runs a final depenetration guard against corners.
  */
 export function resolveMovementWithCollision(
   currentX: number,
@@ -80,47 +169,73 @@ export function resolveMovementWithCollision(
   const minZBound = -map.halfDepth + radius + 0.28;
   const maxZBound = map.halfDepth - radius - 0.28;
 
-  let nextX = Math.max(minXBound, Math.min(maxXBound, currentX + deltaX));
-  let nextZ = Math.max(minZBound, Math.min(maxZBound, currentZ + deltaZ));
+  const totalDist = Math.hypot(deltaX, deltaZ);
+  const maxSubStep = Math.max(0.08, radius * 0.45);
+  const steps = Math.max(1, Math.min(8, Math.ceil(totalDist / maxSubStep)));
 
-  // Two passes resolve corner intersections cleanly
-  for (let pass = 0; pass < 2; pass++) {
-    for (let i = 0; i < map.colliders.length; i++) {
-      const box = map.colliders[i];
-      const closestX = Math.max(box.minX, Math.min(nextX, box.maxX));
-      const closestZ = Math.max(box.minZ, Math.min(nextZ, box.maxZ));
+  let x = currentX;
+  let z = currentZ;
+  let remX = deltaX / steps;
+  let remZ = deltaZ / steps;
 
-      const dx = nextX - closestX;
-      const dz = nextZ - closestZ;
-      const distSq = dx * dx + dz * dz;
+  for (let s = 0; s < steps; s++) {
+    let stepX = remX;
+    let stepZ = remZ;
 
-      if (distSq < radius * radius) {
-        if (distSq > 1e-8) {
-          const dist = Math.sqrt(distSq);
-          const overlap = radius - dist;
-          nextX += (dx / dist) * overlap;
-          nextZ += (dz / dist) * overlap;
-        } else {
-          // Center inside AABB: push out along shallowest axis
-          const penLeft = Math.abs(nextX - box.minX);
-          const penRight = Math.abs(box.maxX - nextX);
-          const penTop = Math.abs(nextZ - box.minZ);
-          const penBottom = Math.abs(box.maxZ - nextZ);
-          const minPen = Math.min(penLeft, penRight, penTop, penBottom);
+    // Slide loop: up to 3 iterations handles concave 90-degree corners cleanly
+    for (let iter = 0; iter < 3; iter++) {
+      let candX = Math.max(minXBound, Math.min(maxXBound, x + stepX));
+      let candZ = Math.max(minZBound, Math.min(maxZBound, z + stepZ));
 
-          if (minPen === penLeft) nextX = box.minX - radius;
-          else if (minPen === penRight) nextX = box.maxX + radius;
-          else if (minPen === penTop) nextZ = box.minZ - radius;
-          else nextZ = box.maxZ + radius;
-        }
+      const hit = findDeepestCollision(candX, candZ, radius, map.colliders);
+      if (!hit) {
+        x = candX;
+        z = candZ;
+        break;
+      }
+
+      // Push out just clear of surface along normal
+      const push = hit.overlap + 1e-4;
+      x = Math.max(minXBound, Math.min(maxXBound, candX + hit.nx * push));
+      z = Math.max(minZBound, Math.min(maxZBound, candZ + hit.nz * push));
+
+      // Remove inward normal component to compute pure tangential slide remainder
+      const inwardDot = stepX * hit.nx + stepZ * hit.nz;
+      if (inwardDot < 0) {
+        stepX -= inwardDot * hit.nx;
+        stepZ -= inwardDot * hit.nz;
+        // Dampen tiny residual remainder so there is zero wall jitter
+        if (Math.hypot(stepX, stepZ) < 1e-4) break;
+      } else {
+        break;
       }
     }
 
-    nextX = Math.max(minXBound, Math.min(maxXBound, nextX));
-    nextZ = Math.max(minZBound, Math.min(maxZBound, nextZ));
+    // Final multi-collider depenetration pass for tight corner intersections
+    for (let pass = 0; pass < 2; pass++) {
+      let anyHit = false;
+      for (let i = 0; i < map.colliders.length; i++) {
+        const box = map.colliders[i];
+        const closestX = Math.max(box.minX, Math.min(x, box.maxX));
+        const closestZ = Math.max(box.minZ, Math.min(z, box.maxZ));
+        const dx = x - closestX;
+        const dz = z - closestZ;
+        const distSq = dx * dx + dz * dz;
+        if (distSq < radius * radius && distSq > 1e-10) {
+          const dist = Math.sqrt(distSq);
+          const overlap = radius - dist;
+          x += (dx / dist) * overlap;
+          z += (dz / dist) * overlap;
+          anyHit = true;
+        }
+      }
+      x = Math.max(minXBound, Math.min(maxXBound, x));
+      z = Math.max(minZBound, Math.min(maxZBound, z));
+      if (!anyHit) break;
+    }
   }
 
-  return { x: nextX, z: nextZ };
+  return { x, z };
 }
 
 /**

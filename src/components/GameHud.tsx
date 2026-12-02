@@ -1,8 +1,102 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { MessageSquare, Send, UserRoundCog, ChevronDown, ChevronUp } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import {
+  Camera,
+  ChevronDown,
+  ChevronUp,
+  MessageSquare,
+  Send,
+  UserRoundCog,
+} from 'lucide-react';
 import { EMOTES } from '../config/avatars';
+import { CAMERA_MODE_LABELS_VI } from '../engine/cameraMath';
+import { playerRuntime } from '../engine/playerRuntime';
 import { useGameStore } from '../store/useGameStore';
 import { AvatarPreviewSvg } from './AvatarPreviewSvg';
+
+/**
+ * Floating 3D-tracked nickname, emote badge, and 6-second speech bubble
+ * rendered directly in the standard React DOM tree (no nested React root)
+ * and hidden for the local player in First-Person mode.
+ */
+function PlayerNameplateOverlay() {
+  const nickname = useGameStore((s) => s.nickname);
+  const speechBubble = useGameStore((s) => s.speechBubble);
+  const activeEmote = useGameStore((s) => s.activeEmote);
+  const cameraMode = useGameStore((s) => s.cameraMode);
+
+  const anchorRef = useRef<HTMLDivElement>(null);
+
+  const activeEmoteDef = useMemo(
+    () => (activeEmote ? EMOTES.find((e) => e.type === activeEmote.type) ?? null : null),
+    [activeEmote],
+  );
+
+  useEffect(() => {
+    if (cameraMode === 'firstPerson') return;
+
+    let rafId = 0;
+    const syncPosition = () => {
+      const el = anchorRef.current;
+      if (el) {
+        if (playerRuntime.screenVisible) {
+          el.style.opacity = '1';
+          el.style.transform = `translate3d(${playerRuntime.screenX.toFixed(1)}px, ${playerRuntime.screenY.toFixed(1)}px, 0) translate3d(-50%, -100%, 0)`;
+        } else {
+          el.style.opacity = '0';
+        }
+      }
+      rafId = window.requestAnimationFrame(syncPosition);
+    };
+
+    rafId = window.requestAnimationFrame(syncPosition);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [cameraMode]);
+
+  if (cameraMode === 'firstPerson') return null;
+
+  const displayName = nickname.trim() || 'Khách';
+
+  return (
+    <div
+      ref={anchorRef}
+      style={{
+        opacity: 0,
+        willChange: 'transform',
+      }}
+      className="pointer-events-none fixed left-0 top-0 z-[5] flex flex-col items-center gap-1.5 select-none"
+    >
+      {speechBubble && (
+        <div
+          data-testid="player-speech-bubble"
+          className="relative w-max min-w-[120px] max-w-[230px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-center text-xs font-medium leading-snug text-slate-900 shadow-md"
+        >
+          <span className="block break-words">{speechBubble.text}</span>
+          <span
+            aria-hidden="true"
+            className="absolute -bottom-1.5 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 border-b border-r border-slate-300 bg-white"
+          />
+        </div>
+      )}
+
+      {activeEmoteDef && (
+        <div
+          data-testid="player-emote-badge"
+          className="rounded-md px-2.5 py-0.5 text-[11px] font-semibold text-white shadow-sm whitespace-nowrap"
+          style={{ backgroundColor: activeEmoteDef.accentColor }}
+        >
+          {activeEmoteDef.labelVi}
+        </div>
+      )}
+
+      <div
+        data-testid="player-nickname-tag"
+        className="rounded-md border border-slate-700/40 bg-slate-900/90 px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-white shadow-sm whitespace-nowrap"
+      >
+        {displayName}
+      </div>
+    </div>
+  );
+}
 
 export function GameHud() {
   const nickname = useGameStore((s) => s.nickname);
@@ -15,11 +109,13 @@ export function GameHud() {
   const sittingChairId = useGameStore((s) => s.sittingChairId);
   const chatOpen = useGameStore((s) => s.chatOpen);
   const chatMessages = useGameStore((s) => s.chatMessages);
+  const cameraMode = useGameStore((s) => s.cameraMode);
 
   const setChatOpen = useGameStore((s) => s.setChatOpen);
   const sendChat = useGameStore((s) => s.sendChat);
   const triggerEmote = useGameStore((s) => s.triggerEmote);
   const toggleSitChair = useGameStore((s) => s.toggleSitChair);
+  const cycleCameraMode = useGameStore((s) => s.cycleCameraMode);
   const returnToWelcome = useGameStore((s) => s.returnToWelcome);
 
   const [draft, setDraft] = useState('');
@@ -62,10 +158,12 @@ export function GameHud() {
   const showChairPrompt = Boolean(sittingChairId || nearbyChairId);
 
   return (
-    <div
-      aria-label="Giao diện văn phòng ảo"
-      className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-3 sm:p-4"
-    >
+    <>
+      <PlayerNameplateOverlay />
+      <div
+        aria-label="Giao diện văn phòng ảo"
+        className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-3 sm:p-4"
+      >
       {/* TOP ROW: Top-Left Logo & Online Counter | Top-Right Player Card */}
       <div className="flex items-start justify-between gap-2 sm:gap-3">
         {/* TOP LEFT: Game Logo + Online Counter Placeholder + Current Zone */}
@@ -113,42 +211,62 @@ export function GameHud() {
           </div>
         </div>
 
-        {/* TOP RIGHT: Player Nickname + Avatar + Static Status */}
-        <div className="pointer-events-auto flex min-w-0 shrink-0 items-center gap-2 rounded-xl border border-slate-300/85 bg-[#fbfaf7]/95 px-2.5 py-1.5 shadow-sm sm:gap-2.5 sm:px-3 sm:py-2">
-          <AvatarPreviewSvg
-            presetId={avatarPresetId}
-            clothingColorId={clothingColorId}
-            size={32}
-            className="shrink-0 sm:h-9 sm:w-9"
-          />
-          <div className="min-w-0 pr-0.5 sm:pr-1">
-            <div
-              data-testid="hud-player-nickname"
-              className="max-w-[92px] truncate text-xs font-bold text-slate-900 sm:max-w-[140px] sm:text-sm"
-            >
-              {nickname}
-            </div>
-            <div className="flex items-center gap-1 text-[11px] text-slate-600 whitespace-nowrap sm:gap-1.5 sm:text-xs">
-              <span
-                aria-hidden="true"
-                className="inline-block h-2 w-2 shrink-0 rounded-full"
-                style={{
-                  backgroundColor:
-                    activityStatus === 'sitting' ? '#2563eb' : '#16a34a',
-                }}
-              />
-              <span data-testid="hud-player-status">{statusText}</span>
-            </div>
-          </div>
+        {/* TOP RIGHT: Camera Mode Selector + Player Profile */}
+        <div className="pointer-events-auto flex min-w-0 shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center">
           <button
             type="button"
-            onClick={returnToWelcome}
-            aria-label="Đổi nhân vật và tên hiển thị"
-            title="Đổi nhân vật"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 sm:h-8 sm:w-8"
+            data-testid="camera-mode-button"
+            onClick={(e) => {
+              cycleCameraMode();
+              e.currentTarget.blur();
+            }}
+            aria-label={`${CAMERA_MODE_LABELS_VI[cameraMode]} — Nhấn để đổi góc nhìn (Phím V)`}
+            title="Đổi góc nhìn (Phím V)"
+            className="flex items-center gap-1.5 rounded-xl border border-slate-300/85 bg-[#fbfaf7]/95 px-2.5 py-2 text-[11px] font-semibold text-slate-800 shadow-sm transition-colors hover:bg-white hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 whitespace-nowrap sm:px-3 sm:py-2.5 sm:text-xs"
           >
-            <UserRoundCog className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+            <Camera className="h-3.5 w-3.5 shrink-0 text-slate-600" />
+            <span>{CAMERA_MODE_LABELS_VI[cameraMode]}</span>
+            <kbd className="font-mono-num hidden rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 sm:inline">
+              V
+            </kbd>
           </button>
+
+          <div className="flex min-w-0 shrink-0 items-center gap-2 rounded-xl border border-slate-300/85 bg-[#fbfaf7]/95 px-2.5 py-1.5 shadow-sm sm:gap-2.5 sm:px-3 sm:py-2">
+            <AvatarPreviewSvg
+              presetId={avatarPresetId}
+              clothingColorId={clothingColorId}
+              size={32}
+              className="shrink-0 sm:h-9 sm:w-9"
+            />
+            <div className="min-w-0 pr-0.5 sm:pr-1">
+              <div
+                data-testid="hud-player-nickname"
+                className="max-w-[92px] truncate text-xs font-bold text-slate-900 sm:max-w-[140px] sm:text-sm"
+              >
+                {nickname}
+              </div>
+              <div className="flex items-center gap-1 text-[11px] text-slate-600 whitespace-nowrap sm:gap-1.5 sm:text-xs">
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-2 w-2 shrink-0 rounded-full"
+                  style={{
+                    backgroundColor:
+                      activityStatus === 'sitting' ? '#2563eb' : '#16a34a',
+                  }}
+                />
+                <span data-testid="hud-player-status">{statusText}</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={returnToWelcome}
+              aria-label="Đổi nhân vật và tên hiển thị"
+              title="Đổi nhân vật"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 sm:h-8 sm:w-8"
+            >
+              <UserRoundCog className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -303,14 +421,35 @@ export function GameHud() {
           {!guideCollapsed && (
             <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5 border-t border-slate-200/90 px-3.5 py-2.5 text-xs">
               <dt className="font-mono-num rounded bg-slate-200/80 px-1.5 py-0.5 text-center text-[11px] font-semibold text-slate-800">
-                WASD
+                W A S D
               </dt>
-              <dd className="text-slate-600 whitespace-nowrap">Di chuyển</dd>
+              <dd className="text-slate-600 whitespace-nowrap">
+                Di chuyển theo hướng camera
+              </dd>
+
+              <dt className="font-mono-num rounded bg-slate-200/80 px-1.5 py-0.5 text-center text-[11px] font-semibold text-slate-800">
+                V
+              </dt>
+              <dd className="text-slate-600 whitespace-nowrap">Đổi góc nhìn</dd>
+
+              <dt className="font-mono-num rounded bg-slate-200/80 px-1.5 py-0.5 text-center text-[11px] font-semibold text-slate-800">
+                Chuột phải + kéo
+              </dt>
+              <dd className="text-slate-600 whitespace-nowrap">Xoay camera</dd>
+
+              <dt className="font-mono-num rounded bg-slate-200/80 px-1.5 py-0.5 text-center text-[11px] font-semibold text-slate-800">
+                Q / R
+              </dt>
+              <dd className="text-slate-600 whitespace-nowrap">
+                Xoay camera trái / phải
+              </dd>
 
               <dt className="font-mono-num rounded bg-slate-200/80 px-1.5 py-0.5 text-center text-[11px] font-semibold text-slate-800">
                 E
               </dt>
-              <dd className="text-slate-600 whitespace-nowrap">Ngồi / Đứng dậy</dd>
+              <dd className="text-slate-600 whitespace-nowrap">
+                Ngồi xuống / Đứng dậy
+              </dd>
 
               <dt className="font-mono-num rounded bg-slate-200/80 px-1.5 py-0.5 text-center text-[11px] font-semibold text-slate-800">
                 Enter / Esc
@@ -318,18 +457,16 @@ export function GameHud() {
               <dd className="text-slate-600 whitespace-nowrap">Mở / Đóng chat</dd>
 
               <dt className="font-mono-num rounded bg-slate-200/80 px-1.5 py-0.5 text-center text-[11px] font-semibold text-slate-800">
-                1 – 4
-              </dt>
-              <dd className="text-slate-600 whitespace-nowrap">Biểu cảm nhanh</dd>
-
-              <dt className="font-mono-num rounded bg-slate-200/80 px-1.5 py-0.5 text-center text-[11px] font-semibold text-slate-800">
                 Cuộn chuột
               </dt>
-              <dd className="text-slate-600 whitespace-nowrap">Phóng to / Thu nhỏ</dd>
+              <dd className="text-slate-600 whitespace-nowrap">
+                Phóng to / Thu nhỏ
+              </dd>
             </dl>
           )}
         </aside>
       </div>
     </div>
+    </>
   );
 }

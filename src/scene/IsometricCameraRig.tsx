@@ -1,96 +1,560 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { playerRuntime } from '../engine/playerRuntime';
+import { OFFICE_MAP_DATA } from '../map/officeMapData';
+import {
+  buildCameraObstacleBoxes,
+  CAMERA_TRANSITION_DURATION_S,
+  clampCameraPitch,
+  computeMatchedPerspectiveDistance,
+  easeInOutCubic,
+  FIRST_PERSON_FOV,
+  ISO_ELEVATION_RAD,
+  ISO_ORBIT_RADIUS,
+  projectCameraBasisToXZ,
+  resolveThirdPersonCameraDistance,
+  THIRD_PERSON_FOV,
+} from '../engine/cameraMath';
+import {
+  cameraRuntime,
+  DEFAULT_FIRST_PERSON_PITCH,
+  DEFAULT_THIRD_PERSON_PITCH,
+  playerRuntime,
+} from '../engine/playerRuntime';
 import { useGameStore } from '../store/useGameStore';
+import type { CameraMode } from '../types/game';
 
-// Isometric offset giving ~39 degrees elevation (within 35-45 deg spec)
-const CAM_OFFSET_X = 18;
-const CAM_OFFSET_Y = 20.5;
-const CAM_OFFSET_Z = 18;
+const KEYBOARD_ROTATE_SPEED = 2.0; // rad/s when holding Q or R
+const MOUSE_YAW_SENSITIVITY = 0.0055; // rad per pixel
+const MOUSE_PITCH_SENSITIVITY = 0.0042; // rad per pixel
+
+interface TransitionState {
+  active: boolean;
+  elapsed: number;
+  duration: number;
+  fromMode: CameraMode;
+  toMode: CameraMode;
+  startPos: THREE.Vector3;
+  startLook: THREE.Vector3;
+  startFov: number;
+}
 
 const _desiredPos = new THREE.Vector3();
-const _lookTarget = new THREE.Vector3();
+const _desiredLook = new THREE.Vector3();
+const _interpPos = new THREE.Vector3();
+const _interpLook = new THREE.Vector3();
+const _camForward = new THREE.Vector3();
+const _headProj = new THREE.Vector3();
 
 /**
- * Orthographic isometric camera rig:
- * - Smoothly follows the local player during gameplay
- * - Supports clamped mouse-wheel zoom
- * - Gently orbits/pans over the office during the welcome screen
+ * Unified three-mode camera rig supporting:
+ * - Isometric (OrthographicCamera, default)
+ * - Third-Person (PerspectiveCamera + multi-ray solid environment collision)
+ * - First-Person (PerspectiveCamera at eye height ~1.6m)
+ *
+ * Handles matched-framing projection handoffs (380ms), right-mouse drag rotation
+ * with pointer capture, Q/R keyboard rotation, and live XZ camera basis export.
  */
 export function IsometricCameraRig() {
-  const { camera, gl } = useThree();
+  const { camera, gl, set, size } = useThree();
   const screen = useGameStore((s) => s.screen);
+  const cameraMode = useGameStore((s) => s.cameraMode);
   const adjustCameraZoom = useGameStore((s) => s.adjustCameraZoom);
+  const adjustThirdPersonDistance = useGameStore((s) => s.adjustThirdPersonDistance);
+
+  // Capture the initial OrthographicCamera created by <Canvas orthographic />
+  const orthoCamRef = useRef<THREE.OrthographicCamera | null>(null);
+  if (!orthoCamRef.current && (camera as THREE.OrthographicCamera).isOrthographicCamera) {
+    orthoCamRef.current = camera as THREE.OrthographicCamera;
+  }
+
+  // Dedicated PerspectiveCamera reused across Third-Person, First-Person, and transitions
+  const perspCam = useMemo(() => {
+    const cam = new THREE.PerspectiveCamera(
+      THIRD_PERSON_FOV,
+      Math.max(1, size.width) / Math.max(1, size.height),
+      0.12,
+      160,
+    );
+    cam.rotation.order = 'YXZ';
+    return cam;
+  }, []);
+
+  // Precomputed 3D solid environment boxes (walls + large furniture) for camera collision
+  const cameraObstacles = useMemo(() => buildCameraObstacleBoxes(OFFICE_MAP_DATA), []);
 
   const smoothTargetRef = useRef(new THREE.Vector3(playerRuntime.x, 0.8, playerRuntime.z));
+  const smoothTpDistRef = useRef(useGameStore.getState().thirdPersonDistance);
+  const prevModeRef = useRef<CameraMode>(cameraMode);
   const initializedRef = useRef(false);
 
-  // Mouse wheel zoom listener bound to the WebGL canvas element
+  const transitionRef = useRef<TransitionState>({
+    active: false,
+    elapsed: 0,
+    duration: CAMERA_TRANSITION_DURATION_S,
+    fromMode: 'isometric',
+    toMode: 'isometric',
+    startPos: new THREE.Vector3(),
+    startLook: new THREE.Vector3(),
+    startFov: THIRD_PERSON_FOV,
+  });
+
+  // Sync both cameras cleanly on viewport resize
   useEffect(() => {
-    const dom = gl.domElement;
-    const handleWheel = (e: WheelEvent) => {
-      if (useGameStore.getState().screen !== 'playing') return;
-      e.preventDefault();
-      // Scroll up -> zoom in, scroll down -> zoom out
-      const zoomStep = -Math.sign(e.deltaY) * 4.5;
-      adjustCameraZoom(zoomStep);
-    };
+    const w = Math.max(1, size.width);
+    const h = Math.max(1, size.height);
+    perspCam.aspect = w / h;
+    perspCam.updateProjectionMatrix();
 
-    dom.addEventListener('wheel', handleWheel, { passive: false });
-    return () => {
-      dom.removeEventListener('wheel', handleWheel);
-    };
-  }, [gl, adjustCameraZoom]);
-
-  useFrame(({ clock }, rawDelta) => {
-    const dt = Math.min(rawDelta, 0.05);
-    const ortho = camera as THREE.OrthographicCamera;
-    const targetZoom =
-      screen === 'title' ? 34 : useGameStore.getState().cameraZoom;
-
-    if (!initializedRef.current) {
-      if (screen === 'title') {
-        smoothTargetRef.current.set(0.5, 0.4, -0.8);
-      } else {
-        smoothTargetRef.current.set(playerRuntime.x, 0.8, playerRuntime.z);
-      }
-      ortho.zoom = targetZoom;
+    const ortho = orthoCamRef.current;
+    if (ortho) {
+      ortho.left = -w / 2;
+      ortho.right = w / 2;
+      ortho.top = h / 2;
+      ortho.bottom = -h / 2;
       ortho.updateProjectionMatrix();
-      initializedRef.current = true;
+    }
+  }, [size.width, size.height, perspCam]);
+
+  // Ensure Isometric camera is active whenever returning to the Welcome Screen
+  useEffect(() => {
+    if (screen === 'title' && orthoCamRef.current) {
+      transitionRef.current.active = false;
+      cameraRuntime.transitioning = false;
+      cameraRuntime.activeMode = 'isometric';
+      set({ camera: orthoCamRef.current });
+    }
+  }, [screen, set]);
+
+  // Trigger smooth matched-framing transition whenever cameraMode changes during gameplay
+  useEffect(() => {
+    const prevMode = prevModeRef.current;
+    prevModeRef.current = cameraMode;
+    cameraRuntime.activeMode = cameraMode;
+
+    if (typeof document !== 'undefined') {
+      document.body.dataset.cameraMode = cameraMode;
     }
 
-    if (screen === 'title') {
-      // Gentle scenic architectural overview drift during Welcome Screen
+    if (useGameStore.getState().screen !== 'playing' || prevMode === cameraMode) {
+      return;
+    }
+
+    const ortho = orthoCamRef.current;
+    const tr = transitionRef.current;
+    const store = useGameStore.getState();
+
+    // Choose sensible default vertical pitch for the incoming mode
+    if (cameraMode === 'thirdPerson') {
+      cameraRuntime.targetPitch = clampCameraPitch(
+        prevMode === 'firstPerson' ? DEFAULT_THIRD_PERSON_PITCH : cameraRuntime.targetPitch,
+        'thirdPerson',
+      );
+      if (prevMode === 'isometric') {
+        cameraRuntime.targetPitch = DEFAULT_THIRD_PERSON_PITCH;
+      }
+    } else if (cameraMode === 'firstPerson') {
+      cameraRuntime.targetPitch = DEFAULT_FIRST_PERSON_PITCH;
+    }
+
+    // Compute exact current framing start pose before switching projection
+    if (prevMode === 'isometric' && ortho) {
+      // Matched-framing Orthographic -> Perspective handoff:
+      // Calculate distance where perspective viewHeight == ortho viewHeight at player target
+      const matchedDist = computeMatchedPerspectiveDistance(
+        ortho.zoom,
+        Math.max(1, size.height),
+        THIRD_PERSON_FOV,
+      );
+      const horiz = matchedDist * Math.cos(ISO_ELEVATION_RAD);
+      const vert = matchedDist * Math.sin(ISO_ELEVATION_RAD);
+      const tgt = smoothTargetRef.current;
+
+      tr.startPos.set(
+        tgt.x + Math.sin(cameraRuntime.yaw) * horiz,
+        tgt.y + vert,
+        tgt.z + Math.cos(cameraRuntime.yaw) * horiz,
+      );
+      tr.startLook.copy(tgt);
+      tr.startFov = THIRD_PERSON_FOV;
+
+      perspCam.fov = THIRD_PERSON_FOV;
+      perspCam.position.copy(tr.startPos);
+      perspCam.lookAt(tr.startLook);
+      perspCam.updateProjectionMatrix();
+      set({ camera: perspCam });
+    } else {
+      // Already rendering with PerspectiveCamera
+      tr.startPos.copy(perspCam.position);
+      perspCam.getWorldDirection(_camForward);
+      const lookDist = prevMode === 'firstPerson' ? 3.5 : Math.max(1.5, smoothTpDistRef.current);
+      tr.startLook.copy(perspCam.position).addScaledVector(_camForward, lookDist);
+      tr.startFov = perspCam.fov;
+      set({ camera: perspCam });
+    }
+
+    tr.active = true;
+    tr.elapsed = 0;
+    tr.duration = CAMERA_TRANSITION_DURATION_S;
+    tr.fromMode = prevMode;
+    tr.toMode = cameraMode;
+    cameraRuntime.transitioning = true;
+
+    // Reset smooth third-person distance when entering third-person
+    if (cameraMode === 'thirdPerson') {
+      smoothTpDistRef.current = store.thirdPersonDistance;
+    }
+  }, [cameraMode, perspCam, set, size.height]);
+
+  // Right-mouse-button drag rotation (with pointer capture) + mouse wheel zoom on canvas
+  useEffect(() => {
+    const dom = gl.domElement;
+    let dragging = false;
+    let activePointerId: number | null = null;
+    let lastX = 0;
+    let lastY = 0;
+
+    const releaseDrag = () => {
+      if (dragging && activePointerId !== null) {
+        try {
+          if (dom.hasPointerCapture(activePointerId)) {
+            dom.releasePointerCapture(activePointerId);
+          }
+        } catch {
+          // Ignore already-released pointer capture
+        }
+      }
+      dragging = false;
+      activePointerId = null;
+    };
+
+    const handleContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+    };
+
+    const handlePointerDown = (e: PointerEvent) => {
+      if (e.button !== 2) return;
+      const store = useGameStore.getState();
+      if (store.screen !== 'playing' || store.chatOpen) return;
+
+      e.preventDefault();
+      dragging = true;
+      activePointerId = e.pointerId;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      try {
+        dom.setPointerCapture(e.pointerId);
+      } catch {
+        // Fallback still works via window listeners
+      }
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      if (!dragging) return;
+      if (activePointerId !== null && e.pointerId !== activePointerId) return;
+
+      const store = useGameStore.getState();
+      if (store.screen !== 'playing' || store.chatOpen) {
+        releaseDrag();
+        return;
+      }
+
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+
+      // Dragging right rotates camera clockwise (view turns right)
+      cameraRuntime.targetYaw -= dx * MOUSE_YAW_SENSITIVITY;
+
+      // Vertical drag adjusts pitch in Third-Person and First-Person modes
+      if (store.cameraMode === 'thirdPerson') {
+        cameraRuntime.targetPitch = clampCameraPitch(
+          cameraRuntime.targetPitch + dy * MOUSE_PITCH_SENSITIVITY,
+          'thirdPerson',
+        );
+      } else if (store.cameraMode === 'firstPerson') {
+        cameraRuntime.targetPitch = clampCameraPitch(
+          cameraRuntime.targetPitch - dy * MOUSE_PITCH_SENSITIVITY,
+          'firstPerson',
+        );
+      }
+    };
+
+    const handlePointerUp = (e: PointerEvent) => {
+      if (activePointerId === null || e.pointerId === activePointerId) {
+        releaseDrag();
+      }
+    };
+
+    const handleWheel = (e: WheelEvent) => {
+      const store = useGameStore.getState();
+      if (store.screen !== 'playing') return;
+      e.preventDefault();
+      if (store.cameraMode === 'isometric') {
+        const zoomStep = -Math.sign(e.deltaY) * 4.5;
+        adjustCameraZoom(zoomStep);
+      } else if (store.cameraMode === 'thirdPerson') {
+        const distStep = Math.sign(e.deltaY) * 0.55;
+        adjustThirdPersonDistance(distStep);
+      }
+    };
+
+    dom.addEventListener('contextmenu', handleContextMenu);
+    dom.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', releaseDrag);
+    window.addEventListener('blur', releaseDrag);
+    dom.addEventListener('wheel', handleWheel, { passive: false });
+
+    return () => {
+      releaseDrag();
+      dom.removeEventListener('contextmenu', handleContextMenu);
+      dom.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', releaseDrag);
+      window.removeEventListener('blur', releaseDrag);
+      dom.removeEventListener('wheel', handleWheel);
+    };
+  }, [gl, adjustCameraZoom, adjustThirdPersonDistance]);
+
+  useFrame(({ clock, camera: activeCamera }, rawDelta) => {
+    const dt = Math.min(rawDelta, 0.05);
+    const store = useGameStore.getState();
+    const ortho = orthoCamRef.current;
+
+    // 1. Welcome screen scenic overview (always Orthographic Isometric)
+    if (store.screen === 'title') {
+      if (!ortho) return;
+      if (!initializedRef.current) {
+        smoothTargetRef.current.set(0.5, 0.4, -0.8);
+        ortho.zoom = 34;
+        ortho.updateProjectionMatrix();
+        initializedRef.current = true;
+      }
+
       const t = clock.getElapsedTime();
-      _lookTarget.set(
+      _desiredLook.set(
         -0.5 + Math.sin(t * 0.16) * 2.2,
         0.5,
         -0.4 + Math.cos(t * 0.12) * 1.4,
       );
-      const damp = 1 - Math.exp(-2.2 * dt);
-      smoothTargetRef.current.lerp(_lookTarget, damp);
+      smoothTargetRef.current.lerp(_desiredLook, 1 - Math.exp(-2.2 * dt));
+
+      const horiz = ISO_ORBIT_RADIUS * Math.cos(ISO_ELEVATION_RAD);
+      const vert = ISO_ORBIT_RADIUS * Math.sin(ISO_ELEVATION_RAD);
+      ortho.position.set(
+        smoothTargetRef.current.x + Math.sin(cameraRuntime.yaw) * horiz,
+        smoothTargetRef.current.y + vert,
+        smoothTargetRef.current.z + Math.cos(cameraRuntime.yaw) * horiz,
+      );
+      ortho.up.set(0, 1, 0);
+      ortho.lookAt(smoothTargetRef.current);
+
+      if (Math.abs(ortho.zoom - 34) > 0.02) {
+        ortho.zoom += (34 - ortho.zoom) * (1 - Math.exp(-10 * dt));
+        ortho.updateProjectionMatrix();
+      }
+      return;
+    }
+
+    // 2. Apply Q / R keyboard horizontal camera rotation smoothly in all three modes
+    const keyRotDir = (cameraRuntime.rotateLeft ? 1 : 0) - (cameraRuntime.rotateRight ? 1 : 0);
+    if (keyRotDir !== 0 && !store.chatOpen) {
+      cameraRuntime.targetYaw += keyRotDir * KEYBOARD_ROTATE_SPEED * dt;
+    }
+
+    // Smooth yaw & pitch exponential damping (zero abrupt angle jumps)
+    const rotDamp = 1 - Math.exp(-13 * dt);
+    cameraRuntime.yaw += (cameraRuntime.targetYaw - cameraRuntime.yaw) * rotDamp;
+    cameraRuntime.pitch += (cameraRuntime.targetPitch - cameraRuntime.pitch) * rotDamp;
+
+    // 3. Smooth player follow target
+    const targetY =
+      store.cameraMode === 'isometric'
+        ? playerRuntime.sitting
+          ? playerRuntime.seatY + 0.55
+          : 0.8
+        : store.cameraMode === 'thirdPerson'
+          ? playerRuntime.sitting
+            ? playerRuntime.seatY + 0.85
+            : 1.32
+          : playerRuntime.sitting
+            ? playerRuntime.seatY + 0.96
+            : 1.6;
+
+    if (!initializedRef.current) {
+      smoothTargetRef.current.set(playerRuntime.x, targetY, playerRuntime.z);
+      initializedRef.current = true;
+    }
+
+    const followLambda = store.cameraMode === 'firstPerson' ? 22 : 9.5;
+    const followDamp = 1 - Math.exp(-followLambda * dt);
+    smoothTargetRef.current.x += (playerRuntime.x - smoothTargetRef.current.x) * followDamp;
+    smoothTargetRef.current.y += (targetY - smoothTargetRef.current.y) * followDamp;
+    smoothTargetRef.current.z += (playerRuntime.z - smoothTargetRef.current.z) * followDamp;
+
+    // 4. Compute desired pose for the target camera mode
+    const mode = store.cameraMode;
+    let targetFov = THIRD_PERSON_FOV;
+
+    if (mode === 'isometric') {
+      const matchedDist = computeMatchedPerspectiveDistance(
+        store.cameraZoom,
+        Math.max(1, size.height),
+        THIRD_PERSON_FOV,
+      );
+      const useDist = transitionRef.current.active ? matchedDist : ISO_ORBIT_RADIUS;
+      const horiz = useDist * Math.cos(ISO_ELEVATION_RAD);
+      const vert = useDist * Math.sin(ISO_ELEVATION_RAD);
+
+      _desiredLook.copy(smoothTargetRef.current);
+      _desiredPos.set(
+        _desiredLook.x + Math.sin(cameraRuntime.yaw) * horiz,
+        _desiredLook.y + vert,
+        _desiredLook.z + Math.cos(cameraRuntime.yaw) * horiz,
+      );
+      targetFov = THIRD_PERSON_FOV;
+    } else if (mode === 'thirdPerson') {
+      const pitch = clampCameraPitch(cameraRuntime.pitch, 'thirdPerson');
+      const desiredDist = store.thirdPersonDistance;
+      const rawHoriz = desiredDist * Math.cos(pitch);
+      const rawVert = desiredDist * Math.sin(pitch);
+
+      _desiredLook.copy(smoothTargetRef.current);
+      const idealX = _desiredLook.x + Math.sin(cameraRuntime.yaw) * rawHoriz;
+      const idealY = _desiredLook.y + rawVert;
+      const idealZ = _desiredLook.z + Math.cos(cameraRuntime.yaw) * rawHoriz;
+
+      // Multi-ray obstruction check against solid walls & large furniture
+      const col = resolveThirdPersonCameraDistance(
+        _desiredLook.x,
+        _desiredLook.y,
+        _desiredLook.z,
+        idealX,
+        idealY,
+        idealZ,
+        cameraObstacles,
+      );
+
+      // Pull in quickly when obstructed, smoothly recover when clear
+      const distLambda = col.distance < smoothTpDistRef.current ? 22 : 6.5;
+      smoothTpDistRef.current +=
+        (col.distance - smoothTpDistRef.current) * (1 - Math.exp(-distLambda * dt));
+
+      const safeDist = Math.min(col.distance, smoothTpDistRef.current);
+      const horiz = safeDist * Math.cos(pitch);
+      const vert = safeDist * Math.sin(pitch);
+
+      _desiredPos.set(
+        _desiredLook.x + Math.sin(cameraRuntime.yaw) * horiz,
+        _desiredLook.y + vert,
+        _desiredLook.z + Math.cos(cameraRuntime.yaw) * horiz,
+      );
+      targetFov = THIRD_PERSON_FOV;
     } else {
-      // Smooth player tracking in gameplay
-      _lookTarget.set(playerRuntime.x, 0.8, playerRuntime.z);
-      const damp = 1 - Math.exp(-7.5 * dt);
-      smoothTargetRef.current.lerp(_lookTarget, damp);
+      // First-Person eye camera (~1.6m standing, ~seatY + 0.96m sitting)
+      const pitch = clampCameraPitch(cameraRuntime.pitch, 'firstPerson');
+      const eyeY = playerRuntime.sitting ? playerRuntime.seatY + 0.96 : 1.6;
+      const lookFwdX = -Math.sin(cameraRuntime.yaw) * Math.cos(pitch);
+      const lookFwdY = Math.sin(pitch);
+      const lookFwdZ = -Math.cos(cameraRuntime.yaw) * Math.cos(pitch);
+
+      _desiredPos.set(playerRuntime.x, eyeY, playerRuntime.z);
+      _desiredLook.set(
+        playerRuntime.x + lookFwdX * 4,
+        eyeY + lookFwdY * 4,
+        playerRuntime.z + lookFwdZ * 4,
+      );
+      targetFov = FIRST_PERSON_FOV;
     }
 
-    _desiredPos.set(
-      smoothTargetRef.current.x + CAM_OFFSET_X,
-      smoothTargetRef.current.y + CAM_OFFSET_Y,
-      smoothTargetRef.current.z + CAM_OFFSET_Z,
-    );
-    ortho.position.copy(_desiredPos);
-    ortho.lookAt(smoothTargetRef.current);
+    // 5. Apply active transition or steady-state camera framing
+    const tr = transitionRef.current;
+    if (tr.active) {
+      tr.elapsed += dt;
+      const rawProgress = Math.min(1, tr.elapsed / tr.duration);
+      const eased = easeInOutCubic(rawProgress);
 
-    // Smooth zoom damping
-    const zoomDamp = 1 - Math.exp(-10 * dt);
-    if (Math.abs(ortho.zoom - targetZoom) > 0.02) {
-      ortho.zoom += (targetZoom - ortho.zoom) * zoomDamp;
-      ortho.updateProjectionMatrix();
+      _interpPos.lerpVectors(tr.startPos, _desiredPos, eased);
+      _interpLook.lerpVectors(tr.startLook, _desiredLook, eased);
+
+      perspCam.fov = THREE.MathUtils.lerp(tr.startFov, targetFov, eased);
+      perspCam.position.copy(_interpPos);
+      perspCam.up.set(0, 1, 0);
+      perspCam.lookAt(_interpLook);
+      perspCam.updateProjectionMatrix();
+
+      if (activeCamera !== perspCam) {
+        set({ camera: perspCam });
+      }
+
+      if (rawProgress >= 1) {
+        tr.active = false;
+        cameraRuntime.transitioning = false;
+
+        if (tr.toMode === 'isometric' && ortho) {
+          const horiz = ISO_ORBIT_RADIUS * Math.cos(ISO_ELEVATION_RAD);
+          const vert = ISO_ORBIT_RADIUS * Math.sin(ISO_ELEVATION_RAD);
+          ortho.position.set(
+            smoothTargetRef.current.x + Math.sin(cameraRuntime.yaw) * horiz,
+            smoothTargetRef.current.y + vert,
+            smoothTargetRef.current.z + Math.cos(cameraRuntime.yaw) * horiz,
+          );
+          ortho.up.set(0, 1, 0);
+          ortho.lookAt(smoothTargetRef.current);
+          ortho.zoom = store.cameraZoom;
+          ortho.updateProjectionMatrix();
+          set({ camera: ortho });
+        }
+      }
+    } else if (mode === 'isometric' && ortho) {
+      if (activeCamera !== ortho) {
+        set({ camera: ortho });
+      }
+      ortho.position.copy(_desiredPos);
+      ortho.up.set(0, 1, 0);
+      ortho.lookAt(_desiredLook);
+
+      const zoomDamp = 1 - Math.exp(-10 * dt);
+      if (Math.abs(ortho.zoom - store.cameraZoom) > 0.02) {
+        ortho.zoom += (store.cameraZoom - ortho.zoom) * zoomDamp;
+        ortho.updateProjectionMatrix();
+      }
+    } else {
+      if (activeCamera !== perspCam) {
+        set({ camera: perspCam });
+      }
+      perspCam.position.copy(_desiredPos);
+      perspCam.up.set(0, 1, 0);
+      perspCam.lookAt(_desiredLook);
+      if (Math.abs(perspCam.fov - targetFov) > 0.02) {
+        perspCam.fov += (targetFov - perspCam.fov) * (1 - Math.exp(-10 * dt));
+        perspCam.updateProjectionMatrix();
+      }
     }
+
+    // 6. Export normalized horizontal camera basis on XZ for camera-relative WASD movement
+    const liveCam = tr.active || mode !== 'isometric' ? perspCam : (ortho ?? perspCam);
+    liveCam.updateMatrixWorld();
+    liveCam.getWorldDirection(_camForward);
+    const basis = projectCameraBasisToXZ(_camForward.x, _camForward.z);
+    cameraRuntime.forwardX = basis.forwardX;
+    cameraRuntime.forwardZ = basis.forwardZ;
+    cameraRuntime.rightX = basis.rightX;
+    cameraRuntime.rightZ = basis.rightZ;
+
+    // 7. Project local player head anchor to 2D viewport coordinates for zero-root DOM nameplate
+    const anchorY = playerRuntime.sitting ? playerRuntime.seatY + 1.38 : 1.98;
+    _headProj.set(playerRuntime.x, anchorY, playerRuntime.z).project(liveCam);
+    const inFront = _headProj.z >= -1 && _headProj.z <= 1;
+    playerRuntime.screenX = (_headProj.x * 0.5 + 0.5) * size.width;
+    playerRuntime.screenY = (-_headProj.y * 0.5 + 0.5) * size.height;
+    playerRuntime.screenVisible = inFront && store.screen === 'playing' && mode !== 'firstPerson';
+
+    document.body.dataset.cameraYaw = cameraRuntime.yaw.toFixed(2);
   });
 
   return null;
