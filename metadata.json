@@ -1,0 +1,6 @@
+{
+  "name": "Virtual Office — Voxel 3D Social Space",
+  "description": "Khám phá văn phòng ảo phong cách Voxel 3D, di chuyển, ngồi làm việc, trò chuyện và tương tác trực quan ngay trên trình duyệt.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
