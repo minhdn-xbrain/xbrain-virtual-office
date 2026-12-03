@@ -508,7 +508,7 @@ export function GameHud() {
                     placeholder={
                       isMeetingChannel
                         ? 'Nhắn riêng trong Phòng họp A03...'
-                        : 'Nhắn với đồng nghiệp gần đây (~7m)...'
+                        : 'Nhắn với đồng nghiệp gần bạn (7m)...'
                     }
                     className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
                   />

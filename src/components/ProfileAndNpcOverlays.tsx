@@ -48,7 +48,7 @@ export function ZoneNavDropdown() {
 
   const activeLabel = currentZone
     ? ZONE_SHORT_LABELS_VI[currentZone.id]
-    : 'Chọn khu vực';
+    : 'Hành lang chính';
 
   return (
     <div ref={containerRef} className="relative">
@@ -426,13 +426,13 @@ export function CharacterProfileCard() {
         </button>
       </div>
 
-      <div className="mt-3 space-y-1 rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-xs text-slate-600">
+      <div className="mt-3 space-y-1.5 rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-xs text-slate-600">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-slate-500">Khu vực:</span>
-          <span className="font-semibold text-slate-800">{zoneLabel}</span>
+          <span className="shrink-0 whitespace-nowrap text-slate-500">Khu vực:</span>
+          <span className="truncate font-semibold text-slate-800">{zoneLabel}</span>
         </div>
         <div className="flex items-center justify-between gap-2">
-          <span className="text-slate-500">Hoạt động:</span>
+          <span className="shrink-0 whitespace-nowrap text-slate-500">Hoạt động:</span>
           <span className="truncate font-medium text-slate-800">
             {character.actionLabelVi ?? (character.sittingChairId ? 'Đang ngồi làm việc' : 'Đang hoạt động')}
           </span>

@@ -8,7 +8,7 @@ export function getChannelForZone(zoneId: ZoneId | null | undefined): ChatChanne
 }
 
 export function getChannelLabelVi(channel: ChatChannel): string {
-  return channel === 'meeting:A03' ? 'Kênh: Phòng họp A03' : 'Kênh: Gần đây (~7m)';
+  return channel === 'meeting:A03' ? 'Kênh: Phòng họp A03' : 'Kênh: Gần bạn (7m)';
 }
 
 export interface ChatRecipientContext {

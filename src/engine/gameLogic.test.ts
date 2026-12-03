@@ -1,12 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OFFICE_MAP_DATA } from '../map/officeMapData';
+import {
+  CENTRAL_SPINE_CORRIDOR,
+  OFFICE_CAPACITY_SUMMARY,
+  OFFICE_MAP_DATA,
+  VOXEL_SIZE,
+  WORKSPACE_POD_SPEC,
+} from '../map/officeMapData';
 import {
   circleIntersectsAABB,
   computeCameraRelativeMoveVector,
   computeIsometricMoveVector,
   findZoneAtPosition,
-  isOutsideCurvedCorner,
   PLAYER_RADIUS,
   resolveMovementWithCollision,
 } from './movement';
@@ -45,6 +50,7 @@ import {
 import {
   appendUniqueChatMessage,
   getChannelForZone,
+  getChannelLabelVi,
   PROXIMITY_CHAT_RADIUS_M,
   shouldDeliverChatMessage,
 } from './chatFilter';
@@ -58,8 +64,17 @@ import {
   selectBotGomokuMove,
 } from './gomoku';
 import { WORKING_STATUSES } from '../config/officeContent';
-import type { SnapSlotState } from '../types/game';
+import type { SnapSlotState, ZoneId } from '../types/game';
 import { MockNetworkAdapter } from '../network/MockNetworkAdapter';
+
+function isAlignedToGrid(value: number, grid: number): boolean {
+  const ratio = value / grid;
+  return Math.abs(ratio - Math.round(ratio)) < 1e-6;
+}
+
+// =============================================================================
+// 1. CORE ENGINE REGRESSION TESTS (12 ORIGINAL ARCHITECTURAL INVARIANTS)
+// =============================================================================
 
 test('isometric movement normalizes diagonal speed to unit length', () => {
   const cardinal = computeIsometricMoveVector({
@@ -97,52 +112,29 @@ test('spawn point is completely clear of all colliders and inside Reception (A01
   assert.equal(zone?.id, 'A01');
 });
 
-test('collision solver prevents walking through outer walls, curved NW facade, and furniture', () => {
-  // Attempt to walk straight through the West wall in Meeting Room (x = -9.0, inner face -8.75)
+test('collision solver prevents walking through outer walls and furniture', () => {
+  // Attempt to walk straight through the West exterior glass wall in A03 Meeting Room (x = -16.0, inner face -15.75)
   const clampedWest = resolveMovementWithCollision(
-    -8.0,
-    5.0,
+    -15.0,
+    7.5,
     -5.0,
     0,
     PLAYER_RADIUS,
     OFFICE_MAP_DATA,
   );
-  assert.ok(clampedWest.x >= -8.45, `Expected x >= -8.45, got ${clampedWest.x}`);
+  assert.ok(clampedWest.x >= -15.45, `Expected x >= -15.45, got ${clampedWest.x}`);
 
-  // Attempt to walk straight out through the curved NW exterior glass wall in Z06
-  // Center is (-3, -1), radius 6.0, wallThickness 0.25 -> max player dist = 6.0 - 0.25 - 0.34 = 5.41
-  const clampedCurve = resolveMovementWithCollision(
-    -6.0,
-    -4.0,
-    -3.0,
-    -3.0,
-    PLAYER_RADIUS,
-    OFFICE_MAP_DATA,
-  );
-  assert.equal(
-    isOutsideCurvedCorner(
-      clampedCurve.x,
-      clampedCurve.z,
-      PLAYER_RADIUS - 0.01,
-      OFFICE_MAP_DATA.curvedCorner,
-    ),
-    false,
-    `Player must stay inside curved NW facade, got (${clampedCurve.x.toFixed(2)}, ${clampedCurve.z.toFixed(2)})`,
-  );
-  // A* grid must mark points outside the curved NW arc as blocked
-  assert.equal(isPointBlocked(-8.5, -6.5, PLAYER_RADIUS, OFFICE_MAP_DATA), true);
-
-  // Attempt to walk through the conference table in Z04 Meeting Room (centered at -5.25, +5.0)
+  // Attempt to walk through the conference table in A03 Meeting Room (centered at -11.0, +7.5)
   const conferenceTableBox = OFFICE_MAP_DATA.colliders.find(
     (c) => c.id === 'col-prop-meeting-table',
   );
   assert.ok(conferenceTableBox, 'Conference table collider must exist');
 
   const blockedByTable = resolveMovementWithCollision(
-    -5.25,
-    3.65,
+    -11.0,
+    5.5,
     0,
-    2.0,
+    2.5,
     PLAYER_RADIUS,
     OFFICE_MAP_DATA,
   );
@@ -159,7 +151,7 @@ test('collision solver prevents walking through outer walls, curved NW facade, a
 });
 
 test('every chair has a valid, collision-free stand-up position', () => {
-  assert.ok(OFFICE_MAP_DATA.chairs.length >= 20, 'Office should have rich seating');
+  assert.ok(OFFICE_MAP_DATA.chairs.length >= 70, 'Scaled 60-person office must have >= 70 seats');
 
   for (const chair of OFFICE_MAP_DATA.chairs) {
     const standPos = computeSafeStandPosition(chair, OFFICE_MAP_DATA);
@@ -170,6 +162,11 @@ test('every chair has a valid, collision-free stand-up position', () => {
     assert.ok(
       standPos.z > -OFFICE_MAP_DATA.halfDepth && standPos.z < OFFICE_MAP_DATA.halfDepth,
       `Stand pos Z out of bounds for ${chair.id}`,
+    );
+    assert.equal(
+      isPointBlocked(standPos.x, standPos.z, PLAYER_RADIUS - 0.02, OFFICE_MAP_DATA),
+      false,
+      `Stand pos blocked for ${chair.id} at (${standPos.x.toFixed(2)}, ${standPos.z.toFixed(2)})`,
     );
   }
 });
@@ -231,11 +228,11 @@ test('MockNetworkAdapter manages local session, chair occupancy, and chat', asyn
   );
 
   assert.equal(adapter.getOnlineCount(), 1);
-  assert.equal(adapter.requestSitChair('chair-ws-r1-c1'), true);
-  assert.equal(occupiedSnapshot['chair-ws-r1-c1'], 'local-player');
+  assert.equal(adapter.requestSitChair('chair-p1-n-0'), true);
+  assert.equal(occupiedSnapshot['chair-p1-n-0'], 'local-player');
 
-  adapter.releaseChair('chair-ws-r1-c1');
-  assert.equal(occupiedSnapshot['chair-ws-r1-c1'], undefined);
+  adapter.releaseChair('chair-p1-n-0');
+  assert.equal(occupiedSnapshot['chair-p1-n-0'], undefined);
 
   const msg = adapter.sendChatMessage('Họp nhóm lúc 10h nhé!');
   assert.ok(msg);
@@ -250,12 +247,12 @@ test('camera mode cycles in exact order: isometric -> thirdPerson -> firstPerson
 
 test('orthographic and perspective matched framing math are exact inverses', () => {
   const viewportHeight = 900;
-  const orthoZoom = 48;
+  const orthoZoom = 38;
   const fov = 52;
   const dist = computeMatchedPerspectiveDistance(orthoZoom, viewportHeight, fov);
   const roundTripZoom = computeMatchedOrthoZoom(dist, viewportHeight, fov);
 
-  assert.ok(dist > 10 && dist < 35, `Expected realistic distance, got ${dist}`);
+  assert.ok(dist > 10 && dist < 45, `Expected realistic distance, got ${dist}`);
   assert.ok(Math.abs(roundTripZoom - orthoZoom) < 1e-6);
 });
 
@@ -294,10 +291,9 @@ test('camera-relative WASD follows rotated camera orientation and normalizes dia
 });
 
 test('wall sliding preserves tangential movement when walking diagonally into a wall', () => {
-  // Standing near West glazed wall in Meeting Room (x = -8.75 inner face), radius 0.34 -> safe x >= -8.41
-  // Move diagonally North-West (-1.2, -1.2): X must stop at wall, Z must keep sliding North!
-  const startX = -8.1;
-  const startZ = 5.6;
+  // Standing near West glazed wall in Meeting Room (x = -15.75 inner face), radius 0.34 -> safe x >= -15.41
+  const startX = -15.1;
+  const startZ = 8.0;
   const slid = resolveMovementWithCollision(
     startX,
     startZ,
@@ -307,7 +303,7 @@ test('wall sliding preserves tangential movement when walking diagonally into a 
     OFFICE_MAP_DATA,
   );
 
-  assert.ok(slid.x >= -8.45, `Must not penetrate West wall, got x=${slid.x}`);
+  assert.ok(slid.x >= -15.45, `Must not penetrate West wall, got x=${slid.x}`);
   assert.ok(
     slid.z < startZ - 0.95,
     `Must slide freely along wall on Z axis, start=${startZ}, got z=${slid.z}`,
@@ -318,15 +314,15 @@ test('third-person multi-ray camera collision pulls camera in front of solid wal
   const obstacles = buildCameraObstacleBoxes(OFFICE_MAP_DATA);
   assert.ok(obstacles.length > 0, 'Should collect solid wall & large furniture boxes');
 
-  // Target inside Meeting Room near West wall (x = -7.6, y = 1.32, z = 5.0),
-  // desired camera behind West wall at x = -12.0 (through wall at x = -8.875)
+  // Target inside Meeting Room near West wall (x = -14.5, y = 1.32, z = 7.5),
+  // desired camera behind West wall at x = -19.0 (through wall at x = -15.875)
   const blocked = resolveThirdPersonCameraDistance(
-    -7.6,
+    -14.5,
     1.32,
-    5.0,
-    -12.0,
+    7.5,
+    -19.0,
     2.4,
-    5.0,
+    7.5,
     obstacles,
   );
   assert.equal(blocked.obstructed, true);
@@ -335,12 +331,12 @@ test('third-person multi-ray camera collision pulls camera in front of solid wal
     `Camera should pull safely inside West wall, got dist=${blocked.distance}`,
   );
 
-  // Open sightline along the wide Z03 West circulation spine (x = 0.5) should NOT be obstructed
+  // Open sightline along the clear 2.0m Central Spine Corridor (x = -5.0) should NOT be obstructed
   const clear = resolveThirdPersonCameraDistance(
-    0.5,
+    -5.0,
     1.32,
-    -1.5,
-    0.5,
+    -3.0,
+    -5.0,
     2.4,
     2.0,
     obstacles,
@@ -349,7 +345,136 @@ test('third-person multi-ray camera collision pulls camera in front of solid wal
 });
 
 // =============================================================================
-// UPGRADE TEST SUITE — CATEGORIES A THROUGH J
+// 2. 60-PERSON SPACE SCALING & SPATIAL INTEGRITY VERIFICATION
+// =============================================================================
+
+test('SCALING.1 Office enforces 32m x 24m (768m²) footprint, exact 50 A02 desks, and 81 total seats', () => {
+  assert.equal(OFFICE_MAP_DATA.width, 32.0);
+  assert.equal(OFFICE_MAP_DATA.depth, 24.0);
+  assert.equal(OFFICE_CAPACITY_SUMMARY.totalAreaSqM, 768);
+
+  // Exact 50 dedicated desks & 50 workstation chairs in A02 Open Workspace
+  const a02Desks = OFFICE_MAP_DATA.desks.filter((d) => d.zoneId === 'A02');
+  const a02Chairs = OFFICE_MAP_DATA.chairs.filter((c) => c.zoneId === 'A02');
+  assert.equal(a02Desks.length, 50, 'A02 must have exactly 50 dedicated desks');
+  assert.equal(a02Chairs.length, 50, 'A02 must have exactly 50 workstation chairs');
+  assert.equal(OFFICE_CAPACITY_SUMMARY.a02DeskCount, 50);
+  assert.equal(OFFICE_CAPACITY_SUMMARY.a02ChairCount, 50);
+
+  // Total seats across A01..A06 = 81 (>= 70 and within ~75–82 capacity target)
+  assert.equal(OFFICE_MAP_DATA.chairs.length, 81);
+  assert.ok(OFFICE_MAP_DATA.chairs.length >= 70);
+  assert.equal(OFFICE_CAPACITY_SUMMARY.seatsByZone.A01, 3);
+  assert.equal(OFFICE_CAPACITY_SUMMARY.seatsByZone.A02, 50);
+  assert.equal(OFFICE_CAPACITY_SUMMARY.seatsByZone.A03, 12);
+  assert.equal(OFFICE_CAPACITY_SUMMARY.seatsByZone.A04, 8);
+  assert.equal(OFFICE_CAPACITY_SUMMARY.seatsByZone.A05, 4);
+  assert.equal(OFFICE_CAPACITY_SUMMARY.seatsByZone.A06, 4);
+
+  // Non-overlapping zone area partition + Central Spine = 768 m² exactly
+  let zoneAreaSum = 0;
+  for (let i = 0; i < OFFICE_MAP_DATA.zones.length; i += 1) {
+    const a = OFFICE_MAP_DATA.zones[i];
+    zoneAreaSum += (a.maxX - a.minX) * (a.maxZ - a.minZ);
+    for (let j = i + 1; j < OFFICE_MAP_DATA.zones.length; j += 1) {
+      const b = OFFICE_MAP_DATA.zones[j];
+      const overlapX = Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX);
+      const overlapZ = Math.min(a.maxZ, b.maxZ) - Math.max(a.minZ, b.minZ);
+      assert.ok(
+        overlapX <= 1e-6 || overlapZ <= 1e-6,
+        `Zones ${a.id} and ${b.id} must not overlap`,
+      );
+    }
+  }
+  const spineArea =
+    (CENTRAL_SPINE_CORRIDOR.maxX - CENTRAL_SPINE_CORRIDOR.minX) *
+    (CENTRAL_SPINE_CORRIDOR.maxZ - CENTRAL_SPINE_CORRIDOR.minZ);
+  assert.equal(CENTRAL_SPINE_CORRIDOR.width, 2.0);
+  assert.equal(zoneAreaSum + spineArea, 768);
+
+  // Ergonomic aisle checks: desk-to-desk aisle >= 2.25m, chair-back aisle >= 2.0m
+  const deskToDeskAisle = WORKSPACE_POD_SPEC.rowPitchZ - WORKSPACE_POD_SPEC.podDepth;
+  assert.ok(
+    deskToDeskAisle >= 2.25,
+    `Expected desk-to-desk aisle >= 2.25m, got ${deskToDeskAisle}`,
+  );
+  assert.ok(WORKSPACE_POD_SPEC.colGapX >= 2.0, 'Pod column cross-aisle must be >= 2.0m');
+});
+
+test('SCALING.2 Every wall, desk, chair, prop, and zone anchor aligns cleanly to the 0.125m voxel grid and stays in bounds', () => {
+  const halfW = OFFICE_MAP_DATA.halfWidth;
+  const halfD = OFFICE_MAP_DATA.halfDepth;
+
+  for (const wall of OFFICE_MAP_DATA.walls) {
+    assert.ok(isAlignedToGrid(wall.x, VOXEL_SIZE / 2), `Wall ${wall.id} X misaligned: ${wall.x}`);
+    assert.ok(isAlignedToGrid(wall.z, VOXEL_SIZE / 2), `Wall ${wall.id} Z misaligned: ${wall.z}`);
+    assert.ok(wall.x - wall.width / 2 >= -halfW - 1e-6 && wall.x + wall.width / 2 <= halfW + 1e-6);
+    assert.ok(wall.z - wall.depth / 2 >= -halfD - 1e-6 && wall.z + wall.depth / 2 <= halfD + 1e-6);
+  }
+
+  for (const desk of OFFICE_MAP_DATA.desks) {
+    assert.ok(isAlignedToGrid(desk.x, VOXEL_SIZE / 2), `Desk ${desk.id} X misaligned: ${desk.x}`);
+    assert.ok(isAlignedToGrid(desk.z, VOXEL_SIZE / 2), `Desk ${desk.id} Z misaligned: ${desk.z}`);
+    assert.ok(isAlignedToGrid(desk.width, VOXEL_SIZE), `Desk ${desk.id} width misaligned`);
+    assert.ok(isAlignedToGrid(desk.depth, VOXEL_SIZE), `Desk ${desk.id} depth misaligned`);
+  }
+
+  for (const chair of OFFICE_MAP_DATA.chairs) {
+    assert.ok(
+      isAlignedToGrid(chair.x, VOXEL_SIZE / 2),
+      `Chair ${chair.id} X misaligned: ${chair.x}`,
+    );
+    assert.ok(
+      isAlignedToGrid(chair.z, VOXEL_SIZE / 2),
+      `Chair ${chair.id} Z misaligned: ${chair.z}`,
+    );
+    assert.ok(chair.x > -halfW && chair.x < halfW);
+    assert.ok(chair.z > -halfD && chair.z < halfD);
+  }
+
+  for (const prop of OFFICE_MAP_DATA.props) {
+    assert.ok(isAlignedToGrid(prop.x, VOXEL_SIZE / 2), `Prop ${prop.id} X misaligned: ${prop.x}`);
+    assert.ok(isAlignedToGrid(prop.z, VOXEL_SIZE / 2), `Prop ${prop.id} Z misaligned: ${prop.z}`);
+  }
+
+  // Zero AABB overlap between any two solid desks or collidable furniture props
+  const furnitureBoxes = OFFICE_MAP_DATA.colliders.filter(
+    (c) => c.id.startsWith('col-desk-') || c.id.startsWith('col-prop-'),
+  );
+  for (let i = 0; i < furnitureBoxes.length; i += 1) {
+    const a = furnitureBoxes[i];
+    for (let j = i + 1; j < furnitureBoxes.length; j += 1) {
+      const b = furnitureBoxes[j];
+      const ox = Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX);
+      const oz = Math.min(a.maxZ, b.maxZ) - Math.max(a.minZ, b.minZ);
+      assert.ok(
+        ox <= 1e-4 || oz <= 1e-4,
+        `Solid furniture overlap detected between ${a.id} and ${b.id} (${ox.toFixed(3)}m x ${oz.toFixed(3)}m)`,
+      );
+    }
+  }
+});
+
+test('SCALING.3 All 6 zone anchors are connected pairwise via collision-free A* routes', () => {
+  const a01 = OFFICE_MAP_DATA.zoneAnchors.find((a) => a.zoneId === 'A01')!;
+  const targetZones: ZoneId[] = ['A02', 'A03', 'A04', 'A05', 'A06'];
+
+  for (const zId of targetZones) {
+    const anchor = OFFICE_MAP_DATA.zoneAnchors.find((a) => a.zoneId === zId)!;
+    const path = findWalkablePath(a01.x, a01.z, anchor.x, anchor.z, OFFICE_MAP_DATA);
+    assert.ok(path.length > 0, `A* must find a walkable route from A01 to ${zId}`);
+    for (const wp of path) {
+      assert.equal(
+        isPointBlocked(wp.x, wp.z, PLAYER_RADIUS - 0.02, OFFICE_MAP_DATA),
+        false,
+        `Route A01->${zId} waypoint (${wp.x.toFixed(2)}, ${wp.z.toFixed(2)}) intersects obstacle`,
+      );
+    }
+  }
+});
+
+// =============================================================================
+// 3. UPGRADE TEST SUITE — FEATURE CATEGORIES A THROUGH J
 // =============================================================================
 
 function createTestSlotStates(): Record<string, SnapSlotState> {
@@ -400,10 +525,11 @@ test('A.1 E-key resolver enforces modal/chat locks and safe undefined key normal
   assert.equal(normalizeKeySafe(undefined), null);
   assert.equal(normalizeKeySafe('E'), 'e');
 
+  const ann = OFFICE_MAP_DATA.interactables.find((i) => i.kind === 'announcement-board')!;
   const lockedByModal = resolveContextualInteraction(
     buildResolverCtx({
-      playerX: 7.4,
-      playerZ: 5.1,
+      playerX: ann.x - 0.5,
+      playerZ: ann.z,
       activeModal: 'announcements',
     }),
   );
@@ -411,8 +537,8 @@ test('A.1 E-key resolver enforces modal/chat locks and safe undefined key normal
 
   const lockedByChat = resolveContextualInteraction(
     buildResolverCtx({
-      playerX: 7.4,
-      playerZ: 5.1,
+      playerX: ann.x - 0.5,
+      playerZ: ann.z,
       chatOpen: true,
     }),
   );
@@ -420,14 +546,22 @@ test('A.1 E-key resolver enforces modal/chat locks and safe undefined key normal
 });
 
 test('A.2 E-key resolver prioritizes StandFromChair > Place > Pickup > Functional > Chair', () => {
+  const p1LaptopSlot = OFFICE_MAP_DATA.snapSlots.find((s) => s.slotId === 'slot-a02-p1-laptop')!;
+  const a03LaptopSlot = OFFICE_MAP_DATA.snapSlots.find(
+    (s) => s.slotId === 'slot-a03-meeting-laptop',
+  )!;
+  const coffeeMachine = OFFICE_MAP_DATA.interactables.find((i) => i.kind === 'coffee-machine')!;
+  const annBoard = OFFICE_MAP_DATA.interactables.find((i) => i.kind === 'announcement-board')!;
+  const gomokuTable = OFFICE_MAP_DATA.interactables.find((i) => i.kind === 'gomoku-table')!;
+
   // Priority 2: Sitting always wins even near laptop slot
   const standRes = resolveContextualInteraction(
     buildResolverCtx({
-      playerX: 2.625,
-      playerZ: 2.775,
-      sittingChairId: 'chair-ws-r3-c1',
+      playerX: p1LaptopSlot.position.x,
+      playerZ: p1LaptopSlot.position.z + 0.5,
+      sittingChairId: 'chair-p1-s-2',
       heldItem: 'laptop',
-      occupiedChairIds: new Set(['chair-ws-r3-c1']),
+      occupiedChairIds: new Set(['chair-p1-s-2']),
     }),
   );
   assert.equal(standRes?.type, 'StandFromChair');
@@ -436,8 +570,8 @@ test('A.2 E-key resolver prioritizes StandFromChair > Place > Pickup > Functiona
   // Priority 3: Holding laptop near A03 meeting laptop slot -> PlaceLaptop
   const placeRes = resolveContextualInteraction(
     buildResolverCtx({
-      playerX: -4.4,
-      playerZ: 3.9,
+      playerX: a03LaptopSlot.position.x,
+      playerZ: a03LaptopSlot.position.z - 0.9,
       heldItem: 'laptop',
     }),
   );
@@ -447,8 +581,8 @@ test('A.2 E-key resolver prioritizes StandFromChair > Place > Pickup > Functiona
   // Priority 4: Empty-handed near A02 laptop desk -> PickUpLaptop (beats chair sit)
   const pickupRes = resolveContextualInteraction(
     buildResolverCtx({
-      playerX: 2.625,
-      playerZ: 2.85,
+      playerX: p1LaptopSlot.position.x,
+      playerZ: p1LaptopSlot.position.z + 0.65,
     }),
   );
   assert.equal(pickupRes?.type, 'PickUpLaptop');
@@ -456,8 +590,8 @@ test('A.2 E-key resolver prioritizes StandFromChair > Place > Pickup > Functiona
   // Priority 4: Empty-handed near A04 coffee machine -> UseCoffeeMachine
   const coffeeRes = resolveContextualInteraction(
     buildResolverCtx({
-      playerX: -4.25,
-      playerZ: 0.35,
+      playerX: coffeeMachine.x,
+      playerZ: coffeeMachine.z + 1.2,
     }),
   );
   assert.equal(coffeeRes?.type, 'UseCoffeeMachine');
@@ -465,16 +599,16 @@ test('A.2 E-key resolver prioritizes StandFromChair > Place > Pickup > Functiona
   // Priority 5: Announcement board A01 & Gomoku table A06
   const annRes = resolveContextualInteraction(
     buildResolverCtx({
-      playerX: 7.5,
-      playerZ: 5.15,
+      playerX: annBoard.x - 1.0,
+      playerZ: annBoard.z,
     }),
   );
   assert.equal(annRes?.type, 'OpenAnnouncementBoard');
 
   const gomokuRes = resolveContextualInteraction(
     buildResolverCtx({
-      playerX: -3.2,
-      playerZ: -2.6,
+      playerX: gomokuTable.x,
+      playerZ: gomokuTable.z - 1.25,
     }),
   );
   assert.equal(gomokuRes?.type, 'OpenGomokuGame');
@@ -484,11 +618,11 @@ test('A.2 E-key resolver prioritizes StandFromChair > Place > Pickup > Functiona
 test('B.1 Snap-to-slot pickup, validation, and placement work atomically without duplication', () => {
   const initial = createTestSlotStates();
 
-  // Pick up laptop from A02 desk
-  const pick = applySnapSlotPickup('slot-a02-desk-laptop', null, initial);
+  // Pick up laptop from A02 Pod 1 desk
+  const pick = applySnapSlotPickup('slot-a02-p1-laptop', null, initial);
   assert.equal(pick.success, true);
   assert.equal(pick.nextHeldItem, 'laptop');
-  assert.equal(pick.nextSlotStates['slot-a02-desk-laptop'].currentItem, null);
+  assert.equal(pick.nextSlotStates['slot-a02-p1-laptop'].currentItem, null);
 
   // Reject placing laptop into coffee-only slot
   const coffeeOnlySlot = OFFICE_MAP_DATA.snapSlots.find(
@@ -532,12 +666,13 @@ test('B.1 Snap-to-slot pickup, validation, and placement work atomically without
 });
 
 // --- Category C: Lighting & Smart Ceiling ---
-test('C.1 Ceiling visibility toggles by camera mode and lighting presets are distinct', () => {
+test('C.1 Ceiling visibility toggles by camera mode and 3 lighting presets behave distinctly', () => {
   assert.equal(isCeilingVisibleForCameraMode('isometric'), false);
   assert.equal(isCeilingVisibleForCameraMode('thirdPerson'), true);
   assert.equal(isCeilingVisibleForCameraMode('firstPerson'), true);
 
   assert.notEqual(LIGHTING_PRESETS.day.backgroundColor, LIGHTING_PRESETS.overtime.backgroundColor);
+  assert.notEqual(LIGHTING_PRESETS.sunset.keyColor, LIGHTING_PRESETS.day.keyColor);
   assert.ok(
     LIGHTING_PRESETS.overtime.ceilingLightEmissiveIntensity >
       LIGHTING_PRESETS.day.ceilingLightEmissiveIntensity,
@@ -549,23 +684,14 @@ test('C.1 Ceiling visibility toggles by camera mode and lighting presets are dis
   assert.equal(isDeskLampIlluminated(false, 'overtime', true), false);
   assert.equal(isDeskLampIlluminated(true, 'day', true), true);
 
-  // Monitor glow activates ONLY when actively seated at a workstation (powered off by default)
+  // Monitor glows actively when worker is seated OR softly lit during Overtime mode
   assert.equal(isMonitorActivelyGlowing(true, 'day'), true);
   assert.equal(isMonitorActivelyGlowing(false, 'day'), false);
-  assert.equal(isMonitorActivelyGlowing(false, 'overtime'), false);
+  assert.equal(isMonitorActivelyGlowing(false, 'overtime'), true);
 });
 
-// --- Category D: Real-office 18x14 dimensions, 2 Z06 columns, chair preservation ---
-test('D.1 Office enforces 18x14 real-office footprint, curved NW facade, 2 Z06 columns, and bounded chair offsets', () => {
-  assert.equal(OFFICE_MAP_DATA.width, 18);
-  assert.equal(OFFICE_MAP_DATA.depth, 14);
-  assert.equal(OFFICE_MAP_DATA.chairs.length, 38);
-  assert.ok(OFFICE_MAP_DATA.curvedCorner, 'Curved NW corner spec must be defined');
-  assert.equal(OFFICE_MAP_DATA.curvedCorner.quadrant, 'NW');
-
-  const columns = OFFICE_MAP_DATA.walls.filter((w) => w.kind === 'column');
-  assert.equal(columns.length, 2, 'Z06 must have exactly 2 diagonal structural columns');
-
+// --- Category D: Bounded chair micro-animation & workstation typing ---
+test('D.1 Chair micro-animations remain strictly bounded and workstation typing detection is accurate', () => {
   const occupiedOffset = computeChairAnimationOffset(true, 1.5, 0.5);
   assert.ok(Math.abs(occupiedOffset.localBackSlide) <= 0.08 + 1e-6);
   assert.ok(Math.abs(occupiedOffset.localYawOffset) <= (8 * Math.PI) / 180 + 1e-6);
@@ -574,7 +700,7 @@ test('D.1 Office enforces 18x14 real-office footprint, curved NW facade, 2 Z06 c
   assert.equal(emptyOffset.localBackSlide, 0);
   assert.equal(emptyOffset.localYawOffset, 0);
 
-  const wsChair = OFFICE_MAP_DATA.chairs.find((c) => c.id === 'chair-ws-r1-c1')!;
+  const wsChair = OFFICE_MAP_DATA.chairs.find((c) => c.id === 'chair-p1-n-0')!;
   const cafeChair = OFFICE_MAP_DATA.chairs.find((c) => c.id === 'chair-cafe-1')!;
   const slots = createTestSlotStates();
   assert.equal(isWorkstationChair(wsChair, slots), true);
@@ -592,8 +718,8 @@ test('E.1 All 4 working statuses have distinct colors and adapter syncs profile 
     nickname: 'Lan',
     avatarPresetId: 'designer',
     clothingColorId: 'sage',
-    spawnX: -7.2,
-    spawnZ: 5.8,
+    spawnX: OFFICE_MAP_DATA.spawnPoint.x,
+    spawnZ: OFFICE_MAP_DATA.spawnPoint.z,
     spawnYaw: 0,
     workingStatus: 'available',
     hasGlasses: false,
@@ -610,7 +736,7 @@ test('E.1 All 4 working statuses have distinct colors and adapter syncs profile 
 });
 
 // --- Category F: Quick Zone Navigation & Map Validation ---
-test('F.1 All 6 zone anchors are collision-free inside their zones and office map passes validation', () => {
+test('F.1 All 6 zone anchors are collision-free inside their zones and scaled office map passes validation', () => {
   assert.equal(OFFICE_MAP_DATA.zoneAnchors.length, 6);
   for (const anchor of OFFICE_MAP_DATA.zoneAnchors) {
     assert.equal(
@@ -627,14 +753,14 @@ test('F.1 All 6 zone anchors are collision-free inside their zones and office ma
 });
 
 // --- Category G: NPC System & supportsDemoNPCs flag ---
-test('G.1 Demo NPCs spawn only when supportsDemoNPCs=true and respect chair reservations', async () => {
+test('G.1 Demo NPCs spawn only when supportsDemoNPCs=true, respect chair reservations, and stay in bounds', async () => {
   const realLikeAdapter = new MockNetworkAdapter({ supportsDemoNPCs: false });
   await realLikeAdapter.connect({
     nickname: 'Tester',
     avatarPresetId: 'coder',
     clothingColorId: 'navy',
-    spawnX: -7.2,
-    spawnZ: 5.8,
+    spawnX: OFFICE_MAP_DATA.spawnPoint.x,
+    spawnZ: OFFICE_MAP_DATA.spawnPoint.z,
     spawnYaw: 0,
   });
   assert.equal(realLikeAdapter.supportsDemoNPCs, false);
@@ -657,8 +783,8 @@ test('G.1 Demo NPCs spawn only when supportsDemoNPCs=true and respect chair rese
     ['An', 'Huy', 'Linh', 'Minh'],
   );
 
-  // Local player cannot steal a chair occupied by an NPC (Minh sits on chair-ws-r2-c2)
-  assert.equal(demoAdapter.requestSitChair('chair-ws-r2-c2'), false);
+  // Local player cannot steal a chair occupied by an NPC (Minh sits on chair-p3-s-2)
+  assert.equal(demoAdapter.requestSitChair('chair-p3-s-2'), false);
   // Advance simulation safely across full dwell + walking transitions
   for (let i = 0; i < 240; i += 1) {
     demoAdapter.tickSimulation(0.1);
@@ -671,11 +797,6 @@ test('G.1 Demo NPCs spawn only when supportsDemoNPCs=true and respect chair rese
     assert.ok(
       n.z >= -OFFICE_MAP_DATA.halfDepth && n.z <= OFFICE_MAP_DATA.halfDepth,
       `NPC ${n.nickname} Z stayed in bounds`,
-    );
-    assert.equal(
-      isOutsideCurvedCorner(n.x, n.z, 0.1, OFFICE_MAP_DATA.curvedCorner),
-      false,
-      `NPC ${n.nickname} stayed inside curved NW corner`,
     );
   }
 });
@@ -695,16 +816,18 @@ test('H.1 A* pathfinding routes between A01 and A03 cleanly and finds safe appro
     );
   }
 
-  const approach = findSafeApproachPoint(6.85, 5.5, 7.25, 5.75, OFFICE_MAP_DATA);
-  assert.ok(approach, 'Must find safe approach point near NPC');
+  const approach = findSafeApproachPoint(13.75, 8.75, 12.0, 9.5, OFFICE_MAP_DATA);
+  assert.ok(approach, 'Must find safe approach point near NPC An');
   assert.equal(isPointBlocked(approach.x, approach.z, PLAYER_RADIUS, OFFICE_MAP_DATA), false);
 });
 
 // --- Category I: Chat Filtering & Private A03 Meeting Channel ---
-test('I.1 Chat enforces ~7m proximity filtering, private meeting:A03 isolation, and deduplication', () => {
+test('I.1 Chat enforces ~7m proximity filtering, private meeting:A03 isolation, channel labels, and deduplication', () => {
   assert.equal(getChannelForZone('A03'), 'meeting:A03');
   assert.equal(getChannelForZone('A01'), 'proximity');
   assert.equal(getChannelForZone(null), 'proximity');
+  assert.equal(getChannelLabelVi('proximity'), 'Kênh: Gần bạn (7m)');
+  assert.equal(getChannelLabelVi('meeting:A03'), 'Kênh: Phòng họp A03');
 
   // Near message within 7m delivers
   const nearMsg = {
@@ -714,14 +837,14 @@ test('I.1 Chat enforces ~7m proximity filtering, private meeting:A03 isolation, 
     text: 'Chào buổi sáng!',
     timestamp: 1000,
     channel: 'proximity' as const,
-    senderX: -6.0,
-    senderZ: 5.5,
+    senderX: 13.75,
+    senderZ: 8.75,
   };
   assert.equal(
     shouldDeliverChatMessage(nearMsg, {
       playerId: 'local-player',
-      x: -7.2,
-      z: 5.8,
+      x: 12.0,
+      z: 9.5,
       zoneId: 'A01',
       activeChannel: 'proximity',
     }),
@@ -732,15 +855,15 @@ test('I.1 Chat enforces ~7m proximity filtering, private meeting:A03 isolation, 
   const farMsg = {
     ...nearMsg,
     id: 'm-far',
-    senderX: 8.0,
-    senderZ: -6.0,
+    senderX: -12.0,
+    senderZ: -9.0,
   };
-  assert.ok(Math.hypot(8.0 - -7.2, -6.0 - 5.8) > PROXIMITY_CHAT_RADIUS_M);
+  assert.ok(Math.hypot(-12.0 - 12.0, -9.0 - 9.5) > PROXIMITY_CHAT_RADIUS_M);
   assert.equal(
     shouldDeliverChatMessage(farMsg, {
       playerId: 'local-player',
-      x: -7.2,
-      z: 5.8,
+      x: 12.0,
+      z: 9.5,
       zoneId: 'A01',
       activeChannel: 'proximity',
     }),
@@ -755,14 +878,14 @@ test('I.1 Chat enforces ~7m proximity filtering, private meeting:A03 isolation, 
     text: 'Bắt đầu họp Sprint 14 nhé',
     timestamp: 2000,
     channel: 'meeting:A03' as const,
-    senderX: -8.2,
-    senderZ: -4.25,
+    senderX: -11.0,
+    senderZ: 8.625,
   };
   assert.equal(
     shouldDeliverChatMessage(meetingMsg, {
       playerId: 'local-player',
-      x: -6.1,
-      z: -3.2,
+      x: -7.0,
+      z: 6.5,
       zoneId: 'A03',
       activeChannel: 'meeting:A03',
     }),
@@ -771,8 +894,8 @@ test('I.1 Chat enforces ~7m proximity filtering, private meeting:A03 isolation, 
   assert.equal(
     shouldDeliverChatMessage(meetingMsg, {
       playerId: 'local-player',
-      x: -6.2,
-      z: 0.65,
+      x: -9.5,
+      z: -2.75,
       zoneId: 'A04',
       activeChannel: 'proximity',
     }),
@@ -857,4 +980,3 @@ test('J.2 Gomoku tactical heuristic bot takes immediate wins and blocks immediat
   const blockMove = selectBotGomokuMove(blockThreat, 2);
   assert.deepEqual(blockMove, { row: 5, col: 4 });
 });
-

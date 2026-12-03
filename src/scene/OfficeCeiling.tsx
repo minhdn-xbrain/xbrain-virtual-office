@@ -13,13 +13,11 @@ import { OFFICE_PALETTE } from './voxelMaterials';
 export const CEILING_BASE_Y = 3.0;
 
 /**
- * Smart Real-Office Exposed Matte Charcoal Ceiling (#202124):
- * - Automatically hidden in Isometric mode for clean dollhouse cutaway
+ * Smart Modular Voxel Ceiling dynamically sized to OFFICE_MAP_DATA (32m x 24m):
+ * - Hidden in Isometric mode for clean dollhouse cutaway
  * - Visible in Third-Person & First-Person modes without roof clipping
- * - Clipped precisely to the 18m x 14m curved NW footprint
- * - Features exposed RED fire-service / sprinkler piping, dark HVAC ductwork,
- *   large rectangular luminous white ceiling light panels (A20, bright in overtime),
- *   and square white cassette AC units (A21)
+ * - All beams, HVAC ducts, red sprinkler piping, luminous office light panels,
+ *   and recessed cassette AC units are batched via VoxelInstancedGroup
  */
 export function OfficeCeiling() {
   const cameraMode = useGameStore((s) => s.cameraMode);
@@ -43,7 +41,7 @@ export function OfficeCeiling() {
     }
   });
 
-  // Curved matte-charcoal ceiling deck clipped cleanly to the curved NW footprint
+  // Ceiling slab clipped dynamically to OFFICE_MAP_DATA footprint
   const ceilingDeckGeo = useMemo(() => {
     const shape = createOfficeFootprintShape(0.02);
     return new THREE.ShapeGeometry(shape, 24);
@@ -61,67 +59,63 @@ export function OfficeCeiling() {
     const lights: VoxelBoxSpec[] = [];
     const cassettes: VoxelBoxSpec[] = [];
 
+    const hw = OFFICE_MAP_DATA.halfWidth;
+    const hd = OFFICE_MAP_DATA.halfDepth;
     const cc = OFFICE_MAP_DATA.curvedCorner;
-    const insideCeiling = (x: number, z: number, margin = 0.35) =>
+    const insideCeiling = (x: number, z: number, margin = 0.45) =>
+      Math.abs(x) <= hw - margin &&
+      Math.abs(z) <= hd - margin &&
       !isOutsideCurvedCorner(x, z, margin, cc);
 
-    // 1. Dark structural ceiling ribs & exposed rectangular HVAC ventilation ductwork (#282C30)
-    // Main North-South HVAC trunk along workspace spine & East wing
-    ducts.push({
-      pos: [0.5, CEILING_BASE_Y - 0.07, 0.0],
-      scale: [0.42, 0.14, 13.2],
-      color: '#2d3138',
-    });
-    ducts.push({
-      pos: [5.5, CEILING_BASE_Y - 0.07, -1.0],
-      scale: [0.38, 0.14, 11.4],
-      color: '#2d3138',
-    });
-    // Cross branches into Z06, Z05 Pantry, and Z04 Meeting Room
-    ducts.push({
-      pos: [-2.25, CEILING_BASE_Y - 0.07, -3.5],
-      scale: [5.2, 0.12, 0.32],
-      color: '#2d3138',
-    });
-    ducts.push({
-      pos: [-4.25, CEILING_BASE_Y - 0.07, 1.0],
-      scale: [8.4, 0.12, 0.32],
-      color: '#2d3138',
-    });
-    ducts.push({
-      pos: [-4.25, CEILING_BASE_Y - 0.07, 5.0],
-      scale: [8.4, 0.12, 0.32],
-      color: '#2d3138',
-    });
-
-    // Subtle dark structural ceiling beams on a 3.5m grid (clipped to curve)
-    for (const bx of [-5.0, -1.0, 3.0, 7.0]) {
-      for (let bz = -6.0; bz <= 6.0; bz += 2.0) {
-        if (!insideCeiling(bx, bz, 0.5)) continue;
-        ducts.push({
-          pos: [bx, CEILING_BASE_Y - 0.02, bz],
-          scale: [0.14, 0.08, 2.0],
-          color: '#191b1e',
-        });
-      }
+    // 1. Modular structural ceiling beam grid across full WORLD_WIDTH x WORLD_DEPTH
+    const beamStepX = 4.0;
+    const beamStepZ = 4.0;
+    for (let bx = -hw + beamStepX; bx <= hw - beamStepX; bx += beamStepX) {
+      ducts.push({
+        pos: [bx, CEILING_BASE_Y - 0.03, 0],
+        scale: [0.16, 0.1, OFFICE_MAP_DATA.depth - 0.5],
+        color: '#191b1e',
+      });
+    }
+    for (let bz = -hd + beamStepZ; bz <= hd - beamStepZ; bz += beamStepZ) {
+      ducts.push({
+        pos: [0, CEILING_BASE_Y - 0.03, bz],
+        scale: [OFFICE_MAP_DATA.width - 0.5, 0.1, 0.16],
+        color: '#191b1e',
+      });
     }
 
-    // 2. Signature EXPOSED RED FIRE-SERVICE / SPRINKLER PIPES (#C8342E)
-    // Main red header pipe running North-South along X = -0.35
+    // 2. Exposed rectangular dark HVAC ventilation trunks running across West & East wings
+    for (const trunkX of [-11.0, -5.0, 5.75]) {
+      if (!insideCeiling(trunkX, 0, 0.8)) continue;
+      ducts.push({
+        pos: [trunkX, CEILING_BASE_Y - 0.08, 0],
+        scale: [0.44, 0.14, OFFICE_MAP_DATA.depth - 1.2],
+        color: '#2d3138',
+      });
+    }
+    for (const branchZ of [-8.75, -3.75, 1.25, 7.5]) {
+      ducts.push({
+        pos: [0, CEILING_BASE_Y - 0.08, branchZ],
+        scale: [OFFICE_MAP_DATA.width - 1.6, 0.12, 0.3],
+        color: '#2d3138',
+      });
+    }
+
+    // 3. Exposed RED fire-service / sprinkler pipes spanning full ceiling
     redPipes.push({
-      pos: [-0.35, CEILING_BASE_Y - 0.16, 0.0],
-      scale: [0.065, 0.065, 13.4],
+      pos: [-5.4, CEILING_BASE_Y - 0.16, 0],
+      scale: [0.065, 0.065, OFFICE_MAP_DATA.depth - 0.8],
       color: OFFICE_PALETTE.sprinklerRed,
     });
-    // East-West red sprinkler branches across Z03 Workspace & Z01 Reception
-    for (const rz of [-5.25, -2.5, 0.25, 3.0, 5.5]) {
+    for (let rz = -hd + 2.5; rz <= hd - 2.5; rz += 4.75) {
       redPipes.push({
-        pos: [4.2, CEILING_BASE_Y - 0.16, rz],
-        scale: [8.8, 0.048, 0.048],
+        pos: [0, CEILING_BASE_Y - 0.16, rz],
+        scale: [OFFICE_MAP_DATA.width - 1.0, 0.048, 0.048],
         color: OFFICE_PALETTE.sprinklerRed,
       });
-      // Vertical sprinkler nozzle drops
-      for (const sx of [1.8, 4.6, 7.2]) {
+      for (let sx = -hw + 3.0; sx <= hw - 3.0; sx += 5.0) {
+        if (!insideCeiling(sx, rz, 0.6)) continue;
         redPipes.push({
           pos: [sx, CEILING_BASE_Y - 0.21, rz],
           scale: [0.04, 0.08, 0.04],
@@ -129,82 +123,51 @@ export function OfficeCeiling() {
         });
       }
     }
-    // Western red sprinkler branches into Z06, Z05 Pantry, and Z04 Meeting Room
-    redPipes.push({
-      pos: [-3.1, CEILING_BASE_Y - 0.16, -2.75],
-      scale: [5.4, 0.048, 0.048],
-      color: OFFICE_PALETTE.sprinklerRed,
-    });
-    redPipes.push({
-      pos: [-4.5, CEILING_BASE_Y - 0.16, 1.25],
-      scale: [8.2, 0.048, 0.048],
-      color: OFFICE_PALETTE.sprinklerRed,
-    });
-    redPipes.push({
-      pos: [-4.5, CEILING_BASE_Y - 0.16, 4.85],
-      scale: [8.2, 0.048, 0.048],
-      color: OFFICE_PALETTE.sprinklerRed,
-    });
 
-    // 3. Large Rectangular Luminous White Ceiling Light Panels (A20)
-    const panelSpecs: Array<[number, number, number, number]> = [
-      // Z03 Open Workspace (8 crisp rectangular panels aligned over the 4 desk banks)
-      [2.8, -5.125, 2.2, 0.65],
-      [6.4, -5.125, 2.2, 0.65],
-      [2.8, -2.75, 2.2, 0.65],
-      [6.4, -2.75, 2.2, 0.65],
-      [2.8, -0.375, 2.2, 0.65],
-      [6.4, -0.375, 2.2, 0.65],
-      [2.8, 2.0, 2.2, 0.65],
-      [6.4, 2.0, 2.2, 0.65],
-      // Z01 Reception
-      [5.25, 5.25, 2.4, 0.65],
-      // Z04 Meeting Room
-      [-5.25, 5.0, 2.6, 0.7],
-      // Z05 Pantry
-      [-5.25, 1.0, 2.4, 0.65],
-      // Z06 Private Office & Lounge (inside curved boundary)
-      [-4.25, -4.5, 2.0, 0.62],
-      [-4.5, -2.25, 2.0, 0.62],
-    ];
-
-    for (const [lx, lz, lw, ld] of panelSpecs) {
-      if (!insideCeiling(lx, lz, 0.8)) continue;
-      // Slim dark aluminum suspension housing
-      ducts.push({
-        pos: [lx, CEILING_BASE_Y - 0.08, lz],
-        scale: [lw + 0.1, 0.06, ld + 0.1],
-        color: '#2c3036',
-      });
-      // Luminous white diffuser panel face
-      lights.push({
-        pos: [lx, CEILING_BASE_Y - 0.115, lz],
-        scale: [lw, 0.03, ld],
-        color: '#ffffff',
-      });
+    // 4. Modular Luminous White Ceiling Light Panel Array spanning full 32m x 24m ceiling
+    const lightXs = [-13.0, -8.5, -1.5, 3.75, 8.25, 12.75];
+    const lightZs = [-8.75, -3.75, 1.25, 7.5];
+    for (const lx of lightXs) {
+      for (const lz of lightZs) {
+        if (!insideCeiling(lx, lz, 1.0)) continue;
+        const lw = 2.1;
+        const ld = 0.62;
+        ducts.push({
+          pos: [lx, CEILING_BASE_Y - 0.08, lz],
+          scale: [lw + 0.1, 0.06, ld + 0.1],
+          color: '#2c3036',
+        });
+        lights.push({
+          pos: [lx, CEILING_BASE_Y - 0.115, lz],
+          scale: [lw, 0.03, ld],
+          color: '#ffffff',
+        });
+      }
     }
 
-    // 4. Square Ceiling-Mounted Cassette AC Units (A21) in Z06 and Z03
+    // 5. Recessed Square White Cassette AC Units distributed across zones
     const acPositions: Array<[number, number]> = [
-      [-3.5, -3.25], // Z06 Private Office / Lounge
-      [4.625, -1.5], // Z03 Open Workspace center
-      [-2.75, 4.75], // Z04 Meeting Room
+      [-11.0, -8.5], // A05 Manager Office
+      [-11.0, -1.0], // A04 Coffee Corner
+      [-11.0, 7.5], // A03 Meeting Room
+      [1.125, -6.25], // A02 Workspace West-North
+      [10.375, -6.25], // A02 Workspace East-North
+      [5.75, -1.25], // A02 Workspace Center
+      [1.0, 8.5], // A06 Social Zone
+      [10.5, 8.5], // A01 Reception
     ];
     for (const [ax, az] of acPositions) {
-      if (!insideCeiling(ax, az, 0.6)) continue;
-      // Outer white cassette housing (0.85m x 0.85m)
+      if (!insideCeiling(ax, az, 0.8)) continue;
       cassettes.push({
         pos: [ax, CEILING_BASE_Y - 0.08, az],
         scale: [0.88, 0.1, 0.88],
         color: '#ecebe7',
       });
-      // Dark square intake grille
       ducts.push({
         pos: [ax, CEILING_BASE_Y - 0.135, az],
         scale: [0.48, 0.02, 0.48],
         color: '#34383e',
       });
-      // 4 directional louver vents
       for (const [vx, vz, sx, sz] of [
         [0, -0.34, 0.56, 0.06],
         [0, 0.34, 0.56, 0.06],
@@ -231,7 +194,7 @@ export function OfficeCeiling() {
 
   return (
     <group ref={groupRef} name="smart-office-ceiling">
-      {/* Exposed Matte Charcoal Structural Ceiling Slab (#202124), clipped to curved NW boundary */}
+      {/* Exposed Matte Charcoal Structural Ceiling Slab (#202124) */}
       <mesh
         geometry={ceilingDeckGeo}
         rotation={[-Math.PI / 2, 0, 0]}
@@ -247,7 +210,7 @@ export function OfficeCeiling() {
         />
       </mesh>
 
-      {/* Dark HVAC Ductwork & Ceiling Beams */}
+      {/* Dark HVAC Ductwork & Modular Ceiling Beams */}
       <VoxelInstancedGroup
         boxes={ceilingBuckets.ducts}
         roughness={0.68}
@@ -269,7 +232,7 @@ export function OfficeCeiling() {
         receiveShadow={false}
       />
 
-      {/* Square White Cassette AC Units (A21) */}
+      {/* Square White Cassette AC Units */}
       <VoxelInstancedGroup
         boxes={ceilingBuckets.cassettes}
         roughness={0.55}
@@ -280,7 +243,7 @@ export function OfficeCeiling() {
         receiveShadow={false}
       />
 
-      {/* Large Rectangular Luminous White Ceiling Panels (A20) */}
+      {/* Modular Luminous White Ceiling Light Panel Array */}
       <VoxelInstancedGroup
         boxes={ceilingBuckets.lights}
         roughness={0.18}

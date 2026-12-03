@@ -330,18 +330,19 @@ export function IsometricCameraRig() {
     // 1. Welcome screen scenic overview (always Orthographic Isometric)
     if (store.screen === 'title') {
       if (!ortho) return;
+      const titleZoom = 24;
       if (!initializedRef.current) {
-        smoothTargetRef.current.set(0.5, 0.4, -0.8);
-        ortho.zoom = 34;
+        smoothTargetRef.current.set(0.5, 0.4, -0.5);
+        ortho.zoom = titleZoom;
         ortho.updateProjectionMatrix();
         initializedRef.current = true;
       }
 
       const t = clock.getElapsedTime();
       _desiredLook.set(
-        -0.5 + Math.sin(t * 0.16) * 2.2,
+        Math.sin(t * 0.14) * 3.0,
         0.5,
-        -0.4 + Math.cos(t * 0.12) * 1.4,
+        -0.4 + Math.cos(t * 0.11) * 1.8,
       );
       smoothTargetRef.current.lerp(_desiredLook, 1 - Math.exp(-2.2 * dt));
 
@@ -355,8 +356,8 @@ export function IsometricCameraRig() {
       ortho.up.set(0, 1, 0);
       ortho.lookAt(smoothTargetRef.current);
 
-      if (Math.abs(ortho.zoom - 34) > 0.02) {
-        ortho.zoom += (34 - ortho.zoom) * (1 - Math.exp(-10 * dt));
+      if (Math.abs(ortho.zoom - titleZoom) > 0.02) {
+        ortho.zoom += (titleZoom - ortho.zoom) * (1 - Math.exp(-10 * dt));
         ortho.updateProjectionMatrix();
       }
       return;

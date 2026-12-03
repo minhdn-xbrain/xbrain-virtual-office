@@ -14,6 +14,7 @@ import {
   applySnapSlotPlacement,
   computeSafeStandPosition,
   isWorkstationChair,
+  resolveContextualInteraction,
   sanitizeChatMessage,
 } from '../engine/interaction';
 import { DEFAULT_LIGHTING_MODE, isDeskLampIlluminated } from '../engine/lighting';
@@ -46,9 +47,9 @@ import type {
   ZoneId,
 } from '../types/game';
 
-export const MIN_CAMERA_ZOOM = 30;
-export const MAX_CAMERA_ZOOM = 84;
-export const DEFAULT_CAMERA_ZOOM = 48;
+export const MIN_CAMERA_ZOOM = 20;
+export const MAX_CAMERA_ZOOM = 76;
+export const DEFAULT_CAMERA_ZOOM = 38;
 export const SPEECH_BUBBLE_DURATION_MS = 6000;
 export const EMOTE_DURATION_MS = 2600;
 
@@ -722,9 +723,34 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     const nextChannel: ChatChannel = zoneId === 'A03' ? 'meeting:A03' : 'proximity';
     networkAdapter.setChatChannel?.(nextChannel);
 
+    const nextOccupied = { ...state.occupiedChairs };
+    if (state.sittingChairId) {
+      delete nextOccupied[state.sittingChairId];
+    }
+
+    const immediateInteraction = resolveContextualInteraction({
+      playerX: anchor.x,
+      playerZ: anchor.z,
+      sittingChairId: null,
+      heldItem: state.heldItem,
+      activeModal: state.activeModal,
+      chatOpen: state.chatOpen,
+      inputFocused: false,
+      chairs: OFFICE_MAP_DATA.chairs,
+      occupiedChairIds: new Set(Object.keys(nextOccupied)),
+      snapSlots: OFFICE_MAP_DATA.snapSlots,
+      snapSlotStates: state.snapSlotStates,
+      deskLamps: OFFICE_MAP_DATA.deskLamps,
+      deskLampStates: state.deskLampStates,
+      interactables: OFFICE_MAP_DATA.interactables,
+      lightingMode: state.lightingMode,
+    });
+
     set({
       sittingChairId: null,
       nearbyChairId: null,
+      occupiedChairs: nextOccupied,
+      activeInteraction: immediateInteraction,
       activityStatus: 'idle',
       currentZone: zone,
       activeChatChannel: nextChannel,

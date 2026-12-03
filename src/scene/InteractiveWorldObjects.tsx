@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { computeChairAnimationOffset } from '../engine/interaction';
@@ -6,6 +6,7 @@ import { getLightingPreset, isDeskLampIlluminated, isMonitorActivelyGlowing } fr
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { useGameStore } from '../store/useGameStore';
 import type { ChairData, DeskLampData, SnapSlotData } from '../types/game';
+import { VoxelInstancedGroup, type VoxelBoxSpec } from './VoxelInstancedGroup';
 import { OFFICE_PALETTE, UNIT_BOX_GEO } from './voxelMaterials';
 
 const _matCache = new Map<string, THREE.MeshStandardMaterial>();
@@ -17,6 +18,86 @@ function getSharedMat(color: string, roughness = 0.78, metalness = 0.05): THREE.
     _matCache.set(key, m);
   }
   return m;
+}
+
+function pushLocalChairBox(
+  target: VoxelBoxSpec[],
+  chair: ChairData,
+  lx: number,
+  ly: number,
+  lz: number,
+  sx: number,
+  sy: number,
+  sz: number,
+  color: string,
+) {
+  const cos = Math.cos(chair.facingYaw);
+  const sin = Math.sin(chair.facingYaw);
+  const wx = chair.x + lx * cos + lz * sin;
+  const wz = chair.z - lx * sin + lz * cos;
+  target.push({
+    pos: [wx, ly, wz],
+    scale: [sx, sy, sz],
+    rotY: chair.facingYaw,
+    color,
+  });
+}
+
+/**
+ * Adds a static unoccupied chair's voxel parts directly into shared InstancedMesh buckets
+ * so 70+ unoccupied chairs render in just 2 draw calls with zero per-frame React/useFrame overhead.
+ */
+function appendStaticChairBoxes(
+  chair: ChairData,
+  metalBoxes: VoxelBoxSpec[],
+  cushionBoxes: VoxelBoxSpec[],
+) {
+  if (!chair.renderMesh) return;
+
+  if (chair.kind === 'office' || chair.kind === 'executive') {
+    const isExec = chair.kind === 'executive';
+    const isPaleChair = chair.color.toLowerCase() === '#c9c7c1';
+    const frameCol = isPaleChair ? OFFICE_PALETTE.metalWhite : OFFICE_PALETTE.metalDark;
+    const headrestCol = isPaleChair ? '#dad8d2' : '#1b1f26';
+    const backH = isExec ? 0.68 : 0.52;
+
+    pushLocalChairBox(metalBoxes, chair, 0, 0.06, 0, 0.5, 0.06, 0.08, frameCol);
+    pushLocalChairBox(metalBoxes, chair, 0, 0.06, 0, 0.08, 0.06, 0.5, frameCol);
+    pushLocalChairBox(metalBoxes, chair, 0, 0.24, 0, 0.085, 0.34, 0.085, frameCol);
+    pushLocalChairBox(metalBoxes, chair, -0.24, 0.56, 0, 0.055, 0.21, 0.055, frameCol);
+    pushLocalChairBox(metalBoxes, chair, 0.24, 0.56, 0, 0.055, 0.21, 0.055, frameCol);
+
+    pushLocalChairBox(cushionBoxes, chair, 0, 0.44, 0.02, 0.48, 0.085, 0.46, chair.color);
+    pushLocalChairBox(cushionBoxes, chair, 0, 0.48 + backH / 2, -0.21, 0.45, backH, 0.075, chair.color);
+    pushLocalChairBox(cushionBoxes, chair, -0.24, 0.65, 0.02, 0.065, 0.045, 0.34, chair.color);
+    pushLocalChairBox(cushionBoxes, chair, 0.24, 0.65, 0.02, 0.065, 0.045, 0.34, chair.color);
+    if (isExec) {
+      pushLocalChairBox(cushionBoxes, chair, 0, 0.48 + backH + 0.08, -0.21, 0.32, 0.14, 0.08, headrestCol);
+    }
+    return;
+  }
+
+  if (chair.kind === 'cafe') {
+    const legCol = '#3a3f48';
+    pushLocalChairBox(metalBoxes, chair, -0.18, 0.21, -0.18, 0.05, 0.42, 0.05, legCol);
+    pushLocalChairBox(metalBoxes, chair, 0.18, 0.21, -0.18, 0.05, 0.42, 0.05, legCol);
+    pushLocalChairBox(metalBoxes, chair, -0.18, 0.21, 0.18, 0.05, 0.42, 0.05, legCol);
+    pushLocalChairBox(metalBoxes, chair, 0.18, 0.21, 0.18, 0.05, 0.42, 0.05, legCol);
+    pushLocalChairBox(cushionBoxes, chair, 0, 0.44, 0, 0.48, 0.08, 0.46, chair.color);
+    pushLocalChairBox(cushionBoxes, chair, 0, 0.68, -0.2, 0.48, 0.42, 0.08, chair.color);
+    return;
+  }
+
+  // Armchair
+  const legCol = OFFICE_PALETTE.woodOakDark;
+  pushLocalChairBox(metalBoxes, chair, -0.28, 0.1, -0.28, 0.07, 0.2, 0.07, legCol);
+  pushLocalChairBox(metalBoxes, chair, 0.28, 0.1, -0.28, 0.07, 0.2, 0.07, legCol);
+  pushLocalChairBox(metalBoxes, chair, -0.28, 0.1, 0.28, 0.07, 0.2, 0.07, legCol);
+  pushLocalChairBox(metalBoxes, chair, 0.28, 0.1, 0.28, 0.07, 0.2, 0.07, legCol);
+  pushLocalChairBox(cushionBoxes, chair, 0, 0.32, 0, 0.72, 0.24, 0.7, chair.color);
+  pushLocalChairBox(cushionBoxes, chair, 0, 0.64, -0.28, 0.72, 0.46, 0.16, chair.color);
+  pushLocalChairBox(cushionBoxes, chair, -0.32, 0.52, 0.04, 0.12, 0.28, 0.58, chair.color);
+  pushLocalChairBox(cushionBoxes, chair, 0.32, 0.52, 0.04, 0.12, 0.28, 0.58, chair.color);
 }
 
 /**
@@ -59,9 +140,9 @@ export function VoxelCoffeeSteam({ baseY = 0.13 }: { baseY?: number }) {
 }
 
 /**
- * Anchored interactive voxel chair:
+ * Anchored interactive voxel chair mounted ONLY for occupied or smoothly returning chairs:
  * - Never freely movable; stays strictly anchored to chair.x / chair.z
- * - Gently slides slightly backward (<= 0.08m) and adjusts yaw (<= 8 deg) when occupied
+ * - Gently slides slightly backward (<= 0.08m) and adjusts yaw (<= ±8 deg) when occupied
  * - Returns smoothly to its exact original anchor when unoccupied
  */
 function AnimatedChair({
@@ -109,7 +190,6 @@ function AnimatedChair({
     currentSlideRef.current += (localBackSlide - currentSlideRef.current) * damp;
     currentYawOffRef.current += (localYawOffset - currentYawOffRef.current) * damp;
 
-    // Slide backward in local chair -Z direction (opposite to facingYaw forward +Z)
     const sinY = Math.sin(chair.facingYaw);
     const cosY = Math.cos(chair.facingYaw);
     g.position.set(
@@ -188,13 +268,9 @@ function InteractiveDeskLamp({ lamp }: { lamp: DeskLampData }) {
 
   return (
     <group position={[lamp.x, lamp.y, lamp.z]}>
-      {/* Base */}
       <mesh geometry={UNIT_BOX_GEO} material={brassMat} position={[0, 0.02, 0]} scale={[0.18, 0.04, 0.18]} />
-      {/* Stem */}
       <mesh geometry={UNIT_BOX_GEO} material={brassMat} position={[0, 0.22, 0]} scale={[0.042, 0.38, 0.042]} />
-      {/* Angled arm */}
       <mesh geometry={UNIT_BOX_GEO} material={brassMat} position={[0.04, 0.41, 0.04]} scale={[0.14, 0.036, 0.04]} />
-      {/* Shade */}
       <mesh geometry={UNIT_BOX_GEO} position={[0.06, 0.39, 0.06]} scale={[0.2, 0.11, 0.2]}>
         <meshStandardMaterial
           color={isOn ? '#fff2d0' : '#cfc9bc'}
@@ -203,7 +279,6 @@ function InteractiveDeskLamp({ lamp }: { lamp: DeskLampData }) {
           emissiveIntensity={isOn ? (lightingMode === 'overtime' ? 1.55 : 0.9) : 0}
         />
       </mesh>
-      {/* Subtle local glow pool under lamp only in overtime / when illuminated */}
       {isOn && lightingMode === 'overtime' && (
         <mesh position={[0.06, 0.008, 0.06]} rotation={[-Math.PI / 2, 0, 0]}>
           <circleGeometry args={[0.42, 16]} />
@@ -243,15 +318,11 @@ function SnapSlotItemMesh({ slot }: { slot: SnapSlotData }) {
     >
       {currentItem === 'laptop' && (
         <group name={`placed-laptop-${slot.slotId}`}>
-          {/* Open laptop base */}
           <mesh geometry={UNIT_BOX_GEO} material={laptopBodyMat} position={[0, 0.02, 0]} scale={[0.44, 0.035, 0.31]} castShadow />
-          {/* Keyboard accent */}
           <mesh geometry={UNIT_BOX_GEO} position={[0, 0.039, 0.015]} scale={[0.36, 0.008, 0.19]}>
             <meshStandardMaterial color="#1d2229" roughness={0.6} />
           </mesh>
-          {/* Open screen lid */}
           <mesh geometry={UNIT_BOX_GEO} material={laptopBodyMat} position={[0, 0.16, -0.14]} scale={[0.44, 0.26, 0.035]} castShadow />
-          {/* Glowing open screen */}
           <mesh geometry={UNIT_BOX_GEO} position={[0, 0.16, -0.118]} scale={[0.38, 0.21, 0.015]}>
             <meshStandardMaterial
               color="#66a6e0"
@@ -265,17 +336,14 @@ function SnapSlotItemMesh({ slot }: { slot: SnapSlotData }) {
 
       {currentItem === 'coffee' && (
         <group name={`placed-coffee-${slot.slotId}`}>
-          {/* Ceramic/takeaway voxel coffee cup */}
           <mesh geometry={UNIT_BOX_GEO} material={cupMat} position={[0, 0.065, 0]} scale={[0.1, 0.13, 0.1]} castShadow />
           <mesh geometry={UNIT_BOX_GEO} material={sleeveMat} position={[0, 0.06, 0]} scale={[0.106, 0.05, 0.106]} />
           <mesh geometry={UNIT_BOX_GEO} material={coffeeMat} position={[0, 0.128, 0]} scale={[0.082, 0.012, 0.082]} />
-          {/* Handle */}
           <mesh geometry={UNIT_BOX_GEO} material={cupMat} position={[0.062, 0.065, 0]} scale={[0.03, 0.065, 0.025]} />
           <VoxelCoffeeSteam baseY={0.145} />
         </group>
       )}
 
-      {/* Subtle snap-slot highlight ring when player can place held item here */}
       {isTargetedForPlace && (
         <mesh position={[0, 0.014, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[0.16, 0.24, 20]} />
@@ -287,48 +355,81 @@ function SnapSlotItemMesh({ slot }: { slot: SnapSlotData }) {
 }
 
 /**
- * Active workstation monitor glow overlay ONLY for workstations where an avatar is actively seated.
- * Idle screens remain powered off matte dark grey per real-office visual rules.
+ * Active workstation monitor glow overlay for workstations where an avatar is actively seated.
+ * Supports both desktop monitors (A02 50-desk pods) and executive laptop desks (A05).
  */
 function ActiveWorkstationMonitors() {
   const occupiedChairs = useGameStore((s) => s.occupiedChairs);
   const lightingMode = useGameStore((s) => s.lightingMode);
   const preset = getLightingPreset(lightingMode);
 
+  const chairById = useMemo(
+    () => new Map(OFFICE_MAP_DATA.chairs.map((c) => [c.id, c])),
+    [],
+  );
+  const deskById = useMemo(
+    () => new Map(OFFICE_MAP_DATA.desks.map((d) => [d.id, d])),
+    [],
+  );
+
   const glowingScreens = useMemo(() => {
-    const items: Array<{ key: string; x: number; y: number; z: number; yaw: number }> = [];
+    const items: Array<{
+      key: string;
+      x: number;
+      y: number;
+      z: number;
+      yaw: number;
+      scale: [number, number, number];
+    }> = [];
+
     if (!isMonitorActivelyGlowing(true, lightingMode)) return items;
 
     for (const chairId of Object.keys(occupiedChairs)) {
-      const chair = OFFICE_MAP_DATA.chairs.find((c) => c.id === chairId);
+      const chair = chairById.get(chairId);
       if (!chair?.workstationDeskId) continue;
-      const desk = OFFICE_MAP_DATA.desks.find((d) => d.id === chair.workstationDeskId);
-      if (!desk || !desk.hasLaptop || desk.interactiveLaptopSlotId) continue;
+      const desk = deskById.get(chair.workstationDeskId);
+      if (!desk || desk.interactiveLaptopSlotId) continue;
 
       const topY = desk.isExecutive ? 0.76 : 0.75;
-      const offsets =
-        desk.laptopOffsets && desk.laptopOffsets.length > 0
-          ? desk.laptopOffsets
-          : [{ x: 0, z: 0.08, facingYaw: 0 }];
-      const slotIdx = chair.workstationSlotIndex ?? 0;
-      const off = offsets[slotIdx] ?? offsets[0];
-      const lyaw = (desk.rotationY ?? 0) + off.facingYaw;
+      const rotY = desk.rotationY ?? 0;
 
-      const cos = Math.cos(lyaw);
-      const sin = Math.sin(lyaw);
-      const lz = -0.098;
-      items.push({
-        key: `${desk.id}-${slotIdx}-${chairId}`,
-        x: desk.x + off.x + lz * sin,
-        y: topY + 0.14,
-        z: desk.z + off.z + lz * cos,
-        yaw: lyaw,
-      });
+      if (desk.hasMonitor && !desk.isExecutive) {
+        const cos = Math.cos(rotY);
+        const sin = Math.sin(rotY);
+        const lz = -0.142;
+        items.push({
+          key: `${desk.id}-mon-${chairId}`,
+          x: desk.x + lz * sin,
+          y: topY + 0.28,
+          z: desk.z + lz * cos,
+          yaw: rotY,
+          scale: [0.5, 0.26, 0.016],
+        });
+      } else if (desk.hasLaptop) {
+        const offsets =
+          desk.laptopOffsets && desk.laptopOffsets.length > 0
+            ? desk.laptopOffsets
+            : [{ x: 0, z: 0.08, facingYaw: 0 }];
+        const slotIdx = chair.workstationSlotIndex ?? 0;
+        const off = offsets[slotIdx] ?? offsets[0];
+        const lyaw = rotY + off.facingYaw;
+        const cos = Math.cos(lyaw);
+        const sin = Math.sin(lyaw);
+        const lz = -0.098;
+        items.push({
+          key: `${desk.id}-lap-${slotIdx}-${chairId}`,
+          x: desk.x + off.x + lz * sin,
+          y: topY + 0.14,
+          z: desk.z + off.z + lz * cos,
+          yaw: lyaw,
+          scale: [0.335, 0.19, 0.016],
+        });
+      }
     }
     return items;
-  }, [occupiedChairs, lightingMode]);
+  }, [occupiedChairs, lightingMode, chairById, deskById]);
 
-  const intensity = preset.screenActiveIntensity + 0.2;
+  const intensity = preset.screenActiveIntensity + 0.25;
 
   return (
     <group name="active-workstation-glow">
@@ -338,7 +439,7 @@ function ActiveWorkstationMonitors() {
           geometry={UNIT_BOX_GEO}
           position={[scr.x, scr.y, scr.z]}
           rotation={[0, scr.yaw, 0]}
-          scale={[0.335, 0.19, 0.016]}
+          scale={scr.scale}
         >
           <meshStandardMaterial
             color="#7cb8f0"
@@ -376,7 +477,6 @@ function FirstPersonHeldItemViewmodel() {
     const t = clock.getElapsedTime();
     const bobY = Math.sin(t * 2.6) * 0.006;
 
-    // Position in front-right lower quadrant of the active camera
     _offset.set(0.28, -0.24 + bobY, -0.48).applyQuaternion(camera.quaternion);
     g.position.copy(camera.position).add(_offset);
     g.quaternion.copy(camera.quaternion);
@@ -390,11 +490,9 @@ function FirstPersonHeldItemViewmodel() {
     <group ref={viewRef} name="fp-held-item-viewmodel">
       {heldItem === 'laptop' && (
         <group rotation={[0.22, -0.35, 0.08]}>
-          {/* Folded laptop chassis */}
           <mesh geometry={UNIT_BOX_GEO} scale={[0.32, 0.042, 0.22]}>
             <meshStandardMaterial color={OFFICE_PALETTE.laptopBody} roughness={0.35} metalness={0.55} />
           </mesh>
-          {/* Metallic accent logo strip */}
           <mesh geometry={UNIT_BOX_GEO} position={[0, 0.023, 0]} scale={[0.07, 0.005, 0.05]}>
             <meshStandardMaterial color="#cfd7e0" roughness={0.25} metalness={0.7} />
           </mesh>
@@ -474,7 +572,7 @@ function CoffeeMachineIndicator() {
   if (!cmAnchor) return null;
 
   return (
-    <group position={[cmAnchor.x, 1.22, cmAnchor.z + 0.165]}>
+    <group position={[cmAnchor.x, 1.22, cmAnchor.z + 0.04]}>
       <mesh geometry={UNIT_BOX_GEO} position={[-0.08, 0.02, 0]} scale={[0.032, 0.032, 0.018]}>
         <meshStandardMaterial color="#34d399" emissive="#10b981" emissiveIntensity={intensity} />
       </mesh>
@@ -487,20 +585,72 @@ function CoffeeMachineIndicator() {
 
 export function InteractiveWorldObjects() {
   const occupiedChairs = useGameStore((s) => s.occupiedChairs);
+  const [returningChairIds, setReturningChairIds] = useState<string[]>([]);
+  const prevOccupiedRef = useRef<Set<string>>(new Set());
+
+  // Track recently vacated chairs for 550ms so their smooth return-to-anchor animation finishes before re-batching
+  useEffect(() => {
+    const currentSet = new Set(Object.keys(occupiedChairs));
+    const newlyVacated: string[] = [];
+    for (const prevId of prevOccupiedRef.current) {
+      if (!currentSet.has(prevId)) {
+        newlyVacated.push(prevId);
+      }
+    }
+    prevOccupiedRef.current = currentSet;
+
+    if (newlyVacated.length === 0) return;
+
+    setReturningChairIds((prev) => Array.from(new Set([...prev, ...newlyVacated])));
+    const timer = window.setTimeout(() => {
+      setReturningChairIds((prev) => prev.filter((id) => !newlyVacated.includes(id)));
+    }, 550);
+    return () => window.clearTimeout(timer);
+  }, [occupiedChairs]);
+
+  // Active chairs (typically 1-5) use AnimatedChair; all other 70+ chairs render in 2 InstancedMesh batches!
+  const activeChairIdSet = useMemo(() => {
+    const s = new Set<string>(Object.keys(occupiedChairs));
+    for (const id of returningChairIds) s.add(id);
+    return s;
+  }, [occupiedChairs, returningChairIds]);
+
+  const { staticChairMetal, staticChairCushion, activeChairs } = useMemo(() => {
+    const metalBoxes: VoxelBoxSpec[] = [];
+    const cushionBoxes: VoxelBoxSpec[] = [];
+    const animatedList: Array<{ chair: ChairData; idx: number }> = [];
+
+    for (let i = 0; i < OFFICE_MAP_DATA.chairs.length; i += 1) {
+      const chair = OFFICE_MAP_DATA.chairs[i];
+      if (!chair.renderMesh) continue;
+      if (activeChairIdSet.has(chair.id)) {
+        animatedList.push({ chair, idx: i });
+      } else {
+        appendStaticChairBoxes(chair, metalBoxes, cushionBoxes);
+      }
+    }
+    return {
+      staticChairMetal: metalBoxes,
+      staticChairCushion: cushionBoxes,
+      activeChairs: animatedList,
+    };
+  }, [activeChairIdSet]);
 
   return (
     <group name="interactive-world-objects">
-      {/* All 25 rendered office chairs with local bounded sit/stand animation */}
-      {OFFICE_MAP_DATA.chairs.map((chair, idx) =>
-        chair.renderMesh ? (
-          <AnimatedChair
-            key={chair.id}
-            chair={chair}
-            isOccupied={Boolean(occupiedChairs[chair.id])}
-            index={idx}
-          />
-        ) : null,
-      )}
+      {/* Static unoccupied chairs batched into 2 InstancedMesh draw calls for high FPS with 81 seats */}
+      <VoxelInstancedGroup boxes={staticChairMetal} roughness={0.38} metalness={0.58} />
+      <VoxelInstancedGroup boxes={staticChairCushion} roughness={0.84} metalness={0.04} />
+
+      {/* Occupied / smoothly returning chairs only (bounded <=0.08m slide & <=±8° swivel) */}
+      {activeChairs.map(({ chair, idx }) => (
+        <AnimatedChair
+          key={chair.id}
+          chair={chair}
+          isOccupied={Boolean(occupiedChairs[chair.id])}
+          index={idx}
+        />
+      ))}
 
       {/* Interactive toggleable Desk Lamps */}
       {OFFICE_MAP_DATA.deskLamps.map((lamp) => (

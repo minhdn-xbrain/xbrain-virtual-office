@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { getLightingPreset } from '../engine/lighting';
 import { isSoftwareGl } from '../engine/playerRuntime';
+import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { useGameStore } from '../store/useGameStore';
 import { InteractiveWorldObjects } from './InteractiveWorldObjects';
 import { IsometricCameraRig } from './IsometricCameraRig';
@@ -39,12 +40,15 @@ function StudioEnvironmentRig() {
 
 /**
  * Centralized dynamic lighting rig supporting Ban ngày, Hoàng hôn, and Tăng ca tối
- * without ever recreating the scene or exceeding light budgets.
+ * with shadow frustum dynamically scaled to OFFICE_MAP_DATA dimensions.
  */
 function OfficeLightingRig() {
   const lightingMode = useGameStore((s) => s.lightingMode);
   const { gl, scene } = useThree();
   const preset = getLightingPreset(lightingMode);
+
+  const shadowHalfW = OFFICE_MAP_DATA.halfWidth + 6;
+  const shadowHalfD = OFFICE_MAP_DATA.halfDepth + 6;
 
   useEffect(() => {
     gl.toneMappingExposure = preset.exposure;
@@ -64,38 +68,45 @@ function OfficeLightingRig() {
         intensity={preset.keyIntensity}
         color={preset.keyColor}
         castShadow={!isSoftwareGl}
-        shadow-mapSize-width={1024}
-        shadow-mapSize-height={1024}
-        shadow-camera-left={-18}
-        shadow-camera-right={18}
-        shadow-camera-top={16}
-        shadow-camera-bottom={-16}
+        shadow-mapSize-width={2048}
+        shadow-mapSize-height={2048}
+        shadow-camera-left={-shadowHalfW}
+        shadow-camera-right={shadowHalfW}
+        shadow-camera-top={shadowHalfD}
+        shadow-camera-bottom={-shadowHalfD}
         shadow-camera-near={2}
-        shadow-camera-far={60}
-        shadow-bias={-0.0005}
-        shadow-normalBias={0.02}
+        shadow-camera-far={90}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.025}
       />
       <directionalLight
-        position={[-12, 10, -14]}
+        position={[-18, 12, -16]}
         intensity={preset.fillIntensity}
         color={preset.fillColor}
       />
-      {/* Efficient interior overhead fill lights active in Sunset / Overtime so all desks stay crisp & readable */}
+      {/* Minimal interior overhead fill lights active in Sunset / Overtime across 32m x 24m floor */}
       {preset.ceilingFillIntensity > 0 && (
         <>
           <pointLight
-            position={[3.5, 2.75, -3.2]}
-            intensity={preset.ceilingFillIntensity * 14}
-            distance={18}
+            position={[5.5, 2.75, -4.5]}
+            intensity={preset.ceilingFillIntensity * 22}
+            distance={26}
             decay={2}
             color="#e9f2ff"
           />
           <pointLight
-            position={[-7.5, 2.75, 1.5]}
-            intensity={preset.ceilingFillIntensity * 12}
-            distance={16}
+            position={[-11.0, 2.75, 1.5]}
+            intensity={preset.ceilingFillIntensity * 18}
+            distance={22}
             decay={2}
             color="#ffebd2"
+          />
+          <pointLight
+            position={[6.0, 2.75, 8.0]}
+            intensity={preset.ceilingFillIntensity * 16}
+            distance={20}
+            decay={2}
+            color="#fff1dc"
           />
         </>
       )}
@@ -188,10 +199,10 @@ export function OfficeScene() {
           dpr={isSoftwareGl ? 1 : [1, 1.5]}
           shadows={!isSoftwareGl}
           camera={{
-            position: [18, 20.5, 18],
-            zoom: 48,
-            near: -60,
-            far: 160,
+            position: [22, 28, 22],
+            zoom: 38,
+            near: -90,
+            far: 220,
           }}
           gl={{
             antialias: !isSoftwareGl,

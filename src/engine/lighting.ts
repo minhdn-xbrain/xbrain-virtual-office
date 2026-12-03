@@ -95,7 +95,7 @@ export const LIGHTING_PRESETS: Record<LightingMode, LightingModePreset> = {
     ceilingLightEmissiveIntensity: 1.75,
     ceilingFillIntensity: 0.85,
     screenEmissiveColor: '#4d97db',
-    screenBaseIntensity: 0,
+    screenBaseIntensity: 0.35,
     screenActiveIntensity: 1.55,
     windowTint: '#2b3d5c',
     overtimeGlowDefault: true,
@@ -135,13 +135,13 @@ export function isDeskLampIlluminated(
 }
 
 /**
- * Returns whether a workstation monitor should emit active bright glow.
- * Per real-office visual rules: displays remain powered off matte dark grey by default,
- * illuminating ONLY when an avatar is actively seated & typing at that workstation.
+ * Returns whether a workstation monitor should emit bright active glow.
+ * Active workstations glow brightly whenever occupied; in overtime mode monitors emit
+ * crisp night-office presence while seated desks glow even brighter.
  */
 export function isMonitorActivelyGlowing(
   hasSeatedWorker: boolean,
-  _lightingMode?: LightingMode,
+  lightingMode: LightingMode = 'day',
 ): boolean {
-  return hasSeatedWorker;
+  return hasSeatedWorker || lightingMode === 'overtime';
 }

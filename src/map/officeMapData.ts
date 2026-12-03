@@ -1,7 +1,6 @@
 import type {
   AABB,
   ChairData,
-  CurvedCornerSpec,
   DeskLampData,
   DeskUnit,
   OfficeMapData,
@@ -10,111 +9,131 @@ import type {
   WallSegment,
   WorldInteractableAnchor,
   ZoneData,
+  ZoneId,
   ZoneNavAnchor,
 } from '../types/game';
 
 /**
- * REAL COMPANY OFFICE RECONSTRUCTION (18.0m East-West x 14.0m North-South, Ceiling 3.0m)
- * Aligned strictly to 0.5m A* grid and 0.125m voxel grid.
+ * 60-PERSON SCALED VIRTUAL OFFICE (32.0m East-West x 24.0m North-South = 768 m², Ceiling 3.0m)
+ * Deterministic spatial plan aligned strictly to 0.125m standard voxels (0.0625m detail voxels)
+ * and 0.5m A* navigation grid cells.
  *
- * Coordinate system (Three.js Y-up, matching Visual Anchor Sheet Rev 2.0):
- * - X in [-9.0, +9.0]  (West = -9.0, West/East divider = -1.0, East = +9.0)
- * - Z in [-7.0, +7.0]  (North = -7.0, Z06/Z05 divider = -1.0, Z05/Z04 divider = +3.0, South = +7.0)
+ * Coordinate system (Three.js Y-up, centered at origin):
+ * - X in [-16.0, +16.0] (West Wing: [-16, -6], Central Spine: [-6, -4], East Wing: [-4, +16])
+ * - Z in [-12.0, +12.0] (North = -12.0, South = +12.0)
  *
- * Default Isometric Camera (yaw = 0.16 rad, looking NNW):
- * - Top-Left:     Z06_PRIVATE_OFFICE_LOUNGE (A05 Phòng Giám đốc + A06 Khu tiếp khách, curved NW glass facade)
- * - Middle-Left:  Z05_PANTRY (A04 Pantry / Cà phê, light-stone floor, burnt-orange upper cabinets)
- * - Bottom-Left:  Z04_MEETING_ROOM (A03 Phòng họp, 8 pale-frame chairs, private meeting:A03 chat)
- * - Right Half:   Z03_OPEN_WORKSPACE (A02 Khu làm việc, 4 parallel oak desk banks, 22 black mesh chairs)
- * - Bottom-Right: Z01_ENTRY_RECEPTION (A01 Lễ tân, SE glazed entrance, white/oak counter, matte-black divider)
+ * Non-Overlapping Zone Partition (768 m² total):
+ * - A05 Manager Office:      10m x  7m =  70 m²  (X: [-16, -6], Z: [-12,  -5])  ->  4 seats
+ * - A04 Coffee Corner:       10m x  8m =  80 m²  (X: [-16, -6], Z: [ -5,   3])  ->  8 seats
+ * - A03 Meeting Room:        10m x  9m =  90 m²  (X: [-16, -6], Z: [  3,  12])  -> 12 seats
+ * - Central Spine Corridor:   2m x 24m =  48 m²  (X: [ -6, -4], Z: [-12,  12])  -> Clear 2m spine
+ * - A02 Open Workspace:      20m x 17m = 340 m²  (X: [ -4, 16], Z: [-12,   5])  -> 50 desks / 50 seats
+ * - A06 Social Zone:         10m x  7m =  70 m²  (X: [ -4,  6], Z: [  5,  12])  ->  4 seats
+ * - A01 Reception:           10m x  7m =  70 m²  (X: [  6, 16], Z: [  5,  12])  ->  3 seats
+ * Total seats = 81 (50 dedicated desks in A02 + 31 meeting/pantry/lounge/exec/reception seats)
  */
 
-const WORLD_WIDTH = 18.0;
-const WORLD_DEPTH = 14.0;
-const HALF_W = WORLD_WIDTH / 2; // 9.0
-const HALF_D = WORLD_DEPTH / 2; // 7.0
+export const WORLD_WIDTH = 32.0;
+export const WORLD_DEPTH = 24.0;
+export const HALF_WORLD_WIDTH = WORLD_WIDTH / 2; // 16.0
+export const HALF_WORLD_DEPTH = WORLD_DEPTH / 2; // 12.0
+export const VOXEL_SIZE = 0.125;
+export const DETAIL_VOXEL_SIZE = 0.0625;
 
-const CURVED_CORNER: CurvedCornerSpec = {
-  centerX: -3.0,
-  centerZ: -1.0,
-  radius: 6.0,
-  wallThickness: 0.25,
-  quadrant: 'NW',
-  segments: 12,
-};
+export const WORLD_BOUNDS = {
+  minX: -HALF_WORLD_WIDTH,
+  maxX: HALF_WORLD_WIDTH,
+  minZ: -HALF_WORLD_DEPTH,
+  maxZ: HALF_WORLD_DEPTH,
+} as const;
 
-// Zone order matters: A01 (SE Reception) is checked before A02 (East Workspace) so SE lobby resolves to A01.
+export const CENTRAL_SPINE_CORRIDOR = {
+  minX: -6.0,
+  maxX: -4.0,
+  minZ: -12.0,
+  maxZ: 12.0,
+  width: 2.0,
+} as const;
+
+const BLACK_MESH_CHAIR = '#282c30';
+const PALE_FRAME_CHAIR = '#c9c7c1';
+const CAFE_CHAIR_COLOR = '#b87a4b';
+const LOUNGE_SOFA_COLOR = '#c9c7c1';
+
 const ZONES: ZoneData[] = [
   {
     id: 'A01',
     code: 'A01',
     nameVi: 'Lễ tân',
-    minX: 2.5,
-    maxX: 9.0,
-    minZ: 3.75,
-    maxZ: 7.0,
+    minX: 6.0,
+    maxX: 16.0,
+    minZ: 5.0,
+    maxZ: 12.0,
     accentColor: '#df7138',
   },
   {
     id: 'A02',
     code: 'A02',
     nameVi: 'Khu làm việc',
-    minX: -1.0,
-    maxX: 9.0,
-    minZ: -7.0,
-    maxZ: 7.0,
+    minX: -4.0,
+    maxX: 16.0,
+    minZ: -12.0,
+    maxZ: 5.0,
     accentColor: '#3b82f6',
   },
   {
     id: 'A03',
     code: 'A03',
     nameVi: 'Phòng họp',
-    minX: -9.0,
-    maxX: -1.0,
+    minX: -16.0,
+    maxX: -6.0,
     minZ: 3.0,
-    maxZ: 7.0,
+    maxZ: 12.0,
     accentColor: '#ea580c',
   },
   {
     id: 'A04',
     code: 'A04',
-    nameVi: 'Pantry / Cà phê',
-    minX: -9.0,
-    maxX: -1.0,
-    minZ: -1.0,
+    nameVi: 'Góc cà phê',
+    minX: -16.0,
+    maxX: -6.0,
+    minZ: -5.0,
     maxZ: 3.0,
     accentColor: '#d97706',
   },
   {
     id: 'A05',
     code: 'A05',
-    nameVi: 'Phòng Giám đốc',
-    minX: -9.0,
-    maxX: -1.0,
-    minZ: -7.0,
-    maxZ: -3.5,
+    nameVi: 'Phòng quản lý',
+    minX: -16.0,
+    maxX: -6.0,
+    minZ: -12.0,
+    maxZ: -5.0,
     accentColor: '#1e293b',
   },
   {
     id: 'A06',
     code: 'A06',
-    nameVi: 'Khu tiếp khách',
-    minX: -9.0,
-    maxX: -1.0,
-    minZ: -3.5,
-    maxZ: -1.0,
+    nameVi: 'Khu giao lưu',
+    minX: -4.0,
+    maxX: 6.0,
+    minZ: 5.0,
+    maxZ: 12.0,
     accentColor: '#16a34a',
   },
 ];
 
-// Structural walls, glazed exterior facades, interior partitions, and 2 diagonal Z06 columns
+// ============================================================================
+// STRUCTURAL WALLS, GLAZED EXTERIOR FACADES, PARTITIONS & PRIVACY SCREENS
+// ============================================================================
+
 const WALLS: WallSegment[] = [
-  // === EXTERIOR PERIMETER WALLS (NW quadrant X in [-9,-3], Z in [-7,-1] is rendered as 12-segment curved glass facade) ===
+  // --- Exterior Perimeter Walls (32m x 24m) ---
   {
-    id: 'wall-north-z06',
-    x: -2.0,
-    z: -6.875,
-    width: 2.0,
+    id: 'wall-north-glass',
+    x: 0.0,
+    z: -11.875,
+    width: 32.0,
     depth: 0.25,
     height: 3.0,
     kind: 'solid',
@@ -122,56 +141,40 @@ const WALLS: WallSegment[] = [
     windowAxis: 'x',
   },
   {
-    id: 'wall-north-workspace',
-    x: 4.0,
-    z: -6.875,
-    width: 10.0,
-    depth: 0.25,
-    height: 3.0,
-    kind: 'solid',
-    hasWindow: true,
-    windowAxis: 'x',
-  },
-
-  // West glazed exterior walls for Z05 Pantry (-1..+3) and Z04 Meeting Room (+3..+7)
-  {
-    id: 'wall-west-pantry',
-    x: -8.875,
-    z: 1.0,
+    id: 'wall-west-glass',
+    x: -15.875,
+    z: 0.0,
     width: 0.25,
-    depth: 4.0,
+    depth: 24.0,
     height: 3.0,
     kind: 'solid',
     hasWindow: true,
     windowAxis: 'z',
   },
   {
-    id: 'wall-west-meeting',
-    x: -8.875,
-    z: 5.0,
+    id: 'wall-east-cutaway',
+    x: 15.875,
+    z: 0.0,
     width: 0.25,
-    depth: 4.0,
-    height: 3.0,
-    kind: 'solid',
-    hasWindow: true,
-    windowAxis: 'z',
+    depth: 24.0,
+    height: 1.35,
+    kind: 'cutaway',
   },
-
-  // South perimeter: cutaway solid under Meeting Room + South-Central, glazed black-framed entrance A19 at SE
+  // South perimeter: cutaway under A03 + Spine + A06, glazed entrance at SE Reception A01
   {
-    id: 'wall-south-meeting',
-    x: -4.5,
-    z: 6.875,
-    width: 9.0,
+    id: 'wall-south-cutaway',
+    x: -5.0,
+    z: 11.875,
+    width: 22.0,
     depth: 0.25,
     height: 1.35,
     kind: 'cutaway',
   },
   {
     id: 'wall-south-reception-west',
-    x: 3.25,
-    z: 6.875,
-    width: 6.5,
+    x: 8.5,
+    z: 11.875,
+    width: 5.0,
     depth: 0.25,
     height: 1.45,
     kind: 'solid',
@@ -180,9 +183,9 @@ const WALLS: WallSegment[] = [
   },
   {
     id: 'wall-south-entrance-a19',
-    x: 7.375,
-    z: 6.875,
-    width: 1.75,
+    x: 12.0,
+    z: 11.875,
+    width: 2.0,
     depth: 0.25,
     height: 2.6,
     kind: 'entrance',
@@ -190,9 +193,9 @@ const WALLS: WallSegment[] = [
   },
   {
     id: 'wall-south-reception-east',
-    x: 8.625,
-    z: 6.875,
-    width: 0.75,
+    x: 14.5,
+    z: 11.875,
+    width: 3.0,
     depth: 0.25,
     height: 2.6,
     kind: 'solid',
@@ -200,719 +203,379 @@ const WALLS: WallSegment[] = [
     windowAxis: 'x',
   },
 
-  // East perimeter cutaway wall
+  // --- West Wing Interior Partitions (all doorways >= 2.0m clear width) ---
+  // A05 / A04 divider at Z = -5.0 (Burnt-orange accent panel on North A05 face)
   {
-    id: 'wall-east-cutaway',
-    x: 8.875,
-    z: 0.0,
-    width: 0.25,
-    depth: 14.0,
-    height: 1.35,
-    kind: 'cutaway',
-  },
-
-  // === TWO DIAGONAL SQUARE STRUCTURAL COLUMNS (A23) INSIDE Z06 ===
-  {
-    id: 'col-z06-sw',
-    x: -8.5625,
-    z: -1.4375,
-    width: 0.625,
-    depth: 0.625,
-    height: 3.0,
-    kind: 'column',
-  },
-  {
-    id: 'col-z06-ne',
-    x: -1.4375,
-    z: -6.5625,
-    width: 0.625,
-    depth: 0.625,
-    height: 3.0,
-    kind: 'column',
-  },
-
-  // === INTERIOR PARTITIONS (NO WEST-SIDE CORRIDOR: Z06, Z05, Z04 open directly East into Z03) ===
-  // Z06 / Z05 horizontal divider at Z = -1.0 (Burnt-Orange #DF7138 accent face on North/Z06 side!)
-  {
-    id: 'part-z06-z05',
-    x: -4.9375,
-    z: -1.0,
-    width: 7.875,
+    id: 'part-a05-a04',
+    x: -11.0,
+    z: -5.0,
+    width: 9.75,
     depth: 0.25,
-    height: 2.35,
+    height: 2.4,
     kind: 'solid',
     accentNorthColor: '#df7138',
   },
-
-  // Z05 / Z04 horizontal divider at Z = +3.0
+  // A04 / A03 divider at Z = +3.0
   {
-    id: 'part-z05-z04',
-    x: -4.9375,
+    id: 'part-a04-a03',
+    x: -11.0,
     z: 3.0,
-    width: 7.875,
+    width: 9.75,
     depth: 0.25,
-    height: 2.25,
+    height: 2.4,
     kind: 'solid',
   },
-
-  // Z06 East partition at X = -1.0 (1.75m clear doorway from Z = -3.75 to Z = -2.0 directly into Z03)
+  // A05 East glass partition at X = -6.0 (2.0m clear doorway at Z in [-8.5, -6.5])
   {
-    id: 'part-z06-east-north',
-    x: -1.0,
-    z: -5.3125,
+    id: 'part-a05-east-north',
+    x: -6.0,
+    z: -10.125,
     width: 0.25,
-    depth: 3.125,
-    height: 2.85,
-    kind: 'solid',
+    depth: 3.25,
+    height: 2.4,
+    kind: 'glass',
   },
   {
-    id: 'part-z06-east-south',
-    x: -1.0,
-    z: -1.5,
+    id: 'part-a05-east-south',
+    x: -6.0,
+    z: -5.75,
     width: 0.25,
-    depth: 1.0,
-    height: 2.85,
-    kind: 'solid',
+    depth: 1.5,
+    height: 2.4,
+    kind: 'glass',
   },
-
-  // Z05 East boundary at X = -1.0 is WIDE OPEN (3.75m clear opening into Z03)
-
-  // Z04 East partition at X = -1.0 (1.75m clear doorway from Z = +3.50 to Z = +5.25 directly into Z03)
+  // A04 East framing walls at X = -6.0 (wide 4.0m open archway at Z in [-3.0, +1.0])
   {
-    id: 'part-z04-east-north',
-    x: -1.0,
-    z: 3.25,
+    id: 'part-a04-east-north',
+    x: -6.0,
+    z: -4.0,
     width: 0.25,
-    depth: 0.5,
-    height: 2.85,
+    depth: 2.0,
+    height: 2.4,
     kind: 'solid',
   },
   {
-    id: 'part-z04-east-south',
-    x: -1.0,
-    z: 6.125,
+    id: 'part-a04-east-south',
+    x: -6.0,
+    z: 2.0,
     width: 0.25,
-    depth: 1.75,
-    height: 2.85,
+    depth: 2.0,
+    height: 2.4,
     kind: 'solid',
   },
+  // A03 East glass partition at X = -6.0 (2.0m clear doorway at Z in [5.5, 7.5])
+  {
+    id: 'part-a03-east-north',
+    x: -6.0,
+    z: 4.25,
+    width: 0.25,
+    depth: 2.5,
+    height: 2.4,
+    kind: 'glass',
+  },
+  {
+    id: 'part-a03-east-south',
+    x: -6.0,
+    z: 9.625,
+    width: 0.25,
+    depth: 4.25,
+    height: 2.4,
+    kind: 'glass',
+  },
 
-  // === RECEPTION MATTE-BLACK FEATURE DIVIDER PANEL (#17191B) ===
+  // --- Reception Privacy Divider Screening A02 Open Workspace (Z = 5.0) ---
   {
     id: 'part-reception-divider',
-    x: 4.875,
-    z: 3.75,
-    width: 4.25,
+    x: 10.5,
+    z: 5.0,
+    width: 5.75,
     depth: 0.25,
-    height: 1.55,
+    height: 1.65,
     kind: 'solid',
     color: '#17191b',
   },
 
-  // === VERTICAL TIMBER-SLAT ACCENT DIVIDERS (A17) IN Z03 ===
+  // --- Vertical Timber-Slat Accent Dividers ---
   {
-    id: 'slat-a02-north',
-    x: -0.75,
-    z: -5.5,
-    width: 0.14,
-    depth: 1.25,
-    height: 2.6,
+    id: 'slat-a06-north',
+    x: 0.0,
+    z: 5.0,
+    width: 2.5,
+    depth: 0.125,
+    height: 2.15,
     kind: 'slats',
   },
   {
-    id: 'slat-a02-east',
-    x: 8.625,
-    z: -0.375,
-    width: 0.14,
+    id: 'slat-a02-west-accent',
+    x: -3.75,
+    z: -8.75,
+    width: 0.125,
     depth: 1.5,
-    height: 2.4,
+    height: 2.35,
     kind: 'slats',
   },
 ];
 
-// Double-sided laptop anchor offsets on each shared oak bench:
-// Index 0 = North side (facing South toward North chair), Index 1 = South side (facing North toward South chair)
-const SHARED_BENCH_LAPTOPS = [
-  { x: -0.15, z: -0.18, facingYaw: Math.PI },
-  { x: 0.15, z: 0.18, facingYaw: 0 },
+// ============================================================================
+// DETERMINISTIC A02 WORKSPACE POD GENERATOR (5 PODS x 10 DESKS = 50 DESKS)
+// ============================================================================
+
+export const WORKSPACE_POD_SPEC = {
+  deskWidth: 1.25, // 10 voxels
+  deskDepth: 0.75, // 6 voxels
+  dividerDepth: 0.125, // 1 voxel central pod divider
+  desksPerRow: 5,
+  podWidth: 6.25, // 5 * 1.25m
+  podDepth: 1.625, // 0.75 + 0.125 + 0.75
+  rowPitchZ: 5.0, // Center-to-center row pitch -> 3.375m desk-to-desk aisle, 2.25m chair-back-to-chair-back aisle
+  colGapX: 3.0, // 3.0m central cross-aisle between Col 0 and Col 1
+} as const;
+
+interface PodAnchorSpec {
+  id: string;
+  podNumber: number;
+  centerX: number;
+  centerZ: number;
+}
+
+const WORKSPACE_PODS: readonly PodAnchorSpec[] = [
+  { id: 'p1', podNumber: 1, centerX: 1.125, centerZ: -8.75 },
+  { id: 'p2', podNumber: 2, centerX: 10.375, centerZ: -8.75 },
+  { id: 'p3', podNumber: 3, centerX: 1.125, centerZ: -3.75 },
+  { id: 'p4', podNumber: 4, centerX: 10.375, centerZ: -3.75 },
+  { id: 'p5', podNumber: 5, centerX: 1.125, centerZ: 1.25 },
 ];
 
-// === DESKS: 4 parallel light-oak shared workstation banks in Z03 + 1 dark executive desk (A07) in Z06 ===
-// Bank Z centers: -5.125, -2.75, -0.375, +2.00 -> 1.50m clear aisles between every bank!
+// Designated A02 desks with interactive pickupable laptops or open coffee/laptop snap-slots
+const INTERACTIVE_LAPTOP_DESKS: Record<string, { slotId: string; initialItem: 'laptop' | null; labelVi: string }> = {
+  'desk-p1-s-2': {
+    slotId: 'slot-a02-p1-laptop',
+    initialItem: 'laptop',
+    labelVi: 'Bàn A02 Cụm 1 (Laptop)',
+  },
+  'desk-p2-s-2': {
+    slotId: 'slot-a02-p2-laptop',
+    initialItem: 'laptop',
+    labelVi: 'Bàn A02 Cụm 2 (Laptop)',
+  },
+  'desk-p3-s-1': {
+    slotId: 'slot-a02-p3-laptop',
+    initialItem: 'laptop',
+    labelVi: 'Bàn A02 Cụm 3 (Laptop)',
+  },
+  'desk-p5-s-2': {
+    slotId: 'slot-a02-p5-laptop',
+    initialItem: 'laptop',
+    labelVi: 'Bàn A02 Cụm 5 (Laptop)',
+  },
+  'desk-p3-s-4': {
+    slotId: 'slot-a02-p3-coffee',
+    initialItem: null,
+    labelVi: 'Bàn A02 Cụm 3 (Đặt ly / Laptop)',
+  },
+  'desk-p4-s-2': {
+    slotId: 'slot-a02-p4-coffee',
+    initialItem: null,
+    labelVi: 'Bàn A02 Cụm 4 (Đặt ly / Laptop)',
+  },
+};
+
+function generateWorkspacePods(): {
+  desks: DeskUnit[];
+  chairs: ChairData[];
+  podDividerWalls: WallSegment[];
+  snapSlots: SnapSlotData[];
+  deskLamps: DeskLampData[];
+  trashBins: PropItem[];
+} {
+  const desks: DeskUnit[] = [];
+  const chairs: ChairData[] = [];
+  const podDividerWalls: WallSegment[] = [];
+  const snapSlots: SnapSlotData[] = [];
+  const deskLamps: DeskLampData[] = [];
+  const trashBins: PropItem[] = [];
+
+  const { deskWidth, deskDepth, dividerDepth, desksPerRow, podWidth } = WORKSPACE_POD_SPEC;
+  const rowOffsetZ = dividerDepth / 2 + deskDepth / 2; // 0.4375m
+  const chairOffsetZ = rowOffsetZ + deskDepth / 2 + 0.375; // 1.1875m
+
+  for (const pod of WORKSPACE_PODS) {
+    // Low central acoustic pod divider (1 voxel thick = 0.125m, height 1.08m)
+    podDividerWalls.push({
+      id: `part-pod-divider-${pod.id}`,
+      x: pod.centerX,
+      z: pod.centerZ,
+      width: podWidth,
+      depth: dividerDepth,
+      height: 1.08,
+      kind: 'solid',
+      color: '#cfd4dc',
+    });
+
+    for (const side of ['n', 's'] as const) {
+      const isNorth = side === 'n';
+      const deskZ = pod.centerZ + (isNorth ? -rowOffsetZ : rowOffsetZ);
+      const chairZ = pod.centerZ + (isNorth ? -chairOffsetZ : chairOffsetZ);
+      const deskRotY = isNorth ? Math.PI : 0;
+      const chairFacingYaw = isNorth ? 0 : Math.PI;
+
+      for (let col = 0; col < desksPerRow; col += 1) {
+        const deskX = pod.centerX + (col - 2) * deskWidth;
+        const deskId = `desk-${pod.id}-${side}-${col}`;
+        const chairId = `chair-${pod.id}-${side}-${col}`;
+        const slotSpec = INTERACTIVE_LAPTOP_DESKS[deskId];
+        const isPickupLaptopDesk = slotSpec?.initialItem === 'laptop';
+
+        desks.push({
+          id: deskId,
+          zoneId: 'A02',
+          x: deskX,
+          z: deskZ,
+          width: deskWidth,
+          depth: deskDepth,
+          rotationY: deskRotY,
+          hasLaptop: !isPickupLaptopDesk,
+          hasMonitor: !isPickupLaptopDesk,
+          interactiveLaptopSlotId: isPickupLaptopDesk ? slotSpec.slotId : undefined,
+        });
+
+        chairs.push({
+          id: chairId,
+          zoneId: 'A02',
+          kind: 'office',
+          x: deskX,
+          z: chairZ,
+          seatY: 0.46,
+          facingYaw: chairFacingYaw,
+          standOffset: -0.625,
+          interactRadius: 1.35,
+          color: BLACK_MESH_CHAIR,
+          renderMesh: true,
+          workstationDeskId: deskId,
+          workstationSlotIndex: 0,
+        });
+
+        if (slotSpec) {
+          snapSlots.push({
+            slotId: slotSpec.slotId,
+            zoneId: 'A02',
+            labelVi: slotSpec.labelVi,
+            position: {
+              x: isPickupLaptopDesk ? deskX : deskX + 0.375,
+              y: 0.76,
+              z: deskZ + (isNorth ? -0.0625 : 0.0625),
+            },
+            rotationY: deskRotY,
+            acceptedItems: ['laptop', 'coffee'],
+            initialItem: slotSpec.initialItem,
+            interactRadius: 1.75,
+          });
+        }
+
+        // 2 interactive desk lamps per pod (10 total in A02)
+        if ((isNorth && col === 0) || (!isNorth && col === 4)) {
+          deskLamps.push({
+            id: `lamp-${pod.id}-${side}`,
+            deskId,
+            zoneId: 'A02',
+            x: deskX + (isNorth ? -0.4375 : 0.4375),
+            y: 0.75,
+            z: deskZ + (isNorth ? 0.1875 : -0.1875),
+            interactRadius: 1.75,
+            defaultOn: false,
+          });
+        }
+
+        // 2 neat under-desk waste bins per pod (non-collidable)
+        if ((isNorth && col === 1) || (!isNorth && col === 3)) {
+          trashBins.push({
+            id: `prop-bin-${pod.id}-${side}`,
+            kind: 'trash-bin',
+            x: deskX + 0.375,
+            z: deskZ + (isNorth ? 0.125 : -0.125),
+            width: 0.25,
+            depth: 0.25,
+            height: 0.34,
+            collidable: false,
+          });
+        }
+      }
+    }
+  }
+
+  return { desks, chairs, podDividerWalls, snapSlots, deskLamps, trashBins };
+}
+
+const generatedPods = generateWorkspacePods();
+
+// ============================================================================
+// ALL DESKS (50 IN A02 + 1 EXECUTIVE DESK IN A05 = 51 DESKS TOTAL)
+// ============================================================================
+
 const DESKS: DeskUnit[] = [
-  // Bank 1 (North, 6 seats: 3N + 3S)
+  ...generatedPods.desks,
+  // A05 Manager Executive Desk
   {
-    id: 'desk-ws-r1-c1',
-    zoneId: 'A02',
-    x: 2.625,
-    z: -5.125,
-    width: 1.92,
-    depth: 0.875,
-    rotationY: 0,
-    hasLaptop: true,
-    laptopOffsets: SHARED_BENCH_LAPTOPS,
-  },
-  {
-    id: 'desk-ws-r1-c2',
-    zoneId: 'A02',
-    x: 4.625,
-    z: -5.125,
-    width: 1.92,
-    depth: 0.875,
-    rotationY: 0,
-    hasLaptop: true,
-    laptopOffsets: SHARED_BENCH_LAPTOPS,
-  },
-  {
-    id: 'desk-ws-r1-c3',
-    zoneId: 'A02',
-    x: 6.625,
-    z: -5.125,
-    width: 1.92,
-    depth: 0.875,
-    rotationY: 0,
-    hasLaptop: true,
-    laptopOffsets: SHARED_BENCH_LAPTOPS,
-  },
-
-  // Bank 2 (Upper-Mid, 6 seats: 3N + 3S)
-  {
-    id: 'desk-ws-r2-c1',
-    zoneId: 'A02',
-    x: 2.625,
-    z: -2.75,
-    width: 1.92,
-    depth: 0.875,
-    rotationY: 0,
-    hasLaptop: true,
-    laptopOffsets: SHARED_BENCH_LAPTOPS,
-  },
-  {
-    id: 'desk-ws-r2-c2',
-    zoneId: 'A02',
-    x: 4.625,
-    z: -2.75,
-    width: 1.92,
-    depth: 0.875,
-    rotationY: 0,
-    hasLaptop: true,
-    laptopOffsets: SHARED_BENCH_LAPTOPS,
-  },
-  {
-    id: 'desk-ws-r2-c3',
-    zoneId: 'A02',
-    x: 6.625,
-    z: -2.75,
-    width: 1.92,
-    depth: 0.875,
-    rotationY: 0,
-    hasLaptop: true,
-    laptopOffsets: SHARED_BENCH_LAPTOPS,
-  },
-
-  // Bank 3 (Center-East Island, 4 seats: 2N + 2S, leaving an open hub facing Pantry Z05)
-  {
-    id: 'desk-ws-r3-c2',
-    zoneId: 'A02',
-    x: 4.625,
-    z: -0.375,
-    width: 1.92,
-    depth: 0.875,
-    rotationY: 0,
-    hasLaptop: true,
-    laptopOffsets: SHARED_BENCH_LAPTOPS,
-  },
-  {
-    id: 'desk-ws-r3-c3',
-    zoneId: 'A02',
-    x: 6.625,
-    z: -0.375,
-    width: 1.92,
-    depth: 0.875,
-    rotationY: 0,
-    hasLaptop: true,
-    laptopOffsets: SHARED_BENCH_LAPTOPS,
-  },
-
-  // Bank 4 (South, 6 seats: 3N + 3S; desk-ws-r3-c1 holds the interactive pickupable laptop snap slot!)
-  {
-    id: 'desk-ws-r3-c1',
-    zoneId: 'A02',
-    x: 2.625,
-    z: 2.0,
-    width: 1.92,
-    depth: 0.875,
-    rotationY: 0,
-    hasLaptop: false,
-    interactiveLaptopSlotId: 'slot-a02-desk-laptop',
-  },
-  {
-    id: 'desk-ws-r4-c2',
-    zoneId: 'A02',
-    x: 4.625,
-    z: 2.0,
-    width: 1.92,
-    depth: 0.875,
-    rotationY: 0,
-    hasLaptop: true,
-    laptopOffsets: SHARED_BENCH_LAPTOPS,
-  },
-  {
-    id: 'desk-ws-r4-c3',
-    zoneId: 'A02',
-    x: 6.625,
-    z: 2.0,
-    width: 1.92,
-    depth: 0.875,
-    rotationY: 0,
-    hasLaptop: true,
-    laptopOffsets: SHARED_BENCH_LAPTOPS,
-  },
-
-  // Z06 Executive Desk (A07): dark charcoal pedestal body + light oak top
-  {
-    id: 'desk-manager-exec',
+    id: 'desk-a05-exec',
     zoneId: 'A05',
-    x: -4.25,
-    z: -4.75,
-    width: 1.875,
-    depth: 0.875,
-    rotationY: 0,
+    x: -11.25,
+    z: -9.5,
+    width: 2.0,
+    depth: 1.0,
+    rotationY: Math.PI,
     hasLaptop: true,
+    hasMonitor: true,
     isExecutive: true,
-    laptopOffsets: [{ x: 0.0, z: -0.14, facingYaw: Math.PI }],
+    laptopOffsets: [{ x: 0, z: 0.125, facingYaw: Math.PI }],
   },
 ];
 
-const BLACK_MESH_CHAIR = '#282c30';
-const PALE_FRAME_CHAIR = '#c9c7c1';
+// ============================================================================
+// ALL CHAIRS (50 A02 + 12 A03 + 8 A04 + 4 A05 + 4 A06 + 3 A01 = 81 SEATS)
+// ============================================================================
 
-// === CHAIRS: 22 Black Mesh Workspace + 8 Pale-Frame Meeting + 3 Pantry Bench + 1 Executive + 3 Lounge + 1 Reception = 38 ===
+const MEETING_NORTH_XS = [-13.0, -12.0, -11.0, -10.0, -9.0];
+
 const CHAIRS: ChairData[] = [
-  // --- A02: Bank 1 (North row: z = -5.90 facing South; South row: z = -4.35 facing North) ---
-  {
-    id: 'chair-ws-r1-n1',
-    zoneId: 'A02',
-    kind: 'office',
-    x: 2.625,
-    z: -5.9,
-    seatY: 0.46,
-    facingYaw: 0,
-    standOffset: -0.42,
-    interactRadius: 1.45,
-    color: BLACK_MESH_CHAIR,
-    renderMesh: true,
-    workstationDeskId: 'desk-ws-r1-c1',
-    workstationSlotIndex: 0,
-  },
-  {
-    id: 'chair-ws-r1-n2',
-    zoneId: 'A02',
-    kind: 'office',
-    x: 4.625,
-    z: -5.9,
-    seatY: 0.46,
-    facingYaw: 0,
-    standOffset: -0.42,
-    interactRadius: 1.45,
-    color: BLACK_MESH_CHAIR,
-    renderMesh: true,
-    workstationDeskId: 'desk-ws-r1-c2',
-    workstationSlotIndex: 0,
-  },
-  {
-    id: 'chair-ws-r1-n3',
-    zoneId: 'A02',
-    kind: 'office',
-    x: 6.625,
-    z: -5.9,
-    seatY: 0.46,
-    facingYaw: 0,
-    standOffset: -0.42,
-    interactRadius: 1.45,
-    color: BLACK_MESH_CHAIR,
-    renderMesh: true,
-    workstationDeskId: 'desk-ws-r1-c3',
-    workstationSlotIndex: 0,
-  },
-  {
-    id: 'chair-ws-r1-c1',
-    zoneId: 'A02',
-    kind: 'office',
-    x: 2.625,
-    z: -4.35,
-    seatY: 0.46,
-    facingYaw: Math.PI,
-    standOffset: -0.5,
-    interactRadius: 1.45,
-    color: BLACK_MESH_CHAIR,
-    renderMesh: true,
-    workstationDeskId: 'desk-ws-r1-c1',
-    workstationSlotIndex: 1,
-  },
-  {
-    id: 'chair-ws-r1-c2',
-    zoneId: 'A02',
-    kind: 'office',
-    x: 4.625,
-    z: -4.35,
-    seatY: 0.46,
-    facingYaw: Math.PI,
-    standOffset: -0.5,
-    interactRadius: 1.45,
-    color: BLACK_MESH_CHAIR,
-    renderMesh: true,
-    workstationDeskId: 'desk-ws-r1-c2',
-    workstationSlotIndex: 1,
-  },
-  {
-    id: 'chair-ws-r1-c3',
-    zoneId: 'A02',
-    kind: 'office',
-    x: 6.625,
-    z: -4.35,
-    seatY: 0.46,
-    facingYaw: Math.PI,
-    standOffset: -0.5,
-    interactRadius: 1.45,
-    color: BLACK_MESH_CHAIR,
-    renderMesh: true,
-    workstationDeskId: 'desk-ws-r1-c3',
-    workstationSlotIndex: 1,
-  },
+  // --- A02: 50 Dedicated Workstation Chairs ---
+  ...generatedPods.chairs,
 
-  // --- A02: Bank 2 (North row: z = -3.525; South row: z = -1.975) ---
-  {
-    id: 'chair-ws-r2-n1',
-    zoneId: 'A02',
-    kind: 'office',
-    x: 2.625,
-    z: -3.525,
-    seatY: 0.46,
-    facingYaw: 0,
-    standOffset: -0.45,
-    interactRadius: 1.45,
-    color: BLACK_MESH_CHAIR,
-    renderMesh: true,
-    workstationDeskId: 'desk-ws-r2-c1',
-    workstationSlotIndex: 0,
-  },
-  {
-    id: 'chair-ws-r2-n2',
-    zoneId: 'A02',
-    kind: 'office',
-    x: 4.625,
-    z: -3.525,
-    seatY: 0.46,
-    facingYaw: 0,
-    standOffset: -0.45,
-    interactRadius: 1.45,
-    color: BLACK_MESH_CHAIR,
-    renderMesh: true,
-    workstationDeskId: 'desk-ws-r2-c2',
-    workstationSlotIndex: 0,
-  },
-  {
-    id: 'chair-ws-r2-n3',
-    zoneId: 'A02',
-    kind: 'office',
-    x: 6.625,
-    z: -3.525,
-    seatY: 0.46,
-    facingYaw: 0,
-    standOffset: -0.45,
-    interactRadius: 1.45,
-    color: BLACK_MESH_CHAIR,
-    renderMesh: true,
-    workstationDeskId: 'desk-ws-r2-c3',
-    workstationSlotIndex: 0,
-  },
-  {
-    id: 'chair-ws-r2-c1',
-    zoneId: 'A02',
-    kind: 'office',
-    x: 2.625,
-    z: -1.975,
-    seatY: 0.46,
-    facingYaw: Math.PI,
-    standOffset: -0.45,
-    interactRadius: 1.45,
-    color: BLACK_MESH_CHAIR,
-    renderMesh: true,
-    workstationDeskId: 'desk-ws-r2-c1',
-    workstationSlotIndex: 1,
-  },
-  {
-    id: 'chair-ws-r2-c2',
-    zoneId: 'A02',
-    kind: 'office',
-    x: 4.625,
-    z: -1.975,
-    seatY: 0.46,
-    facingYaw: Math.PI,
-    standOffset: -0.45,
-    interactRadius: 1.45,
-    color: BLACK_MESH_CHAIR,
-    renderMesh: true,
-    workstationDeskId: 'desk-ws-r2-c2',
-    workstationSlotIndex: 1,
-  },
-  {
-    id: 'chair-ws-r2-c3',
-    zoneId: 'A02',
-    kind: 'office',
-    x: 6.625,
-    z: -1.975,
-    seatY: 0.46,
-    facingYaw: Math.PI,
-    standOffset: -0.45,
-    interactRadius: 1.45,
-    color: BLACK_MESH_CHAIR,
-    renderMesh: true,
-    workstationDeskId: 'desk-ws-r2-c3',
-    workstationSlotIndex: 1,
-  },
-
-  // --- A02: Bank 3 (Center-East Island: 2N + 2S) ---
-  {
-    id: 'chair-ws-r3-n2',
-    zoneId: 'A02',
-    kind: 'office',
-    x: 4.625,
-    z: -1.15,
-    seatY: 0.46,
-    facingYaw: 0,
-    standOffset: -0.45,
-    interactRadius: 1.45,
-    color: BLACK_MESH_CHAIR,
-    renderMesh: true,
-    workstationDeskId: 'desk-ws-r3-c2',
-    workstationSlotIndex: 0,
-  },
-  {
-    id: 'chair-ws-r3-n3',
-    zoneId: 'A02',
-    kind: 'office',
-    x: 6.625,
-    z: -1.15,
-    seatY: 0.46,
-    facingYaw: 0,
-    standOffset: -0.45,
-    interactRadius: 1.45,
-    color: BLACK_MESH_CHAIR,
-    renderMesh: true,
-    workstationDeskId: 'desk-ws-r3-c3',
-    workstationSlotIndex: 0,
-  },
-  {
-    id: 'chair-ws-r3-c2',
-    zoneId: 'A02',
-    kind: 'office',
-    x: 4.625,
-    z: 0.4,
-    seatY: 0.46,
-    facingYaw: Math.PI,
-    standOffset: -0.45,
-    interactRadius: 1.45,
-    color: BLACK_MESH_CHAIR,
-    renderMesh: true,
-    workstationDeskId: 'desk-ws-r3-c2',
-    workstationSlotIndex: 1,
-  },
-  {
-    id: 'chair-ws-r3-c3',
-    zoneId: 'A02',
-    kind: 'office',
-    x: 6.625,
-    z: 0.4,
-    seatY: 0.46,
-    facingYaw: Math.PI,
-    standOffset: -0.45,
-    interactRadius: 1.45,
-    color: BLACK_MESH_CHAIR,
-    renderMesh: true,
-    workstationDeskId: 'desk-ws-r3-c3',
-    workstationSlotIndex: 1,
-  },
-
-  // --- A02: Bank 4 (South row: 3N + 3S) ---
-  {
-    id: 'chair-ws-r4-n1',
-    zoneId: 'A02',
-    kind: 'office',
-    x: 2.625,
-    z: 1.225,
-    seatY: 0.46,
-    facingYaw: 0,
-    standOffset: -0.45,
-    interactRadius: 1.45,
-    color: BLACK_MESH_CHAIR,
-    renderMesh: true,
-    workstationDeskId: 'desk-ws-r3-c1',
-  },
-  {
-    id: 'chair-ws-r4-n2',
-    zoneId: 'A02',
-    kind: 'office',
-    x: 4.625,
-    z: 1.225,
-    seatY: 0.46,
-    facingYaw: 0,
-    standOffset: -0.45,
-    interactRadius: 1.45,
-    color: BLACK_MESH_CHAIR,
-    renderMesh: true,
-    workstationDeskId: 'desk-ws-r4-c2',
-    workstationSlotIndex: 0,
-  },
-  {
-    id: 'chair-ws-r4-n3',
-    zoneId: 'A02',
-    kind: 'office',
-    x: 6.625,
-    z: 1.225,
-    seatY: 0.46,
-    facingYaw: 0,
-    standOffset: -0.45,
-    interactRadius: 1.45,
-    color: BLACK_MESH_CHAIR,
-    renderMesh: true,
-    workstationDeskId: 'desk-ws-r4-c3',
-    workstationSlotIndex: 0,
-  },
-  {
-    id: 'chair-ws-r3-c1',
-    zoneId: 'A02',
-    kind: 'office',
-    x: 2.625,
-    z: 2.775,
-    seatY: 0.46,
-    facingYaw: Math.PI,
-    standOffset: -0.42,
-    interactRadius: 1.45,
-    color: BLACK_MESH_CHAIR,
-    renderMesh: true,
-    workstationDeskId: 'desk-ws-r3-c1',
-  },
-  {
-    id: 'chair-ws-r4-c2',
-    zoneId: 'A02',
-    kind: 'office',
-    x: 4.625,
-    z: 2.775,
-    seatY: 0.46,
-    facingYaw: Math.PI,
-    standOffset: -0.42,
-    interactRadius: 1.45,
-    color: BLACK_MESH_CHAIR,
-    renderMesh: true,
-    workstationDeskId: 'desk-ws-r4-c2',
-    workstationSlotIndex: 1,
-  },
-  {
-    id: 'chair-ws-r4-c3',
-    zoneId: 'A02',
-    kind: 'office',
-    x: 6.625,
-    z: 2.775,
-    seatY: 0.46,
-    facingYaw: Math.PI,
-    standOffset: -0.42,
-    interactRadius: 1.45,
-    color: BLACK_MESH_CHAIR,
-    renderMesh: true,
-    workstationDeskId: 'desk-ws-r4-c3',
-    workstationSlotIndex: 1,
-  },
-
-  // --- A03: Z04 Meeting Room (8 pale-frame swivel chairs A05 around conference table A04) ---
-  {
-    id: 'chair-meeting-north-1',
+  // --- A03: 12 Meeting Room Chairs around 5.5m x 1.5m Conference Table ---
+  ...MEETING_NORTH_XS.map<ChairData>((cx, idx) => ({
+    id: `chair-meeting-north-${idx + 1}`,
     zoneId: 'A03',
     kind: 'office',
-    x: -6.125,
-    z: 4.05,
+    x: cx,
+    z: 6.375,
     seatY: 0.46,
     facingYaw: 0,
-    standOffset: -0.45,
+    standOffset: -0.625,
     interactRadius: 1.45,
     color: PALE_FRAME_CHAIR,
     renderMesh: true,
-  },
-  {
-    id: 'chair-meeting-north-2',
+  })),
+  ...MEETING_NORTH_XS.map<ChairData>((cx, idx) => ({
+    id: `chair-meeting-south-${idx + 1}`,
     zoneId: 'A03',
     kind: 'office',
-    x: -5.25,
-    z: 4.05,
-    seatY: 0.46,
-    facingYaw: 0,
-    standOffset: -0.45,
-    interactRadius: 1.45,
-    color: PALE_FRAME_CHAIR,
-    renderMesh: true,
-  },
-  {
-    id: 'chair-meeting-north-3',
-    zoneId: 'A03',
-    kind: 'office',
-    x: -4.375,
-    z: 4.05,
-    seatY: 0.46,
-    facingYaw: 0,
-    standOffset: -0.45,
-    interactRadius: 1.45,
-    color: PALE_FRAME_CHAIR,
-    renderMesh: true,
-  },
-  {
-    id: 'chair-meeting-south-1',
-    zoneId: 'A03',
-    kind: 'office',
-    x: -6.125,
-    z: 5.9,
+    x: cx,
+    z: 8.625,
     seatY: 0.46,
     facingYaw: Math.PI,
-    standOffset: -0.42,
+    standOffset: -0.625,
     interactRadius: 1.45,
     color: PALE_FRAME_CHAIR,
     renderMesh: true,
-  },
-  {
-    id: 'chair-meeting-south-2',
-    zoneId: 'A03',
-    kind: 'office',
-    x: -5.25,
-    z: 5.9,
-    seatY: 0.46,
-    facingYaw: Math.PI,
-    standOffset: -0.42,
-    interactRadius: 1.45,
-    color: PALE_FRAME_CHAIR,
-    renderMesh: true,
-  },
-  {
-    id: 'chair-meeting-south-3',
-    zoneId: 'A03',
-    kind: 'office',
-    x: -4.375,
-    z: 5.9,
-    seatY: 0.46,
-    facingYaw: Math.PI,
-    standOffset: -0.42,
-    interactRadius: 1.45,
-    color: PALE_FRAME_CHAIR,
-    renderMesh: true,
-  },
+  })),
   {
     id: 'chair-meeting-west-1',
     zoneId: 'A03',
     kind: 'office',
-    x: -7.2,
-    z: 5.0,
+    x: -14.25,
+    z: 7.5,
     seatY: 0.46,
     facingYaw: Math.PI / 2,
-    standOffset: -0.6,
+    standOffset: -0.625,
     interactRadius: 1.5,
     color: PALE_FRAME_CHAIR,
     renderMesh: true,
@@ -921,305 +584,401 @@ const CHAIRS: ChairData[] = [
     id: 'chair-meeting-east-1',
     zoneId: 'A03',
     kind: 'office',
-    x: -3.3,
-    z: 5.0,
+    x: -7.75,
+    z: 7.5,
     seatY: 0.46,
     facingYaw: -Math.PI / 2,
-    standOffset: -0.6,
+    standOffset: -0.625,
     interactRadius: 1.5,
     color: PALE_FRAME_CHAIR,
     renderMesh: true,
   },
 
-  // --- A04: Z05 Pantry Wooden Bench Seats (bench mesh rendered in OfficeEnvironment) ---
+  // --- A04: 8 Coffee Corner Café Chairs (4 around each of 2 café tables) ---
   {
     id: 'chair-cafe-1',
     zoneId: 'A04',
-    kind: 'bench',
-    x: -6.25,
-    z: 1.95,
+    kind: 'cafe',
+    x: -13.0,
+    z: -1.125,
     seatY: 0.45,
-    facingYaw: Math.PI,
-    standOffset: -0.48,
+    facingYaw: 0,
+    standOffset: -0.625,
     interactRadius: 1.45,
-    color: '#d8bb8e',
-    renderMesh: false,
+    color: CAFE_CHAIR_COLOR,
+    renderMesh: true,
   },
   {
     id: 'chair-cafe-2',
     zoneId: 'A04',
-    kind: 'bench',
-    x: -5.5,
-    z: 1.95,
+    kind: 'cafe',
+    x: -13.0,
+    z: 0.625,
     seatY: 0.45,
     facingYaw: Math.PI,
-    standOffset: -0.48,
+    standOffset: -0.625,
     interactRadius: 1.45,
-    color: '#d8bb8e',
-    renderMesh: false,
+    color: CAFE_CHAIR_COLOR,
+    renderMesh: true,
   },
   {
     id: 'chair-cafe-3',
     zoneId: 'A04',
-    kind: 'bench',
-    x: -4.75,
-    z: 1.95,
+    kind: 'cafe',
+    x: -14.125,
+    z: -0.25,
+    seatY: 0.45,
+    facingYaw: Math.PI / 2,
+    standOffset: -0.625,
+    interactRadius: 1.45,
+    color: CAFE_CHAIR_COLOR,
+    renderMesh: true,
+  },
+  {
+    id: 'chair-cafe-4',
+    zoneId: 'A04',
+    kind: 'cafe',
+    x: -11.875,
+    z: -0.25,
+    seatY: 0.45,
+    facingYaw: -Math.PI / 2,
+    standOffset: -0.625,
+    interactRadius: 1.45,
+    color: CAFE_CHAIR_COLOR,
+    renderMesh: true,
+  },
+  {
+    id: 'chair-cafe-5',
+    zoneId: 'A04',
+    kind: 'cafe',
+    x: -8.75,
+    z: -1.125,
+    seatY: 0.45,
+    facingYaw: 0,
+    standOffset: -0.625,
+    interactRadius: 1.45,
+    color: CAFE_CHAIR_COLOR,
+    renderMesh: true,
+  },
+  {
+    id: 'chair-cafe-6',
+    zoneId: 'A04',
+    kind: 'cafe',
+    x: -8.75,
+    z: 0.625,
     seatY: 0.45,
     facingYaw: Math.PI,
-    standOffset: -0.48,
+    standOffset: -0.625,
     interactRadius: 1.45,
-    color: '#d8bb8e',
-    renderMesh: false,
+    color: CAFE_CHAIR_COLOR,
+    renderMesh: true,
+  },
+  {
+    id: 'chair-cafe-7',
+    zoneId: 'A04',
+    kind: 'cafe',
+    x: -9.875,
+    z: -0.25,
+    seatY: 0.45,
+    facingYaw: Math.PI / 2,
+    standOffset: -0.625,
+    interactRadius: 1.45,
+    color: CAFE_CHAIR_COLOR,
+    renderMesh: true,
+  },
+  {
+    id: 'chair-cafe-8',
+    zoneId: 'A04',
+    kind: 'cafe',
+    x: -7.625,
+    z: -0.25,
+    seatY: 0.45,
+    facingYaw: -Math.PI / 2,
+    standOffset: -0.625,
+    interactRadius: 1.45,
+    color: CAFE_CHAIR_COLOR,
+    renderMesh: true,
   },
 
-  // --- A05: Z06 Executive Light Swivel Chair (A08) facing South across the office ---
+  // --- A05: 4 Manager Office Seats (1 Executive + 2 Sofa + 1 Armchair) ---
   {
     id: 'chair-manager-exec',
     zoneId: 'A05',
     kind: 'executive',
-    x: -4.25,
-    z: -5.55,
+    x: -11.25,
+    z: -10.5,
     seatY: 0.48,
     facingYaw: 0,
-    standOffset: -0.55,
+    standOffset: -0.625,
     interactRadius: 1.55,
     color: PALE_FRAME_CHAIR,
     renderMesh: true,
-    workstationDeskId: 'desk-manager-exec',
+    workstationDeskId: 'desk-a05-exec',
     workstationSlotIndex: 0,
   },
+  {
+    id: 'chair-a05-sofa-1',
+    zoneId: 'A05',
+    kind: 'sofa',
+    x: -11.75,
+    z: -5.875,
+    seatY: 0.42,
+    facingYaw: Math.PI,
+    standOffset: 0.875,
+    interactRadius: 1.65,
+    color: LOUNGE_SOFA_COLOR,
+    renderMesh: false,
+  },
+  {
+    id: 'chair-a05-sofa-2',
+    zoneId: 'A05',
+    kind: 'sofa',
+    x: -10.75,
+    z: -5.875,
+    seatY: 0.42,
+    facingYaw: Math.PI,
+    standOffset: 0.875,
+    interactRadius: 1.65,
+    color: LOUNGE_SOFA_COLOR,
+    renderMesh: false,
+  },
+  {
+    id: 'chair-a05-armchair',
+    zoneId: 'A05',
+    kind: 'armchair',
+    x: -8.5,
+    z: -6.5,
+    seatY: 0.42,
+    facingYaw: -Math.PI * 0.7,
+    standOffset: 0.75,
+    interactRadius: 1.55,
+    color: PALE_FRAME_CHAIR,
+    renderMesh: true,
+  },
 
-  // --- A06: Z06 Lounge Sofa (A09, 2 seats) + Single Lounge Armchair (A10) ---
+  // --- A06: 4 Social Zone Seats (2 Gomoku Game Chairs + 2 Lounge Sofa Seats) ---
+  {
+    id: 'chair-gomoku-west',
+    zoneId: 'A06',
+    kind: 'cafe',
+    x: -2.0,
+    z: 8.5,
+    seatY: 0.45,
+    facingYaw: Math.PI / 2,
+    standOffset: -0.625,
+    interactRadius: 1.45,
+    color: '#3b6ea5',
+    renderMesh: true,
+  },
+  {
+    id: 'chair-gomoku-east',
+    zoneId: 'A06',
+    kind: 'cafe',
+    x: 0.0,
+    z: 8.5,
+    seatY: 0.45,
+    facingYaw: -Math.PI / 2,
+    standOffset: -0.625,
+    interactRadius: 1.45,
+    color: '#3b6ea5',
+    renderMesh: true,
+  },
   {
     id: 'chair-lounge-sofa-1',
     zoneId: 'A06',
     kind: 'sofa',
-    x: -6.35,
-    z: -1.625,
+    x: 2.75,
+    z: 10.625,
     seatY: 0.42,
     facingYaw: Math.PI,
-    standOffset: 0.85,
+    standOffset: 0.875,
     interactRadius: 1.65,
-    color: PALE_FRAME_CHAIR,
+    color: LOUNGE_SOFA_COLOR,
     renderMesh: false,
   },
   {
     id: 'chair-lounge-sofa-2',
     zoneId: 'A06',
     kind: 'sofa',
-    x: -5.4,
-    z: -1.625,
+    x: 3.75,
+    z: 10.625,
     seatY: 0.42,
     facingYaw: Math.PI,
-    standOffset: 0.85,
+    standOffset: 0.875,
     interactRadius: 1.65,
-    color: PALE_FRAME_CHAIR,
+    color: LOUNGE_SOFA_COLOR,
     renderMesh: false,
   },
-  {
-    id: 'chair-lounge-armchair',
-    zoneId: 'A06',
-    kind: 'armchair',
-    x: -2.625,
-    z: -1.75,
-    seatY: 0.42,
-    facingYaw: -Math.PI * 0.65,
-    standOffset: 0.68,
-    interactRadius: 1.55,
-    color: PALE_FRAME_CHAIR,
-    renderMesh: true,
-  },
 
-  // --- A01: Reception Counter Chair ---
+  // --- A01: 3 Reception Seats (1 Counter Chair + 2 Waiting Lounge Seats) ---
   {
     id: 'chair-reception-1',
     zoneId: 'A01',
     kind: 'office',
-    x: 4.875,
-    z: 4.42,
+    x: 10.5,
+    z: 6.25,
     seatY: 0.46,
     facingYaw: 0,
-    standOffset: 0.0,
+    standOffset: -0.5,
     interactRadius: 1.45,
     color: BLACK_MESH_CHAIR,
     renderMesh: true,
   },
+  {
+    id: 'chair-reception-wait-1',
+    zoneId: 'A01',
+    kind: 'sofa',
+    x: 7.0,
+    z: 10.625,
+    seatY: 0.42,
+    facingYaw: Math.PI,
+    standOffset: 0.875,
+    interactRadius: 1.65,
+    color: LOUNGE_SOFA_COLOR,
+    renderMesh: false,
+  },
+  {
+    id: 'chair-reception-wait-2',
+    zoneId: 'A01',
+    kind: 'sofa',
+    x: 8.0,
+    z: 10.625,
+    seatY: 0.42,
+    facingYaw: Math.PI,
+    standOffset: 0.875,
+    interactRadius: 1.65,
+    color: LOUNGE_SOFA_COLOR,
+    renderMesh: false,
+  },
 ];
 
-// === PROPS & ARCHITECTURAL FURNITURE ===
+// ============================================================================
+// RICH VOXEL OFFICE PROPS (ALL SNAPPED TO 0.125m, ZERO CORRIDOR BLOCKING)
+// ============================================================================
+
 const PROPS: PropItem[] = [
-  // A01: White/Oak Reception Counter (A03)
+  // --- A01 Reception ---
   {
     id: 'prop-reception-counter',
     kind: 'reception-counter',
-    x: 4.875,
-    z: 5.25,
-    width: 2.75,
-    depth: 0.625,
+    x: 10.5,
+    z: 7.25,
+    width: 3.25,
+    depth: 0.75,
     height: 1.05,
     collidable: true,
   },
-  // A01: Clean Company Announcement Board mounted on East wall of Reception
   {
-    id: 'prop-announcement-board',
-    kind: 'announcement-board',
-    x: 8.66,
-    z: 5.125,
-    width: 0.14,
-    depth: 1.5,
-    height: 1.15,
-    rotationY: -Math.PI / 2,
-    collidable: false,
-  },
-
-  // A03: Z04 Meeting Room Conference Table (A04) + Wall-Mounted Display (A06)
-  {
-    id: 'prop-meeting-table',
-    kind: 'conference-table',
-    x: -5.25,
-    z: 5.0,
-    width: 3.0,
-    depth: 1.25,
-    height: 0.76,
-    collidable: true,
-  },
-  {
-    id: 'prop-a03-wall-display',
-    kind: 'wall-display',
-    x: -5.25,
-    z: 3.16,
-    width: 2.1,
-    depth: 0.12,
-    height: 1.18,
-    rotationY: 0,
-    collidable: false,
-  },
-
-  // A04: Z05 Pantry Counter with Burnt-Orange Upper Cabinets (A13) + Water Dispenser + Oak Table & Bench (A14)
-  {
-    id: 'prop-pantry-counter',
-    kind: 'pantry-counter',
-    x: -6.0,
-    z: -0.5625,
-    width: 4.5,
-    depth: 0.625,
-    height: 0.9,
-    collidable: true,
-  },
-  {
-    id: 'prop-water-dispenser',
-    kind: 'water-dispenser',
-    x: -3.125,
-    z: -0.5625,
-    width: 0.5,
-    depth: 0.5,
-    height: 1.18,
-    collidable: true,
-  },
-  {
-    id: 'prop-pantry-table',
-    kind: 'coffee-table',
-    x: -5.5,
-    z: 1.25,
-    width: 2.5,
-    depth: 0.75,
-    height: 0.76,
-    collidable: true,
-  },
-  {
-    id: 'prop-pantry-bench',
-    kind: 'pantry-bench',
-    x: -5.5,
-    z: 1.95,
-    width: 2.25,
-    depth: 0.36,
-    height: 0.45,
-    collidable: false,
-  },
-
-  // A05 / A06: Z06 Tall Marble-Look Cabinet (A12), 3-Seat Light-Grey Sofa (A09), Round Pale-Wood Coffee Table (A11)
-  {
-    id: 'prop-z06-marble-cabinet',
-    kind: 'marble-cabinet',
-    x: -1.375,
-    z: -5.0,
-    width: 0.5,
-    depth: 1.625,
-    height: 2.18,
-    collidable: true,
-  },
-  {
-    id: 'prop-lounge-sofa',
+    id: 'prop-reception-sofa',
     kind: 'sofa-3seat',
-    x: -5.875,
-    z: -1.625,
+    x: 7.5,
+    z: 10.625,
     width: 2.25,
     depth: 0.875,
     height: 0.82,
     collidable: true,
   },
   {
-    id: 'prop-lounge-table',
-    kind: 'gomoku-table',
-    x: -4.0,
-    z: -2.25,
-    width: 0.875,
+    id: 'prop-announcement-board',
+    kind: 'announcement-board',
+    x: 15.5,
+    z: 8.0,
+    width: 0.125,
+    depth: 2.0,
+    height: 1.25,
+    rotationY: -Math.PI / 2,
+    collidable: false,
+  },
+  {
+    id: 'prop-welcome-mat',
+    kind: 'welcome-mat',
+    x: 12.0,
+    z: 11.125,
+    width: 1.75,
     depth: 0.875,
-    height: 0.46,
+    height: 0.025,
+    collidable: false,
+  },
+  {
+    id: 'prop-plant-a01-se',
+    kind: 'plant-tall',
+    x: 15.125,
+    z: 11.0,
+    width: 0.5,
+    depth: 0.5,
+    height: 1.35,
+    collidable: true,
+  },
+  {
+    id: 'prop-plant-a01-ne',
+    kind: 'plant-tall',
+    x: 15.125,
+    z: 5.75,
+    width: 0.5,
+    depth: 0.5,
+    height: 1.35,
     collidable: true,
   },
 
-  // A02: Open Workspace Wall Display (A06), Printer, Wall-Mounted Ventilation Fans (A15), Planters (A16), Under-Desk Bins
+  // --- A02 Shared Utility & Collab Hub (6th Grid Slot: Col 1, Row 2) ---
   {
-    id: 'prop-a02-wall-display',
-    kind: 'wall-display',
-    x: -0.82,
-    z: -4.875,
-    width: 0.12,
-    depth: 1.85,
-    height: 1.08,
-    rotationY: Math.PI / 2,
+    id: 'prop-rug-a02-hub',
+    kind: 'rug',
+    x: 10.5,
+    z: 1.5,
+    width: 5.75,
+    depth: 3.5,
+    color: '#d9dde3',
     collidable: false,
   },
   {
     id: 'prop-printer-a02',
     kind: 'printer',
-    x: 0.375,
-    z: -6.375,
-    width: 0.625,
-    depth: 0.5,
-    height: 0.92,
+    x: 8.25,
+    z: 1.25,
+    width: 0.875,
+    depth: 0.75,
+    height: 0.96,
     collidable: true,
   },
   {
-    id: 'prop-fan-a02-1',
-    kind: 'wall-fan',
-    x: 1.625,
-    y: 2.38,
-    z: -6.68,
-    width: 0.46,
-    depth: 0.24,
-    height: 2.38,
-    collidable: false,
+    id: 'prop-kanban-a02',
+    kind: 'kanban-board',
+    x: 10.75,
+    z: 0.25,
+    width: 2.5,
+    depth: 0.375,
+    height: 1.85,
+    rotationY: 0,
+    collidable: true,
   },
   {
-    id: 'prop-fan-a02-2',
-    kind: 'wall-fan',
-    x: 7.375,
-    y: 2.38,
-    z: -6.68,
-    width: 0.46,
-    depth: 0.24,
-    height: 2.38,
-    collidable: false,
+    id: 'prop-bookshelf-a02',
+    kind: 'bookshelf',
+    x: 13.125,
+    z: 1.25,
+    width: 0.625,
+    depth: 2.25,
+    height: 1.85,
+    rotationY: -Math.PI / 2,
+    collidable: true,
   },
-
-  // Subtle decorative potted plants (A16) placed cleanly at perimeter corners
   {
-    id: 'prop-plant-z06',
+    id: 'prop-plant-a02-hub',
+    kind: 'plant-small',
+    x: 8.25,
+    z: 2.75,
+    width: 0.5,
+    depth: 0.5,
+    height: 0.9,
+    collidable: true,
+  },
+  // A02 perimeter plants, wall fans & voxel paintings
+  {
+    id: 'prop-plant-a02-nw',
     kind: 'plant-tall',
-    x: -7.375,
-    z: -3.125,
+    x: -3.25,
+    z: -11.125,
     width: 0.5,
     depth: 0.5,
     height: 1.35,
@@ -1228,335 +987,509 @@ const PROPS: PropItem[] = [
   {
     id: 'prop-plant-a02-ne',
     kind: 'plant-tall',
-    x: 8.375,
+    x: 15.125,
+    z: -11.125,
+    width: 0.5,
+    depth: 0.5,
+    height: 1.35,
+    collidable: true,
+  },
+  {
+    id: 'prop-plant-a02-se',
+    kind: 'plant-tall',
+    x: 15.125,
+    z: 4.125,
+    width: 0.5,
+    depth: 0.5,
+    height: 1.35,
+    collidable: true,
+  },
+  {
+    id: 'prop-fan-a02-1',
+    kind: 'wall-fan',
+    x: 1.125,
+    y: 2.38,
+    z: -11.625,
+    width: 0.5,
+    depth: 0.25,
+    height: 2.38,
+    collidable: false,
+  },
+  {
+    id: 'prop-fan-a02-2',
+    kind: 'wall-fan',
+    x: 10.375,
+    y: 2.38,
+    z: -11.625,
+    width: 0.5,
+    depth: 0.25,
+    height: 2.38,
+    collidable: false,
+  },
+  {
+    id: 'prop-painting-a02-east',
+    kind: 'wall-painting',
+    x: 15.625,
     z: -6.25,
-    width: 0.5,
-    depth: 0.5,
-    height: 1.35,
+    width: 0.125,
+    depth: 1.75,
+    height: 0.9,
+    rotationY: -Math.PI / 2,
+    variant: 'sunset-hills',
+    collidable: false,
+  },
+  ...generatedPods.trashBins,
+
+  // --- A03 Meeting Room ---
+  {
+    id: 'prop-meeting-table',
+    kind: 'conference-table',
+    x: -11.0,
+    z: 7.5,
+    width: 5.5,
+    depth: 1.5,
+    height: 0.76,
     collidable: true,
   },
   {
-    id: 'prop-plant-a02-sw',
-    kind: 'plant-tall',
-    x: -0.375,
-    z: 6.25,
-    width: 0.5,
-    depth: 0.5,
-    height: 1.35,
+    id: 'prop-a03-projector',
+    kind: 'meeting-projector',
+    x: -11.0,
+    z: 3.25,
+    width: 2.75,
+    depth: 0.125,
+    height: 1.3,
+    rotationY: 0,
+    collidable: false,
+  },
+  {
+    id: 'prop-a03-kanban',
+    kind: 'kanban-board',
+    x: -14.125,
+    z: 3.375,
+    width: 1.75,
+    depth: 0.375,
+    height: 1.85,
+    rotationY: 0,
     collidable: true,
   },
   {
-    id: 'prop-plant-a01-se',
+    id: 'prop-plant-a03-sw',
     kind: 'plant-tall',
-    x: 8.375,
-    z: 6.25,
+    x: -15.0,
+    z: 11.0,
     width: 0.5,
     depth: 0.5,
     height: 1.35,
     collidable: true,
   },
 
-  // Small under-desk waste bins (non-collidable decorative details)
+  // --- A04 Coffee Corner / Pantry ---
   {
-    id: 'prop-bin-1',
-    kind: 'trash-bin',
-    x: 3.45,
-    z: -5.125,
-    width: 0.26,
-    depth: 0.26,
-    height: 0.34,
+    id: 'prop-pantry-counter',
+    kind: 'pantry-counter',
+    x: -11.5,
+    z: -4.375,
+    width: 5.5,
+    depth: 0.75,
+    height: 0.9,
+    collidable: true,
+  },
+  {
+    id: 'prop-a04-fridge',
+    kind: 'fridge',
+    x: -15.0,
+    z: -4.25,
+    width: 0.875,
+    depth: 0.875,
+    height: 1.95,
+    collidable: true,
+  },
+  {
+    id: 'prop-water-dispenser',
+    kind: 'water-dispenser',
+    x: -7.875,
+    z: -4.375,
+    width: 0.625,
+    depth: 0.625,
+    height: 1.25,
+    collidable: true,
+  },
+  {
+    id: 'prop-cafe-table-1',
+    kind: 'cafe-table',
+    x: -13.0,
+    z: -0.25,
+    width: 1.5,
+    depth: 1.0,
+    height: 0.76,
+    collidable: true,
+  },
+  {
+    id: 'prop-cafe-table-2',
+    kind: 'cafe-table',
+    x: -8.75,
+    z: -0.25,
+    width: 1.5,
+    depth: 1.0,
+    height: 0.76,
+    collidable: true,
+  },
+  {
+    id: 'prop-plant-a04-sw',
+    kind: 'plant-tall',
+    x: -15.0,
+    z: 2.125,
+    width: 0.5,
+    depth: 0.5,
+    height: 1.35,
+    collidable: true,
+  },
+
+  // --- A05 Manager Office ---
+  {
+    id: 'prop-rug-a05',
+    kind: 'rug',
+    x: -11.0,
+    z: -8.25,
+    width: 6.5,
+    depth: 4.5,
+    color: '#d4dce4',
     collidable: false,
   },
   {
-    id: 'prop-bin-2',
-    kind: 'trash-bin',
-    x: 5.45,
-    z: -2.75,
-    width: 0.26,
-    depth: 0.26,
-    height: 0.34,
+    id: 'prop-a05-sofa',
+    kind: 'sofa-3seat',
+    x: -11.25,
+    z: -5.875,
+    width: 2.25,
+    depth: 0.875,
+    height: 0.82,
+    collidable: true,
+  },
+  {
+    id: 'prop-a05-coffee-table',
+    kind: 'coffee-table',
+    x: -11.25,
+    z: -7.625,
+    width: 1.375,
+    depth: 0.75,
+    height: 0.46,
+    collidable: true,
+  },
+  {
+    id: 'prop-a05-bookshelf',
+    kind: 'bookshelf',
+    x: -15.25,
+    z: -8.5,
+    width: 0.5,
+    depth: 2.25,
+    height: 2.0,
+    rotationY: Math.PI / 2,
+    collidable: true,
+  },
+  {
+    id: 'prop-a05-painting',
+    kind: 'wall-painting',
+    x: -13.5,
+    z: -5.25,
+    width: 1.5,
+    depth: 0.125,
+    height: 0.9,
+    rotationY: Math.PI,
+    variant: 'geometric-blue',
     collidable: false,
   },
   {
-    id: 'prop-bin-3',
-    kind: 'trash-bin',
-    x: 5.45,
-    z: 2.0,
-    width: 0.26,
-    depth: 0.26,
-    height: 0.34,
+    id: 'prop-plant-a05-nw',
+    kind: 'plant-tall',
+    x: -15.0,
+    z: -11.0,
+    width: 0.5,
+    depth: 0.5,
+    height: 1.35,
+    collidable: true,
+  },
+
+  // --- A06 Social Zone ---
+  {
+    id: 'prop-rug-a06',
+    kind: 'rug',
+    x: 1.0,
+    z: 8.75,
+    width: 8.0,
+    depth: 5.0,
+    color: '#dde5dc',
     collidable: false,
+  },
+  {
+    id: 'prop-gomoku-table',
+    kind: 'gomoku-table',
+    x: -1.0,
+    z: 8.5,
+    width: 1.25,
+    depth: 1.25,
+    height: 0.74,
+    collidable: true,
+  },
+  {
+    id: 'prop-a06-sofa',
+    kind: 'sofa-3seat',
+    x: 3.25,
+    z: 10.625,
+    width: 2.25,
+    depth: 0.875,
+    height: 0.82,
+    collidable: true,
+  },
+  {
+    id: 'prop-a06-coffee-table',
+    kind: 'coffee-table',
+    x: 3.25,
+    z: 8.75,
+    width: 1.375,
+    depth: 0.75,
+    height: 0.46,
+    collidable: true,
+  },
+  {
+    id: 'prop-a06-bookshelf',
+    kind: 'bookshelf',
+    x: 5.375,
+    z: 8.5,
+    width: 0.5,
+    depth: 2.25,
+    height: 1.85,
+    rotationY: -Math.PI / 2,
+    collidable: true,
+  },
+  {
+    id: 'prop-plant-a06-sw',
+    kind: 'plant-tall',
+    x: -3.25,
+    z: 11.0,
+    width: 0.5,
+    depth: 0.5,
+    height: 1.35,
+    collidable: true,
+  },
+  {
+    id: 'prop-plant-a06-ne',
+    kind: 'plant-small',
+    x: 5.125,
+    z: 6.25,
+    width: 0.5,
+    depth: 0.5,
+    height: 0.9,
+    collidable: true,
   },
 ];
 
-// === INTERACTIVE SNAP SLOTS (Laptop & Coffee placement/pickup) ===
+// ============================================================================
+// GENERIC SNAP-TO-SLOT SYSTEM (A02 DESKS, A03 MEETING, A04 CAFE, A05/A06 LOUNGE)
+// ============================================================================
+
 const SNAP_SLOTS: SnapSlotData[] = [
-  {
-    slotId: 'slot-a02-desk-laptop',
-    zoneId: 'A02',
-    labelVi: 'Bàn làm việc A02 (Laptop)',
-    position: { x: 2.625, y: 0.76, z: 2.14 },
-    rotationY: 0,
-    acceptedItems: ['laptop', 'coffee'],
-    initialItem: 'laptop',
-    interactRadius: 1.75,
-  },
-  {
-    slotId: 'slot-a02-desk-coffee',
-    zoneId: 'A02',
-    labelVi: 'Bàn làm việc A02 (Cà phê)',
-    position: { x: 4.95, y: 0.76, z: -2.55 },
-    rotationY: 0,
-    acceptedItems: ['coffee'],
-    initialItem: null,
-    interactRadius: 1.75,
-  },
+  ...generatedPods.snapSlots,
   {
     slotId: 'slot-a03-meeting-laptop',
     zoneId: 'A03',
-    labelVi: 'Bàn họp A03 (Laptop)',
-    position: { x: -4.625, y: 0.77, z: 5.0 },
-    rotationY: Math.PI,
-    acceptedItems: ['laptop'],
+    labelVi: 'Bàn họp A03 (Laptop / Cà phê)',
+    position: { x: -10.0, y: 0.76, z: 7.25 },
+    rotationY: 0,
+    acceptedItems: ['laptop', 'coffee'],
     initialItem: null,
     interactRadius: 1.85,
   },
   {
     slotId: 'slot-a03-meeting-coffee',
     zoneId: 'A03',
-    labelVi: 'Bàn họp A03 (Cà phê)',
-    position: { x: -5.875, y: 0.77, z: 5.0 },
-    rotationY: 0,
+    labelVi: 'Bàn họp A03 (Đặt ly cà phê)',
+    position: { x: -12.0, y: 0.76, z: 7.75 },
+    rotationY: Math.PI,
     acceptedItems: ['coffee'],
     initialItem: null,
     interactRadius: 1.85,
   },
   {
-    slotId: 'slot-a04-coffee-counter',
+    slotId: 'slot-a04-cafe-1',
     zoneId: 'A04',
-    labelVi: 'Quầy Pantry A04',
-    position: { x: -5.25, y: 0.91, z: -0.5625 },
+    labelVi: 'Bàn cà phê A04 (1)',
+    position: { x: -13.0, y: 0.76, z: -0.25 },
     rotationY: 0,
-    acceptedItems: ['coffee'],
+    acceptedItems: ['laptop', 'coffee'],
     initialItem: null,
     interactRadius: 1.85,
   },
   {
-    slotId: 'slot-a04-table-left',
+    slotId: 'slot-a04-cafe-2',
     zoneId: 'A04',
-    labelVi: 'Bàn gỗ Pantry A04 (Trái)',
-    position: { x: -6.0, y: 0.77, z: 1.25 },
+    labelVi: 'Bàn cà phê A04 (2)',
+    position: { x: -8.75, y: 0.76, z: -0.25 },
     rotationY: 0,
     acceptedItems: ['coffee', 'laptop'],
     initialItem: null,
     interactRadius: 1.85,
   },
   {
-    slotId: 'slot-a04-table-right',
-    zoneId: 'A04',
-    labelVi: 'Bàn gỗ Pantry A04 (Phải)',
-    position: { x: -4.875, y: 0.77, z: 1.25 },
-    rotationY: 0,
-    acceptedItems: ['coffee', 'laptop'],
-    initialItem: null,
-    interactRadius: 1.85,
-  },
-  {
-    slotId: 'slot-a05-exec-coffee',
+    slotId: 'slot-a05-coffee',
     zoneId: 'A05',
-    labelVi: 'Bàn Giám đốc A05',
-    position: { x: -3.65, y: 0.77, z: -4.75 },
+    labelVi: 'Bàn khách A05 (Cà phê / Laptop)',
+    position: { x: -11.25, y: 0.47, z: -7.625 },
     rotationY: 0,
-    acceptedItems: ['coffee'],
+    acceptedItems: ['coffee', 'laptop'],
     initialItem: null,
-    interactRadius: 1.85,
+    interactRadius: 1.8,
+  },
+  {
+    slotId: 'slot-a06-lounge-coffee',
+    zoneId: 'A06',
+    labelVi: 'Bàn giao lưu A06 (Cà phê / Laptop)',
+    position: { x: 3.25, y: 0.47, z: 8.75 },
+    rotationY: 0,
+    acceptedItems: ['coffee', 'laptop'],
+    initialItem: null,
+    interactRadius: 1.8,
   },
 ];
 
-// === TOGGLEABLE DESK LAMPS ===
+// ============================================================================
+// INTERACTIVE DESK LAMPS (10 IN A02 + 1 IN A05 = 11 TOGGLEABLE LAMPS)
+// ============================================================================
+
 const DESK_LAMPS: DeskLampData[] = [
+  ...generatedPods.deskLamps,
   {
-    id: 'lamp-ws-r1-c2',
-    deskId: 'desk-ws-r1-c2',
-    zoneId: 'A02',
-    x: 4.125,
-    y: 0.76,
-    z: -5.125,
-    defaultOn: false,
-    interactRadius: 1.65,
-  },
-  {
-    id: 'lamp-ws-r2-c1',
-    deskId: 'desk-ws-r2-c1',
-    zoneId: 'A02',
-    x: 2.125,
-    y: 0.76,
-    z: -2.75,
-    defaultOn: false,
-    interactRadius: 1.65,
-  },
-  {
-    id: 'lamp-ws-r3-c1',
-    deskId: 'desk-ws-r3-c1',
-    zoneId: 'A02',
-    x: 2.125,
-    y: 0.76,
-    z: 2.0,
-    defaultOn: false,
-    interactRadius: 1.65,
-  },
-  {
-    id: 'lamp-manager-exec',
-    deskId: 'desk-manager-exec',
+    id: 'lamp-a05-exec',
+    deskId: 'desk-a05-exec',
     zoneId: 'A05',
-    x: -4.875,
-    y: 0.77,
-    z: -4.75,
-    defaultOn: true,
-    interactRadius: 1.75,
+    x: -10.5,
+    y: 0.76,
+    z: -9.625,
+    interactRadius: 1.85,
+    defaultOn: false,
   },
 ];
 
-// === INTERACTIVE WORLD ANCHORS (A01 Board, A03 Projector Notes, A04 Coffee Machine, A06 Gomoku) ===
+// ============================================================================
+// FUNCTIONAL WORLD INTERACTABLE ANCHORS
+// ============================================================================
+
 const INTERACTABLES: WorldInteractableAnchor[] = [
   {
-    id: 'inter-a01-announcement-board',
-    zoneId: 'A01',
+    id: 'inter-a01-announcement',
     kind: 'announcement-board',
-    x: 8.45,
-    y: 1.6,
-    z: 5.125,
-    interactRadius: 2.15,
-    labelVi: 'Bảng thông báo công ty',
+    zoneId: 'A01',
+    x: 15.125,
+    y: 1.4,
+    z: 8.0,
+    interactRadius: 2.2,
+    labelVi: 'Bảng thông báo công ty (A01)',
   },
   {
     id: 'inter-a03-projector',
-    zoneId: 'A03',
     kind: 'meeting-projector',
-    x: -5.25,
-    y: 1.6,
-    z: 3.4,
-    interactRadius: 2.35,
-    labelVi: 'Màn hình ghi chú phòng họp',
+    zoneId: 'A03',
+    x: -11.0,
+    y: 1.5,
+    z: 3.5,
+    interactRadius: 2.4,
+    labelVi: 'Máy chiếu ghi chú phòng họp (A03)',
   },
   {
     id: 'inter-a04-coffee-machine',
-    zoneId: 'A04',
     kind: 'coffee-machine',
-    x: -4.25,
-    y: 1.12,
-    z: -0.5625,
-    interactRadius: 1.9,
-    labelVi: 'Máy pha cà phê',
+    zoneId: 'A04',
+    x: -9.5,
+    y: 1.0,
+    z: -4.25,
+    interactRadius: 2.1,
+    labelVi: 'Máy pha cà phê (A04)',
   },
   {
     id: 'inter-a06-gomoku',
-    zoneId: 'A06',
     kind: 'gomoku-table',
-    x: -4.0,
-    y: 0.5,
-    z: -2.25,
-    interactRadius: 1.95,
-    labelVi: 'Bàn Cờ Caro (Gomoku)',
-  },
-];
-
-// === QUICK ZONE TELEPORT / NAVIGATION ANCHORS (All verified collision-free & A*-connected) ===
-const ZONE_ANCHORS: ZoneNavAnchor[] = [
-  {
-    zoneId: 'A01',
-    x: 7.25,
-    z: 5.75,
-    rotationY: -Math.PI * 0.78,
-  },
-  {
-    zoneId: 'A02',
-    x: 0.75,
-    z: -1.5,
-    rotationY: Math.PI / 2,
-  },
-  {
-    zoneId: 'A03',
-    x: -2.25,
-    z: 4.375,
-    rotationY: -Math.PI / 2,
-  },
-  {
-    zoneId: 'A04',
-    x: -2.5,
-    z: 1.0,
-    rotationY: -Math.PI / 2,
-  },
-  {
-    zoneId: 'A05',
-    x: -2.75,
-    z: -4.25,
-    rotationY: -Math.PI * 0.65,
-  },
-  {
     zoneId: 'A06',
-    x: -2.75,
-    z: -2.75,
-    rotationY: -Math.PI * 0.75,
+    x: -1.0,
+    y: 0.74,
+    z: 8.5,
+    interactRadius: 2.0,
+    labelVi: 'Bàn chơi Cờ Caro 9x9 (A06)',
   },
 ];
 
-// Build unified 2D collision boxes from all solid walls, columns, desks, and collidable props
+// ============================================================================
+// SAFE COLLISION-FREE ZONE TELEPORT ANCHORS (A01–A06)
+// ============================================================================
+
+const ZONE_ANCHORS: ZoneNavAnchor[] = [
+  { zoneId: 'A01', x: 12.0, z: 9.5, rotationY: Math.PI },
+  { zoneId: 'A02', x: 5.75, z: -1.25, rotationY: 0 },
+  { zoneId: 'A03', x: -7.0, z: 6.5, rotationY: -Math.PI / 2 },
+  { zoneId: 'A04', x: -9.5, z: -2.75, rotationY: Math.PI },
+  { zoneId: 'A05', x: -7.5, z: -7.5, rotationY: -Math.PI / 2 },
+  { zoneId: 'A06', x: -1.0, z: 6.875, rotationY: 0 },
+];
+
+// ============================================================================
+// DERIVED SOLID COLLIDERS (WALLS, POD DIVIDERS, DESKS, COLLIDABLE PROPS)
+// ============================================================================
+
+const ALL_WALLS: WallSegment[] = [...WALLS, ...generatedPods.podDividerWalls];
+
 function buildColliders(): AABB[] {
-  const boxes: AABB[] = [];
+  const list: AABB[] = [];
 
-  for (const w of WALLS) {
-    boxes.push({
-      id: `col-${w.id}`,
-      minX: w.x - w.width / 2,
-      maxX: w.x + w.width / 2,
-      minZ: w.z - w.depth / 2,
-      maxZ: w.z + w.depth / 2,
+  for (const wall of ALL_WALLS) {
+    list.push({
+      id: `col-${wall.id}`,
+      minX: wall.x - wall.width / 2,
+      maxX: wall.x + wall.width / 2,
+      minZ: wall.z - wall.depth / 2,
+      maxZ: wall.z + wall.depth / 2,
+      label: wall.id,
     });
   }
 
-  for (const d of DESKS) {
-    boxes.push({
-      id: `col-${d.id}`,
-      minX: d.x - d.width / 2,
-      maxX: d.x + d.width / 2,
-      minZ: d.z - d.depth / 2,
-      maxZ: d.z + d.depth / 2,
+  for (const desk of DESKS) {
+    list.push({
+      id: `col-${desk.id}`,
+      minX: desk.x - desk.width / 2,
+      maxX: desk.x + desk.width / 2,
+      minZ: desk.z - desk.depth / 2,
+      maxZ: desk.z + desk.depth / 2,
+      label: desk.id,
     });
   }
 
-  for (const p of PROPS) {
-    if (!p.collidable) continue;
-    const pw = p.width ?? 0.6;
-    const pd = p.depth ?? 0.6;
-    boxes.push({
-      id: `col-${p.id}`,
-      minX: p.x - pw / 2,
-      maxX: p.x + pw / 2,
-      minZ: p.z - pd / 2,
-      maxZ: p.z + pd / 2,
+  for (const prop of PROPS) {
+    if (!prop.collidable) continue;
+    const w = prop.width ?? 0.6;
+    const d = prop.depth ?? 0.6;
+    list.push({
+      id: `col-${prop.id}`,
+      minX: prop.x - w / 2,
+      maxX: prop.x + w / 2,
+      minZ: prop.z - d / 2,
+      maxZ: prop.z + d / 2,
+      label: prop.id,
     });
   }
 
-  return boxes;
+  return list;
 }
 
 export const OFFICE_MAP_DATA: OfficeMapData = {
   width: WORLD_WIDTH,
   depth: WORLD_DEPTH,
-  halfWidth: HALF_W,
-  halfDepth: HALF_D,
-  voxelSize: 0.25,
-  detailVoxelSize: 0.125,
-  curvedCorner: CURVED_CORNER,
-  spawnPoint: {
-    x: 7.25,
-    z: 5.75,
-    rotationY: -Math.PI * 0.78,
-  },
+  halfWidth: HALF_WORLD_WIDTH,
+  halfDepth: HALF_WORLD_DEPTH,
+  voxelSize: VOXEL_SIZE,
+  detailVoxelSize: DETAIL_VOXEL_SIZE,
+  spawnPoint: { x: 12.0, z: 9.5, rotationY: Math.PI },
   zones: ZONES,
   zoneAnchors: ZONE_ANCHORS,
-  walls: WALLS,
+  walls: ALL_WALLS,
   desks: DESKS,
   chairs: CHAIRS,
   props: PROPS,
@@ -1565,3 +1498,20 @@ export const OFFICE_MAP_DATA: OfficeMapData = {
   interactables: INTERACTABLES,
   colliders: buildColliders(),
 };
+
+export const OFFICE_CAPACITY_SUMMARY = {
+  worldWidth: WORLD_WIDTH,
+  worldDepth: WORLD_DEPTH,
+  totalAreaSqM: WORLD_WIDTH * WORLD_DEPTH,
+  a02DeskCount: DESKS.filter((d) => d.zoneId === 'A02').length,
+  a02ChairCount: CHAIRS.filter((c) => c.zoneId === 'A02').length,
+  totalDeskCount: DESKS.length,
+  totalSeatCount: CHAIRS.length,
+  seatsByZone: (['A01', 'A02', 'A03', 'A04', 'A05', 'A06'] as ZoneId[]).reduce(
+    (acc, zId) => {
+      acc[zId] = CHAIRS.filter((c) => c.zoneId === zId).length;
+      return acc;
+    },
+    {} as Record<ZoneId, number>,
+  ),
+} as const;
