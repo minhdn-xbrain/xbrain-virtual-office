@@ -7,6 +7,12 @@ import type {
   NetworkPlayerSnapshot,
   WorkingStatus,
 } from '../types/game';
+import type {
+  CommunityGoalState,
+  DeskLayout,
+  EquippedPetNetworkSnapshot,
+  GiftEventPayload,
+} from '../types/v2';
 
 export interface NetworkJoinPayload {
   nickname: string;
@@ -25,11 +31,15 @@ export interface NetworkEvents {
   onChatMessage?: (message: ChatMessage) => void;
   onChairOccupancyChange?: (occupiedByChairId: Record<string, string>) => void;
   onRemotePlayersChange?: (players: NetworkPlayerSnapshot[]) => void;
+  /** V2.2–V2.4 real-time multiplayer event hooks (ready for Cloudflare Durable Objects WebSockets) */
+  onDeskLayoutUpdated?: (deskLayout: DeskLayout | null, deskId: string) => void;
+  onGiftReceived?: (gift: GiftEventPayload) => void;
+  onCommunityGoalUpdated?: (goal: CommunityGoalState) => void;
 }
 
 /**
  * Extensible networking contract.
- * Future Firebase / WebSocket multiplayer adapters implement this exact interface
+ * Future Cloudflare Durable Objects / WebSocket multiplayer adapters implement this exact interface
  * so the 3D engine, physics, and UI require zero rewrites.
  */
 export interface NetworkAdapter {
@@ -56,6 +66,16 @@ export interface NetworkAdapter {
   getActiveChannel?(): ChatChannel;
   getRemotePlayers?(): NetworkPlayerSnapshot[];
   tickSimulation?(dt: number): void;
+
+  /** V2.2–V2.4 optional multiplayer sync hooks */
+  updateLocalV2Meta?(meta: {
+    claimedDeskId?: string | null;
+    activeBadgeId?: string | null;
+    equippedPet?: EquippedPetNetworkSnapshot | null;
+  }): void;
+  broadcastDeskLayout?(deskLayout: DeskLayout | null, deskId: string): void;
+  sendGiftEvent?(gift: GiftEventPayload): void;
+  broadcastCommunityGoal?(goal: CommunityGoalState): void;
 
   getOccupiedChairs(): Record<string, string>;
   getOnlineCount(): number;

@@ -1,3 +1,4 @@
+import type { ArcadeStationAnchor } from '../config/arcadeStations';
 import type {
   ActiveModalType,
   ChairData,
@@ -11,6 +12,7 @@ import type {
   SnapSlotState,
   WorldInteractableAnchor,
 } from '../types/game';
+import type { HiddenObjectSpawn } from '../types/v2';
 import { isDeskLampIlluminated } from './lighting';
 import { circleIntersectsAABB, isOutsideCurvedCorner, PLAYER_RADIUS } from './movement';
 
@@ -253,6 +255,10 @@ export interface InteractionResolverInput {
   deskLamps: readonly DeskLampData[];
   deskLampStates: Record<string, { isOn: boolean; manuallyToggled: boolean }>;
   interactables: readonly WorldInteractableAnchor[];
+  /** Optional V2.1 A06 arcade stations */
+  arcadeStations?: readonly ArcadeStationAnchor[];
+  /** Optional V2.4 uncollected daily hidden objects */
+  hiddenObjects?: readonly HiddenObjectSpawn[];
 }
 
 /**
@@ -433,6 +439,45 @@ export function resolveContextualInteraction(
           hintVi: 'Nhấn E để chơi Cờ Caro',
           worldX: anchor.x,
           worldZ: anchor.z,
+        };
+      }
+    }
+  }
+
+  // Optional V2.4 uncollected daily hidden objects (radius 1.75m)
+  if (ctx.hiddenObjects && ctx.hiddenObjects.length > 0) {
+    for (const obj of ctx.hiddenObjects) {
+      const dx = ctx.playerX - obj.x;
+      const dz = ctx.playerZ - obj.z;
+      const distSq = dx * dx + dz * dz;
+      const maxR = 1.75;
+      if (distSq <= maxR * maxR && distSq < bestFuncDistSq) {
+        bestFuncDistSq = distSq;
+        bestFunctional = {
+          type: 'CollectHiddenObject',
+          targetId: obj.id,
+          hintVi: `Nhấn E để nhặt ${obj.nameVi} (+${obj.rewardOc} OC)`,
+          worldX: obj.x,
+          worldZ: obj.z,
+        };
+      }
+    }
+  }
+
+  // Optional V2.1 A06 arcade stations (Snake, Tetris, Memory Cards)
+  if (ctx.arcadeStations && ctx.arcadeStations.length > 0) {
+    for (const station of ctx.arcadeStations) {
+      const dx = ctx.playerX - station.x;
+      const dz = ctx.playerZ - station.z;
+      const distSq = dx * dx + dz * dz;
+      if (distSq <= station.interactRadius * station.interactRadius && distSq < bestFuncDistSq) {
+        bestFuncDistSq = distSq;
+        bestFunctional = {
+          type: 'OpenArcadeStation',
+          targetId: station.gameId,
+          hintVi: station.hintVi,
+          worldX: station.x,
+          worldZ: station.z,
         };
       }
     }

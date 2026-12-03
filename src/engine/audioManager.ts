@@ -13,7 +13,11 @@ export type SoundEffectKind =
   | 'chatSent'
   | 'chatReceived'
   | 'lampToggle'
-  | 'wave';
+  | 'wave'
+  | 'coinEarned'
+  | 'giftSent'
+  | 'achievementUnlock'
+  | 'hiddenCollect';
 
 class OfficeAudioManager {
   private ctx: AudioContext | null = null;
@@ -195,6 +199,36 @@ class OfficeAudioManager {
     this.playTone(659, 659, 0.07, 0.04, 'sine', 0.075);
     this.recordPlayed('chatReceived');
     return true;
+  }
+
+  public playCoinEarned(): void {
+    if (!this.enabled) return;
+    this.playTone(659, 880, 0.08, 0.065, 'sine');
+    this.playTone(880, 1046, 0.11, 0.06, 'sine', 0.065);
+    this.recordPlayed('coinEarned');
+  }
+
+  public playGiftSent(): void {
+    if (!this.enabled) return;
+    this.playTone(523, 659, 0.08, 0.06, 'triangle');
+    this.playTone(659, 784, 0.08, 0.06, 'triangle', 0.06);
+    this.playTone(784, 1046, 0.12, 0.055, 'sine', 0.12);
+    this.recordPlayed('giftSent');
+  }
+
+  public playAchievementUnlock(): void {
+    if (!this.enabled) return;
+    this.playTone(523, 659, 0.09, 0.065, 'sine');
+    this.playTone(659, 784, 0.09, 0.065, 'sine', 0.08);
+    this.playTone(784, 1046, 0.16, 0.07, 'sine', 0.16);
+    this.recordPlayed('achievementUnlock');
+  }
+
+  public playHiddenCollect(): void {
+    if (!this.enabled) return;
+    this.playTone(587, 784, 0.075, 0.065, 'triangle');
+    this.playTone(784, 1174, 0.12, 0.06, 'sine', 0.06);
+    this.recordPlayed('hiddenCollect');
   }
 
   private rememberChatId(id: string): void {

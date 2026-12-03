@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { ARCADE_STATIONS } from '../config/arcadeStations';
 import { AVATAR_PRESETS, getAvatarPresetById } from '../config/avatars';
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { audioManager } from '../engine/audioManager';
@@ -27,6 +28,8 @@ import {
 } from '../engine/playerRuntime';
 import { MockNetworkAdapter } from '../network/MockNetworkAdapter';
 import type { NetworkAdapter } from '../network/NetworkAdapter';
+import { useEconomyStore } from './useEconomyStore';
+import type { MiniGameId } from '../types/v2';
 import type {
   ActiveEmote,
   ActiveModalType,
@@ -296,6 +299,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       },
     );
 
+    void useEconomyStore.getState().hydrate(networkAdapter.localPlayerId);
+
     if (typeof document !== 'undefined') {
       document.body.dataset.state = 'playing';
       document.body.dataset.cameraMode = 'isometric';
@@ -457,11 +462,13 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         audioManager.playItemPickup();
         networkAdapter.setHeldItem?.('coffee');
         set({ heldItem: 'coffee' });
+        void useEconomyStore.getState().recordActivityEvent('morning_start');
         return;
       }
 
       case 'ToggleDeskLamp': {
         state.toggleDeskLamp(target.targetId);
+        void useEconomyStore.getState().recordActivityEvent('overtime');
         return;
       }
 
@@ -489,8 +496,37 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
       case 'OpenGomokuGame': {
         clearAutoApproachRuntime();
+        useEconomyStore.getState().setActiveGameTab('gomoku');
         set({
-          activeModal: 'gomoku',
+          activeModal: 'gameCenter',
+          profilePopoverOpen: false,
+          zoneDropdownOpen: false,
+          selectedCharacterId: null,
+        });
+        return;
+      }
+
+      case 'OpenArcadeStation': {
+        clearAutoApproachRuntime();
+        useEconomyStore.getState().setActiveGameTab(target.targetId as MiniGameId);
+        set({
+          activeModal: 'gameCenter',
+          profilePopoverOpen: false,
+          zoneDropdownOpen: false,
+          selectedCharacterId: null,
+        });
+        return;
+      }
+
+      case 'CollectHiddenObject': {
+        void useEconomyStore.getState().collectHiddenObject(target.targetId);
+        return;
+      }
+
+      case 'OpenDeskEditor': {
+        clearAutoApproachRuntime();
+        set({
+          activeModal: 'deskEditor',
           profilePopoverOpen: false,
           zoneDropdownOpen: false,
           selectedCharacterId: null,
@@ -557,6 +593,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       sittingChairId: targetChair.id,
       activityStatus: 'sitting',
     });
+    void useEconomyStore.getState().recordActivityEvent('morning_start');
   },
 
   toggleDeskLamp: (lampId) => {
@@ -585,6 +622,9 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   setLightingMode: (mode) => {
     if (get().lightingMode === mode) return;
     set({ lightingMode: mode });
+    if (mode === 'overtime') {
+      void useEconomyStore.getState().recordActivityEvent('overtime');
+    }
     if (typeof document !== 'undefined') {
       document.body.dataset.lightingMode = mode;
     }
@@ -743,6 +783,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       deskLamps: OFFICE_MAP_DATA.deskLamps,
       deskLampStates: state.deskLampStates,
       interactables: OFFICE_MAP_DATA.interactables,
+      arcadeStations: ARCADE_STATIONS,
+      hiddenObjects: useEconomyStore.getState().getRemainingDailyHiddenObjects(),
       lightingMode: state.lightingMode,
     });
 
@@ -798,6 +840,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }, SPEECH_BUBBLE_DURATION_MS);
 
     set({ speechBubble: bubble });
+    void useEconomyStore.getState().recordActivityEvent('friendly');
     return true;
   },
 
@@ -826,6 +869,9 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     }, EMOTE_DURATION_MS);
 
     set({ activeEmote: nextEmote });
+    if (emote === 'wave') {
+      void useEconomyStore.getState().recordActivityEvent('friendly');
+    }
   },
 
   setCameraMode: (mode) => {

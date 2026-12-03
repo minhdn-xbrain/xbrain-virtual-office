@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { getGraphicsPreset } from '../engine/graphicsSettings';
 import { computeChairAnimationOffset } from '../engine/interaction';
 import { getLightingPreset, isDeskLampIlluminated, isMonitorActivelyGlowing } from '../engine/lighting';
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
+import { useEconomyStore } from '../store/useEconomyStore';
 import { useGameStore } from '../store/useGameStore';
 import type { ChairData, DeskLampData, SnapSlotData } from '../types/game';
 import { VoxelInstancedGroup, type VoxelBoxSpec } from './VoxelInstancedGroup';
@@ -105,16 +107,25 @@ function appendStaticChairBoxes(
  * used on placed and held hot coffee cups.
  */
 export function VoxelCoffeeSteam({ baseY = 0.13 }: { baseY?: number }) {
+  const graphicsQuality = useEconomyStore((s) => s.graphicsQuality);
+  const density = getGraphicsPreset(graphicsQuality).particleDensity;
   const p0 = useRef<THREE.Mesh>(null);
   const p1 = useRef<THREE.Mesh>(null);
   const p2 = useRef<THREE.Mesh>(null);
 
   useFrame(({ clock }) => {
+    if (density <= 0) return;
     const t = clock.getElapsedTime();
     const refs = [p0.current, p1.current, p2.current];
+    const activeCount = density >= 0.9 ? 3 : 1;
     for (let i = 0; i < 3; i++) {
       const m = refs[i];
       if (!m) continue;
+      if (i >= activeCount) {
+        m.visible = false;
+        continue;
+      }
+      m.visible = true;
       const phase = (t * 0.75 + i * 0.333) % 1;
       m.position.set(
         Math.sin(t * 2.2 + i * 2.1) * 0.022,
@@ -127,6 +138,8 @@ export function VoxelCoffeeSteam({ baseY = 0.13 }: { baseY?: number }) {
       mat.opacity = Math.sin(phase * Math.PI) * 0.65;
     }
   });
+
+  if (density <= 0) return null;
 
   return (
     <group>

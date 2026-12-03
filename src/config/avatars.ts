@@ -108,10 +108,22 @@ export const EMOTES: EmoteDefinition[] = [
   },
 ];
 
+export const PREMIUM_CLOTHING_COLORS: ClothingColorOption[] = [
+  { id: 'emerald', nameVi: 'Xanh ngọc lục bảo', primary: '#10b981', accent: '#047857' },
+  { id: 'crimson', nameVi: 'Đỏ đô nổi bật', primary: '#b91c1c', accent: '#7f1d1d' },
+  { id: 'indigo', nameVi: 'Chàm công nghệ', primary: '#4f46e5', accent: '#3730a3' },
+  { id: 'ochre', nameVi: 'Vàng mù tạt', primary: '#d97706', accent: '#92400e' },
+  { id: 'charcoal', nameVi: 'Đen tối giản', primary: '#1e293b', accent: '#0f172a' },
+];
+
 export function getAvatarPresetById(id: string): AvatarPreset {
   return AVATAR_PRESETS.find((p) => p.id === id) ?? AVATAR_PRESETS[0];
 }
 
 export function getClothingColorById(id: string): ClothingColorOption {
-  return CLOTHING_COLORS.find((c) => c.id === id) ?? CLOTHING_COLORS[0];
+  return (
+    CLOTHING_COLORS.find((c) => c.id === id) ??
+    PREMIUM_CLOTHING_COLORS.find((c) => c.id === id) ??
+    CLOTHING_COLORS[0]
+  );
 }

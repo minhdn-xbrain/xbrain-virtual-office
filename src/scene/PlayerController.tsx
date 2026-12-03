@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { ARCADE_STATIONS } from '../config/arcadeStations';
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { audioManager } from '../engine/audioManager';
 import {
@@ -21,6 +22,7 @@ import {
   clearAutoApproachRuntime,
   playerRuntime,
 } from '../engine/playerRuntime';
+import { useEconomyStore } from '../store/useEconomyStore';
 import { useGameStore } from '../store/useGameStore';
 import type { EmoteType } from '../types/game';
 
@@ -386,6 +388,8 @@ export function PlayerController() {
       deskLamps: OFFICE_MAP_DATA.deskLamps,
       deskLampStates: store.deskLampStates,
       interactables: OFFICE_MAP_DATA.interactables,
+      arcadeStations: ARCADE_STATIONS,
+      hiddenObjects: useEconomyStore.getState().getRemainingDailyHiddenObjects(),
     });
     store.setActiveInteraction(ctxAction);
 

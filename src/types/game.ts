@@ -291,7 +291,15 @@ export interface ActiveEmote {
 export type GameScreen = 'title' | 'playing';
 export type PlayerActivityStatus = 'idle' | 'walking' | 'sitting';
 export type CameraMode = 'isometric' | 'thirdPerson' | 'firstPerson';
-export type ActiveModalType = 'announcements' | 'meetingNotes' | 'gomoku' | null;
+export type ActiveModalType =
+  | 'announcements'
+  | 'meetingNotes'
+  | 'gomoku'
+  | 'shop'
+  | 'gameCenter'
+  | 'deskEditor'
+  | 'livingOffice'
+  | null;
 
 export type InteractionActionType =
   | 'SitOnChair'
@@ -304,7 +312,10 @@ export type InteractionActionType =
   | 'OpenAnnouncementBoard'
   | 'OpenMeetingProjector'
   | 'UseCoffeeMachine'
-  | 'OpenGomokuGame';
+  | 'OpenGomokuGame'
+  | 'OpenArcadeStation'
+  | 'CollectHiddenObject'
+  | 'OpenDeskEditor';
 
 export interface ContextualInteractionTarget {
   type: InteractionActionType;
@@ -335,4 +346,15 @@ export interface NetworkPlayerSnapshot {
   actionLabelVi?: string;
   zoneId?: ZoneId | null;
   speechBubble?: ActiveSpeechBubble | null;
+  /** V2.2–V2.4 optional multiplayer sync fields (backward-compatible) */
+  claimedDeskId?: string | null;
+  equippedPet?: {
+    petId: string;
+    accessoryId?: string | null;
+    nickname?: string;
+    behavior: 'follow' | 'rest';
+    position?: [number, number, number];
+    yaw?: number;
+  } | null;
+  activeBadgeId?: string | null;
 }

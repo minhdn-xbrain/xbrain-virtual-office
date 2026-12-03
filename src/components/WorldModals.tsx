@@ -1,242 +1,25 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import {
   Calendar,
   CheckCircle2,
   Circle,
   ClipboardList,
-  Grid3X3,
   Megaphone,
-  RotateCcw,
-  Trophy,
   X,
 } from 'lucide-react';
 import { COMPANY_ANNOUNCEMENTS, MEETING_NOTES_A03 } from '../config/officeContent';
-import {
-  applyGomokuMove,
-  checkGomokuWinner,
-  createGomokuBoard,
-  GOMOKU_SIZE,
-  isGomokuDraw,
-  selectBotGomokuMove,
-  type GomokuBoard,
-  type GomokuMove,
-} from '../engine/gomoku';
 import { useGameStore } from '../store/useGameStore';
 
-function GomokuModal({ onClose }: { onClose: () => void }) {
-  const [board, setBoard] = useState<GomokuBoard>(() => createGomokuBoard());
-  const [turn, setTurn] = useState<1 | 2>(1);
-  const [lastMove, setLastMove] = useState<GomokuMove | null>(null);
-  const botTimerRef = useRef<number | null>(null);
+const LazyShopInventoryModal = lazy(() => import('./shop/ShopInventoryModal'));
+const LazyGameCenterModal = lazy(() => import('./gamecenter/GameCenterModal'));
+const LazyDeskEditorModal = lazy(() => import('./desk/DeskEditorModal'));
+const LazyLivingOfficeModal = lazy(() => import('./living/LivingOfficeModal'));
 
-  const winResult = useMemo(() => checkGomokuWinner(board), [board]);
-  const isDraw = useMemo(() => (winResult ? false : isGomokuDraw(board)), [board, winResult]);
-  const isFinished = Boolean(winResult || isDraw);
-
-  const winningSet = useMemo(() => {
-    const set = new Set<string>();
-    if (winResult) {
-      for (const [r, c] of winResult.line) {
-        set.add(`${r}-${c}`);
-      }
-    }
-    return set;
-  }, [winResult]);
-
-  useEffect(() => {
-    return () => {
-      if (botTimerRef.current !== null) {
-        window.clearTimeout(botTimerRef.current);
-      }
-    };
-  }, []);
-
-  // Trigger tactical heuristic bot turn cleanly after player move
-  useEffect(() => {
-    if (turn !== 2 || isFinished) return;
-    botTimerRef.current = window.setTimeout(() => {
-      const botMove = selectBotGomokuMove(board, 2);
-      if (botMove) {
-        const next = applyGomokuMove(board, botMove.row, botMove.col, 2);
-        if (next) {
-          setBoard(next);
-          setLastMove(botMove);
-        }
-      }
-      setTurn(1);
-      botTimerRef.current = null;
-    }, 240);
-
-    return () => {
-      if (botTimerRef.current !== null) {
-        window.clearTimeout(botTimerRef.current);
-        botTimerRef.current = null;
-      }
-    };
-  }, [turn, board, isFinished]);
-
-  const handleCellClick = (row: number, col: number) => {
-    if (isFinished || turn !== 1) return;
-    const next = applyGomokuMove(board, row, col, 1);
-    if (!next) return;
-    setBoard(next);
-    setLastMove({ row, col });
-    if (!checkGomokuWinner(next) && !isGomokuDraw(next)) {
-      setTurn(2);
-    }
-  };
-
-  const handleRestart = () => {
-    if (botTimerRef.current !== null) {
-      window.clearTimeout(botTimerRef.current);
-      botTimerRef.current = null;
-    }
-    setBoard(createGomokuBoard());
-    setTurn(1);
-    setLastMove(null);
-  };
-
-  const statusText = winResult
-    ? winResult.winner === 1
-      ? 'Chúc mừng! Bạn đã thắng (5 quân liên tiếp)'
-      : 'Đồng nghiệp AI đã thắng ván này!'
-    : isDraw
-      ? 'Hòa cờ! Bàn cờ đã kín chỗ.'
-      : turn === 1
-        ? 'Lượt của bạn (X — Xanh dương)'
-        : 'Đồng nghiệp đang đi nước tiếp theo (O)...';
-
+function ModalLoadingFallback() {
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="gomoku-modal-title"
-      data-testid="modal-gomoku"
-      className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-slate-950/50 p-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="w-full max-w-[468px] rounded-2xl border border-slate-300 bg-[#fbfaf7] shadow-2xl">
-        {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-100 text-teal-800">
-              <Grid3X3 className="h-4.5 w-4.5" />
-            </div>
-            <div>
-              <h2 id="gomoku-modal-title" className="text-base font-bold text-slate-900">
-                Cờ Caro 9×9
-              </h2>
-              <p className="text-xs text-slate-500">
-                Khu giao lưu A06 · Xếp đủ 5 quân liên tiếp để thắng
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            data-testid="modal-close-button"
-            onClick={onClose}
-            aria-label="Đóng trò chơi Cờ Caro"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        {/* Status Banner */}
-        <div className="px-5 pt-3.5">
-          <div
-            data-testid="gomoku-status"
-            className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold ${
-              winResult?.winner === 1
-                ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                : winResult?.winner === 2
-                  ? 'border-rose-300 bg-rose-50 text-rose-800'
-                  : isDraw
-                    ? 'border-amber-300 bg-amber-50 text-amber-800'
-                    : 'border-slate-200 bg-white text-slate-700'
-            }`}
-          >
-            <span className="flex items-center gap-1.5">
-              {winResult && <Trophy className="h-3.5 w-3.5 shrink-0" />}
-              {statusText}
-            </span>
-            <span className="font-mono-num shrink-0 text-[11px] text-slate-500">
-              X: Bạn · O: Bot
-            </span>
-          </div>
-        </div>
-
-        {/* 9x9 Wooden Board */}
-        <div className="flex justify-center px-5 py-4">
-          <div
-            data-testid="gomoku-board"
-            className="grid gap-1 rounded-xl border-2 border-[#a87c4f] bg-[#d8b484] p-2 shadow-inner"
-            style={{ gridTemplateColumns: `repeat(${GOMOKU_SIZE}, minmax(0, 1fr))` }}
-          >
-            {board.map((rowArr, r) =>
-              rowArr.map((cell, c) => {
-                const key = `${r}-${c}`;
-                const isWinCell = winningSet.has(key);
-                const isLast = lastMove?.row === r && lastMove?.col === c;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    data-testid={`gomoku-cell-${r}-${c}`}
-                    disabled={isFinished || turn !== 1 || cell !== 0}
-                    onClick={() => handleCellClick(r, c)}
-                    aria-label={`Ô hàng ${r + 1} cột ${c + 1}${
-                      cell === 1 ? ' đã đánh X' : cell === 2 ? ' đã đánh O' : ' trống'
-                    }`}
-                    className={`flex h-9 w-9 items-center justify-center rounded-md border text-sm font-extrabold transition-colors sm:h-10 sm:w-10 ${
-                      isWinCell
-                        ? 'border-amber-500 bg-amber-100 ring-2 ring-amber-400'
-                        : isLast
-                          ? 'border-sky-500 bg-[#f6ecd9]'
-                          : 'border-[#c29b6c] bg-[#f2e2c6] hover:bg-[#faf0de]'
-                    } disabled:cursor-default`}
-                  >
-                    {cell === 1 && (
-                      <span className="text-[#1d4ed8]" aria-hidden="true">
-                        X
-                      </span>
-                    )}
-                    {cell === 2 && (
-                      <span className="text-[#c2410c]" aria-hidden="true">
-                        O
-                      </span>
-                    )}
-                  </button>
-                );
-              }),
-            )}
-          </div>
-        </div>
-
-        {/* Footer Controls */}
-        <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3 text-xs text-slate-500">
-          <span>Nhấn Esc để quay lại văn phòng</span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              data-testid="gomoku-restart"
-              onClick={handleRestart}
-              className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-700 transition-colors hover:bg-slate-100"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Chơi lại
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg bg-[#223042] px-3.5 py-1.5 font-semibold text-white transition-colors hover:bg-[#192433]"
-            >
-              Đóng
-            </button>
-          </div>
-        </div>
+    <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40">
+      <div className="rounded-xl border border-slate-200 bg-white px-5 py-3 text-xs font-semibold text-slate-700 shadow-lg">
+        Đang tải giao diện...
       </div>
     </div>
   );
@@ -264,8 +47,36 @@ export function WorldModals() {
 
   if (!activeModal) return null;
 
-  if (activeModal === 'gomoku') {
-    return <GomokuModal onClose={closeActiveModal} />;
+  if (activeModal === 'shop') {
+    return (
+      <Suspense fallback={<ModalLoadingFallback />}>
+        <LazyShopInventoryModal />
+      </Suspense>
+    );
+  }
+
+  if (activeModal === 'gameCenter' || activeModal === 'gomoku') {
+    return (
+      <Suspense fallback={<ModalLoadingFallback />}>
+        <LazyGameCenterModal />
+      </Suspense>
+    );
+  }
+
+  if (activeModal === 'deskEditor') {
+    return (
+      <Suspense fallback={<ModalLoadingFallback />}>
+        <LazyDeskEditorModal />
+      </Suspense>
+    );
+  }
+
+  if (activeModal === 'livingOffice') {
+    return (
+      <Suspense fallback={<ModalLoadingFallback />}>
+        <LazyLivingOfficeModal />
+      </Suspense>
+    );
   }
 
   if (activeModal === 'announcements') {

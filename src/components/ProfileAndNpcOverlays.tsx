@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
+  Gift,
   Glasses,
   Hand,
   Headphones,
@@ -10,14 +11,17 @@ import {
   X,
 } from 'lucide-react';
 import { AVATAR_PRESETS, CLOTHING_COLORS } from '../config/avatars';
+import { getCatalogItemById } from '../config/itemCatalog';
 import {
   getWorkingStatusDefinition,
   WORKING_STATUSES,
   ZONE_SHORT_LABELS_VI,
 } from '../config/officeContent';
+import { getAchievementDefinition } from '../engine/livingOfficeEngine';
 import { remoteScreenAnchors } from '../engine/playerRuntime';
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
-import { useGameStore } from '../store/useGameStore';
+import { useEconomyStore } from '../store/useEconomyStore';
+import { networkAdapter, useGameStore } from '../store/useGameStore';
 import type { NetworkPlayerSnapshot, ZoneId } from '../types/game';
 import { AvatarPreviewSvg } from './AvatarPreviewSvg';
 
@@ -155,6 +159,9 @@ export function ProfilePopover() {
     return () => window.removeEventListener('mousedown', handlePointerDown);
   }, [profilePopoverOpen, setProfilePopoverOpen]);
 
+  const activeBadgeId = useEconomyStore((s) => s.profile.activeBadgeId);
+  const activeBadge = getAchievementDefinition(activeBadgeId);
+
   if (!profilePopoverOpen) return null;
 
   const currentStatus = getWorkingStatusDefinition(workingStatus);
@@ -179,7 +186,18 @@ export function ProfilePopover() {
             className="shrink-0"
           />
           <div className="min-w-0">
-            <div className="truncate text-sm font-bold text-slate-900">{nickname}</div>
+            <div className="flex items-center gap-1.5">
+              <span className="truncate text-sm font-bold text-slate-900">{nickname}</span>
+              {activeBadge && (
+                <span
+                  data-testid="profile-active-badge"
+                  className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold text-white"
+                  style={{ backgroundColor: activeBadge.badgeColor }}
+                >
+                  {activeBadge.badgeLabelVi}
+                </span>
+              )}
+            </div>
             <div className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-slate-600">
               <span
                 className="inline-block h-2 w-2 rounded-full"
@@ -365,9 +383,30 @@ export function ProfilePopover() {
 export function CharacterProfileCard() {
   const selectedCharacterId = useGameStore((s) => s.selectedCharacterId);
   const remotePlayers = useGameStore((s) => s.remotePlayers);
+  const nickname = useGameStore((s) => s.nickname);
   const selectCharacter = useGameStore((s) => s.selectCharacter);
   const waveAtCharacter = useGameStore((s) => s.waveAtCharacter);
   const approachCharacter = useGameStore((s) => s.approachCharacter);
+  const setActiveModal = useGameStore((s) => s.setActiveModal);
+
+  const inventory = useEconomyStore((s) => s.profile.inventory);
+  const sendGiftToColleague = useEconomyStore((s) => s.sendGiftToColleague);
+  const setActiveShopTab = useEconomyStore((s) => s.setActiveShopTab);
+
+  const [giftPickerOpen, setGiftPickerOpen] = useState(false);
+
+  const ownedGifts = useMemo(() => {
+    return inventory
+      .map((entry) => {
+        const item = getCatalogItemById(entry.itemId);
+        return item && item.category === 'gift' && entry.quantity > 0 ? { entry, item } : null;
+      })
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+  }, [inventory]);
+
+  useEffect(() => {
+    setGiftPickerOpen(false);
+  }, [selectedCharacterId]);
 
   const character = remotePlayers.find((p) => p.id === selectedCharacterId) ?? null;
   if (!character) return null;
@@ -375,12 +414,25 @@ export function CharacterProfileCard() {
   const statusDef = getWorkingStatusDefinition(character.workingStatus ?? 'available');
   const zoneLabel = character.zoneId ? ZONE_SHORT_LABELS_VI[character.zoneId] : 'Hành lang văn phòng';
 
+  const handleSendGift = async (itemId: string) => {
+    const { result, giftPayload } = await sendGiftToColleague(
+      itemId,
+      nickname || 'Bạn',
+      character.id,
+      character.nickname,
+    );
+    if (result.ok && giftPayload) {
+      networkAdapter.sendGiftEvent?.(giftPayload);
+      setGiftPickerOpen(false);
+    }
+  };
+
   return (
     <aside
       role="dialog"
       aria-label={`Thông tin đồng nghiệp ${character.nickname}`}
       data-testid="character-card"
-      className="pointer-events-auto fixed right-4 top-20 z-20 w-[272px] rounded-2xl border border-slate-300 bg-[#fbfaf7] p-3.5 shadow-xl"
+      className="pointer-events-auto fixed right-4 top-20 z-20 w-[280px] rounded-2xl border border-slate-300 bg-[#fbfaf7] p-3.5 shadow-xl"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -439,7 +491,7 @@ export function CharacterProfileCard() {
         </div>
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-2">
+      <div className="mt-3 grid grid-cols-3 gap-1.5">
         <button
           type="button"
           data-testid="character-wave-btn"
@@ -447,10 +499,26 @@ export function CharacterProfileCard() {
             waveAtCharacter(character.id);
             e.currentTarget.blur();
           }}
-          className="flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-100"
+          className="flex items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-2 py-2 text-[11px] font-semibold text-slate-800 transition-colors hover:bg-slate-100"
         >
           <Hand className="h-3.5 w-3.5 text-amber-600" />
           <span>Vẫy tay</span>
+        </button>
+        <button
+          type="button"
+          data-testid="character-gift-btn"
+          onClick={(e) => {
+            setGiftPickerOpen((o) => !o);
+            e.currentTarget.blur();
+          }}
+          className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-2 text-[11px] font-semibold transition-colors ${
+            giftPickerOpen
+              ? 'border-pink-500 bg-pink-600 text-white'
+              : 'border-pink-200 bg-pink-50 text-pink-700 hover:bg-pink-100'
+          }`}
+        >
+          <Gift className="h-3.5 w-3.5" />
+          <span>Tặng quà</span>
         </button>
         <button
           type="button"
@@ -459,12 +527,55 @@ export function CharacterProfileCard() {
             approachCharacter(character.id);
             e.currentTarget.blur();
           }}
-          className="flex items-center justify-center gap-1.5 rounded-lg bg-[#223042] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#182331]"
+          className="flex items-center justify-center gap-1 rounded-lg bg-[#223042] px-2 py-2 text-[11px] font-semibold text-white transition-colors hover:bg-[#182331]"
         >
           <Navigation className="h-3.5 w-3.5" />
-          <span>Đi tới gần</span>
+          <span>Tới gần</span>
         </button>
       </div>
+
+      {giftPickerOpen && (
+        <div
+          className="mt-2.5 rounded-xl border border-pink-200 bg-white p-2.5"
+          data-testid="character-gift-picker"
+        >
+          <div className="mb-1.5 text-[11px] font-bold text-pink-800">
+            Chọn quà tặng cho {character.nickname}
+          </div>
+          {ownedGifts.length === 0 ? (
+            <div className="space-y-2 text-[11px] text-slate-500">
+              <p>Bạn chưa có món quà nào trong kho.</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveShopTab('shop');
+                  setActiveModal('shop');
+                }}
+                className="w-full rounded-lg bg-pink-600 py-1.5 font-semibold text-white hover:bg-pink-700"
+              >
+                Mở Cửa hàng mua quà
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              {ownedGifts.map(({ entry, item }) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid={`send-gift-${item.id}`}
+                  onClick={() => void handleSendGift(item.id)}
+                  className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-left text-xs font-semibold text-slate-800 hover:border-pink-300 hover:bg-pink-50"
+                >
+                  <span className="truncate">{item.nameVi}</span>
+                  <span className="shrink-0 text-[10px] font-bold text-pink-700">
+                    Còn {entry.quantity} · Tặng
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </aside>
   );
 }

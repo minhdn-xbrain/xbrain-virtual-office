@@ -2,17 +2,23 @@ import { useEffect, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { getGraphicsPreset } from '../engine/graphicsSettings';
 import { getLightingPreset } from '../engine/lighting';
 import { isSoftwareGl } from '../engine/playerRuntime';
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
+import { useEconomyStore } from '../store/useEconomyStore';
 import { useGameStore } from '../store/useGameStore';
+import { ArcadeStations } from './ArcadeStations';
 import { InteractiveWorldObjects } from './InteractiveWorldObjects';
 import { IsometricCameraRig } from './IsometricCameraRig';
+import { LivingOfficeWorldProps } from './LivingOfficeWorldProps';
 import { NpcAvatars } from './NpcAvatars';
 import { OfficeCeiling } from './OfficeCeiling';
 import { OfficeEnvironment } from './OfficeEnvironment';
+import { OfficePets } from './OfficePets';
 import { PlayerController } from './PlayerController';
 import { VoxelAvatar } from './VoxelAvatar';
+import { VoxelDeskDecorations } from './VoxelDeskDecorations';
 
 /**
  * Generates zero-dependency procedural studio environment reflections (RoomEnvironment)
@@ -44,19 +50,24 @@ function StudioEnvironmentRig() {
  */
 function OfficeLightingRig() {
   const lightingMode = useGameStore((s) => s.lightingMode);
+  const graphicsQuality = useEconomyStore((s) => s.graphicsQuality);
   const { gl, scene } = useThree();
   const preset = getLightingPreset(lightingMode);
+  const gfxPreset = getGraphicsPreset(graphicsQuality);
 
   const shadowHalfW = OFFICE_MAP_DATA.halfWidth + 6;
   const shadowHalfD = OFFICE_MAP_DATA.halfDepth + 6;
+  const shadowsActive = !isSoftwareGl && gfxPreset.shadowsEnabled;
 
   useEffect(() => {
     gl.toneMappingExposure = preset.exposure;
+    gl.shadowMap.enabled = shadowsActive;
     scene.background = new THREE.Color(preset.backgroundColor);
     if (typeof document !== 'undefined') {
       document.body.dataset.lightingMode = lightingMode;
+      document.body.dataset.graphicsQuality = graphicsQuality;
     }
-  }, [gl, scene, preset, lightingMode]);
+  }, [gl, scene, preset, lightingMode, shadowsActive, graphicsQuality]);
 
   return (
     <>
@@ -67,9 +78,9 @@ function OfficeLightingRig() {
         position={preset.keyPosition}
         intensity={preset.keyIntensity}
         color={preset.keyColor}
-        castShadow={!isSoftwareGl}
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
+        castShadow={shadowsActive}
+        shadow-mapSize-width={gfxPreset.shadowMapSize || 1024}
+        shadow-mapSize-height={gfxPreset.shadowMapSize || 1024}
         shadow-camera-left={-shadowHalfW}
         shadow-camera-right={shadowHalfW}
         shadow-camera-top={shadowHalfD}
@@ -175,7 +186,9 @@ function SoftwareGlPacer() {
 export function OfficeScene() {
   const [contextLost, setContextLost] = useState(false);
   const lightingMode = useGameStore((s) => s.lightingMode);
+  const graphicsQuality = useEconomyStore((s) => s.graphicsQuality);
   const bgHex = getLightingPreset(lightingMode).backgroundColor;
+  const gfxPreset = getGraphicsPreset(graphicsQuality);
 
   return (
     <div
@@ -196,8 +209,8 @@ export function OfficeScene() {
         <Canvas
           orthographic
           frameloop={isSoftwareGl ? 'demand' : 'always'}
-          dpr={isSoftwareGl ? 1 : [1, 1.5]}
-          shadows={!isSoftwareGl}
+          dpr={isSoftwareGl ? 1 : gfxPreset.dpr}
+          shadows={!isSoftwareGl && gfxPreset.shadowsEnabled}
           camera={{
             position: [22, 28, 22],
             zoom: 38,
@@ -232,7 +245,11 @@ export function OfficeScene() {
           {/* 3D Voxel World, Interactive Objects, Avatars, Camera, Controls & Smart Ceiling */}
           <OfficeEnvironment />
           <InteractiveWorldObjects />
+          <ArcadeStations />
+          <VoxelDeskDecorations />
+          <LivingOfficeWorldProps />
           <VoxelAvatar />
+          <OfficePets />
           <NpcAvatars />
           <PlayerController />
           <IsometricCameraRig />

@@ -1,0 +1,179 @@
+import { useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import * as THREE from 'three';
+import { getCatalogItemById } from '../config/itemCatalog';
+import { getGraphicsPreset } from '../engine/graphicsSettings';
+import {
+  computeNextPetState,
+  createInitialPetSimState,
+  type PetSimState,
+} from '../engine/petBehavior';
+import { playerRuntime } from '../engine/playerRuntime';
+import { buildPetAccessoryBoxes, getVoxelAssetBoxes } from '../engine/voxelAssetFactory';
+import { OFFICE_MAP_DATA } from '../map/officeMapData';
+import { useEconomyStore } from '../store/useEconomyStore';
+import { networkAdapter, useGameStore } from '../store/useGameStore';
+import type { EquippedPetLoadout, VoxelBoxSpecData } from '../types/v2';
+import { VoxelInstancedGroup } from './VoxelInstancedGroup';
+
+function buildPetCompositeBoxes(
+  petId: string,
+  accessoryId: string | null | undefined,
+): VoxelBoxSpecData[] {
+  const petItem = getCatalogItemById(petId);
+  if (!petItem) return [];
+  const baseBoxes = getVoxelAssetBoxes(petItem);
+  if (!accessoryId) return [...baseBoxes];
+  const accItem = getCatalogItemById(accessoryId);
+  if (!accItem || !accItem.petAccessoryStyle) return [...baseBoxes];
+
+  const rawAcc = buildPetAccessoryBoxes(
+    accItem.petAccessoryStyle,
+    accItem.palette,
+    petItem.baseModel,
+  );
+  const s = petItem.scale;
+  const scaledAcc: VoxelBoxSpecData[] = rawAcc.map((b) => ({
+    pos: [b.pos[0] * s, b.pos[1] * s, b.pos[2] * s],
+    scale: [b.scale[0] * s, b.scale[1] * s, b.scale[2] * s],
+    ...(b.rotY !== undefined ? { rotY: b.rotY } : {}),
+    color: b.color,
+  }));
+  return [...baseBoxes, ...scaledAcc];
+}
+
+function LocalOfficePet({ loadout }: { loadout: EquippedPetLoadout }) {
+  const claimedDeskId = useEconomyStore((s) => s.profile.claimedDeskId);
+  const graphicsQuality = useEconomyStore((s) => s.graphicsQuality);
+  const screen = useGameStore((s) => s.screen);
+
+  const rootRef = useRef<THREE.Group>(null);
+  const bodyRef = useRef<THREE.Group>(null);
+  const simRef = useRef<PetSimState>(
+    createInitialPetSimState(playerRuntime.x, playerRuntime.z, playerRuntime.rotationY),
+  );
+  const netAccumRef = useRef(0);
+
+  const boxes = useMemo(
+    () => buildPetCompositeBoxes(loadout.petId, loadout.accessoryId),
+    [loadout.petId, loadout.accessoryId],
+  );
+
+  const claimedDeskPos = useMemo(() => {
+    if (!claimedDeskId) return null;
+    const desk = OFFICE_MAP_DATA.desks.find((d) => d.id === claimedDeskId);
+    return desk ? { x: desk.x, z: desk.z } : null;
+  }, [claimedDeskId]);
+
+  const animLod = getGraphicsPreset(graphicsQuality).petAnimLod;
+
+  useFrame(({ clock }, rawDelta) => {
+    const root = rootRef.current;
+    const body = bodyRef.current;
+    if (!root || !body || screen !== 'playing') return;
+
+    const dt = Math.min(rawDelta, 0.05);
+    const next = computeNextPetState(
+      simRef.current,
+      {
+        x: playerRuntime.x,
+        z: playerRuntime.z,
+        yaw: playerRuntime.rotationY,
+        isMoving: playerRuntime.isMoving,
+        sitting: playerRuntime.sitting,
+        claimedDeskPos,
+      },
+      OFFICE_MAP_DATA,
+      dt,
+    );
+    simRef.current = next;
+
+    root.position.set(next.x, 0, next.z);
+    root.rotation.set(0, next.yaw, 0);
+
+    const t = clock.getElapsedTime();
+    if (next.behavior === 'rest' && !next.isMoving) {
+      // Gentle lowered resting posture + calm breathing
+      const breathe = Math.sin(t * 2.2) * 0.02;
+      body.position.set(0, -0.045, 0);
+      body.scale.set(1.03, 0.88 + breathe, 1.03);
+      body.rotation.set(0, 0, 0);
+    } else if (next.isMoving && animLod !== 'minimal') {
+      // Lively voxel trot hop
+      const hop = Math.abs(Math.sin(next.walkPhase)) * 0.065;
+      const tilt = animLod === 'full' ? Math.sin(next.walkPhase) * 0.07 : 0;
+      body.position.set(0, hop, 0);
+      body.scale.set(1, 1, 1);
+      body.rotation.set(0, 0, tilt);
+    } else {
+      const idleBreath = Math.sin(t * 3.0) * 0.015;
+      body.position.set(0, 0, 0);
+      body.scale.set(1, 1 + idleBreath, 1);
+      body.rotation.set(0, 0, 0);
+    }
+
+    // Throttled multiplayer pet state sync (~4Hz)
+    netAccumRef.current += dt;
+    if (netAccumRef.current >= 0.25) {
+      netAccumRef.current = 0;
+      networkAdapter.updateLocalV2Meta?.({
+        equippedPet: {
+          petId: loadout.petId,
+          accessoryId: loadout.accessoryId,
+          nickname: loadout.nickname,
+          behavior: next.behavior,
+          position: [next.x, 0, next.z],
+          yaw: next.yaw,
+        },
+      });
+    }
+  });
+
+  if (boxes.length === 0) return null;
+
+  return (
+    <group
+      ref={rootRef}
+      name="local-office-pet"
+      position={[simRef.current.x, 0, simRef.current.z]}
+    >
+      <group ref={bodyRef}>
+        <VoxelInstancedGroup boxes={boxes} roughness={0.78} metalness={0.05} />
+      </group>
+    </group>
+  );
+}
+
+/**
+ * Renders the local player's active Office Pet plus any remote players' equipped pets
+ * synced through NetworkAdapter snapshots.
+ */
+export function OfficePets() {
+  const equippedPet = useEconomyStore((s) => s.profile.equippedPet);
+  const remotePlayers = useGameStore((s) => s.remotePlayers);
+
+  const remotePets = useMemo(
+    () => remotePlayers.filter((p) => p.equippedPet != null),
+    [remotePlayers],
+  );
+
+  return (
+    <group name="v2-office-pets">
+      {equippedPet && <LocalOfficePet key={equippedPet.petId} loadout={equippedPet} />}
+
+      {remotePets.map((rp) => {
+        const pet = rp.equippedPet!;
+        const boxes = buildPetCompositeBoxes(pet.petId, pet.accessoryId);
+        if (boxes.length === 0) return null;
+        const px = pet.position ? pet.position[0] : rp.x - 1.0;
+        const pz = pet.position ? pet.position[2] : rp.z - 1.0;
+        const yaw = pet.yaw ?? rp.rotationY;
+        return (
+          <group key={`remote-pet-${rp.id}`} position={[px, 0, pz]} rotation={[0, yaw, 0]}>
+            <VoxelInstancedGroup boxes={boxes} roughness={0.78} metalness={0.05} />
+          </group>
+        );
+      })}
+    </group>
+  );
+}

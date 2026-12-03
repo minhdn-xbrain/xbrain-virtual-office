@@ -6,6 +6,7 @@ import {
 import { computeSafeStandPosition, sanitizeChatMessage } from '../engine/interaction';
 import { findZoneAtPosition } from '../engine/movement';
 import { findWalkablePath, type GridPoint } from '../engine/navigation';
+import { getNpcGiftThankYouLine } from '../engine/livingOfficeEngine';
 import type {
   AvatarCustomization,
   ChatChannel,
@@ -16,6 +17,12 @@ import type {
   WorkingStatus,
   ZoneId,
 } from '../types/game';
+import type {
+  CommunityGoalState,
+  DeskLayout,
+  EquippedPetNetworkSnapshot,
+  GiftEventPayload,
+} from '../types/v2';
 import type {
   NetworkAdapter,
   NetworkEvents,
@@ -501,10 +508,69 @@ export class MockNetworkAdapter implements NetworkAdapter {
     return this.localPlayer ? 1 : 0;
   }
 
+  updateLocalV2Meta(meta: {
+    claimedDeskId?: string | null;
+    activeBadgeId?: string | null;
+    equippedPet?: EquippedPetNetworkSnapshot | null;
+  }): void {
+    if (!this.localPlayer) return;
+    if (meta.claimedDeskId !== undefined) {
+      this.localPlayer.claimedDeskId = meta.claimedDeskId;
+    }
+    if (meta.activeBadgeId !== undefined) {
+      this.localPlayer.activeBadgeId = meta.activeBadgeId;
+    }
+    if (meta.equippedPet !== undefined) {
+      this.localPlayer.equippedPet = meta.equippedPet ? { ...meta.equippedPet } : null;
+    }
+  }
+
+  broadcastDeskLayout(deskLayout: DeskLayout | null, deskId: string): void {
+    this.events.onDeskLayoutUpdated?.(deskLayout, deskId);
+  }
+
+  sendGiftEvent(gift: GiftEventPayload): void {
+    this.events.onGiftReceived?.(gift);
+
+    // Demo NPC thank-you reaction strictly isolated behind supportsDemoNPCs
+    if (!this.supportsDemoNPCs) return;
+    const npc = this.npcAgents.find((a) => a.snapshot.id === gift.toPlayerId);
+    if (!npc) return;
+
+    const now = Date.now();
+    const thankLine = getNpcGiftThankYouLine(npc.snapshot.nickname, gift.itemId);
+    this.messageCounter += 1;
+    const msgId = `npc-gift-reply-${npc.snapshot.id}-${now}-${this.messageCounter}`;
+    npc.snapshot.speechBubble = {
+      id: msgId,
+      text: thankLine,
+      expiresAt: now + 6000,
+    };
+    npc.snapshot.emote = 'happy';
+
+    const msg: ChatMessage = {
+      id: msgId,
+      senderId: npc.snapshot.id,
+      senderName: npc.snapshot.nickname,
+      text: thankLine,
+      timestamp: now,
+      channel: this.activeChannel,
+      senderX: npc.snapshot.x,
+      senderZ: npc.snapshot.z,
+    };
+    this.events.onChatMessage?.(msg);
+    this.events.onRemotePlayersChange?.(this.getRemotePlayers());
+  }
+
+  broadcastCommunityGoal(goal: CommunityGoalState): void {
+    this.events.onCommunityGoalUpdated?.(goal);
+  }
+
   getRemotePlayers(): NetworkPlayerSnapshot[] {
     return this.npcAgents.map((a) => ({
       ...a.snapshot,
       speechBubble: a.snapshot.speechBubble ? { ...a.snapshot.speechBubble } : null,
+      equippedPet: a.snapshot.equippedPet ? { ...a.snapshot.equippedPet } : null,
     }));
   }
 

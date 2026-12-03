@@ -66,6 +66,75 @@ import {
 import { WORKING_STATUSES } from '../config/officeContent';
 import type { SnapSlotState, ZoneId } from '../types/game';
 import { MockNetworkAdapter } from '../network/MockNetworkAdapter';
+import { ITEM_CATALOG } from '../config/itemCatalog';
+import { ARCADE_STATIONS } from '../config/arcadeStations';
+import {
+  ALL_VOXEL_BASE_MODELS,
+  buildPetAccessoryBoxes,
+  getVoxelAssetBoxes,
+} from './voxelAssetFactory';
+import {
+  GRAPHICS_PRESETS,
+  GRAPHICS_QUALITY_ORDER,
+  getGraphicsPreset,
+  isValidGraphicsQuality,
+} from './graphicsSettings';
+import {
+  DAILY_GAME_COIN_CAP,
+  DEFAULT_GAME_COOLDOWN_MS,
+  INITIAL_WALLET_COINS,
+  applyPurchaseToProfile,
+  evaluateGameReward,
+  mergeLeaderboardScore,
+  normalizeDailyCaps,
+} from './economyEngine';
+import {
+  LocalPersistenceAdapter,
+  createDefaultPlayerProfile,
+} from '../persistence/LocalPersistenceAdapter';
+import {
+  createInitialSnakeState,
+  queueSnakeDirection,
+  stepSnakeState,
+} from './minigames/snakeEngine';
+import {
+  createInitialTetrisState,
+  hardDropTetrisPiece,
+  moveTetrisPiece,
+  rotateTetrisPiece,
+  tickTetrisGravity,
+} from './minigames/tetrisEngine';
+import {
+  createInitialMemoryState,
+  flipMemoryCard,
+  resolveMemoryMismatch,
+} from './minigames/memoryEngine';
+import {
+  DESK_SLOT_DEFINITIONS,
+  DESK_SURFACE_Y,
+  claimDeskInWorld,
+  createEmptyDeskSlots,
+  getClaimableA02Desks,
+  getDeskSlotWorldTransform,
+  releaseDeskInWorld,
+  updateDeskSlotsInWorld,
+} from './deskSystem';
+import {
+  PET_RADIUS,
+  PET_REST_IDLE_SECONDS,
+  computeNextPetState,
+  createInitialPetSimState,
+  type PetSimState,
+} from './petBehavior';
+import {
+  ACHIEVEMENT_DEFINITIONS,
+  DAILY_QUEST_DEFINITIONS,
+  HIDDEN_OBJECT_REWARD_OC,
+  SEASONAL_EVENTS,
+  getDailyHiddenObjects,
+  getNpcGiftThankYouLine,
+  getSeasonalWorldProps,
+} from './livingOfficeEngine';
 
 function isAlignedToGrid(value: number, grid: number): boolean {
   const ratio = value / grid;
@@ -980,3 +1049,509 @@ test('J.2 Gomoku tactical heuristic bot takes immediate wins and blocks immediat
   const blockMove = selectBotGomokuMove(blockThreat, 2);
   assert.deepEqual(blockMove, { row: 5, col: 4 });
 });
+
+// =============================================================================
+// 4. V2.0–V2.4 ROADMAP ENGINE & INTEGRATION TESTS
+// =============================================================================
+
+function createMemoryStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {
+  const store = new Map<string, string>();
+  return {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      store.set(k, v);
+    },
+    removeItem: (k: string) => {
+      store.delete(k);
+    },
+  };
+}
+
+// --- V2.0 Economy, Persistence, Voxel Asset Factory & Graphics Quality ---
+test('V2.0.1 Catalog has 45+ Vietnamese items and Voxel Asset Factory builds valid finite boxes for all models & accessories', () => {
+  assert.ok(ITEM_CATALOG.length >= 45, `Expected >= 45 catalog items, got ${ITEM_CATALOG.length}`);
+  assert.equal(ALL_VOXEL_BASE_MODELS.length, 20);
+
+  for (const item of ITEM_CATALOG) {
+    assert.ok(item.nameVi.length > 0, `Item ${item.id} must have Vietnamese name`);
+    assert.ok(Number.isInteger(item.price) && item.price >= 0, `Item ${item.id} price must be non-negative int`);
+    const boxes = getVoxelAssetBoxes(item);
+    assert.ok(boxes.length > 0, `Item ${item.id} (${item.baseModel}) must generate >= 1 voxel box`);
+    for (const b of boxes) {
+      for (const v of [...b.pos, ...b.scale]) {
+        assert.ok(Number.isFinite(v), `Non-finite box coordinate in ${item.id}`);
+      }
+      assert.ok(b.scale[0] > 0 && b.scale[1] > 0 && b.scale[2] > 0);
+    }
+  }
+
+  const accStyles = ['bow', 'sunglasses', 'party_hat', 'scarf', 'bell'] as const;
+  for (const style of accStyles) {
+    const accBoxes = buildPetAccessoryBoxes(
+      style,
+      { primary: '#ef4444', secondary: '#ffffff', accent: '#facc15' },
+      'pet_corgi',
+    );
+    assert.ok(accBoxes.length > 0, `Accessory ${style} must generate voxel boxes`);
+  }
+
+  assert.deepEqual(GRAPHICS_QUALITY_ORDER, ['low', 'medium', 'high']);
+  for (const q of GRAPHICS_QUALITY_ORDER) {
+    assert.equal(isValidGraphicsQuality(q), true);
+    const preset = getGraphicsPreset(q);
+    assert.equal(preset.id, q);
+    const dprMax = Array.isArray(preset.dpr) ? preset.dpr[1] : preset.dpr;
+    assert.ok(dprMax > 0);
+    assert.ok(GRAPHICS_PRESETS[q].labelVi.length > 0);
+  }
+  assert.equal(isValidGraphicsQuality('ultra'), false);
+});
+
+test('V2.0.2 Economy enforces integer wallet, duplicate non-consumable rejection, stackable gifts, cooldown, daily cap & date reset', () => {
+  const t0 = Date.UTC(2026, 4, 10, 9, 0, 0);
+  const profile = createDefaultPlayerProfile('tester-1', t0);
+  assert.equal(profile.walletBalance, INITIAL_WALLET_COINS);
+
+  // Purchase non-consumable decor item
+  const buy1 = applyPurchaseToProfile(profile, 'decor-bonsai-zen', 'idem-buy-1', t0);
+  assert.equal(buy1.ok, true);
+  assert.ok(Number.isInteger(buy1.profile.walletBalance) && buy1.profile.walletBalance >= 0);
+
+  // Duplicate non-consumable purchase rejected
+  const buyDup = applyPurchaseToProfile(buy1.profile, 'decor-bonsai-zen', 'idem-buy-dup', t0 + 100);
+  assert.equal(buyDup.ok, false);
+  assert.equal(buyDup.profile.walletBalance, buy1.profile.walletBalance);
+
+  // Consumable gift item stacks cleanly
+  const giftBuy1 = applyPurchaseToProfile(buy1.profile, 'gift-milk-tea', 'idem-gift-1', t0 + 200);
+  assert.equal(giftBuy1.ok, true);
+  const giftBuy2 = applyPurchaseToProfile(giftBuy1.profile, 'gift-milk-tea', 'idem-gift-2', t0 + 300);
+  assert.equal(giftBuy2.ok, true);
+  const bobaEntry = giftBuy2.profile.inventory.find((e) => e.itemId === 'gift-milk-tea');
+  assert.equal(bobaEntry?.quantity, 2);
+
+  // Anti-spam cooldown & daily cap clamping
+  const proof = {
+    gameId: 'gomoku' as const,
+    score: 250,
+    durationMs: 18_000,
+    movesCount: 11,
+    outcome: 'win' as const,
+    clientTimestamp: t0,
+  };
+  const firstReward = evaluateGameReward(profile.dailyCaps, proof, t0, DEFAULT_GAME_COOLDOWN_MS);
+  assert.equal(firstReward.grantedOc, 45);
+  assert.equal(firstReward.blockedByCooldown, false);
+
+  const capsAfterFirst = {
+    dateKey: profile.dailyCaps.dateKey,
+    gameCoinsEarned: 45,
+    lastRewardAtByGame: { gomoku: t0 },
+  };
+  const duringCooldown = evaluateGameReward(capsAfterFirst, proof, t0 + 2000, DEFAULT_GAME_COOLDOWN_MS);
+  assert.equal(duringCooldown.grantedOc, 0);
+  assert.equal(duringCooldown.blockedByCooldown, true);
+
+  // Near daily cap -> clamped to remaining
+  const nearCap = {
+    dateKey: profile.dailyCaps.dateKey,
+    gameCoinsEarned: DAILY_GAME_COIN_CAP - 15,
+    lastRewardAtByGame: {},
+  };
+  const clamped = evaluateGameReward(nearCap, proof, t0 + 20_000, DEFAULT_GAME_COOLDOWN_MS);
+  assert.equal(clamped.grantedOc, 15);
+  assert.equal(clamped.cappedByDailyLimit, true);
+
+  // Next calendar day resets daily cap automatically
+  const nextDay = t0 + 26 * 3600 * 1000;
+  const resetCaps = normalizeDailyCaps(nearCap, nextDay);
+  assert.equal(resetCaps.gameCoinsEarned, 0);
+  assert.notEqual(resetCaps.dateKey, nearCap.dateKey);
+
+  // Leaderboard keeps highest score per player sorted descending
+  const lb1 = mergeLeaderboardScore([], 'p1', 'Minh', 120, t0);
+  const lb2 = mergeLeaderboardScore(lb1, 'p2', 'An', 200, t0 + 100);
+  const lb3 = mergeLeaderboardScore(lb2, 'p1', 'Minh', 90, t0 + 200);
+  assert.equal(lb3[0].playerId, 'p2');
+  assert.equal(lb3[1].score, 120);
+});
+
+test('V2.0.3 LocalPersistenceAdapter enforces idempotency deduplication and persists round-trip reloads', async () => {
+  const mem = createMemoryStorage();
+  const adapter1 = new LocalPersistenceAdapter({ supportsDemoNPCs: true, storage: mem });
+  const initial = await adapter1.loadPlayerProfile('local-player');
+  assert.equal(initial.walletBalance, INITIAL_WALLET_COINS);
+
+  const cmd = {
+    idempotencyKey: 'purchase-idem-fixed-key',
+    playerId: 'local-player',
+    clientTimestamp: Date.now(),
+    type: 'PURCHASE_ITEM' as const,
+    payload: { itemId: 'pet-corgi-gold' },
+  };
+
+  const r1 = await adapter1.submitCommand(cmd);
+  assert.equal(r1.ok, true);
+  assert.equal(Boolean(r1.deduplicated), false);
+  const balanceAfterFirst = r1.profile.walletBalance;
+  assert.ok(balanceAfterFirst < INITIAL_WALLET_COINS);
+
+  // Re-submitting exact same idempotencyKey must NOT deduct coins again
+  const r2 = await adapter1.submitCommand(cmd);
+  assert.equal(r2.ok, true);
+  assert.equal(r2.deduplicated, true);
+  assert.equal(r2.profile.walletBalance, balanceAfterFirst);
+
+  // New adapter instance against same storage reloads persisted wallet & inventory
+  const adapter2 = new LocalPersistenceAdapter({ supportsDemoNPCs: true, storage: mem });
+  const reloaded = await adapter2.loadPlayerProfile('local-player');
+  assert.equal(reloaded.walletBalance, balanceAfterFirst);
+  assert.ok(reloaded.inventory.some((e) => e.itemId === 'pet-corgi-gold'));
+});
+
+// --- V2.1 Mini-Games & A06 Arcade Stations ---
+test('V2.1.1 Snake handles growth, opposite-turn guard, and wall collision cleanly', () => {
+  let s = createInitialSnakeState(10, 10, () => 0.0);
+  const startHead = s.snake[0];
+  // Place food directly in front of snake head
+  s = { ...s, food: { x: startHead.x + 1, y: startHead.y } };
+  // Opposite turn (left while moving right) must be ignored
+  const ignored = queueSnakeDirection(s, 'left');
+  assert.equal(ignored.queuedDirection, null);
+
+  const ate = stepSnakeState(s, () => 0.5);
+  assert.equal(ate.score, 10);
+  assert.equal(ate.snake.length, s.snake.length + 1);
+  assert.equal(ate.gameOver, false);
+
+  // Run straight into east wall
+  let cur = ate;
+  for (let i = 0; i < 15 && !cur.gameOver; i += 1) {
+    cur = stepSnakeState(cur, () => 0.5);
+  }
+  assert.equal(cur.gameOver, true);
+});
+
+test('V2.1.2 Tetris supports movement, rotation, hard drop, and full line clearing', () => {
+  let t = createInitialTetrisState(() => 0.35);
+  const startX = t.current.x;
+  t = moveTetrisPiece(t, -1, 0);
+  assert.equal(t.current.x, startX - 1);
+  t = rotateTetrisPiece(t);
+  assert.ok(t.movesCount >= 2);
+  t = tickTetrisGravity(t, () => 0.35);
+  assert.ok(t.current.y >= 1);
+
+  // Fill bottom row except 1 cell and drop a single-column piece / I-piece vertically
+  const board = t.board.map((r) => [...r]);
+  for (let c = 0; c < t.width; c += 1) {
+    board[t.height - 1][c] = c === 4 ? null : 'J';
+  }
+  const rigged = {
+    ...t,
+    board,
+    current: {
+      kind: 'I' as const,
+      x: 4,
+      y: 0,
+      matrix: [
+        [1],
+        [1],
+        [1],
+        [1],
+      ],
+    },
+  };
+  const dropped = hardDropTetrisPiece(rigged, () => 0.2);
+  assert.equal(dropped.linesCleared, t.linesCleared + 1);
+  assert.ok(dropped.score > rigged.score);
+});
+
+test('V2.1.3 Memory Cards matches pairs, locks & resets mismatches, and detects completion', () => {
+  let state = createInitialMemoryState(() => 0.42);
+  assert.equal(state.cards.length, 16);
+
+  // Find a mismatch pair
+  const firstIdx = 0;
+  const mismatchIdx = state.cards.findIndex((c, i) => i !== firstIdx && c.pairId !== state.cards[firstIdx].pairId);
+  state = flipMemoryCard(state, firstIdx);
+  state = flipMemoryCard(state, mismatchIdx);
+  assert.equal(state.locked, true);
+  assert.equal(state.matchesFound, 0);
+  state = resolveMemoryMismatch(state);
+  assert.equal(state.locked, false);
+  assert.equal(state.cards[firstIdx].flipped, false);
+
+  // Complete all 8 pairs cleanly
+  const pairIds = Array.from(new Set(state.cards.map((c) => c.pairId)));
+  for (const pid of pairIds) {
+    const idxs: number[] = [];
+    state.cards.forEach((c, i) => {
+      if (c.pairId === pid) idxs.push(i);
+    });
+    state = flipMemoryCard(state, idxs[0]);
+    state = flipMemoryCard(state, idxs[1]);
+  }
+  assert.equal(state.completed, true);
+  assert.equal(state.matchesFound, 8);
+  assert.ok(state.score >= 200);
+});
+
+test('V2.1.4 A06 Arcade stations sit inside A06, never block walkways, and resolve via centralized E-key priority', () => {
+  assert.equal(ARCADE_STATIONS.length, 3);
+  const a06Zone = OFFICE_MAP_DATA.zones.find((z) => z.id === 'A06')!;
+  for (const st of ARCADE_STATIONS) {
+    assert.ok(st.x >= a06Zone.minX && st.x <= a06Zone.maxX, `Station ${st.id} X inside A06`);
+    assert.ok(st.z >= a06Zone.minZ && st.z <= a06Zone.maxZ, `Station ${st.id} Z inside A06`);
+
+    const resolved = resolveContextualInteraction(
+      buildResolverCtx({
+        playerX: st.x,
+        playerZ: st.z - 0.9,
+        arcadeStations: ARCADE_STATIONS,
+      }),
+    );
+    assert.equal(resolved?.type, 'OpenArcadeStation');
+    assert.equal(resolved?.targetId, st.gameId);
+  }
+});
+
+// --- V2.2 My Desk ---
+test('V2.2 My Desk enforces single A02 desk ownership, prevents double-claim, and keeps all 8 slots strictly inside desk surface', () => {
+  const claimable = getClaimableA02Desks(OFFICE_MAP_DATA.desks);
+  assert.equal(claimable.length, 50);
+
+  const deskA = claimable[0];
+  const deskB = claimable[1];
+
+  // Validate all 8 slots strictly inside 1.25m x 0.75m surface and avoiding center monitor/snap area
+  assert.equal(DESK_SLOT_DEFINITIONS.length, 8);
+  for (const slot of DESK_SLOT_DEFINITIONS) {
+    assert.ok(Math.abs(slot.localX) <= deskA.width / 2 - 0.08, `Slot ${slot.id} X inset safe`);
+    assert.ok(Math.abs(slot.localZ) <= deskA.depth / 2 - 0.08, `Slot ${slot.id} Z inset safe`);
+    const inCenterReserved = Math.abs(slot.localX) < 0.18 && slot.localZ > -0.1 && slot.localZ < 0.2;
+    assert.equal(inCenterReserved, false, `Slot ${slot.id} must not overlap center monitor/snap zone`);
+
+    const world = getDeskSlotWorldTransform(deskA, slot.id);
+    assert.equal(world.y, DESK_SURFACE_Y);
+    assert.ok(Number.isFinite(world.x) && Number.isFinite(world.z));
+  }
+
+  // Player 1 claims deskA
+  const c1 = claimDeskInWorld({}, OFFICE_MAP_DATA.desks, 'p1', 'Minh', deskA.id, 1000);
+  assert.equal(c1.ok, true);
+  assert.equal(c1.claimedDeskId, deskA.id);
+
+  // Player 2 cannot steal deskA
+  const steal = claimDeskInWorld(c1.deskLayouts, OFFICE_MAP_DATA.desks, 'p2', 'An', deskA.id, 1100);
+  assert.equal(steal.ok, false);
+
+  // Update desk slots with owned decor item
+  const slots = createEmptyDeskSlots();
+  slots.slot_01 = 'decor-cactus-mini';
+  slots.slot_04 = 'decor-lamp-warm-led';
+  const updated = updateDeskSlotsInWorld(
+    c1.deskLayouts,
+    'p1',
+    deskA.id,
+    slots,
+    new Set(['decor-cactus-mini', 'decor-lamp-warm-led']),
+    1200,
+  );
+  assert.equal(updated.ok, true);
+  assert.equal(updated.placedCount, 2);
+
+  // Reject unowned item
+  const unownedSlots = { ...slots, slot_02: 'decor-desk-globe' };
+  const badUpdate = updateDeskSlotsInWorld(
+    updated.deskLayouts,
+    'p1',
+    deskA.id,
+    unownedSlots,
+    new Set(['decor-cactus-mini', 'decor-lamp-warm-led']),
+    1300,
+  );
+  assert.equal(badUpdate.ok, false);
+
+  // Switching to deskB releases deskA and preserves carried slots
+  const switched = claimDeskInWorld(updated.deskLayouts, OFFICE_MAP_DATA.desks, 'p1', 'Minh', deskB.id, 1400);
+  assert.equal(switched.ok, true);
+  assert.equal(switched.deskLayouts[deskA.id], undefined);
+  assert.equal(switched.deskLayouts[deskB.id].slots.slot_01, 'decor-cactus-mini');
+
+  // Releasing clears ownership
+  const released = releaseDeskInWorld(switched.deskLayouts, 'p1', deskB.id);
+  assert.equal(released.ok, true);
+  assert.equal(released.deskLayouts[deskB.id], undefined);
+});
+
+// --- V2.3 Office Pets ---
+test('V2.3 Office Pet AI follows owner with collision avoidance, teleports on zone jumps, and rests when sitting or idle near claimed desk', () => {
+  const spawn = OFFICE_MAP_DATA.spawnPoint;
+  let pet = createInitialPetSimState(spawn.x, spawn.z, 0);
+
+  // Walk owner forward along open Reception space
+  for (let i = 0; i < 40; i += 1) {
+    const ownerX = spawn.x - i * 0.05;
+    pet = computeNextPetState(
+      pet,
+      { x: ownerX, z: spawn.z, yaw: -Math.PI / 2, isMoving: true, sitting: false, claimedDeskPos: null },
+      OFFICE_MAP_DATA,
+      0.05,
+    );
+    for (const box of OFFICE_MAP_DATA.colliders) {
+      assert.equal(
+        circleIntersectsAABB(pet.x, pet.z, PET_RADIUS - 0.02, box),
+        false,
+        `Pet clipped into collider ${box.id}`,
+      );
+    }
+  }
+  assert.equal(pet.behavior, 'follow');
+
+  // Teleport catch-up when owner teleports to A04 Cafe
+  const a04 = OFFICE_MAP_DATA.zoneAnchors.find((a) => a.zoneId === 'A04')!;
+  pet = computeNextPetState(
+    pet,
+    { x: a04.x, z: a04.z, yaw: 0, isMoving: false, sitting: false, claimedDeskPos: null },
+    OFFICE_MAP_DATA,
+    0.05,
+  );
+  assert.ok(Math.hypot(pet.x - a04.x, pet.z - a04.z) < 2.5, 'Pet must snap near owner after zone teleport');
+
+  // Owner sits -> pet transitions to rest
+  const restingSit = computeNextPetState(
+    pet,
+    { x: a04.x, z: a04.z, yaw: 0, isMoving: false, sitting: true, claimedDeskPos: null },
+    OFFICE_MAP_DATA,
+    0.05,
+  );
+  assert.equal(restingSit.behavior, 'rest');
+
+  // Owner idle near claimed desk >= PET_REST_IDLE_SECONDS -> pet enters rest
+  let idlePet: PetSimState = { ...pet, idleTimerSec: 0, behavior: 'follow' };
+  const steps = Math.ceil((PET_REST_IDLE_SECONDS + 0.5) / 0.1);
+  for (let i = 0; i < steps; i += 1) {
+    idlePet = computeNextPetState(
+      idlePet,
+      {
+        x: a04.x,
+        z: a04.z,
+        yaw: 0,
+        isMoving: false,
+        sitting: false,
+        claimedDeskPos: { x: a04.x + 0.8, z: a04.z },
+      },
+      OFFICE_MAP_DATA,
+      0.1,
+    );
+  }
+  assert.equal(idlePet.behavior, 'rest');
+});
+
+// --- V2.4 Living Office (Quests, Hidden Objects, Achievements, Seasonal Events, Gifts, Community Goal) ---
+test('V2.4 Living Office daily hidden objects are 100% collision-free, quests/achievements/gifts/community goal work end-to-end', async () => {
+  assert.equal(DAILY_QUEST_DEFINITIONS.length, 5);
+  assert.equal(ACHIEVEMENT_DEFINITIONS.length, 8);
+  assert.equal(SEASONAL_EVENTS.length, 4);
+
+  // Verify every daily hidden object across multiple dates is collision-free in OFFICE_MAP_DATA
+  for (const dateKey of ['2026-05-01', '2026-05-02', '2026-05-03']) {
+    const spawns = getDailyHiddenObjects(dateKey);
+    assert.equal(spawns.length, 5);
+    for (const sp of spawns) {
+      assert.equal(
+        isPointBlocked(sp.x, sp.z, 0.28, OFFICE_MAP_DATA),
+        false,
+        `Hidden object ${sp.nameVi} (${sp.x}, ${sp.z}) collides with map obstacle`,
+      );
+    }
+  }
+
+  // Verify all seasonal events generate valid non-empty world props (except normal)
+  assert.equal(getSeasonalWorldProps('normal').length, 0);
+  for (const ev of ['tet', 'christmas', 'birthday'] as const) {
+    assert.ok(getSeasonalWorldProps(ev).length >= 5, `Seasonal event ${ev} must spawn props`);
+  }
+
+  // End-to-end persistence test: collect hidden object + claim quest + claim achievement + send gift + NPC thank-you
+  const mem = createMemoryStorage();
+  const adapter = new LocalPersistenceAdapter({ supportsDemoNPCs: true, storage: mem });
+  const init = await adapter.loadPlayerProfile('local-player');
+  const todayObjects = getDailyHiddenObjects(init.collectedHiddenIdsDateKey);
+
+  // Collect first hidden object -> +25 OC
+  const col1 = await adapter.submitCommand({
+    idempotencyKey: 'col-hidden-1',
+    playerId: 'local-player',
+    clientTimestamp: Date.now(),
+    type: 'COLLECT_HIDDEN_OBJECT',
+    payload: { hiddenId: todayObjects[0].id },
+  });
+  assert.equal(col1.ok, true);
+  assert.equal(col1.coinsDelta, HIDDEN_OBJECT_REWARD_OC);
+  assert.equal(col1.profile.walletBalance, INITIAL_WALLET_COINS + HIDDEN_OBJECT_REWARD_OC);
+
+  // Double-collecting same hidden object rejected
+  const colDup = await adapter.submitCommand({
+    idempotencyKey: 'col-hidden-1-dup',
+    playerId: 'local-player',
+    clientTimestamp: Date.now(),
+    type: 'COLLECT_HIDDEN_OBJECT',
+    payload: { hiddenId: todayObjects[0].id },
+  });
+  assert.equal(colDup.ok, false);
+
+  // Claim starter achievement ach_newcomer -> +30 OC
+  const ach = await adapter.submitCommand({
+    idempotencyKey: 'claim-ach-newcomer',
+    playerId: 'local-player',
+    clientTimestamp: Date.now(),
+    type: 'CLAIM_ACHIEVEMENT',
+    payload: { achievementId: 'ach_newcomer' },
+  });
+  assert.equal(ach.ok, true);
+  assert.equal(ach.coinsDelta, 30);
+
+  // Send starter gift (gift-iced-milk-coffee) to NPC An -> consumes gift, +15 OC bonus, completes friendly quest
+  const giftRes = await adapter.submitCommand({
+    idempotencyKey: 'send-gift-1',
+    playerId: 'local-player',
+    clientTimestamp: Date.now(),
+    type: 'SEND_GIFT',
+    payload: {
+      recipientId: 'npc-an',
+      recipientName: 'An',
+      itemId: 'gift-iced-milk-coffee',
+      senderName: 'Minh QA',
+    },
+  });
+  assert.equal(giftRes.ok, true);
+  assert.equal(giftRes.profile.stats.giftsSent, 1);
+  assert.equal(giftRes.profile.quests.quest_friendly_colleague.progress, 1);
+
+  // Claim completed daily quest -> +35 OC, single-claim guard rejects second attempt
+  const qClaim = await adapter.submitCommand({
+    idempotencyKey: 'claim-quest-friendly',
+    playerId: 'local-player',
+    clientTimestamp: Date.now(),
+    type: 'CLAIM_QUEST',
+    payload: { questId: 'quest_friendly_colleague' },
+  });
+  assert.equal(qClaim.ok, true);
+  assert.equal(qClaim.coinsDelta, 35);
+
+  const qDup = await adapter.submitCommand({
+    idempotencyKey: 'claim-quest-friendly-2',
+    playerId: 'local-player',
+    clientTimestamp: Date.now(),
+    type: 'CLAIM_QUEST',
+    payload: { questId: 'quest_friendly_colleague' },
+  });
+  assert.equal(qDup.ok, false);
+
+  // NPC gift thank-you line is Vietnamese & non-empty
+  const thanks = getNpcGiftThankYouLine('An', 'gift-iced-milk-coffee');
+  assert.ok(thanks.includes('Cà phê') || thanks.includes('cảm ơn') || thanks.includes('Cảm ơn'));
+});
+

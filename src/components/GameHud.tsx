@@ -18,7 +18,9 @@ import { getWorkingStatusDefinition } from '../config/officeContent';
 import { CAMERA_MODE_LABELS_VI } from '../engine/cameraMath';
 import { getChannelLabelVi } from '../engine/chatFilter';
 import { LIGHTING_MODE_ORDER, LIGHTING_PRESETS } from '../engine/lighting';
+import { getAchievementDefinition } from '../engine/livingOfficeEngine';
 import { playerRuntime } from '../engine/playerRuntime';
+import { useEconomyStore } from '../store/useEconomyStore';
 import { useGameStore } from '../store/useGameStore';
 import type { LightingMode } from '../types/game';
 import { AvatarPreviewSvg } from './AvatarPreviewSvg';
@@ -28,6 +30,7 @@ import {
   RemoteNameplatesOverlay,
   ZoneNavDropdown,
 } from './ProfileAndNpcOverlays';
+import { V2HudToolbar } from './V2HudToolbar';
 import { WorldModals } from './WorldModals';
 
 /**
@@ -41,6 +44,8 @@ function PlayerNameplateOverlay() {
   const speechBubble = useGameStore((s) => s.speechBubble);
   const activeEmote = useGameStore((s) => s.activeEmote);
   const cameraMode = useGameStore((s) => s.cameraMode);
+  const activeBadgeId = useEconomyStore((s) => s.profile.activeBadgeId);
+  const activeBadge = useMemo(() => getAchievementDefinition(activeBadgeId), [activeBadgeId]);
 
   const anchorRef = useRef<HTMLDivElement>(null);
 
@@ -120,6 +125,15 @@ function PlayerNameplateOverlay() {
           style={{ backgroundColor: statusDef.color }}
         />
         <span>{displayName}</span>
+        {activeBadge && (
+          <span
+            data-testid="player-nameplate-badge"
+            className="rounded px-1 py-0.2 text-[9px] font-bold text-white"
+            style={{ backgroundColor: activeBadge.badgeColor }}
+          >
+            {activeBadge.badgeLabelVi}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -208,6 +222,7 @@ export function GameHud() {
       <PlayerNameplateOverlay />
       <RemoteNameplatesOverlay />
       <CharacterProfileCard />
+      <V2HudToolbar />
       <WorldModals />
 
       <div
