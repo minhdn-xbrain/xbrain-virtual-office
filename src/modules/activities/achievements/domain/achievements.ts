@@ -1,3 +1,4 @@
+import { BRAND } from '../../../../kernel/config/brand';
 import type { AchievementId } from '../../../../kernel/types/activity';
 import type { PlayerProfileState } from '../../../../kernel/ports/officeSave';
 import type { AchievementDefinition } from './types';
@@ -6,7 +7,7 @@ export const ACHIEVEMENT_DEFINITIONS: readonly AchievementDefinition[] = [
   {
     id: 'ach_newcomer',
     titleVi: 'Người mới năng động',
-    descriptionVi: 'Bắt đầu hành trình tại Văn phòng Ảo.',
+    descriptionVi: `Bắt đầu hành trình tại ${BRAND.name}.`,
     badgeLabelVi: 'Tân binh',
     badgeColor: '#0284c7',
     target: 1,

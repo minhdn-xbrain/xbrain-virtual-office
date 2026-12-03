@@ -1,3 +1,4 @@
+import { OFFICE_WELCOME_ANNOUNCEMENT } from '../kernel/config/brand';
 import { INITIAL_WALLET_COINS } from '../modules/economy';
 import { createSeededNpcLeaderboards } from '../modules/activities/minigames';
 import { getLocalDateKey } from '../kernel/types/dateKeys';
@@ -87,7 +88,7 @@ export function createDefaultOfficeWorldState(
     activeSeasonalEvent: 'normal',
     communityGoal: createInitialCommunityGoal(supportsDemoNPCs, nowMs),
     guestAccessEnabled: true,
-    announcementMessage: 'Chào mừng bạn đến với XBrain Virtual Office. Chúc mọi người một ngày làm việc hiệu quả!',
+    announcementMessage: OFFICE_WELCOME_ANNOUNCEMENT,
     auditLogs: [],
   };
 }

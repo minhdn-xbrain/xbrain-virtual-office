@@ -6,7 +6,7 @@ import type { EmployeeId } from '../../kernel/types/actor';
 import type { DailyCapsState } from '../../kernel/types/economy';
 import type { GraphicsQuality } from '../../kernel/types/world';
 import { isOfficeWorld, isPlayerProfile } from './officeSaveValidation';
-import { GRAPHICS_STORAGE_KEY, PROFILE_STORAGE_PREFIX, readSchemaRecord, WORLD_STORAGE_KEY } from './storageSchema';
+import { GRAPHICS_STORAGE_KEY, PROFILE_STORAGE_PREFIX, readSchemaRecord, withBrandStorageKeys, WORLD_STORAGE_KEY } from './storageSchema';
 
 const UNBOUND_ACTOR = 'guest:uninitialized';
 
@@ -53,7 +53,7 @@ export class LocalPersistenceAdapter implements PersistencePort {
 
   constructor(private readonly rules: OfficeSaveRules, options?: LocalPersistenceAdapterOptions) {
     this.supportsDemoNPCs = options?.supportsDemoNPCs ?? true;
-    this.storage = getSafeStorage(options?.storage);
+    this.storage = withBrandStorageKeys(getSafeStorage(options?.storage));
     this.getActorId = () => options?.currentActorId?.() ?? UNBOUND_ACTOR;
   }
 

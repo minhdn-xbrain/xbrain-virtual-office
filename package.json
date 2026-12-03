@@ -1,5 +1,6 @@
 {
-  "name": "react-example",
+  "name": "xbrain-office",
+  "description": "Không gian văn phòng 3D phong cách Voxel của XBrain Office — di chuyển, làm việc, trò chuyện và tương tác trực quan ngay trên trình duyệt.",
   "private": true,
   "version": "0.1.0",
   "type": "module",

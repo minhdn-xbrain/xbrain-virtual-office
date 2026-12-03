@@ -1,3 +1,4 @@
+import { BRAND } from '../../kernel/config/brand';
 import { loginEmployee, loginGuest } from '../../app/sessionLifecycle';
 
 import { useIdentityStore } from '../../modules/identity';
@@ -49,7 +50,7 @@ export function WelcomeScreen() {
 
   return (
     <main
-      aria-label="Màn hình chào mừng Virtual Office"
+      aria-label={`Màn hình chào mừng ${BRAND.name}`}
       className="fixed inset-0 z-20 flex items-center justify-center overflow-y-auto p-4 sm:justify-start sm:p-8 lg:p-12"
       style={{
         background:
@@ -65,7 +66,7 @@ export function WelcomeScreen() {
             <polygon points="34,15 22,22 22,36 34,29" fill="#8B9898" />
           </svg>
           <div>
-            <h1 className="text-2xl font-bold leading-tight tracking-tight text-slate-900">XBrain Virtual Office</h1>
+            <h1 className="text-2xl font-bold leading-tight tracking-tight text-slate-900">{BRAND.name}</h1>
             <p className="text-xs font-medium text-slate-500">Văn phòng ảo Voxel 3D · Interaction Framework</p>
           </div>
         </div>

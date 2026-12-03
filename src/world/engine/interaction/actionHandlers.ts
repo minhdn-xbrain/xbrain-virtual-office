@@ -28,7 +28,7 @@ export interface InteractionDomainServices {
 }
 
 /**
- * Registers the Virtual Office interaction action handlers into an InteractionRegistry.
+ * Registers the XBrain Office interaction action handlers into an InteractionRegistry.
  */
 export function registerDefaultActionHandlers(
   registry: InteractionRegistry,

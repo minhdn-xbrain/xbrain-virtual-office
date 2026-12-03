@@ -96,7 +96,7 @@ export interface OfficeTargetsSource {
 
 /**
  * Pure builder producing canonical InteractionTarget records for all interactive
- * objects in the 32m × 24m Virtual Office map.
+ * objects in the 32m × 24m XBrain Office map.
  */
 export function buildOfficeInteractionTargets(
   source: OfficeTargetsSource,

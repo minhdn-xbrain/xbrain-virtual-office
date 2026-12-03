@@ -21,7 +21,7 @@ export const INPUT_CATEGORY_ORDER: readonly InputCategory[] = [
 ] as const;
 
 /**
- * Single source of truth for Virtual Office keyboard shortcuts.
+ * Single source of truth for XBrain Office keyboard shortcuts.
  * Controls Help UI and InputManager both read from this registry.
  *
  * Deliberate exclusions:

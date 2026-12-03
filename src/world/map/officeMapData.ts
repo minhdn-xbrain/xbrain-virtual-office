@@ -2,7 +2,7 @@ import type { AABB, ChairData, DeskLampData, DeskUnit, OfficeMapData, PropItem, 
 import type { ZoneId } from '../../kernel/types/zone';
 
 /**
- * 60-PERSON SCALED VIRTUAL OFFICE (32.0m East-West x 24.0m North-South = 768 m², Ceiling 3.0m)
+ * XBrain Office map for 60 people (32.0m East-West x 24.0m North-South = 768 m², Ceiling 3.0m)
  * Deterministic spatial plan aligned strictly to 0.125m standard voxels (0.0625m detail voxels)
  * and 0.5m A* navigation grid cells.
  *

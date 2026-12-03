@@ -1,3 +1,4 @@
+import { BRAND } from '../../kernel/config/brand';
 import { useMemo } from 'react';
 import { HelpCircle, Keyboard, X } from 'lucide-react';
 import {
@@ -48,7 +49,7 @@ export function ControlsHelp() {
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Hướng dẫn điều khiển Virtual Office"
+          aria-label={`Hướng dẫn điều khiển ${BRAND.name}`}
           data-overlay-id="modal:controlsHelp"
           data-testid="controls-help-modal"
           className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4"

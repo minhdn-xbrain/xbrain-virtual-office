@@ -1,7 +1,7 @@
 import type { SessionUser } from '../../kernel/types/identity';
 import type { AuthAdapter, LocalDevEmployeeAccount } from '../../kernel/ports/AuthPort';
 import { SCHEMA_VERSION } from '../../kernel/ports/officeSave';
-import { EMPLOYEE_SESSION_KEY, GUEST_SESSION_KEY, isRecord, readSchemaRecord } from './storageSchema';
+import { EMPLOYEE_SESSION_KEY, GUEST_SESSION_KEY, isRecord, readSchemaRecord, withBrandStorageKeys } from './storageSchema';
 
 const SEEDED_LOCAL_ACCOUNTS: readonly LocalDevEmployeeAccount[] = [
   {
@@ -158,8 +158,8 @@ export class LocalAuthAdapter implements AuthAdapter {
   private readonly accounts: readonly LocalDevEmployeeAccount[];
 
   constructor(options: LocalAuthAdapterOptions = {}) {
-    this.localStorage = resolveBrowserStorage('localStorage', options.localStorage);
-    this.sessionStorage = resolveBrowserStorage('sessionStorage', options.sessionStorage);
+    this.localStorage = withBrandStorageKeys(resolveBrowserStorage('localStorage', options.localStorage));
+    this.sessionStorage = withBrandStorageKeys(resolveBrowserStorage('sessionStorage', options.sessionStorage));
     this.accounts = options.accounts ?? configuredAccounts();
   }
 

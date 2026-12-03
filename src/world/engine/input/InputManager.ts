@@ -32,7 +32,7 @@ export interface HeldCameraRotationState {
 }
 
 /**
- * Centralized keyboard input manager for Virtual Office Interaction Framework.
+ * Centralized keyboard input manager for XBrain Office Interaction Framework.
  *
  * Responsibilities:
  * - Single authoritative router for keydown/keyup/blur/visibility events.

@@ -1,3 +1,4 @@
+import { BRAND } from '../../kernel/config/brand';
 import type { WorkingStatus, WorkingStatusDefinition } from '../../kernel/types/identity';
 import type { ZoneId } from '../../kernel/types/zone';
 
@@ -117,7 +118,7 @@ export interface MeetingNotesDocument {
 export const MEETING_NOTES_A03: MeetingNotesDocument = {
   id: 'meeting-a03-sprint-14',
   roomCode: 'A03',
-  titleVi: 'Họp đồng bộ Sprint 14 — Trải nghiệm Văn phòng Ảo',
+  titleVi: `Họp đồng bộ Sprint 14 — Trải nghiệm ${BRAND.name}`,
   scheduleVi: '10:00 – 10:45 · Phòng họp A03',
   hostVi: 'Huy (Quản lý dự án)',
   agendaVi: [

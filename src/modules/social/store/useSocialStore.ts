@@ -1,3 +1,4 @@
+import { BRAND } from '../../../kernel/config/brand';
 import { create } from 'zustand';
 import type { NetworkPort } from '../../../kernel/ports/NetworkPort';
 import type { ActiveEmote, ActiveSpeechBubble, ChatChannel, ChatMessage, EmoteType } from '../../../kernel/types/social';
@@ -60,7 +61,7 @@ export const useSocialStore = create<SocialState>((set, get) => ({
       id: 'welcome-sys-1',
       senderId: 'system',
       senderName: 'Hệ thống',
-      text: 'Chào mừng đến Virtual Office! (Chế độ Demo nội bộ — chat khu mở trong phạm vi ~7m)',
+      text: `Chào mừng đến ${BRAND.name}! (Chế độ Demo nội bộ — chat khu mở trong phạm vi ~7m)`,
       timestamp: Date.now(),
       isSystem: true,
       channel: 'proximity',

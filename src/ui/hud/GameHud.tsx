@@ -1,3 +1,4 @@
+import { BRAND } from '../../kernel/config/brand';
 import { useOfficeOverlayStore } from '../overlay/useOfficeOverlayStore';
 import { logout } from '../../app/sessionLifecycle';
 import { getAchievementDefinition, useAchievementsStore } from '../../modules/activities/achievements';
@@ -41,7 +42,7 @@ import { WorldModals } from '../modals/WorldModals';
 const HUD_CAMERA_ROTATE_STEP = Math.PI / 6; // 30 degrees per click
 
 /**
- * Virtual Office Interaction Framework — Four-Zone HUD.
+ * XBrain Office interaction framework — Four-Zone HUD.
  * Keeps >= 80% of the central 3D viewport unobstructed across 1280×720 and 1440×900:
  * - Top-Left: Location + Online Presence + ZoneNavDropdown (+ seasonal chip if active)
  * - Top-Right: OC Balance + Camera Controls (Rotate L/R, Cycle V) + Settings Popover + Profile Popover
@@ -99,7 +100,7 @@ export function GameHud() {
       <WorldModals />
 
       <div
-        aria-label="Giao diện văn phòng ảo"
+        aria-label={`Giao diện ${BRAND.name}`}
         className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-2.5 sm:p-3.5"
       >
         {/* TOP ROW: Zone 1 (Top-Left) & Zone 2 (Top-Right) */}
@@ -127,7 +128,7 @@ export function GameHud() {
                 <div
                   className={`text-xs font-bold tracking-tight whitespace-nowrap sm:text-[13px] ${theme.textPrimary}`}
                 >
-                  Virtual Office
+                  {BRAND.name}
                 </div>
                 <div className={`flex items-center gap-1 text-[11px] whitespace-nowrap ${theme.textMuted}`}>
                   <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />

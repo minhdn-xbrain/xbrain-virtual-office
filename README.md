@@ -1,6 +1,6 @@
-# XBrain Virtual Office
+# XBrain Office
 
-XBrain Virtual Office is a browser-based voxel office with shared spaces, chat, desk customization, and mini-games. Its early-development baseline is `0.1.0`.
+XBrain Office is a browser-based voxel office with shared spaces, chat, desk customization, and mini-games. The project slug is `xbrain-office` and the early-development baseline is `0.1.0`.
 
 ## Local development
 
@@ -25,13 +25,17 @@ The local adapters use one schema marker, `schemaVersion: 1`. Employee profiles,
 
 | Record | Storage key |
 | --- | --- |
-| Employee profile | `xbrain.virtual-office.profile.<employeeId>` |
-| Shared office state | `xbrain.virtual-office.world` |
-| Graphics settings | `xbrain.virtual-office.graphics` |
-| Employee session | `xbrain.identity.employee-session` |
-| Guest session | `xbrain.identity.guest-session` |
+| Employee profile | `xbrain_office.profile.<employeeId>` |
+| Shared office state | `xbrain_office.world` |
+| Graphics settings | `xbrain_office.graphics` |
+| Employee session | `xbrain_office.employee-session` |
+| Guest session | `xbrain_office.guest-session` |
 
-Missing, malformed, or incompatible saves fall back to defaults. If no valid session remains, the app starts signed out. The baseline reads only the keys above, so earlier development saves and sessions are retired.
+Missing, malformed, or incompatible saves fall back to defaults. If no valid session remains, the app starts signed out. On first access, compatible records from the previous naming scheme move to the `xbrain_office` namespace.
+
+## Brand Policy
+
+Use **XBrain Office** for the app name and `xbrain-office` for the project slug. Import display and storage brand values from `BRAND` in `src/kernel/config/brand.ts`. Keep static metadata aligned with that file.
 
 ## Versioning & Naming Policy
 

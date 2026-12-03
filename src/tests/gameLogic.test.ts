@@ -1233,7 +1233,7 @@ test('LocalPersistenceAdapter enforces idempotency deduplication and persists ro
   const reloaded = await adapter2.loadPlayerProfile('local-player');
   assert.equal(reloaded.walletBalance, balanceAfterFirst);
   assert.ok(reloaded.inventory.some((e) => e.itemId === 'pet-corgi-gold'));
-  const savedProfile = mem.getItem('xbrain.virtual-office.profile.local-player');
+  const savedProfile = mem.getItem('xbrain_office.profile.local-player');
   assert.ok(savedProfile);
   assert.equal(JSON.parse(savedProfile).schemaVersion, SCHEMA_VERSION);
   assert.equal(reloaded.schemaVersion, SCHEMA_VERSION);
@@ -1243,20 +1243,59 @@ test('LocalPersistenceAdapter enforces idempotency deduplication and persists ro
   const reloadedWorld = await adapter2.loadOfficeWorldState();
   assert.equal(reloadedWorld.schemaVersion, SCHEMA_VERSION);
   assert.equal(reloadedWorld.announcementMessage, 'Thông báo hôm nay');
-  const savedWorld = mem.getItem('xbrain.virtual-office.world');
+  const savedWorld = mem.getItem('xbrain_office.world');
   assert.ok(savedWorld);
   assert.equal(JSON.parse(savedWorld).schemaVersion, SCHEMA_VERSION);
   assert.equal(adapter2.loadGraphicsQuality(), 'high');
-  const savedGraphics = mem.getItem('xbrain.virtual-office.graphics');
+  const savedGraphics = mem.getItem('xbrain_office.graphics');
   assert.ok(savedGraphics);
   assert.deepEqual(JSON.parse(savedGraphics), { schemaVersion: SCHEMA_VERSION, quality: 'high' });
 });
 
+test('LocalPersistenceAdapter carries saves forward when the brand changes', async () => {
+  const playerId = 'employee-saved-player';
+  const storage = createMemoryStorage();
+  const previousProfileKey = `xbrain.virtual-office.profile.${playerId}`;
+  const previousWorldKey = 'xbrain.virtual-office.world';
+  const previousGraphicsKey = 'xbrain.virtual-office.graphics';
+  const profile = { ...createDefaultPlayerProfile(playerId), walletBalance: 1_250 };
+  const world = {
+    ...createDefaultOfficeWorldState(false),
+    announcementMessage: 'Chào mừng bạn đến với XBrain Virtual Office. Chúc mọi người một ngày làm việc hiệu quả!',
+  };
+
+  storage.setItem(previousProfileKey, JSON.stringify(profile));
+  storage.setItem(previousWorldKey, JSON.stringify(world));
+  storage.setItem(previousGraphicsKey, JSON.stringify({ schemaVersion: SCHEMA_VERSION, quality: 'high' }));
+
+  const adapter = createLocalOfficePersistence({ supportsDemoNPCs: false, storage });
+  assert.equal((await adapter.loadPlayerProfile(playerId)).walletBalance, 1_250);
+  assert.equal(
+    (await adapter.loadOfficeWorldState()).announcementMessage,
+    'Chào mừng bạn đến với XBrain Office. Chúc mọi người một ngày làm việc hiệu quả!',
+  );
+  assert.equal(adapter.loadGraphicsQuality(), 'high');
+  assert.equal(storage.getItem(previousProfileKey), null);
+  assert.equal(storage.getItem(previousWorldKey), null);
+  assert.equal(storage.getItem(previousGraphicsKey), null);
+  assert.deepEqual(JSON.parse(storage.getItem(`xbrain_office.profile.${playerId}`) ?? 'null'), profile);
+  assert.deepEqual(JSON.parse(storage.getItem('xbrain_office.graphics') ?? 'null'), {
+    schemaVersion: SCHEMA_VERSION,
+    quality: 'high',
+  });
+
+  const customWorld = { ...world, announcementMessage: 'Thông báo riêng của quản trị viên' };
+  storage.removeItem('xbrain_office.world');
+  storage.setItem(previousWorldKey, JSON.stringify(customWorld));
+  assert.deepEqual(await adapter.loadOfficeWorldState(), customWorld);
+  assert.deepEqual(JSON.parse(storage.getItem('xbrain_office.world') ?? 'null'), customWorld);
+});
+
 test('LocalPersistenceAdapter resets malformed, incomplete, and mismatched saves', async () => {
   const playerId = 'employee-saved-player';
-  const profileKey = `xbrain.virtual-office.profile.${playerId}`;
-  const worldKey = 'xbrain.virtual-office.world';
-  const graphicsKey = 'xbrain.virtual-office.graphics';
+  const profileKey = `xbrain_office.profile.${playerId}`;
+  const worldKey = 'xbrain_office.world';
+  const graphicsKey = 'xbrain_office.graphics';
   const profile = { ...createDefaultPlayerProfile(playerId), walletBalance: 1_000 };
   const world = { ...createDefaultOfficeWorldState(false), announcementMessage: 'Stored announcement' };
   const scenarios = [
