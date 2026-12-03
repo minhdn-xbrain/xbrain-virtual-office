@@ -12,7 +12,7 @@ import type {
   WorldInteractableAnchor,
 } from '../types/game';
 import { isDeskLampIlluminated } from './lighting';
-import { circleIntersectsAABB, PLAYER_RADIUS } from './movement';
+import { circleIntersectsAABB, isOutsideCurvedCorner, PLAYER_RADIUS } from './movement';
 
 export const MAX_CHAIR_SLIDE_METERS = 0.08;
 export const MAX_CHAIR_ROTATION_RAD = (8 * Math.PI) / 180; // 8 degrees max
@@ -55,7 +55,7 @@ export function findNearestAvailableChair(
  */
 export function computeSafeStandPosition(
   chair: ChairData,
-  map: Pick<OfficeMapData, 'halfWidth' | 'halfDepth' | 'colliders'>,
+  map: Pick<OfficeMapData, 'halfWidth' | 'halfDepth' | 'colliders' | 'curvedCorner'>,
 ): { x: number; z: number } {
   const sinYaw = Math.sin(chair.facingYaw);
   const cosYaw = Math.cos(chair.facingYaw);
@@ -82,15 +82,20 @@ export function computeSafeStandPosition(
       x: chair.x + sinYaw * 0.85,
       z: chair.z + cosYaw * 0.85,
     },
+    {
+      x: chair.x - sinYaw * 1.05,
+      z: chair.z - cosYaw * 1.05,
+    },
   ];
 
-  const minX = -map.halfWidth + PLAYER_RADIUS + 0.3;
-  const maxX = map.halfWidth - PLAYER_RADIUS - 0.3;
-  const minZ = -map.halfDepth + PLAYER_RADIUS + 0.3;
-  const maxZ = map.halfDepth - PLAYER_RADIUS - 0.3;
+  const minX = -map.halfWidth + PLAYER_RADIUS + 0.28;
+  const maxX = map.halfWidth - PLAYER_RADIUS - 0.28;
+  const minZ = -map.halfDepth + PLAYER_RADIUS + 0.28;
+  const maxZ = map.halfDepth - PLAYER_RADIUS - 0.28;
 
   for (const pt of candidates) {
     if (pt.x < minX || pt.x > maxX || pt.z < minZ || pt.z > maxZ) continue;
+    if (isOutsideCurvedCorner(pt.x, pt.z, PLAYER_RADIUS, map.curvedCorner)) continue;
     const blocked = map.colliders.some((box) =>
       circleIntersectsAABB(pt.x, pt.z, PLAYER_RADIUS, box),
     );

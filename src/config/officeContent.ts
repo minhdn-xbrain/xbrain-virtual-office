@@ -35,9 +35,9 @@ export const ZONE_SHORT_LABELS_VI: Record<ZoneId, string> = {
   A01: 'A01 – Lễ tân',
   A02: 'A02 – Khu làm việc',
   A03: 'A03 – Phòng họp',
-  A04: 'A04 – Góc cà phê',
-  A05: 'A05 – Phòng quản lý',
-  A06: 'A06 – Khu giao lưu',
+  A04: 'A04 – Pantry / Cà phê',
+  A05: 'A05 – Phòng Giám đốc',
+  A06: 'A06 – Khu tiếp khách',
 };
 
 export interface AnnouncementItem {

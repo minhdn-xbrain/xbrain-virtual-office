@@ -67,9 +67,14 @@ export interface CameraRuntimeState {
   transitioning: boolean;
 }
 
-export const DEFAULT_ISO_YAW = Math.PI / 4; // Camera positioned at (+X, +Y, +Z)
+export const DEFAULT_ISO_YAW = 0.16; // South-slightly-East looking NNW: NW curved Z06 Top-Left, SE Reception Bottom-Right
 export const DEFAULT_THIRD_PERSON_PITCH = 0.42; // ~24 deg looking slightly down from behind
 export const DEFAULT_FIRST_PERSON_PITCH = 0.0;
+
+const INIT_FWD_X = -Math.sin(DEFAULT_ISO_YAW);
+const INIT_FWD_Z = -Math.cos(DEFAULT_ISO_YAW);
+const INIT_RIGHT_X = Math.cos(DEFAULT_ISO_YAW);
+const INIT_RIGHT_Z = -Math.sin(DEFAULT_ISO_YAW);
 
 export const playerRuntime: PlayerRuntimeState = {
   x: OFFICE_MAP_DATA.spawnPoint.x,
@@ -100,10 +105,10 @@ export const cameraRuntime: CameraRuntimeState = {
   targetYaw: DEFAULT_ISO_YAW,
   pitch: DEFAULT_THIRD_PERSON_PITCH,
   targetPitch: DEFAULT_THIRD_PERSON_PITCH,
-  forwardX: -Math.SQRT1_2,
-  forwardZ: -Math.SQRT1_2,
-  rightX: Math.SQRT1_2,
-  rightZ: -Math.SQRT1_2,
+  forwardX: INIT_FWD_X,
+  forwardZ: INIT_FWD_Z,
+  rightX: INIT_RIGHT_X,
+  rightZ: INIT_RIGHT_Z,
   rotateLeft: false,
   rotateRight: false,
   activeMode: 'isometric',
@@ -144,10 +149,10 @@ export function resetPlayerRuntime(): void {
   cameraRuntime.targetYaw = DEFAULT_ISO_YAW;
   cameraRuntime.pitch = DEFAULT_THIRD_PERSON_PITCH;
   cameraRuntime.targetPitch = DEFAULT_THIRD_PERSON_PITCH;
-  cameraRuntime.forwardX = -Math.SQRT1_2;
-  cameraRuntime.forwardZ = -Math.SQRT1_2;
-  cameraRuntime.rightX = Math.SQRT1_2;
-  cameraRuntime.rightZ = -Math.SQRT1_2;
+  cameraRuntime.forwardX = INIT_FWD_X;
+  cameraRuntime.forwardZ = INIT_FWD_Z;
+  cameraRuntime.rightX = INIT_RIGHT_X;
+  cameraRuntime.rightZ = INIT_RIGHT_Z;
   cameraRuntime.rotateLeft = false;
   cameraRuntime.rotateRight = false;
   cameraRuntime.activeMode = 'isometric';

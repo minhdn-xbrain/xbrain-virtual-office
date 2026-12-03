@@ -13,8 +13,8 @@ export const CAMERA_MODE_LABELS_VI: Record<CameraMode, string> = {
   firstPerson: 'Góc nhìn: Thứ nhất',
 };
 
-export const ISO_ELEVATION_RAD = Math.atan2(20.5, Math.hypot(18, 18)); // ~38.8 deg (within 35-45 deg)
-export const ISO_ORBIT_RADIUS = Math.hypot(18, 20.5, 18); // ~32.68m
+export const ISO_ELEVATION_RAD = Math.atan2(25.1, Math.hypot(18, 18)); // ~44.6 deg (within 35-45 deg)
+export const ISO_ORBIT_RADIUS = Math.hypot(18, 25.1, 18); // ~35.75m
 
 export const THIRD_PERSON_FOV = 52;
 export const FIRST_PERSON_FOV = 66;
@@ -128,12 +128,33 @@ export function buildCameraObstacleBoxes(map: OfficeMapData): CameraObstacleBox[
     });
   }
 
+  if (map.curvedCorner) {
+    const { centerX, centerZ, radius, wallThickness, segments } = map.curvedCorner;
+    for (let i = 0; i < segments; i++) {
+      const t0 = (i / segments) * (Math.PI / 2);
+      const t1 = ((i + 1) / segments) * (Math.PI / 2);
+      const x0 = centerX - radius * Math.cos(t0);
+      const z0 = centerZ - radius * Math.sin(t0);
+      const x1 = centerX - radius * Math.cos(t1);
+      const z1 = centerZ - radius * Math.sin(t1);
+      const pad = wallThickness * 0.5;
+      obstacles.push({
+        id: `curved-nw-${i}`,
+        box: new THREE.Box3(
+          new THREE.Vector3(Math.min(x0, x1) - pad, 0, Math.min(z0, z1) - pad),
+          new THREE.Vector3(Math.max(x0, x1) + pad, 3.0, Math.max(z0, z1) + pad),
+        ),
+      });
+    }
+  }
+
   for (const prop of map.props) {
     if (!prop.collidable) continue;
     // Only large solid architectural furniture should pull the camera in (skip small plants)
     if (
       prop.kind === 'fridge' ||
       prop.kind === 'bookshelf' ||
+      prop.kind === 'marble-cabinet' ||
       prop.kind === 'pantry-counter'
     ) {
       const hw = (prop.width ?? 0.8) / 2;

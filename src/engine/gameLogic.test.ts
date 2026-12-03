@@ -6,6 +6,7 @@ import {
   computeCameraRelativeMoveVector,
   computeIsometricMoveVector,
   findZoneAtPosition,
+  isOutsideCurvedCorner,
   PLAYER_RADIUS,
   resolveMovementWithCollision,
 } from './movement';
@@ -96,29 +97,52 @@ test('spawn point is completely clear of all colliders and inside Reception (A01
   assert.equal(zone?.id, 'A01');
 });
 
-test('collision solver prevents walking through outer walls and furniture', () => {
-  // Attempt to walk straight through the West wall (x = -12)
+test('collision solver prevents walking through outer walls, curved NW facade, and furniture', () => {
+  // Attempt to walk straight through the West wall in Meeting Room (x = -9.0, inner face -8.75)
   const clampedWest = resolveMovementWithCollision(
-    -11.0,
+    -8.0,
     5.0,
     -5.0,
     0,
     PLAYER_RADIUS,
     OFFICE_MAP_DATA,
   );
-  assert.ok(clampedWest.x >= -11.45, `Expected x >= -11.45, got ${clampedWest.x}`);
+  assert.ok(clampedWest.x >= -8.45, `Expected x >= -8.45, got ${clampedWest.x}`);
 
-  // Attempt to walk through the conference table in Meeting Room (centered at -8.2, -5.5)
+  // Attempt to walk straight out through the curved NW exterior glass wall in Z06
+  // Center is (-3, -1), radius 6.0, wallThickness 0.25 -> max player dist = 6.0 - 0.25 - 0.34 = 5.41
+  const clampedCurve = resolveMovementWithCollision(
+    -6.0,
+    -4.0,
+    -3.0,
+    -3.0,
+    PLAYER_RADIUS,
+    OFFICE_MAP_DATA,
+  );
+  assert.equal(
+    isOutsideCurvedCorner(
+      clampedCurve.x,
+      clampedCurve.z,
+      PLAYER_RADIUS - 0.01,
+      OFFICE_MAP_DATA.curvedCorner,
+    ),
+    false,
+    `Player must stay inside curved NW facade, got (${clampedCurve.x.toFixed(2)}, ${clampedCurve.z.toFixed(2)})`,
+  );
+  // A* grid must mark points outside the curved NW arc as blocked
+  assert.equal(isPointBlocked(-8.5, -6.5, PLAYER_RADIUS, OFFICE_MAP_DATA), true);
+
+  // Attempt to walk through the conference table in Z04 Meeting Room (centered at -5.25, +5.0)
   const conferenceTableBox = OFFICE_MAP_DATA.colliders.find(
-    (c) => c.id === 'col-prop-conference-table',
+    (c) => c.id === 'col-prop-meeting-table',
   );
   assert.ok(conferenceTableBox, 'Conference table collider must exist');
 
   const blockedByTable = resolveMovementWithCollision(
-    -8.2,
-    -3.8,
+    -5.25,
+    3.65,
     0,
-    -2.0,
+    2.0,
     PLAYER_RADIUS,
     OFFICE_MAP_DATA,
   );
@@ -192,9 +216,9 @@ test('MockNetworkAdapter manages local session, chair occupancy, and chat', asyn
       nickname: 'Minh Tuấn',
       avatarPresetId: 'minh',
       clothingColorId: 'sky',
-      spawnX: -7.2,
-      spawnZ: 5.8,
-      spawnYaw: 0,
+      spawnX: OFFICE_MAP_DATA.spawnPoint.x,
+      spawnZ: OFFICE_MAP_DATA.spawnPoint.z,
+      spawnYaw: OFFICE_MAP_DATA.spawnPoint.rotationY,
     },
     {
       onChatMessage: (m) => {
@@ -270,10 +294,10 @@ test('camera-relative WASD follows rotated camera orientation and normalizes dia
 });
 
 test('wall sliding preserves tangential movement when walking diagonally into a wall', () => {
-  // Standing near West solid wall (x = -11.75 inner face), radius 0.34 -> safe x >= -11.38
+  // Standing near West glazed wall in Meeting Room (x = -8.75 inner face), radius 0.34 -> safe x >= -8.41
   // Move diagonally North-West (-1.2, -1.2): X must stop at wall, Z must keep sliding North!
-  const startX = -11.2;
-  const startZ = 4.0;
+  const startX = -8.1;
+  const startZ = 5.6;
   const slid = resolveMovementWithCollision(
     startX,
     startZ,
@@ -283,7 +307,7 @@ test('wall sliding preserves tangential movement when walking diagonally into a 
     OFFICE_MAP_DATA,
   );
 
-  assert.ok(slid.x >= -11.45, `Must not penetrate West wall, got x=${slid.x}`);
+  assert.ok(slid.x >= -8.45, `Must not penetrate West wall, got x=${slid.x}`);
   assert.ok(
     slid.z < startZ - 0.95,
     `Must slide freely along wall on Z axis, start=${startZ}, got z=${slid.z}`,
@@ -294,13 +318,13 @@ test('third-person multi-ray camera collision pulls camera in front of solid wal
   const obstacles = buildCameraObstacleBoxes(OFFICE_MAP_DATA);
   assert.ok(obstacles.length > 0, 'Should collect solid wall & large furniture boxes');
 
-  // Target inside Reception near West wall (x = -10.5, y = 1.32, z = 5.0),
-  // desired camera behind West wall at x = -15.0 (through wall at x = -11.875)
+  // Target inside Meeting Room near West wall (x = -7.6, y = 1.32, z = 5.0),
+  // desired camera behind West wall at x = -12.0 (through wall at x = -8.875)
   const blocked = resolveThirdPersonCameraDistance(
-    -10.5,
+    -7.6,
     1.32,
     5.0,
-    -15.0,
+    -12.0,
     2.4,
     5.0,
     obstacles,
@@ -311,14 +335,14 @@ test('third-person multi-ray camera collision pulls camera in front of solid wal
     `Camera should pull safely inside West wall, got dist=${blocked.distance}`,
   );
 
-  // Open sightline in center corridor should NOT be obstructed
+  // Open sightline along the wide Z03 West circulation spine (x = 0.5) should NOT be obstructed
   const clear = resolveThirdPersonCameraDistance(
-    -3.3,
+    0.5,
     1.32,
-    0.0,
-    -3.3,
-    2.5,
-    3.5,
+    -1.5,
+    0.5,
+    2.4,
+    2.0,
     obstacles,
   );
   assert.equal(clear.obstructed, false);
@@ -352,8 +376,8 @@ function buildResolverCtx(
   overrides: Partial<Parameters<typeof resolveContextualInteraction>[0]>,
 ): Parameters<typeof resolveContextualInteraction>[0] {
   return {
-    playerX: -7.2,
-    playerZ: 5.8,
+    playerX: OFFICE_MAP_DATA.spawnPoint.x,
+    playerZ: OFFICE_MAP_DATA.spawnPoint.z,
     sittingChairId: null,
     heldItem: null,
     activeModal: null,
@@ -378,8 +402,8 @@ test('A.1 E-key resolver enforces modal/chat locks and safe undefined key normal
 
   const lockedByModal = resolveContextualInteraction(
     buildResolverCtx({
-      playerX: -5.45,
-      playerZ: 4.05,
+      playerX: 7.4,
+      playerZ: 5.1,
       activeModal: 'announcements',
     }),
   );
@@ -387,8 +411,8 @@ test('A.1 E-key resolver enforces modal/chat locks and safe undefined key normal
 
   const lockedByChat = resolveContextualInteraction(
     buildResolverCtx({
-      playerX: -5.45,
-      playerZ: 4.05,
+      playerX: 7.4,
+      playerZ: 5.1,
       chatOpen: true,
     }),
   );
@@ -399,8 +423,8 @@ test('A.2 E-key resolver prioritizes StandFromChair > Place > Pickup > Functiona
   // Priority 2: Sitting always wins even near laptop slot
   const standRes = resolveContextualInteraction(
     buildResolverCtx({
-      playerX: 1.0,
-      playerZ: 0.375,
+      playerX: 2.625,
+      playerZ: 2.775,
       sittingChairId: 'chair-ws-r3-c1',
       heldItem: 'laptop',
       occupiedChairIds: new Set(['chair-ws-r3-c1']),
@@ -412,8 +436,8 @@ test('A.2 E-key resolver prioritizes StandFromChair > Place > Pickup > Functiona
   // Priority 3: Holding laptop near A03 meeting laptop slot -> PlaceLaptop
   const placeRes = resolveContextualInteraction(
     buildResolverCtx({
-      playerX: -7.45,
-      playerZ: -4.4,
+      playerX: -4.4,
+      playerZ: 3.9,
       heldItem: 'laptop',
     }),
   );
@@ -423,8 +447,8 @@ test('A.2 E-key resolver prioritizes StandFromChair > Place > Pickup > Functiona
   // Priority 4: Empty-handed near A02 laptop desk -> PickUpLaptop (beats chair sit)
   const pickupRes = resolveContextualInteraction(
     buildResolverCtx({
-      playerX: 1.0,
-      playerZ: 0.45,
+      playerX: 2.625,
+      playerZ: 2.85,
     }),
   );
   assert.equal(pickupRes?.type, 'PickUpLaptop');
@@ -432,8 +456,8 @@ test('A.2 E-key resolver prioritizes StandFromChair > Place > Pickup > Functiona
   // Priority 4: Empty-handed near A04 coffee machine -> UseCoffeeMachine
   const coffeeRes = resolveContextualInteraction(
     buildResolverCtx({
-      playerX: -10.0,
-      playerZ: -0.6,
+      playerX: -4.25,
+      playerZ: 0.35,
     }),
   );
   assert.equal(coffeeRes?.type, 'UseCoffeeMachine');
@@ -441,16 +465,16 @@ test('A.2 E-key resolver prioritizes StandFromChair > Place > Pickup > Functiona
   // Priority 5: Announcement board A01 & Gomoku table A06
   const annRes = resolveContextualInteraction(
     buildResolverCtx({
-      playerX: -5.45,
-      playerZ: 4.4,
+      playerX: 7.5,
+      playerZ: 5.15,
     }),
   );
   assert.equal(annRes?.type, 'OpenAnnouncementBoard');
 
   const gomokuRes = resolveContextualInteraction(
     buildResolverCtx({
-      playerX: 2.85,
-      playerZ: 5.0,
+      playerX: -3.2,
+      playerZ: -2.6,
     }),
   );
   assert.equal(gomokuRes?.type, 'OpenGomokuGame');
@@ -525,17 +549,22 @@ test('C.1 Ceiling visibility toggles by camera mode and lighting presets are dis
   assert.equal(isDeskLampIlluminated(false, 'overtime', true), false);
   assert.equal(isDeskLampIlluminated(true, 'day', true), true);
 
-  // Monitor glow activates when seated at a workstation
+  // Monitor glow activates ONLY when actively seated at a workstation (powered off by default)
   assert.equal(isMonitorActivelyGlowing(true, 'day'), true);
   assert.equal(isMonitorActivelyGlowing(false, 'day'), false);
-  assert.equal(isMonitorActivelyGlowing(false, 'overtime'), true);
+  assert.equal(isMonitorActivelyGlowing(false, 'overtime'), false);
 });
 
-// --- Category D: Chair behavior & preservation ---
-test('D.1 Office preserves 24x18 dimensions, all original chairs, and bounded chair offsets', () => {
-  assert.equal(OFFICE_MAP_DATA.width, 24);
-  assert.equal(OFFICE_MAP_DATA.depth, 18);
-  assert.equal(OFFICE_MAP_DATA.chairs.length, 30);
+// --- Category D: Real-office 18x14 dimensions, 2 Z06 columns, chair preservation ---
+test('D.1 Office enforces 18x14 real-office footprint, curved NW facade, 2 Z06 columns, and bounded chair offsets', () => {
+  assert.equal(OFFICE_MAP_DATA.width, 18);
+  assert.equal(OFFICE_MAP_DATA.depth, 14);
+  assert.equal(OFFICE_MAP_DATA.chairs.length, 38);
+  assert.ok(OFFICE_MAP_DATA.curvedCorner, 'Curved NW corner spec must be defined');
+  assert.equal(OFFICE_MAP_DATA.curvedCorner.quadrant, 'NW');
+
+  const columns = OFFICE_MAP_DATA.walls.filter((w) => w.kind === 'column');
+  assert.equal(columns.length, 2, 'Z06 must have exactly 2 diagonal structural columns');
 
   const occupiedOffset = computeChairAnimationOffset(true, 1.5, 0.5);
   assert.ok(Math.abs(occupiedOffset.localBackSlide) <= 0.08 + 1e-6);
@@ -616,8 +645,8 @@ test('G.1 Demo NPCs spawn only when supportsDemoNPCs=true and respect chair rese
     nickname: 'Tester',
     avatarPresetId: 'coder',
     clothingColorId: 'navy',
-    spawnX: -7.2,
-    spawnZ: 5.8,
+    spawnX: OFFICE_MAP_DATA.spawnPoint.x,
+    spawnZ: OFFICE_MAP_DATA.spawnPoint.z,
     spawnYaw: 0,
   });
   assert.equal(demoAdapter.supportsDemoNPCs, true);
@@ -630,8 +659,8 @@ test('G.1 Demo NPCs spawn only when supportsDemoNPCs=true and respect chair rese
 
   // Local player cannot steal a chair occupied by an NPC (Minh sits on chair-ws-r2-c2)
   assert.equal(demoAdapter.requestSitChair('chair-ws-r2-c2'), false);
-  // Advance simulation safely without errors
-  for (let i = 0; i < 40; i += 1) {
+  // Advance simulation safely across full dwell + walking transitions
+  for (let i = 0; i < 240; i += 1) {
     demoAdapter.tickSimulation(0.1);
   }
   for (const n of demoAdapter.getRemotePlayers()) {
@@ -642,6 +671,11 @@ test('G.1 Demo NPCs spawn only when supportsDemoNPCs=true and respect chair rese
     assert.ok(
       n.z >= -OFFICE_MAP_DATA.halfDepth && n.z <= OFFICE_MAP_DATA.halfDepth,
       `NPC ${n.nickname} Z stayed in bounds`,
+    );
+    assert.equal(
+      isOutsideCurvedCorner(n.x, n.z, 0.1, OFFICE_MAP_DATA.curvedCorner),
+      false,
+      `NPC ${n.nickname} stayed inside curved NW corner`,
     );
   }
 });
@@ -661,7 +695,7 @@ test('H.1 A* pathfinding routes between A01 and A03 cleanly and finds safe appro
     );
   }
 
-  const approach = findSafeApproachPoint(-6.1, 5.5, -7.2, 5.8, OFFICE_MAP_DATA);
+  const approach = findSafeApproachPoint(6.85, 5.5, 7.25, 5.75, OFFICE_MAP_DATA);
   assert.ok(approach, 'Must find safe approach point near NPC');
   assert.equal(isPointBlocked(approach.x, approach.z, PLAYER_RADIUS, OFFICE_MAP_DATA), false);
 });

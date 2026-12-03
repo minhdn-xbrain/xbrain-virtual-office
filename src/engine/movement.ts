@@ -149,9 +149,29 @@ function findDeepestCollision(
 }
 
 /**
+ * Checks whether a point (x, z) with given radius violates the building's curved NW corner boundary.
+ */
+export function isOutsideCurvedCorner(
+  x: number,
+  z: number,
+  radius: number,
+  curvedCorner: OfficeMapData['curvedCorner'],
+): boolean {
+  if (!curvedCorner) return false;
+  const { centerX, centerZ, radius: curveR, wallThickness } = curvedCorner;
+  if (x < centerX && z < centerZ) {
+    const maxAllowed = curveR - wallThickness - radius;
+    const dx = x - centerX;
+    const dz = z - centerZ;
+    return dx * dx + dz * dz > maxAllowed * maxAllowed;
+  }
+  return false;
+}
+
+/**
  * Resolves movement with true surface-normal wall sliding and substep anti-tunneling:
  * 1. Steps displacement in small safe substeps (<= radius * 0.45).
- * 2. Detects collision normal against existing AABB colliders.
+ * 2. Detects collision normal against existing AABB colliders AND curved NW perimeter.
  * 3. Strips the inward normal displacement component (dot(disp, n) < 0),
  *    preserving full tangential displacement so the player glides smoothly along walls.
  * 4. Enforces map boundaries and runs a final depenetration guard against corners.
@@ -162,12 +182,31 @@ export function resolveMovementWithCollision(
   deltaX: number,
   deltaZ: number,
   radius: number,
-  map: Pick<OfficeMapData, 'halfWidth' | 'halfDepth' | 'colliders'>,
+  map: Pick<OfficeMapData, 'halfWidth' | 'halfDepth' | 'colliders' | 'curvedCorner'>,
 ): { x: number; z: number } {
   const minXBound = -map.halfWidth + radius + 0.28;
   const maxXBound = map.halfWidth - radius - 0.28;
   const minZBound = -map.halfDepth + radius + 0.28;
   const maxZBound = map.halfDepth - radius - 0.28;
+
+  const clampToFootprint = (px: number, pz: number): { x: number; z: number } => {
+    let cx = Math.max(minXBound, Math.min(maxXBound, px));
+    let cz = Math.max(minZBound, Math.min(maxZBound, pz));
+    if (map.curvedCorner) {
+      const { centerX, centerZ, radius: curveR, wallThickness } = map.curvedCorner;
+      if (cx < centerX && cz < centerZ) {
+        const maxR = Math.max(0.1, curveR - wallThickness - radius);
+        const dx = cx - centerX;
+        const dz = cz - centerZ;
+        const dist = Math.hypot(dx, dz);
+        if (dist > maxR && dist > 1e-6) {
+          cx = centerX + (dx / dist) * maxR;
+          cz = centerZ + (dz / dist) * maxR;
+        }
+      }
+    }
+    return { x: cx, z: cz };
+  };
 
   const totalDist = Math.hypot(deltaX, deltaZ);
   const maxSubStep = Math.max(0.08, radius * 0.45);
@@ -182,10 +221,11 @@ export function resolveMovementWithCollision(
     let stepX = remX;
     let stepZ = remZ;
 
-    // Slide loop: up to 3 iterations handles concave 90-degree corners cleanly
+    // Slide loop: up to 3 iterations handles concave 90-degree corners & curved NW glass cleanly
     for (let iter = 0; iter < 3; iter++) {
-      let candX = Math.max(minXBound, Math.min(maxXBound, x + stepX));
-      let candZ = Math.max(minZBound, Math.min(maxZBound, z + stepZ));
+      const clamped = clampToFootprint(x + stepX, z + stepZ);
+      let candX = clamped.x;
+      let candZ = clamped.z;
 
       const hit = findDeepestCollision(candX, candZ, radius, map.colliders);
       if (!hit) {
@@ -196,8 +236,9 @@ export function resolveMovementWithCollision(
 
       // Push out just clear of surface along normal
       const push = hit.overlap + 1e-4;
-      x = Math.max(minXBound, Math.min(maxXBound, candX + hit.nx * push));
-      z = Math.max(minZBound, Math.min(maxZBound, candZ + hit.nz * push));
+      const pushed = clampToFootprint(candX + hit.nx * push, candZ + hit.nz * push);
+      x = pushed.x;
+      z = pushed.z;
 
       // Remove inward normal component to compute pure tangential slide remainder
       const inwardDot = stepX * hit.nx + stepZ * hit.nz;
@@ -229,8 +270,9 @@ export function resolveMovementWithCollision(
           anyHit = true;
         }
       }
-      x = Math.max(minXBound, Math.min(maxXBound, x));
-      z = Math.max(minZBound, Math.min(maxZBound, z));
+      const clamped = clampToFootprint(x, z);
+      x = clamped.x;
+      z = clamped.z;
       if (!anyHit) break;
     }
   }

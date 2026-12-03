@@ -1,4 +1,4 @@
-import { PLAYER_RADIUS, circleIntersectsAABB } from './movement';
+import { PLAYER_RADIUS, circleIntersectsAABB, isOutsideCurvedCorner } from './movement';
 import type { AABB, OfficeMapData, ZoneId } from '../types/game';
 
 export interface GridPoint {
@@ -13,13 +13,16 @@ export function isPointBlocked(
   x: number,
   z: number,
   radius: number,
-  map: Pick<OfficeMapData, 'halfWidth' | 'halfDepth' | 'colliders'>,
+  map: Pick<OfficeMapData, 'halfWidth' | 'halfDepth' | 'colliders' | 'curvedCorner'>,
 ): boolean {
   const minXBound = -map.halfWidth + radius + 0.28;
   const maxXBound = map.halfWidth - radius - 0.28;
   const minZBound = -map.halfDepth + radius + 0.28;
   const maxZBound = map.halfDepth - radius - 0.28;
   if (x < minXBound || x > maxXBound || z < minZBound || z > maxZBound) {
+    return true;
+  }
+  if (isOutsideCurvedCorner(x, z, radius, map.curvedCorner)) {
     return true;
   }
   for (let i = 0; i < map.colliders.length; i += 1) {
@@ -339,22 +342,33 @@ function aabbOverlapInterior(a: AABB, b: AABB, margin = 0.04): boolean {
 export function validateOfficeMapData(map: OfficeMapData): MapValidationReport {
   const issues: string[] = [];
 
-  const checkInBounds = (label: string, x: number, z: number) => {
+  const checkInBounds = (label: string, x: number, z: number, margin = 0) => {
     if (x < -map.halfWidth || x > map.halfWidth || z < -map.halfDepth || z > map.halfDepth) {
       issues.push(`Out of bounds: ${label} (${x.toFixed(2)}, ${z.toFixed(2)})`);
+      return;
+    }
+    if (isOutsideCurvedCorner(x, z, margin, map.curvedCorner)) {
+      issues.push(`Outside curved corner: ${label} (${x.toFixed(2)}, ${z.toFixed(2)})`);
     }
   };
 
-  for (const desk of map.desks) checkInBounds(desk.id, desk.x, desk.z);
-  for (const chair of map.chairs) checkInBounds(chair.id, chair.x, chair.z);
-  for (const prop of map.props) checkInBounds(prop.id, prop.x, prop.z);
-  for (const slot of map.snapSlots) checkInBounds(slot.slotId, slot.position.x, slot.position.z);
-  for (const lamp of map.deskLamps) checkInBounds(lamp.id, lamp.x, lamp.z);
-  for (const inter of map.interactables) checkInBounds(inter.id, inter.x, inter.z);
+  checkInBounds('spawnPoint', map.spawnPoint.x, map.spawnPoint.z, NAV_CLEARANCE);
+  if (isPointBlocked(map.spawnPoint.x, map.spawnPoint.z, NAV_CLEARANCE, map)) {
+    issues.push(
+      `Blocked spawnPoint (${map.spawnPoint.x.toFixed(2)}, ${map.spawnPoint.z.toFixed(2)})`,
+    );
+  }
+
+  for (const desk of map.desks) checkInBounds(desk.id, desk.x, desk.z, 0.05);
+  for (const chair of map.chairs) checkInBounds(chair.id, chair.x, chair.z, 0.05);
+  for (const prop of map.props) checkInBounds(prop.id, prop.x, prop.z, 0.02);
+  for (const slot of map.snapSlots) checkInBounds(slot.slotId, slot.position.x, slot.position.z, 0.02);
+  for (const lamp of map.deskLamps) checkInBounds(lamp.id, lamp.x, lamp.z, 0.02);
+  for (const inter of map.interactables) checkInBounds(inter.id, inter.x, inter.z, 0.02);
 
   // Check all 6 zone navigation anchors are collision-free
   for (const anchor of map.zoneAnchors) {
-    checkInBounds(`zoneAnchor-${anchor.zoneId}`, anchor.x, anchor.z);
+    checkInBounds(`zoneAnchor-${anchor.zoneId}`, anchor.x, anchor.z, NAV_CLEARANCE);
     if (isPointBlocked(anchor.x, anchor.z, NAV_CLEARANCE, map)) {
       issues.push(`Blocked zone anchor: ${anchor.zoneId}`);
     }
@@ -362,7 +376,11 @@ export function validateOfficeMapData(map: OfficeMapData): MapValidationReport {
 
   // Check solid prop-vs-prop and prop-vs-desk overlaps
   const furnitureColliders = map.colliders.filter(
-    (c) => !c.id.startsWith('col-wall-') && !c.id.startsWith('col-part-') && !c.id.startsWith('col-slat-'),
+    (c) =>
+      !c.id.startsWith('col-wall-') &&
+      !c.id.startsWith('col-part-') &&
+      !c.id.startsWith('col-slat-') &&
+      !c.id.startsWith('col-col-'),
   );
   for (let i = 0; i < furnitureColliders.length; i += 1) {
     for (let j = i + 1; j < furnitureColliders.length; j += 1) {
@@ -371,6 +389,24 @@ export function validateOfficeMapData(map: OfficeMapData): MapValidationReport {
       if (aabbOverlapInterior(a, b, 0.05)) {
         issues.push(`Overlapping furniture colliders: ${a.id} & ${b.id}`);
       }
+    }
+  }
+
+  // Check every chair has at least one collision-free adjacent stand-up / approach point
+  for (const chair of map.chairs) {
+    const sinY = Math.sin(chair.facingYaw);
+    const cosY = Math.cos(chair.facingYaw);
+    const candidates = [
+      { x: chair.x + sinY * chair.standOffset, z: chair.z + cosY * chair.standOffset },
+      { x: chair.x - sinY * 0.82, z: chair.z - cosY * 0.82 },
+      { x: chair.x + cosY * 0.85, z: chair.z - sinY * 0.85 },
+      { x: chair.x - cosY * 0.85, z: chair.z + sinY * 0.85 },
+      { x: chair.x + sinY * 0.85, z: chair.z + cosY * 0.85 },
+      { x: chair.x - sinY * 1.05, z: chair.z - cosY * 1.05 },
+    ];
+    const hasFreeStand = candidates.some((pt) => !isPointBlocked(pt.x, pt.z, NAV_CLEARANCE, map));
+    if (!hasFreeStand) {
+      issues.push(`Chair has no safe stand-up position: ${chair.id}`);
     }
   }
 
@@ -390,6 +426,19 @@ export function validateOfficeMapData(map: OfficeMapData): MapValidationReport {
       const path = findWalkablePath(origin.x, origin.z, dest.x, dest.z, map);
       if (path.length === 0) {
         issues.push(`No walkable corridor path from A01 to ${targetZone}`);
+      }
+    }
+
+    // Verify all interactables are reachable from A01 via A*
+    for (const inter of map.interactables) {
+      const approach = findSafeApproachPoint(inter.x, inter.z, origin.x, origin.z, map);
+      if (!approach) {
+        issues.push(`No walkable approach around interactable: ${inter.id}`);
+        continue;
+      }
+      const path = findWalkablePath(origin.x, origin.z, approach.x, approach.z, map);
+      if (path.length === 0) {
+        issues.push(`Unreachable interactable from A01: ${inter.id}`);
       }
     }
   }

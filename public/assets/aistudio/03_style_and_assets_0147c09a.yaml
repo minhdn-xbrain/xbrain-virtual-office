@@ -1,0 +1,255 @@
+artifact: "03_style_and_assets.yaml"
+version: "2.0"
+
+color_palette:
+  primary:
+    - name: "Ceiling Charcoal"
+      hex: "#202124"
+      surface: "Exposed ceiling"
+      status: "[CONFIRMED]"
+    - name: "Warm Off-White"
+      hex: "#F1F0EC"
+      surface: "Main wall finishes"
+      status: "[CONFIRMED]"
+    - name: "Patterned Graphite Grey"
+      hex: "#626568"
+      surface: "Carpet tiles"
+      status: "[CONFIRMED]"
+  secondary:
+    - name: "Natural Light Oak"
+      hex: "#D8BB8E"
+      surface: "Desk tops, counters, timber details"
+      status: "[CONFIRMED]"
+    - name: "Soft Warm Grey"
+      hex: "#C9C7C1"
+      surface: "Upholstery and secondary surfaces"
+      status: "[CONFIRMED]"
+    - name: "Dark Metal"
+      hex: "#282C30"
+      surface: "Window frames, chair frames, door frames"
+      status: "[CONFIRMED]"
+  accents:
+    - name: "Burnt Orange"
+      hex: "#DF7138"
+      surface: "Private office accent wall and pantry cabinetry"
+      status: "[CONFIRMED]"
+    - name: "Matte Black"
+      hex: "#17191B"
+      surface: "Feature wall and ceiling"
+      status: "[CONFIRMED]"
+    - name: "Light Stone"
+      hex: "#D8D8D3"
+      surface: "Pantry and entrance hard flooring"
+      status: "[CONFIRMED]"
+
+materials_and_lighting:
+  ceiling:
+    material: "Exposed painted concrete/structural soffit"
+    finish: "Matte dark charcoal"
+    services:
+      - "[CONFIRMED] Red exposed sprinkler pipes"
+      - "[CONFIRMED] Dark ventilation ductwork"
+      - "[CONFIRMED] Cassette AC units"
+    lighting:
+      - "[CONFIRMED] Large rectangular luminous panels"
+      - "[CONFIRMED] Suspended geometric linear fixtures"
+      - "[INFERRED] Neutral white, approximately 4000-5000K"
+  walls:
+    primary: "Smooth painted gypsum, off-white"
+    accent: "Matte orange painted wall"
+    feature: "Matte black feature surface"
+    decorative: "Vertical natural-wood slat divider"
+    status: "[CONFIRMED]"
+  floors:
+    workspace:
+      material: "Modular carpet tiles"
+      pattern: "Irregular geometric linear rectangles"
+      color: "Mid-to-dark grey"
+      finish: "Low-pile, matte"
+      status: "[CONFIRMED]"
+    pantry:
+      material: "Smooth hard flooring"
+      color: "Medium/light grey"
+      finish: "Low-gloss"
+      status: "[CONFIRMED]"
+    entrance:
+      material: "Light-grey tile or hard flooring"
+      finish: "Smooth"
+      status: "[CONFIRMED]"
+  furniture_materials:
+    - "[CONFIRMED] Light oak or oak-look laminate desk surfaces"
+    - "[CONFIRMED] White painted metal desk legs"
+    - "[CONFIRMED] Black mesh task-chair backs"
+    - "[CONFIRMED] Dark metal chair bases"
+    - "[CONFIRMED] Light neutral upholstered lounge seating"
+    - "[CONFIRMED] Dark executive desk surface"
+    - "[CONFIRMED] Light marble-look cabinet panels"
+  glazing:
+    frames: "Dark aluminum"
+    glass: "Clear transparent glazing"
+    blinds: "Neutral grey/beige roller blinds"
+    status: "[CONFIRMED]"
+
+modular_asset_catalog:
+  A01:
+    name: "Shared Workstation Bench"
+    approx_count: 4
+    description: "Long rectangular light-oak work surfaces with white metal legs"
+    estimated_seating_capacity: "18-24 positions"
+    status: "[INFERRED] Count and capacity estimated across repeated views"
+  A02:
+    name: "Black Mesh Task Chair"
+    approx_count: "18-24"
+    description: "Black mesh back, dark frame, five-star rolling base"
+    status: "[CONFIRMED] Type; [INFERRED] quantity"
+  A03:
+    name: "Reception Counter"
+    approx_count: 1
+    description: "White front counter with light wood accent detail"
+    status: "[CONFIRMED]"
+  A04:
+    name: "Conference Table"
+    approx_count: 1
+    description: "Long rectangular light/taupe wood table"
+    estimated_seats: 8
+    status: "[CONFIRMED]"
+  A05:
+    name: "Conference Chair"
+    approx_count: 8
+    description: "Light neutral mesh-back swivel chairs with pale frames"
+    status: "[CONFIRMED] Approximate count"
+  A06:
+    name: "Wall-mounted Display"
+    approx_count: 2
+    description: "Large flat rectangular display units"
+    screen_state: "Powered off, matte dark grey"
+    locations:
+      - "Open workspace"
+      - "Meeting room"
+    status: "[CONFIRMED]"
+  A07:
+    name: "Executive Desk"
+    approx_count: 1
+    description: "Dark rectangular desktop with substantial storage/support base"
+    status: "[CONFIRMED]"
+  A08:
+    name: "Executive Chair"
+    approx_count: 1
+    description: "Light neutral mesh office chair"
+    status: "[CONFIRMED]"
+  A09:
+    name: "Three-seat Sofa"
+    approx_count: 1
+    description: "Light-grey upholstered sofa"
+    location: "Private office/lounge"
+    status: "[CONFIRMED]"
+  A10:
+    name: "Lounge Chair"
+    approx_count: 1
+    description: "Single light neutral upholstered lounge chair"
+    location: "Private office/lounge"
+    status: "[CONFIRMED]"
+  A11:
+    name: "Round Coffee Table"
+    approx_count: 1
+    description: "Small round pale wood tabletop"
+    location: "Private office/lounge"
+    status: "[CONFIRMED]"
+  A12:
+    name: "Tall Storage Cabinet"
+    approx_count: 1
+    description: "Vertical panels with light marble-look finish"
+    location: "Private office/lounge"
+    status: "[CONFIRMED]"
+  A13:
+    name: "Pantry Cabinetry"
+    approx_count: 1
+    description: "Orange upper cabinets, white counter, lower storage"
+    status: "[CONFIRMED]"
+  A14:
+    name: "Pantry Bench/Table"
+    approx_count: "1 table and 1 bench arrangement"
+    description: "Narrow wooden dining surface and bench seating"
+    status: "[CONFIRMED]"
+  A15:
+    name: "Wall-mounted Ventilation Fan"
+    approx_count: "3-4"
+    description: "Circular wall-mounted fan with dark/orange detailing"
+    status: "[CONFIRMED] Type; [INFERRED] quantity"
+  A16:
+    name: "Fixed Planter"
+    approx_count: "1-2"
+    description: "Simple indoor planter with upright green foliage"
+    status: "[CONFIRMED] Type; [INFERRED] quantity"
+  A17:
+    name: "Timber-slat Divider"
+    approx_count: 1
+    description: "Vertical light-wood slats forming a partial divider"
+    status: "[CONFIRMED]"
+  A18:
+    name: "Interior Wood-finish Door"
+    approx_count: "2-3 visible"
+    description: "Light oak/wood-look hinged door assemblies"
+    status: "[CONFIRMED] Type; [INFERRED] total count"
+  A19:
+    name: "Glazed Entrance Assembly"
+    approx_count: 1
+    description: "Dark aluminum frame, glazed leaf, sidelight and transom"
+    status: "[CONFIRMED]"
+  A20:
+    name: "Ceiling Light Panel"
+    approx_count: "12-16 in primary workspace"
+    description: "Large rectangular flush/recessed luminous panels"
+    status: "[CONFIRMED] Type; [INFERRED] quantity"
+  A21:
+    name: "Air-conditioning Cassette"
+    approx_count: "1-2 visible"
+    description: "Square ceiling-mounted cassette unit"
+    status: "[CONFIRMED] Type; [INFERRED] quantity"
+  A22:
+    name: "Workstation Computer Equipment"
+    approx_count: "Variable; not reliably established"
+    description: "Generic unbranded laptops/monitors only where needed"
+    screen_state: "Powered off, matte dark grey"
+    status: "[CONFIRMED] Workstation equipment in reference imagery; [INFERRED] exact quantity"
+  A23:
+    name: "Structural Column Pair"
+    approx_count: 2
+    description: >
+      Two square structural columns located diagonally
+      opposite one another inside Z06_PRIVATE_OFFICE_LOUNGE.
+    location:
+      - "[CONFIRMED] South-West corner of Z06"
+      - "[CONFIRMED] North-East corner of Z06"
+    geometry: "Square footprint"
+    dimensions: "[INFERRED] Not dimensioned"
+    finish: "[INFERRED] Exact surface finish unknown"
+    status: "[CONFIRMED] Count, shape and relative positions"
+
+privacy_and_cleanup:
+  remove:
+    - "All people and human silhouettes"
+    - "All human shadows and reflections"
+    - "Bags and personal belongings"
+    - "Cups, bottles and loose food"
+    - "Loose cables"
+    - "Loose boxes and temporary objects"
+    - "All readable logos and signage"
+    - "All readable text"
+    - "All whiteboard content"
+    - "All active screen content"
+  retain:
+    - "Permanent architectural shell"
+    - "Fixed partitions and doors"
+    - "Standard furniture"
+    - "Fixed cabinetry"
+    - "Standard lighting and HVAC"
+    - "Fixed wall-mounted equipment"
+    - "Permanent decorative wall treatments"
+  rendering_rules:
+    - "All screens powered off"
+    - "No logos or readable text"
+    - "No temporary clutter"
+    - "No people or reflections"
+    - "Preserve architectural proportions"
+    - "Do not invent additional rooms or columns"

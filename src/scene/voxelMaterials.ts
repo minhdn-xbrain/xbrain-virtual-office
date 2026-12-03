@@ -14,7 +14,7 @@ export function createCarpetTileTexture(maxAnisotropy = 4): THREE.CanvasTexture 
   const ctx = canvas.getContext('2d');
 
   if (ctx) {
-    ctx.fillStyle = '#5c626d';
+    ctx.fillStyle = '#626568';
     ctx.fillRect(0, 0, size, size);
 
     const tile = size / 2;
@@ -23,11 +23,11 @@ export function createCarpetTileTexture(maxAnisotropy = 4): THREE.CanvasTexture 
         const ox = gx * tile;
         const oy = gy * tile;
         const alt = (gx + gy) % 2 === 0;
-        ctx.fillStyle = alt ? '#606671' : '#575d68';
+        ctx.fillStyle = alt ? '#666a6e' : '#5d6064';
         ctx.fillRect(ox + 1, oy + 1, tile - 2, tile - 2);
 
-        // Subtle woven carpet striations
-        ctx.fillStyle = alt ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.045)';
+        // Subtle geometric corporate carpet tile striations
+        ctx.fillStyle = alt ? 'rgba(255,255,255,0.032)' : 'rgba(0,0,0,0.042)';
         for (let i = 4; i < tile - 4; i += 6) {
           if (alt) {
             ctx.fillRect(ox + i, oy + 2, 2, tile - 4);
@@ -37,7 +37,7 @@ export function createCarpetTileTexture(maxAnisotropy = 4): THREE.CanvasTexture 
         }
 
         // Subtle carpet tile seam
-        ctx.strokeStyle = 'rgba(30, 34, 42, 0.28)';
+        ctx.strokeStyle = 'rgba(26, 28, 32, 0.25)';
         ctx.lineWidth = 2;
         ctx.strokeRect(ox + 1, oy + 1, tile - 2, tile - 2);
       }
@@ -48,13 +48,58 @@ export function createCarpetTileTexture(maxAnisotropy = 4): THREE.CanvasTexture 
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(16, 12);
+  tex.repeat.set(12, 10);
   tex.anisotropy = maxAnisotropy;
   return tex;
 }
 
 /**
- * Generates a warm natural oak wood plank texture for Coffee Corner & Reception accents.
+ * Generates a smooth pale light-stone tile texture (#D8D8D3) for Reception (A01) and Pantry (A04).
+ */
+export function createStoneFloorTexture(maxAnisotropy = 4): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  if (ctx) {
+    ctx.fillStyle = '#d8d8d3';
+    ctx.fillRect(0, 0, size, size);
+
+    const tile = size / 2;
+    for (let gx = 0; gx < 2; gx++) {
+      for (let gy = 0; gy < 2; gy++) {
+        const ox = gx * tile;
+        const oy = gy * tile;
+        const alt = (gx + gy) % 2 === 0;
+        ctx.fillStyle = alt ? '#dcdcd7' : '#d5d5d0';
+        ctx.fillRect(ox + 1, oy + 1, tile - 2, tile - 2);
+
+        // Very fine stone grain specks
+        ctx.fillStyle = 'rgba(130, 128, 122, 0.045)';
+        ctx.fillRect(ox + 18, oy + 24, 28, 10);
+        ctx.fillRect(ox + 64, oy + 82, 34, 8);
+
+        // Clean fine tile grout
+        ctx.strokeStyle = 'rgba(155, 155, 148, 0.28)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(ox + 1, oy + 1, tile - 2, tile - 2);
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 2);
+  tex.anisotropy = maxAnisotropy;
+  return tex;
+}
+
+/**
+ * Generates a warm natural oak wood plank texture (#D8BB8E).
  */
 export function createWoodFloorTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   const size = 256;
@@ -64,28 +109,25 @@ export function createWoodFloorTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d');
 
   if (ctx) {
-    ctx.fillStyle = '#d7ba92';
+    ctx.fillStyle = '#d8bb8e';
     ctx.fillRect(0, 0, size, size);
 
     const planks = 6;
     const plankH = size / planks;
-    const shades = ['#d9be97', '#d1b389', '#dec59f', '#ccb087', '#d6ba93', '#d0b48c'];
+    const shades = ['#dabe93', '#d2b487', '#dfc59c', '#ceb083', '#d7ba8d', '#d1b386'];
 
     for (let i = 0; i < planks; i++) {
       const y = i * plankH;
       ctx.fillStyle = shades[i % shades.length];
       ctx.fillRect(0, y, size, plankH);
 
-      // Subtle wood grain streaks
       ctx.fillStyle = 'rgba(135, 95, 52, 0.08)';
       ctx.fillRect(0, y + plankH * 0.25, size, 2);
       ctx.fillRect(0, y + plankH * 0.68, size, 1.5);
 
-      // Plank horizontal seam
       ctx.fillStyle = 'rgba(110, 78, 44, 0.22)';
       ctx.fillRect(0, y, size, 1.5);
 
-      // Staggered vertical seam
       const seamX = ((i * 89) % (size - 40)) + 20;
       ctx.fillRect(seamX, y, 1.5, plankH);
     }
@@ -101,7 +143,7 @@ export function createWoodFloorTexture(maxAnisotropy = 4): THREE.CanvasTexture {
 }
 
 /**
- * Generates a soft daylight sky + green park + city horizon panorama for the North windows.
+ * Generates a soft daylight sky + green park + city horizon panorama for exterior windows.
  */
 export function createWindowBackdropTexture(): THREE.CanvasTexture {
   const w = 512;
@@ -113,13 +155,12 @@ export function createWindowBackdropTexture(): THREE.CanvasTexture {
 
   if (ctx) {
     const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.72);
-    skyGrad.addColorStop(0, '#8ec5ef');
-    skyGrad.addColorStop(0.65, '#c6e2f7');
-    skyGrad.addColorStop(1, '#e7f1f8');
+    skyGrad.addColorStop(0, '#93c8f0');
+    skyGrad.addColorStop(0.65, '#c9e4f8');
+    skyGrad.addColorStop(1, '#eaf2f8');
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, w, h);
 
-    // Soft blocky voxel clouds
     ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
     const clouds = [
       [48, 34, 68, 18],
@@ -133,8 +174,7 @@ export function createWindowBackdropTexture(): THREE.CanvasTexture {
       ctx.fillRect(cx, cy, cw, ch);
     }
 
-    // Distant minimalist city silhouette
-    ctx.fillStyle = '#a4b9cc';
+    ctx.fillStyle = '#a8bccf';
     const buildings = [
       [10, 126, 32, 70],
       [46, 108, 28, 88],
@@ -152,7 +192,6 @@ export function createWindowBackdropTexture(): THREE.CanvasTexture {
       ctx.fillRect(bx, by, bw, bh);
     }
 
-    // Lush park treetops in lower foreground (matching the reference photo's green window view!)
     ctx.fillStyle = '#5c915b';
     ctx.fillRect(0, 178, w, 78);
     const treeTops = [
@@ -169,40 +208,6 @@ export function createWindowBackdropTexture(): THREE.CanvasTexture {
       ctx.fillStyle = col;
       ctx.fillRect(tx, ty, tw, th);
     }
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-/**
- * Generates a crisp Reception welcome plaque texture.
- */
-export function createReceptionSignTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-
-  if (ctx) {
-    ctx.fillStyle = '#24303e';
-    ctx.fillRect(0, 0, 512, 128);
-
-    // Warm oak trim border
-    ctx.strokeStyle = '#d7b487';
-    ctx.lineWidth = 8;
-    ctx.strokeRect(8, 8, 496, 112);
-
-    ctx.fillStyle = '#f8f5ef';
-    ctx.font = '700 40px "Be Vietnam Pro", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('VIRTUAL OFFICE', 256, 54);
-
-    ctx.fillStyle = '#9cc2e6';
-    ctx.font = '500 18px "Be Vietnam Pro", sans-serif';
-    ctx.fillText('KHÔNG GIAN LÀM VIỆC 3D', 256, 92);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -240,26 +245,39 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/**
+ * Exact real-office palette from 03_style_and_assets.yaml
+ */
 export const OFFICE_PALETTE = {
-  wallWarmWhite: '#f1eee7',
-  wallCutawayTop: '#2c313a',
-  plinthBase: '#3a414d',
-  woodOak: '#dbb98c',
-  woodOakLight: '#e4c79e',
-  woodOakDark: '#b99262',
-  metalSilver: '#c7cfd8',
-  metalDark: '#2a2f38',
-  counterDark: '#2f343d',
-  fridgeSteel: '#8d96a1',
-  laptopBody: '#2b303a',
-  laptopScreen: '#46729c',
-  plantPot: '#edeae4',
+  ceilingCharcoal: '#202124',
+  wallWarmWhite: '#f1f0ec',
+  wallCutawayTop: '#282c30',
+  plinthBase: '#282c30',
+  carpetGrey: '#626568',
+  stoneLight: '#d8d8d3',
+  woodOak: '#d8bb8e',
+  woodOakLight: '#e2c9a0',
+  woodOakDark: '#b89463',
+  softWarmGrey: '#c9c7c1',
+  metalWhite: '#eeede9',
+  metalSilver: '#c9c7c1',
+  metalDark: '#282c30',
+  matteBlack: '#17191b',
+  burntOrange: '#df7138',
+  sprinklerRed: '#c8342e',
+  counterDark: '#282c30',
+  fridgeSteel: '#9ea3a8',
+  laptopBody: '#282c30',
+  laptopScreen: '#282c30', // Powered-off matte dark grey by default
+  plantPot: '#f1f0ec',
   plantSoil: '#5a4332',
   leafDark: '#3f7646',
   leafMid: '#518f54',
   leafLight: '#6ca868',
-  fanOrange: '#e66027',
+  fanOrange: '#df7138',
   softBlue: '#6d94b8',
-  warmBeige: '#e7dfd3',
-  whiteboard: '#f7f9fb',
+  warmBeige: '#d8d8d3',
+  whiteboard: '#f5f6f7',
+  marbleWhite: '#ecebe7',
+  marbleVein: '#c9c7c1',
 };

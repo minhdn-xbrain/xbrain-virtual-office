@@ -55,6 +55,17 @@ export interface ChairData {
   renderMesh: boolean;
   /** Optional linked workstation desk id for typing animation & active monitor glow */
   workstationDeskId?: string;
+  /** Optional index into DeskUnit.laptopOffsets when a shared bench has multiple seats */
+  workstationSlotIndex?: number;
+}
+
+export interface CurvedCornerSpec {
+  centerX: number;
+  centerZ: number;
+  radius: number;
+  wallThickness: number;
+  quadrant: 'NW';
+  segments: number;
 }
 
 export interface WallSegment {
@@ -64,9 +75,11 @@ export interface WallSegment {
   width: number;
   depth: number;
   height: number;
-  kind: 'solid' | 'cutaway' | 'glass' | 'slats';
+  kind: 'solid' | 'cutaway' | 'glass' | 'slats' | 'column' | 'entrance';
   color?: string;
+  accentNorthColor?: string;
   hasWindow?: boolean;
+  windowAxis?: 'x' | 'z';
 }
 
 export interface DeskUnit {
@@ -81,7 +94,10 @@ export interface DeskUnit {
   hasMonitor?: boolean;
   hasLamp?: boolean;
   isReception?: boolean;
+  isExecutive?: boolean;
   hasEndCap?: boolean;
+  /** Optional individual laptop anchor offsets along the desk (paired with chair workstationSlotIndex) */
+  laptopOffsets?: Array<{ x: number; z: number; facingYaw: number }>;
   /** When true, laptop is managed by the interactive snap-slot system instead of static voxels */
   interactiveLaptopSlotId?: string;
 }
@@ -93,12 +109,16 @@ export interface PropItem {
     | 'plant-small'
     | 'fridge'
     | 'pantry-counter'
+    | 'pantry-bench'
+    | 'reception-counter'
     | 'cafe-table'
     | 'conference-table'
     | 'sofa-3seat'
     | 'coffee-table'
     | 'bookshelf'
+    | 'marble-cabinet'
     | 'whiteboard'
+    | 'wall-display'
     | 'wall-fan'
     | 'rug'
     | 'welcome-mat'
@@ -179,6 +199,7 @@ export interface OfficeMapData {
   halfDepth: number;
   voxelSize: number;
   detailVoxelSize: number;
+  curvedCorner?: CurvedCornerSpec;
   spawnPoint: { x: number; z: number; rotationY: number };
   zones: ZoneData[];
   zoneAnchors: ZoneNavAnchor[];

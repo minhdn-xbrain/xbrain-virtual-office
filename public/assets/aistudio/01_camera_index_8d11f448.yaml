@@ -1,0 +1,163 @@
+artifact: "01_camera_index.yaml"
+version: "2.0"
+
+orientation:
+  top: "North"
+  bottom: "South"
+  left: "West"
+  right: "East"
+  basis: "[CONFIRMED] User-defined floor-plan orientation"
+
+photos:
+  photo_01:
+    source: "IMG_5860.webp"
+    zone_id: "Z01_ENTRY_RECEPTION"
+    camera_position_approx: "Outside south-east entrance"
+    facing_direction: "North-West"
+    key_landmarks_visible:
+      - "[CONFIRMED] Glazed entrance assembly A19"
+      - "[CONFIRMED] Dark aluminum frame"
+      - "[CONFIRMED] Reception counter A03"
+      - "[CONFIRMED] Dark reception divider"
+      - "[CONFIRMED] Interior workspace beyond reception"
+
+  photo_02:
+    source: "IMG_5861.webp"
+    zone_id: "Z06_PRIVATE_OFFICE_LOUNGE"
+    view_target_zone: "Z03_OPEN_WORKSPACE"
+    camera_position_approx: "East doorway of Z06, looking outward"
+    facing_direction: "East"
+    key_landmarks_visible:
+      - "[CONFIRMED] Curved white architectural partition"
+      - "[CONFIRMED] Open transition into workspace"
+      - "[CONFIRMED] Dark ceiling"
+      - "[CONFIRMED] Red ceiling service pipes"
+      - "[CONFIRMED] Workspace desk banks"
+      - "[CONFIRMED] Main circulation area"
+
+  photo_03:
+    source: "IMG_5862.webp"
+    zone_id: "Z06_PRIVATE_OFFICE_LOUNGE"
+    view_target_zone: "Z03_OPEN_WORKSPACE"
+    camera_position_approx: "East doorway of Z06, looking farther outward"
+    facing_direction: "East"
+    key_landmarks_visible:
+      - "[CONFIRMED] Open-plan workstation area"
+      - "[CONFIRMED] Multiple light-oak desk banks"
+      - "[CONFIRMED] Black mesh task chairs"
+      - "[CONFIRMED] Workspace circulation"
+      - "[CONFIRMED] Exterior glazing"
+      - "[CONFIRMED] Exposed dark ceiling"
+
+  photo_04:
+    source: "IMG_5863.webp"
+    zone_id: "Z03_OPEN_WORKSPACE"
+    camera_position_approx: "Central workstation aisle"
+    facing_direction: "South"
+    key_landmarks_visible:
+      - "[CONFIRMED] Parallel shared workstation banks"
+      - "[CONFIRMED] Central aisle"
+      - "[CONFIRMED] Timber-slat divider"
+      - "[CONFIRMED] Wall-mounted display"
+      - "[CONFIRMED] Wall-mounted ventilation fans"
+      - "[CONFIRMED] Ceiling lighting panels"
+
+  photo_05:
+    source: "IMG_5864.webp"
+    zone_id: "Z04_MEETING_ROOM"
+    camera_position_approx: "Interior near room entrance"
+    facing_direction: "North-East"
+    key_landmarks_visible:
+      - "[CONFIRMED] Enclosed conference room"
+      - "[CONFIRMED] Rectangular conference table"
+      - "[CONFIRMED] Conference chairs"
+      - "[CONFIRMED] Wall-mounted display"
+      - "[CONFIRMED] Exterior glazing"
+      - "[CONFIRMED] Roller blinds"
+
+  photo_06:
+    source: "IMG_5865.webp"
+    zone_id: "Z05_PANTRY"
+    camera_position_approx: "East-side pantry opening"
+    facing_direction: "West"
+    key_landmarks_visible:
+      - "[CONFIRMED] Orange upper cabinetry A13"
+      - "[CONFIRMED] Long counter"
+      - "[CONFIRMED] White backsplash"
+      - "[CONFIRMED] Lower cabinets"
+      - "[CONFIRMED] West-end exterior glazing"
+      - "[CONFIRMED] Wooden table and bench A14"
+
+  photo_07:
+    source: "IMG_5866.webp"
+    zone_id: "Z06_PRIVATE_OFFICE_LOUNGE"
+    camera_position_approx: "East/south interior of private room"
+    facing_direction: "North-West"
+    key_landmarks_visible:
+      - "[CONFIRMED] Executive desk A07"
+      - "[CONFIRMED] Executive chair A08"
+      - "[CONFIRMED] Exterior windows"
+      - "[CONFIRMED] Marble-look storage panels"
+      - "[CONFIRMED] Dark exposed ceiling"
+      - "[CONFIRMED] Orange accent wall"
+
+  photo_08:
+    source: "IMG_5867.webp"
+    zone_id: "Z06_PRIVATE_OFFICE_LOUNGE"
+    camera_position_approx: "Northern/eastern interior of private room"
+    facing_direction: "South-West"
+    key_landmarks_visible:
+      - "[CONFIRMED] Guest sofa A09"
+      - "[CONFIRMED] Lounge chair A10"
+      - "[CONFIRMED] Round coffee table A11"
+      - "[CONFIRMED] Orange accent wall"
+      - "[CONFIRMED] Exterior glazing"
+      - "[CONFIRMED] Executive office area"
+
+  photo_09:
+    source: "7cfed6e6-d650-44e3-95fd-3afbf85ed602.webp"
+    zone_id: "Z03_OPEN_WORKSPACE"
+    camera_position_approx: "Opposite end of open workstation area"
+    facing_direction: "South"
+    key_landmarks_visible:
+      - "[CONFIRMED] Parallel workstation banks"
+      - "[CONFIRMED] Repeated desk and chair modules"
+      - "[CONFIRMED] White rear wall"
+      - "[CONFIRMED] Dark interior door"
+      - "[CONFIRMED] Wall-mounted fans"
+      - "[CONFIRMED] Exposed ceiling and lighting"
+
+deduplication:
+  private_office:
+    photos: ["photo_07", "photo_08"]
+    same_zone: true
+
+  workspace:
+    photos: ["photo_02", "photo_03", "photo_04", "photo_09"]
+    same_zone: true
+
+  doorway_calibration:
+    photos: ["photo_02", "photo_03"]
+    camera_origin_zone: "Z06_PRIVATE_OFFICE_LOUNGE"
+    view_target_zone: "Z03_OPEN_WORKSPACE"
+    camera_position: "East doorway of Z06"
+    direction: "East"
+
+  meeting_room:
+    photos: ["photo_05"]
+    zone: "Z04_MEETING_ROOM"
+
+  pantry:
+    photos: ["photo_06"]
+    zone: "Z05_PANTRY"
+
+  entrance:
+    photos: ["photo_01"]
+    zone: "Z01_ENTRY_RECEPTION"
+
+retired_zone:
+  zone_id: "Z02_CORRIDOR"
+  status: "REMOVED"
+  reason: >
+    No independent full-length western corridor.
+    The workspace itself provides the circulation spine.

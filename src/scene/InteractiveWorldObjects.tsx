@@ -5,7 +5,7 @@ import { computeChairAnimationOffset } from '../engine/interaction';
 import { getLightingPreset, isDeskLampIlluminated, isMonitorActivelyGlowing } from '../engine/lighting';
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { useGameStore } from '../store/useGameStore';
-import type { ChairData, DeskLampData, DeskUnit, SnapSlotData } from '../types/game';
+import type { ChairData, DeskLampData, SnapSlotData } from '../types/game';
 import { OFFICE_PALETTE, UNIT_BOX_GEO } from './voxelMaterials';
 
 const _matCache = new Map<string, THREE.MeshStandardMaterial>();
@@ -77,11 +77,23 @@ function AnimatedChair({
   const currentSlideRef = useRef(0);
   const currentYawOffRef = useRef(0);
 
-  const metalMat = useMemo(() => getSharedMat(OFFICE_PALETTE.metalDark, 0.36, 0.65), []);
+  const isPaleChair = chair.color.toLowerCase() === '#c9c7c1';
+  const metalMat = useMemo(
+    () =>
+      getSharedMat(
+        isPaleChair ? OFFICE_PALETTE.metalWhite : OFFICE_PALETTE.metalDark,
+        0.36,
+        isPaleChair ? 0.25 : 0.65,
+      ),
+    [isPaleChair],
+  );
   const cushionMat = useMemo(() => getSharedMat(chair.color, 0.84, 0.04), [chair.color]);
   const woodMat = useMemo(() => getSharedMat(OFFICE_PALETTE.woodOakDark, 0.65, 0.05), []);
   const legMat = useMemo(() => getSharedMat('#3a3f48', 0.42, 0.55), []);
-  const headrestMat = useMemo(() => getSharedMat('#1b1f26', 0.78, 0.05), []);
+  const headrestMat = useMemo(
+    () => getSharedMat(isPaleChair ? '#dad8d2' : '#1b1f26', 0.78, 0.05),
+    [isPaleChair],
+  );
 
   useFrame(({ clock }, rawDelta) => {
     const g = groupRef.current;
@@ -112,21 +124,21 @@ function AnimatedChair({
 
   if (chair.kind === 'office' || chair.kind === 'executive') {
     const isExec = chair.kind === 'executive';
-    const backH = isExec ? 0.68 : 0.54;
+    const backH = isExec ? 0.68 : 0.52;
     return (
       <group ref={groupRef} position={[chair.x, 0, chair.z]} rotation={[0, chair.facingYaw, 0]}>
-        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[0, 0.06, 0]} scale={[0.52, 0.06, 0.08]} castShadow />
-        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[0, 0.06, 0]} scale={[0.08, 0.06, 0.52]} castShadow />
-        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[0, 0.24, 0]} scale={[0.09, 0.34, 0.09]} castShadow />
-        <mesh geometry={UNIT_BOX_GEO} material={cushionMat} position={[0, 0.44, 0.02]} scale={[0.52, 0.09, 0.5]} castShadow receiveShadow />
-        <mesh geometry={UNIT_BOX_GEO} material={cushionMat} position={[0, 0.48 + backH / 2, -0.22]} scale={[0.48, backH, 0.08]} castShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[0, 0.06, 0]} scale={[0.5, 0.06, 0.08]} castShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[0, 0.06, 0]} scale={[0.08, 0.06, 0.5]} castShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[0, 0.24, 0]} scale={[0.085, 0.34, 0.085]} castShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={cushionMat} position={[0, 0.44, 0.02]} scale={[0.48, 0.085, 0.46]} castShadow receiveShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={cushionMat} position={[0, 0.48 + backH / 2, -0.21]} scale={[0.45, backH, 0.075]} castShadow />
         {isExec && (
-          <mesh geometry={UNIT_BOX_GEO} material={headrestMat} position={[0, 0.48 + backH + 0.08, -0.22]} scale={[0.34, 0.14, 0.09]} />
+          <mesh geometry={UNIT_BOX_GEO} material={headrestMat} position={[0, 0.48 + backH + 0.08, -0.21]} scale={[0.32, 0.14, 0.08]} />
         )}
-        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[-0.26, 0.56, 0]} scale={[0.06, 0.22, 0.06]} />
-        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[0.26, 0.56, 0]} scale={[0.06, 0.22, 0.06]} />
-        <mesh geometry={UNIT_BOX_GEO} material={cushionMat} position={[-0.26, 0.66, 0.02]} scale={[0.07, 0.05, 0.36]} />
-        <mesh geometry={UNIT_BOX_GEO} material={cushionMat} position={[0.26, 0.66, 0.02]} scale={[0.07, 0.05, 0.36]} />
+        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[-0.24, 0.56, 0]} scale={[0.055, 0.21, 0.055]} />
+        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[0.24, 0.56, 0]} scale={[0.055, 0.21, 0.055]} />
+        <mesh geometry={UNIT_BOX_GEO} material={cushionMat} position={[-0.24, 0.65, 0.02]} scale={[0.065, 0.045, 0.34]} />
+        <mesh geometry={UNIT_BOX_GEO} material={cushionMat} position={[0.24, 0.65, 0.02]} scale={[0.065, 0.045, 0.34]} />
       </group>
     );
   }
@@ -275,89 +287,67 @@ function SnapSlotItemMesh({ slot }: { slot: SnapSlotData }) {
 }
 
 /**
- * Active workstation monitor glow overlay for desks where someone is seated (or Overtime mode).
+ * Active workstation monitor glow overlay ONLY for workstations where an avatar is actively seated.
+ * Idle screens remain powered off matte dark grey per real-office visual rules.
  */
 function ActiveWorkstationMonitors() {
   const occupiedChairs = useGameStore((s) => s.occupiedChairs);
   const lightingMode = useGameStore((s) => s.lightingMode);
   const preset = getLightingPreset(lightingMode);
 
-  const activeDeskIds = useMemo(() => {
-    const set = new Set<string>();
+  const glowingScreens = useMemo(() => {
+    const items: Array<{ key: string; x: number; y: number; z: number; yaw: number }> = [];
+    if (!isMonitorActivelyGlowing(true, lightingMode)) return items;
+
     for (const chairId of Object.keys(occupiedChairs)) {
       const chair = OFFICE_MAP_DATA.chairs.find((c) => c.id === chairId);
-      if (chair?.workstationDeskId) {
-        set.add(chair.workstationDeskId);
-      }
-    }
-    return set;
-  }, [occupiedChairs]);
+      if (!chair?.workstationDeskId) continue;
+      const desk = OFFICE_MAP_DATA.desks.find((d) => d.id === chair.workstationDeskId);
+      if (!desk || !desk.hasLaptop || desk.interactiveLaptopSlotId) continue;
 
-  const glowingDesks = useMemo(() => {
-    return OFFICE_MAP_DATA.desks.filter(
-      (d): d is DeskUnit =>
-        (d.hasLaptop || Boolean(d.hasMonitor)) &&
-        !d.interactiveLaptopSlotId &&
-        isMonitorActivelyGlowing(activeDeskIds.has(d.id), lightingMode),
-    );
-  }, [activeDeskIds, lightingMode]);
+      const topY = desk.isExecutive ? 0.76 : 0.75;
+      const offsets =
+        desk.laptopOffsets && desk.laptopOffsets.length > 0
+          ? desk.laptopOffsets
+          : [{ x: 0, z: 0.08, facingYaw: 0 }];
+      const slotIdx = chair.workstationSlotIndex ?? 0;
+      const off = offsets[slotIdx] ?? offsets[0];
+      const lyaw = (desk.rotationY ?? 0) + off.facingYaw;
+
+      const cos = Math.cos(lyaw);
+      const sin = Math.sin(lyaw);
+      const lz = -0.098;
+      items.push({
+        key: `${desk.id}-${slotIdx}-${chairId}`,
+        x: desk.x + off.x + lz * sin,
+        y: topY + 0.14,
+        z: desk.z + off.z + lz * cos,
+        yaw: lyaw,
+      });
+    }
+    return items;
+  }, [occupiedChairs, lightingMode]);
+
+  const intensity = preset.screenActiveIntensity + 0.2;
 
   return (
     <group name="active-workstation-glow">
-      {glowingDesks.map((desk) => {
-        const isActiveWorker = activeDeskIds.has(desk.id);
-        const intensity = isActiveWorker
-          ? preset.screenActiveIntensity + 0.25
-          : preset.screenBaseIntensity;
-        const lapX = desk.hasMonitor ? -0.45 : 0;
-        const topY = desk.isReception ? 0.74 : 0.75;
-
-        return (
-          <group key={desk.id} position={[desk.x, 0, desk.z]} rotation={[0, desk.rotationY, 0]}>
-            {desk.isReception ? (
-              <mesh geometry={UNIT_BOX_GEO} position={[-0.01, 0.92, -0.25]} scale={[0.04, 0.255, 0.425]}>
-                <meshStandardMaterial
-                  color="#7cb8f0"
-                  emissive="#4da2eb"
-                  emissiveIntensity={intensity}
-                  roughness={0.2}
-                />
-              </mesh>
-            ) : (
-              <>
-                {desk.hasLaptop && (
-                  <mesh
-                    geometry={UNIT_BOX_GEO}
-                    position={[lapX, topY + 0.16, 0.08 - 0.114]}
-                    scale={[0.385, 0.215, 0.02]}
-                  >
-                    <meshStandardMaterial
-                      color="#7cb8f0"
-                      emissive="#4da2eb"
-                      emissiveIntensity={intensity}
-                      roughness={0.2}
-                    />
-                  </mesh>
-                )}
-                {desk.hasMonitor && (
-                  <mesh
-                    geometry={UNIT_BOX_GEO}
-                    position={[0.35, topY + 0.34, -0.145]}
-                    scale={[0.665, 0.345, 0.02]}
-                  >
-                    <meshStandardMaterial
-                      color="#7cb8f0"
-                      emissive="#4da2eb"
-                      emissiveIntensity={intensity}
-                      roughness={0.2}
-                    />
-                  </mesh>
-                )}
-              </>
-            )}
-          </group>
-        );
-      })}
+      {glowingScreens.map((scr) => (
+        <mesh
+          key={scr.key}
+          geometry={UNIT_BOX_GEO}
+          position={[scr.x, scr.y, scr.z]}
+          rotation={[0, scr.yaw, 0]}
+          scale={[0.335, 0.19, 0.016]}
+        >
+          <meshStandardMaterial
+            color="#7cb8f0"
+            emissive="#4da2eb"
+            emissiveIntensity={intensity}
+            roughness={0.2}
+          />
+        </mesh>
+      ))}
     </group>
   );
 }
@@ -471,18 +461,24 @@ function ContextualTargetHighlight() {
 }
 
 /**
- * Subtle glowing indicator LEDs on the Coffee Machine in A04 (enhanced in Overtime mode).
+ * Subtle glowing indicator LEDs on the Coffee Machine in A04 (dynamically positioned from OFFICE_MAP_DATA).
  */
 function CoffeeMachineIndicator() {
   const lightingMode = useGameStore((s) => s.lightingMode);
   const intensity = lightingMode === 'overtime' ? 1.8 : 0.7;
+  const cmAnchor = useMemo(
+    () => OFFICE_MAP_DATA.interactables.find((i) => i.kind === 'coffee-machine'),
+    [],
+  );
+
+  if (!cmAnchor) return null;
 
   return (
-    <group position={[-10.075, 1.24, -1.32]}>
-      <mesh geometry={UNIT_BOX_GEO} position={[-0.08, 0.02, 0.02]} scale={[0.032, 0.032, 0.018]}>
+    <group position={[cmAnchor.x, 1.22, cmAnchor.z + 0.165]}>
+      <mesh geometry={UNIT_BOX_GEO} position={[-0.08, 0.02, 0]} scale={[0.032, 0.032, 0.018]}>
         <meshStandardMaterial color="#34d399" emissive="#10b981" emissiveIntensity={intensity} />
       </mesh>
-      <mesh geometry={UNIT_BOX_GEO} position={[-0.02, 0.02, 0.02]} scale={[0.032, 0.032, 0.018]}>
+      <mesh geometry={UNIT_BOX_GEO} position={[-0.02, 0.02, 0]} scale={[0.032, 0.032, 0.018]}>
         <meshStandardMaterial color="#fbbf24" emissive="#f59e0b" emissiveIntensity={intensity} />
       </mesh>
     </group>
