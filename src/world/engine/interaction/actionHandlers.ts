@@ -28,7 +28,7 @@ export interface InteractionDomainServices {
 }
 
 /**
- * Registers all V1 Virtual Office interaction action handlers into an InteractionRegistry.
+ * Registers the Virtual Office interaction action handlers into an InteractionRegistry.
  */
 export function registerDefaultActionHandlers(
   registry: InteractionRegistry,

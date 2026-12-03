@@ -2,8 +2,8 @@ import type { EmployeeId } from '../types/actor';
 import type { SessionUser } from '../types/identity';
 
 /**
- * Authentication abstraction. LocalAuthAdapter is the V1 local implementation;
- * V3.0 Cloudflare Workers + D1 can implement this contract without changing stores or UI.
+ * Authentication abstraction for local and hosted session providers.
+ * Cloudflare Workers and D1 can implement this contract independently of stores and UI.
  */
 export interface AuthSessionService {
   createGuestSession(

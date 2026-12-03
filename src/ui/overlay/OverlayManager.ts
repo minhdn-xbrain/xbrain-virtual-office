@@ -264,7 +264,7 @@ export class OverlayManager {
 export const overlayManager = new OverlayManager();
 
 /**
- * Lightweight UI store for the new V1 popovers & help dialog
+ * Lightweight UI store for popovers and the help dialog
  * (Settings Popover, Emote Picker, Controls Help modal) coordinated with OverlayManager.
  */
 interface OverlayUiStoreState {

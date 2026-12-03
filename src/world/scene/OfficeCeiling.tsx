@@ -14,7 +14,7 @@ import { OFFICE_PALETTE } from './voxelMaterials';
 export const CEILING_BASE_Y = 3.0;
 
 /**
- * V2.6 Industrial Black Smart Ceiling dynamically sized to OFFICE_MAP_DATA (32m x 24m):
+ * Industrial Black Smart Ceiling dynamically sized to OFFICE_MAP_DATA (32m x 24m):
  * - Hidden in Isometric mode for clean dollhouse cutaway
  * - Visible in Third-Person & First-Person modes without roof clipping
  * - Matte black ceiling panels (#252525 / #1A1C1E), structural beams (#33363A),

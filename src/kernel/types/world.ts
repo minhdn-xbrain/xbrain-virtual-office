@@ -27,7 +27,7 @@ export interface NetworkPlayerSnapshot {
   actionLabelVi?: string;
   zoneId?: ZoneId | null;
   speechBubble?: ActiveSpeechBubble | null;
-  /** V2.2–V2.4 optional multiplayer sync fields (backward-compatible) */
+  /** Optional multiplayer sync fields */
   claimedDeskId?: string | null;
   equippedPet?: EquippedPetNetworkSnapshot | null;
   activeBadgeId?: string | null;

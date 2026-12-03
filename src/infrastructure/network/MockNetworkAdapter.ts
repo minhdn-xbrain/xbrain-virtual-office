@@ -508,7 +508,7 @@ export class MockNetworkAdapter implements NetworkPort {
     return this.localPlayer ? 1 : 0;
   }
 
-  updateLocalV2Meta(meta: {
+  updateLocalOfficeMetadata(meta: {
     claimedDeskId?: string | null;
     activeBadgeId?: string | null;
     equippedPet?: EquippedPetNetworkSnapshot | null;

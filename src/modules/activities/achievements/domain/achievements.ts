@@ -6,7 +6,7 @@ export const ACHIEVEMENT_DEFINITIONS: readonly AchievementDefinition[] = [
   {
     id: 'ach_newcomer',
     titleVi: 'Người mới năng động',
-    descriptionVi: 'Bắt đầu hành trình tại Văn phòng Ảo V2.',
+    descriptionVi: 'Bắt đầu hành trình tại Văn phòng Ảo.',
     badgeLabelVi: 'Tân binh',
     badgeColor: '#0284c7',
     target: 1,

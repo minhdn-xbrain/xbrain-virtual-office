@@ -16,7 +16,7 @@ import { OFFICE_MAP_DATA } from '../../world/map/officeMapData';
 
 bootstrapOffice();
 
-test('13.5.1 MovementCoordinator plans Click-to-Walk paths, handles blocked fallback, replaces routes, and cancels cleanly', () => {
+test('MovementCoordinator plans Click-to-Walk paths, handles blocked fallback, replaces routes, and cancels cleanly', () => {
   const mv = new MovementCoordinator();
   const start = OFFICE_MAP_DATA.spawnPoint;
   const a04Anchor = OFFICE_MAP_DATA.zoneAnchors.find((z) => z.zoneId === 'A04')!;
@@ -60,7 +60,7 @@ test('13.5.1 MovementCoordinator plans Click-to-Walk paths, handles blocked fall
 });
 
 
-test('13.6.1 PointerGestureManager separates Shift+Left Drag, Right Drag, and clean Left Click without world-click leakage', () => {
+test('PointerGestureManager separates Shift+Left Drag, Right Drag, and clean Left Click without world-click leakage', () => {
   const pg = new PointerGestureManager(5);
 
   // 1. Clean left click (movement < 5px) allows world click
@@ -81,7 +81,7 @@ test('13.6.1 PointerGestureManager separates Shift+Left Drag, Right Drag, and cl
   // Suppress flag resets cleanly after consuming that single post-drag click
   assert.equal(pg.shouldIgnoreWorldClick(), false);
 
-  // 3. Legacy Right Drag rotates camera
+  // Right Drag rotates the camera
   assert.equal(pg.onPointerDown({ button: 2, clientX: 300, clientY: 300, pointerId: 3 }), 'camera-rotate');
   const rightMove = pg.onPointerMove({ clientX: 285, clientY: 305, pointerId: 3 });
   assert.deepEqual(rightMove, { isCameraDrag: true, dx: -15, dy: 5 });
@@ -96,7 +96,7 @@ test('13.6.1 PointerGestureManager separates Shift+Left Drag, Right Drag, and cl
 });
 
 
-test('13.6.2 Wheel zoom gate blocks zoom when chat, modal, popover, editable input, or non-canvas target is active', () => {
+test('Wheel zoom gate blocks zoom when chat, modal, popover, editable input, or non-canvas target is active', () => {
   const base = {
     screen: 'playing' as const,
     activeModalOpen: false,
@@ -116,7 +116,7 @@ test('13.6.2 Wheel zoom gate blocks zoom when chat, modal, popover, editable inp
 });
 
 
-test('13.7.1 Mini-game regression & Vietnamese chat sanitization integrity', () => {
+test('Mini-game regression & Vietnamese chat sanitization integrity', () => {
   // Snake Game Over stays strictly terminated when stepping without explicit reset
   const snake = createInitialSnakeState();
   const endedSnake = { ...snake, gameOver: true };

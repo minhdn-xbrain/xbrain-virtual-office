@@ -3,9 +3,7 @@ import { createSeededNpcLeaderboards } from '../modules/activities/minigames';
 import { getLocalDateKey } from '../kernel/types/dateKeys';
 import { createInitialCommunityGoal, createInitialDailyQuests } from '../modules/activities/quests';
 
-import type { OfficeWorldState, PlayerProfileState } from '../kernel/ports/officeSave';
-
-import { PERSISTENCE_SCHEMA_VERSION } from '../infrastructure/persistence/LocalPersistenceAdapter';
+import { SCHEMA_VERSION, type OfficeWorldState, type PlayerProfileState } from '../kernel/ports/officeSave';
 
 export function createDefaultPlayerProfile(
   playerId: string,
@@ -13,7 +11,7 @@ export function createDefaultPlayerProfile(
 ): PlayerProfileState {
   const todayKey = getLocalDateKey(nowMs);
   return {
-    version: PERSISTENCE_SCHEMA_VERSION,
+    schemaVersion: SCHEMA_VERSION,
     playerId,
     walletBalance: INITIAL_WALLET_COINS,
     transactions: [
@@ -82,7 +80,7 @@ export function createDefaultOfficeWorldState(
   nowMs = Date.now(),
 ): OfficeWorldState {
   return {
-    version: PERSISTENCE_SCHEMA_VERSION,
+    schemaVersion: SCHEMA_VERSION,
     deskLayouts: {},
     deskOwners: {},
     leaderboards: createSeededNpcLeaderboards(supportsDemoNPCs, nowMs),

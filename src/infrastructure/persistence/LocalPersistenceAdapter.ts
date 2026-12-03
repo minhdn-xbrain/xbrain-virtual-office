@@ -1,12 +1,13 @@
 import type { ClockPort } from '../../kernel/ports/ClockPort';
-import type { EconomyCommandEnvelope, EconomyCommandResult, OfficeWorldPatch, OfficeWorldState, PlayerProfileState } from '../../kernel/ports/officeSave';
+import { SCHEMA_VERSION, type EconomyCommandEnvelope, type EconomyCommandResult, type OfficeWorldPatch, type OfficeWorldState, type PlayerProfileState } from '../../kernel/ports/officeSave';
 import type { PersistencePort } from '../../kernel/ports/PersistencePort';
 import type { AchievementId } from '../../kernel/types/activity';
 import type { EmployeeId } from '../../kernel/types/actor';
 import type { DailyCapsState } from '../../kernel/types/economy';
 import type { GraphicsQuality } from '../../kernel/types/world';
+import { isOfficeWorld, isPlayerProfile } from './officeSaveValidation';
+import { GRAPHICS_STORAGE_KEY, PROFILE_STORAGE_PREFIX, readSchemaRecord, WORLD_STORAGE_KEY } from './storageSchema';
 
-export const PERSISTENCE_SCHEMA_VERSION = 2;
 const UNBOUND_ACTOR = 'guest:uninitialized';
 
 export interface OfficeSaveRules {
@@ -21,11 +22,6 @@ export interface OfficeSaveRules {
   parseGraphicsQuality(value: string | null): GraphicsQuality;
   applyCommand(profile: PlayerProfileState, world: OfficeWorldState, command: EconomyCommandEnvelope, now: number): EconomyCommandResult;
 }
-
-const STORAGE_VERSION = PERSISTENCE_SCHEMA_VERSION;
-const PROFILE_STORAGE_PREFIX = `virtual_office_v2_profile_v${STORAGE_VERSION}_`;
-const WORLD_STORAGE_KEY = `virtual_office_v2_world_v${STORAGE_VERSION}`;
-const GRAPHICS_STORAGE_KEY = `virtual_office_v2_graphics_v${STORAGE_VERSION}`;
 
 export interface LocalPersistenceAdapterOptions {
   supportsDemoNPCs?: boolean;
@@ -54,7 +50,6 @@ export class LocalPersistenceAdapter implements PersistencePort {
   private readonly memoryFallback = new Map<string, string>();
   private readonly memoryOnlyKeys = new Set<string>();
   private readonly getActorId: () => EmployeeId;
-
 
   constructor(private readonly rules: OfficeSaveRules, options?: LocalPersistenceAdapterOptions) {
     this.supportsDemoNPCs = options?.supportsDemoNPCs ?? true;
@@ -90,88 +85,29 @@ export class LocalPersistenceAdapter implements PersistencePort {
       return this.rules.createGuest(playerId, this.rules.clock.now(playerId));
     }
     const key = `${PROFILE_STORAGE_PREFIX}${playerId}`;
-    const raw = this.readRaw(key);
     const now = this.rules.clock.now(playerId);
-    if (!raw) {
-      const fresh = this.rules.createProfile(playerId, now);
-      this.writeRaw(key, JSON.stringify(fresh));
-      return fresh;
+    const saved = readSchemaRecord(this.readRaw(key));
+    if (!isPlayerProfile(saved, playerId)) {
+      const profile = this.rules.createProfile(playerId, now);
+      this.writeRaw(key, JSON.stringify(profile));
+      return profile;
     }
-    try {
-      const parsed = JSON.parse(raw) as Partial<PlayerProfileState>;
-      if (parsed.version !== STORAGE_VERSION || typeof parsed.walletBalance !== 'number') {
-        const fresh = this.rules.createProfile(playerId, now);
-        this.writeRaw(key, JSON.stringify(fresh));
-        return fresh;
-      }
-      const base = this.rules.createProfile(playerId, now);
-      const merged: PlayerProfileState = this.rules.normalizeQuests(
-        {
-          ...base,
-          ...parsed,
-          walletBalance: Math.max(0, Math.floor(parsed.walletBalance)),
-          dailyCaps: this.rules.normalizeCaps(parsed.dailyCaps ?? base.dailyCaps, now),
-          stats: { ...base.stats, ...(parsed.stats ?? {}) },
-          quests: { ...base.quests, ...(parsed.quests ?? {}) },
-          unlockedAchievements: Array.isArray(parsed.unlockedAchievements)
-            ? parsed.unlockedAchievements
-            : base.unlockedAchievements,
-          claimedAchievements: Array.isArray(parsed.claimedAchievements)
-            ? parsed.claimedAchievements
-            : [],
-          processedIdempotencyKeys: Array.isArray(parsed.processedIdempotencyKeys)
-            ? parsed.processedIdempotencyKeys
-            : [],
-        },
-        now,
-      );
-      merged.unlockedAchievements = this.rules.evaluateAchievements(merged);
-      return merged;
-    } catch {
-      const fresh = this.rules.createProfile(playerId, now);
-      this.writeRaw(key, JSON.stringify(fresh));
-      return fresh;
-    }
+
+    const profile = this.rules.normalizeQuests({
+      ...saved,
+      walletBalance: Math.max(0, Math.floor(saved.walletBalance)),
+      dailyCaps: this.rules.normalizeCaps(saved.dailyCaps, now),
+    }, now);
+    return { ...profile, unlockedAchievements: this.rules.evaluateAchievements(profile) };
   }
 
   async loadOfficeWorldState(actorId: EmployeeId = this.getActorId()): Promise<OfficeWorldState> {
-    const raw = this.readRaw(WORLD_STORAGE_KEY);
-    const now = this.rules.clock.now(actorId);
-    if (!raw) {
-      const fresh = this.rules.createWorld(this.supportsDemoNPCs, now);
-      this.writeRaw(WORLD_STORAGE_KEY, JSON.stringify(fresh));
-      return fresh;
-    }
-    try {
-      const parsed = JSON.parse(raw) as Partial<OfficeWorldState>;
-      if (parsed.version !== STORAGE_VERSION) {
-        const fresh = this.rules.createWorld(this.supportsDemoNPCs, now);
-        this.writeRaw(WORLD_STORAGE_KEY, JSON.stringify(fresh));
-        return fresh;
-      }
-      const base = this.rules.createWorld(this.supportsDemoNPCs, now);
-      return {
-        ...base,
-        ...parsed,
-        deskLayouts: parsed.deskLayouts ?? {},
-        deskOwners: parsed.deskOwners ?? this.rules.deskOwners(parsed.deskLayouts ?? {}),
-        guestAccessEnabled: parsed.guestAccessEnabled ?? base.guestAccessEnabled,
-        announcementMessage: parsed.announcementMessage ?? base.announcementMessage,
-        auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
-        leaderboards: {
-          ...base.leaderboards,
-          ...(parsed.leaderboards ?? {}),
-        },
-        communityGoal: {
-          ...base.communityGoal,
-          ...(parsed.communityGoal ?? {}),
-        },
-      };
-    } catch {
-      const fresh = this.rules.createWorld(this.supportsDemoNPCs, now);
-      this.writeRaw(WORLD_STORAGE_KEY, JSON.stringify(fresh));
-      return fresh;
-    }
+    const saved = readSchemaRecord(this.readRaw(WORLD_STORAGE_KEY));
+    if (isOfficeWorld(saved)) return saved;
+
+    const world = this.rules.createWorld(this.supportsDemoNPCs, this.rules.clock.now(actorId));
+    this.writeRaw(WORLD_STORAGE_KEY, JSON.stringify(world));
+    return world;
   }
 
   saveOfficeWorldState(world: OfficeWorldState, _actorId: EmployeeId = this.getActorId()): Promise<void> {
@@ -205,12 +141,13 @@ export class LocalPersistenceAdapter implements PersistencePort {
   }
 
   loadGraphicsQuality(_actorId: EmployeeId = this.getActorId()): GraphicsQuality {
-    const raw = this.readRaw(GRAPHICS_STORAGE_KEY);
-    return this.rules.parseGraphicsQuality(raw);
+    const saved = readSchemaRecord(this.readRaw(GRAPHICS_STORAGE_KEY));
+    const quality = saved?.quality;
+    return this.rules.parseGraphicsQuality(typeof quality === 'string' ? quality : null);
   }
 
   saveGraphicsQuality(quality: GraphicsQuality, _actorId: EmployeeId = this.getActorId()): void {
-    this.writeRaw(GRAPHICS_STORAGE_KEY, quality);
+    this.writeRaw(GRAPHICS_STORAGE_KEY, JSON.stringify({ schemaVersion: SCHEMA_VERSION, quality }));
   }
 
   private saveState(profile: PlayerProfileState, world: OfficeWorldState): void {

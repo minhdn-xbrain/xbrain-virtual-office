@@ -31,8 +31,8 @@ export const DEFAULT_DRAG_THRESHOLD_PX = 5;
 
 /**
  * Pure pointer gesture disambiguator separating:
- * - Right-drag camera rotation (legacy)
- * - Shift + Left-drag camera rotation (trackpad-friendly V1 standard)
+ * - Right-drag camera rotation
+ * - Shift + Left-drag camera rotation (trackpad-friendly shortcut)
  * - Plain Left-click (world targeting / floor click-to-walk) vs accidental micro-drag
  */
 export class PointerGestureManager {

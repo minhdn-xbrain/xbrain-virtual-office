@@ -284,7 +284,7 @@ export function UiInputBridge() {
     activeGameTab,
   ]);
 
-  // 2. Register core V1 keyboard command handlers & single global DOM event listeners
+  // Register keyboard command handlers and global DOM event listeners
   useEffect(() => {
     const unsubs: Array<() => void> = [];
 
@@ -370,7 +370,7 @@ export function UiInputBridge() {
       }),
     );
 
-    // 1-4 legacy emote shortcuts
+    // Number-key emote shortcuts
     for (const { command, emote } of EMOTE_COMMANDS) {
       unsubs.push(
         inputManager.onCommand(command, () => {

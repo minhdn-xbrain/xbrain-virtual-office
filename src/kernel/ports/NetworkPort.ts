@@ -25,7 +25,7 @@ export interface NetworkEvents {
   onChatMessage?: (message: ChatMessage) => void;
   onChairOccupancyChange?: (occupiedByChairId: Record<string, string>) => void;
   onRemotePlayersChange?: (players: NetworkPlayerSnapshot[]) => void;
-  /** V2.2–V2.4 real-time multiplayer event hooks (ready for Cloudflare Durable Objects WebSockets) */
+  /** Real-time multiplayer events for room synchronization */
   onDeskLayoutUpdated?: (deskLayout: DeskLayout | null, deskId: string) => void;
   onGiftReceived?: (gift: GiftEventPayload) => void;
   onCommunityGoalUpdated?: (goal: CommunityGoalState) => void;
@@ -51,7 +51,7 @@ export interface NetworkPort {
   sendChatMessage(text: string, channel?: ChatChannel, actorId?: EmployeeId): ChatMessage | null;
   triggerEmote(emote: EmoteType, actorId?: EmployeeId): void;
 
-  /** Optional backward-compatible sync hooks for upgraded features */
+  /** Optional player and room synchronization hooks */
   setHeldItem?(item: HeldItemType, actorId?: EmployeeId): void;
   updateLocalProfile?(
     profile: Partial<AvatarCustomization> & { workingStatus?: WorkingStatus },
@@ -62,8 +62,8 @@ export interface NetworkPort {
   getRemotePlayers?(actorId?: EmployeeId): NetworkPlayerSnapshot[];
   tickSimulation?(dt: number, actorId?: EmployeeId): void;
 
-  /** V2.2–V2.4 optional multiplayer sync hooks */
-  updateLocalV2Meta?(meta: {
+  /** Optional office state synchronization hooks */
+  updateLocalOfficeMetadata?(meta: {
     claimedDeskId?: string | null;
     activeBadgeId?: string | null;
     equippedPet?: EquippedPetNetworkSnapshot | null;

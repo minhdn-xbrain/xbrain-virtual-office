@@ -87,7 +87,7 @@ export function LivingOfficeWorldProps() {
   );
 
   return (
-    <group name="v2-living-office-world-props">
+    <group name="living-office-world-props">
       {seasonalBoxes.length > 0 && (
         <VoxelInstancedGroup boxes={seasonalBoxes} roughness={0.62} metalness={0.12} />
       )}

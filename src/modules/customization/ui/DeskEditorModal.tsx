@@ -79,7 +79,7 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
     const res = await claimDesk(deskId, nickname || 'Bạn');
     if (res.ok && res.profile.claimedDeskId) {
       const nextLayout = res.world.deskLayouts[res.profile.claimedDeskId] ?? null;
-      networkAdapter.updateLocalV2Meta?.({ claimedDeskId: res.profile.claimedDeskId });
+      networkAdapter.updateLocalOfficeMetadata?.({ claimedDeskId: res.profile.claimedDeskId });
       networkAdapter.broadcastDeskLayout?.(nextLayout, res.profile.claimedDeskId);
     }
   };
@@ -88,7 +88,7 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
     const prevDesk = claimedDeskId;
     const res = await releaseDesk();
     if (res.ok && prevDesk) {
-      networkAdapter.updateLocalV2Meta?.({ claimedDeskId: null });
+      networkAdapter.updateLocalOfficeMetadata?.({ claimedDeskId: null });
       networkAdapter.broadcastDeskLayout?.(null, prevDesk);
     }
   };

@@ -1,5 +1,5 @@
 /**
- * V2.6 Corporate Cozy Multi-Shade Palette (Pure Zero-Dependency Engine Module).
+ * Corporate Cozy Multi-Shade Palette (Pure Zero-Dependency Engine Module).
  * Every material family provides 3–5 harmonized shades:
  * - Lighter top-facing highlights
  * - Warm balanced base tones

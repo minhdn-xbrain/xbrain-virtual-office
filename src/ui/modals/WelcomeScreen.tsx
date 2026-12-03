@@ -66,7 +66,7 @@ export function WelcomeScreen() {
           </svg>
           <div>
             <h1 className="text-2xl font-bold leading-tight tracking-tight text-slate-900">XBrain Virtual Office</h1>
-            <p className="text-xs font-medium text-slate-500">Văn phòng ảo Voxel 3D · Interaction Framework V1</p>
+            <p className="text-xs font-medium text-slate-500">Văn phòng ảo Voxel 3D · Interaction Framework</p>
           </div>
         </div>
 

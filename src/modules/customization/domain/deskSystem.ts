@@ -10,7 +10,7 @@ export const DESK_SURFACE_Y = 0.75;
  * - X in [-0.52, +0.52] (desk halfWidth = 0.625m → >= 0.105m inset from edges)
  * - Z in [-0.26, +0.26] (desk halfDepth = 0.375m → >= 0.115m inset from edges)
  * - Center zone (x in [-0.20, 0.20], z in [-0.05, 0.22]) is reserved for the existing
- *   monitor/laptop/snap-slot so zero V2 decor ever clips or overlaps the laptop/coffee slot.
+ *   monitor/laptop/snap-slot so desk decor stays clear of the laptop/coffee slot.
  */
 export const DESK_SLOT_DEFINITIONS: readonly DeskSlotDefinition[] = [
   { id: 'slot_01', labelVi: 'Góc sau trái', localX: -0.48, localY: 0, localZ: -0.24, uiX: 14, uiY: 20 },

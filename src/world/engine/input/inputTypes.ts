@@ -49,8 +49,8 @@ export interface KeyBindingDefinition {
   allowRepeat?: boolean;
   /** Allow Shift modifier (e.g. '?' requires Shift + '/') */
   allowShift?: boolean;
-  /** Marks backward-compatible aliases (e.g. 1-4 emotes) */
-  legacy?: boolean;
+  /** Marks alternate bindings such as number-key emotes */
+  alias?: boolean;
 }
 
 export interface MouseControlDocumentation {

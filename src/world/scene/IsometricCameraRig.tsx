@@ -227,7 +227,7 @@ export function IsometricCameraRig() {
     }
   }, [cameraMode, perspCam, set, size.height]);
 
-  // Shift+Left Drag & legacy Right Drag camera rotation (via PointerGestureManager) + gated wheel zoom
+  // Shift+Left Drag and Right Drag camera rotation (via PointerGestureManager) + gated wheel zoom
   useEffect(() => {
     const dom = gl.domElement;
     let capturedPointerId: number | null = null;

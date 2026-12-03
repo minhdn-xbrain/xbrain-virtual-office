@@ -35,7 +35,7 @@ function keyEvent(
   return ev;
 }
 
-test('13.1.1 Default keymap includes all V1 bindings and deliberately excludes F5, Space world jump, and quickbar 1-4 overwrite', () => {
+test('Default keymap includes the office controls and deliberately excludes F5, Space world jump, and quickbar 1-4 overwrite', () => {
   const commands = new Set(DEFAULT_KEY_BINDINGS.map((b) => b.command));
   assert.ok(commands.has('move-forward'));
   assert.ok(commands.has('move-backward'));
@@ -72,7 +72,7 @@ test('13.1.1 Default keymap includes all V1 bindings and deliberately excludes F
   assert.match(allText, /Tặng quà/);
 });
 
-test('13.1.2 Movement (WASD + Arrows), Q/R camera rotation, hold tracking, and keyup release work cleanly', () => {
+test('Movement (WASD + Arrows), Q/R camera rotation, hold tracking, and keyup release work cleanly', () => {
   const mgr = new InputManager();
   mgr.updateContext({ screen: 'playing' });
 
@@ -96,7 +96,7 @@ test('13.1.2 Movement (WASD + Arrows), Q/R camera rotation, hold tracking, and k
   assert.deepEqual(mgr.getHeldCameraRotation(), { rotateLeft: false, rotateRight: false });
 });
 
-test('13.1.3 One-shot commands (E, V, I, ?, Enter, 1-4) dispatch once and suppress key auto-repeat', () => {
+test('One-shot commands (E, V, I, ?, Enter, 1-4) dispatch once and suppress key auto-repeat', () => {
   const mgr = new InputManager();
   mgr.updateContext({ screen: 'playing' });
 
@@ -140,7 +140,7 @@ test('13.1.3 One-shot commands (E, V, I, ?, Enter, 1-4) dispatch once and suppre
   assert.equal(fired.length, 7);
 });
 
-test('13.1.4 IME composition, Ctrl/Meta/Alt modifiers, editable targets, blur, and visibilitychange guards hold strictly', () => {
+test('IME composition, Ctrl/Meta/Alt modifiers, editable targets, blur, and visibilitychange guards hold strictly', () => {
   const mgr = new InputManager();
   mgr.updateContext({ screen: 'playing' });
 
@@ -186,7 +186,7 @@ test('13.1.4 IME composition, Ctrl/Meta/Alt modifiers, editable targets, blur, a
   assert.equal(mgr.getHeldMovement().right, false);
 });
 
-test('13.1.5 InputContext priority matrix isolates world keys across Welcome, Text-Input, Chat, Minigame, Modal, and Popover', () => {
+test('InputContext priority matrix isolates world keys across Welcome, Text-Input, Chat, Minigame, Modal, and Popover', () => {
   assert.equal(
     resolveInputContext({
       screen: 'title',

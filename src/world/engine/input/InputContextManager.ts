@@ -41,7 +41,7 @@ export function isImeComposingEvent(event: KeyboardEventLike): boolean {
 }
 
 /**
- * Computes the active InputContext according to the strict V1 priority matrix:
+ * Computes the active InputContext according to the input priority matrix:
  *   Welcome Screen > Text Input / Chat > Mini-game > Modal > Popover / Drawer > World Navigation
  *
  * Note:

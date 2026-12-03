@@ -107,7 +107,7 @@ export const LivingOfficeModal: React.FC = () => {
           {activeLivingTab === 'achievements' && (
             <AchievementsTab
               equippedPet={equippedPet}
-              onBadgeEquipped={(activeBadgeId) => networkAdapter.updateLocalV2Meta?.({ activeBadgeId })}
+              onBadgeEquipped={(activeBadgeId) => networkAdapter.updateLocalOfficeMetadata?.({ activeBadgeId })}
             />
           )}
 

@@ -7,7 +7,7 @@ import { FOCUS_RING, getHudTheme } from './hudTheme';
 
 /**
  * Compact Emote Picker trigger & popover replacing the 4 permanently exposed emote buttons.
- * Legacy 1-4 keyboard shortcuts remain active in InputManager.
+ * InputManager handles the 1–4 keyboard shortcuts.
  */
 export function EmotePicker({ triggerEmote }: { triggerEmote: (emote: EmoteType) => void }) {
   const lightingMode = useWorldStore((s) => s.lightingMode);

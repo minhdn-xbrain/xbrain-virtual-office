@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { OverlayManager } from '../../ui/overlay/OverlayManager';
 
-test('13.2.1 OverlayManager enforces mutual exclusion between popovers and modal dominance over popovers', () => {
+test('OverlayManager enforces mutual exclusion between popovers and modal dominance over popovers', () => {
   const om = new OverlayManager();
   const closedLog: string[] = [];
 
@@ -38,7 +38,7 @@ test('13.2.1 OverlayManager enforces mutual exclusion between popovers and modal
   assert.deepEqual(closedLog, ['popover:profile', 'popover:settings']);
 });
 
-test('13.2.2 Single-layer Escape closes ONLY the topmost overlay (Escape from chat does NOT close underlying CharacterCard)', () => {
+test('Single-layer Escape closes ONLY the topmost overlay (Escape from chat does NOT close underlying CharacterCard)', () => {
   const om = new OverlayManager();
   const closedLog: string[] = [];
 
@@ -77,7 +77,7 @@ test('13.2.2 Single-layer Escape closes ONLY the topmost overlay (Escape from ch
   assert.equal(om.closeTopmostByEscape(), null);
 });
 
-test('13.2.3 Outside-click, backdrop-click, explicit-only policies, idempotent close, and safe focus restoration', () => {
+test('Outside-click, backdrop-click, explicit-only policies, idempotent close, and safe focus restoration', () => {
   const om = new OverlayManager();
   let focusRestoredCount = 0;
   const triggerBtn = {
@@ -87,7 +87,7 @@ test('13.2.3 Outside-click, backdrop-click, explicit-only policies, idempotent c
     },
   };
 
-  // CharacterCard outside-click dismissal (fixes baseline audit defect)
+  // CharacterCard outside-click dismissal
   om.open({
     id: 'card:character',
     kind: 'character-card',

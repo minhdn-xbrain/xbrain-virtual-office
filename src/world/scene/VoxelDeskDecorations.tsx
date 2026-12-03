@@ -79,7 +79,7 @@ export function VoxelDeskDecorations() {
   }
 
   return (
-    <group name="v2-my-desk-decorations">
+    <group name="my-desk-decorations">
       {decorBoxes.length > 0 && (
         <VoxelInstancedGroup boxes={decorBoxes} roughness={0.72} metalness={0.08} />
       )}

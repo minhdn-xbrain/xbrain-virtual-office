@@ -161,7 +161,7 @@ function LocalOfficePet({ loadout }: { loadout: EquippedPetLoadout }) {
         y: 0,
         z: next.z,
       });
-      networkAdapter.updateLocalV2Meta?.({
+      networkAdapter.updateLocalOfficeMetadata?.({
         equippedPet: {
           petId: loadout.petId,
           accessoryId: loadout.accessoryId,
@@ -263,7 +263,7 @@ export function OfficePets() {
   );
 
   return (
-    <group name="v2-office-pets">
+    <group name="office-pets">
       {equippedPet && <LocalOfficePet key={equippedPet.petId} loadout={equippedPet} />}
 
       {remotePets.map(({ rp, pet }) => {

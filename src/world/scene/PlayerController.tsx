@@ -31,7 +31,7 @@ import {
 import { useWorldStore } from '../store/useWorldStore';
 import type { ContextualInteractionTarget, InteractionActionType } from '../types/worldTypes';
 
-function toLegacyContextualTarget(
+function toContextualInteractionTarget(
   res: ReturnType<typeof resolveLiveContextualInteraction>,
 ): ContextualInteractionTarget | null {
   if (!res) return null;
@@ -118,7 +118,7 @@ export function PlayerController() {
       }
 
       const resolved = resolveLiveContextualInteraction(occupiedSet);
-      store.setActiveInteraction(toLegacyContextualTarget(resolved));
+      store.setActiveInteraction(toContextualInteractionTarget(resolved));
 
       const nextSitting = store.sittingChairId ? 'true' : 'false';
       const nextHeld = store.heldItem ?? 'none';
@@ -243,7 +243,7 @@ export function PlayerController() {
     store.setNearbyChairId(nearbyChair?.id ?? null);
 
     const resolvedCtx = resolveLiveContextualInteraction(occupiedSet);
-    store.setActiveInteraction(toLegacyContextualTarget(resolvedCtx));
+    store.setActiveInteraction(toContextualInteractionTarget(resolvedCtx));
 
     // Check current office zone (automatically updates proximity vs meeting:A03 chat channel)
     const zone = findZoneAtPosition(

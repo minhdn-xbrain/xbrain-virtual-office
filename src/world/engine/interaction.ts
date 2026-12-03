@@ -250,9 +250,9 @@ export interface InteractionResolverInput {
   deskLamps: readonly DeskLampData[];
   deskLampStates: Record<string, { isOn: boolean; manuallyToggled: boolean }>;
   interactables: readonly WorldInteractableAnchor[];
-  /** Optional V2.1 A06 arcade stations */
+  /** Optional A06 arcade stations */
   arcadeStations?: readonly ArcadeStationAnchor[];
-  /** Optional V2.4 uncollected daily hidden objects */
+  /** Optional uncollected daily hidden objects */
   hiddenObjects?: readonly HiddenObjectSpawn[];
 }
 
@@ -439,7 +439,7 @@ export function resolveContextualInteraction(
     }
   }
 
-  // Optional V2.4 uncollected daily hidden objects (radius 1.75m)
+  // Optional uncollected daily hidden objects (radius 1.75m)
   if (ctx.hiddenObjects && ctx.hiddenObjects.length > 0) {
     for (const obj of ctx.hiddenObjects) {
       const dx = ctx.playerX - obj.x;
@@ -459,7 +459,7 @@ export function resolveContextualInteraction(
     }
   }
 
-  // Optional V2.1 A06 arcade stations (Snake, Tetris, Memory Cards)
+  // Optional A06 arcade stations (Snake, Tetris, Memory Cards)
   if (ctx.arcadeStations && ctx.arcadeStations.length > 0) {
     for (const station of ctx.arcadeStations) {
       const dx = ctx.playerX - station.x;

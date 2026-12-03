@@ -52,7 +52,7 @@ function makeBaseSnapshot(
 
 bootstrapOffice();
 
-test('13.3.1 InteractionRegistry rejects duplicate IDs, supports register/unregister, and builds all office targets', () => {
+test('InteractionRegistry rejects duplicate IDs, supports register/unregister, and builds all office targets', () => {
   const reg = new InteractionRegistry();
   const targets = buildOfficeInteractionTargets({
     map: OFFICE_MAP_DATA,
@@ -75,7 +75,7 @@ test('13.3.1 InteractionRegistry rejects duplicate IDs, supports register/unregi
 });
 
 
-test('13.3.2 Pure resolver enforces 6-level E-key priority, deterministic tie-breaking, and Vietnamese unavailable reasons', () => {
+test('Pure resolver enforces 6-level E-key priority, deterministic tie-breaking, and Vietnamese unavailable reasons', () => {
   const targets = buildOfficeInteractionTargets({
     map: OFFICE_MAP_DATA,
     arcadeStations: ARCADE_STATIONS,
@@ -157,7 +157,7 @@ test('13.3.2 Pure resolver enforces 6-level E-key priority, deterministic tie-br
   assert.equal(chairEval?.available, false);
   assert.equal(chairEval?.unavailableReasonVi, 'Ghế đã có người');
 
-  // OpenDeskEditor reachability on player's own claimed A02 desk (fixes baseline audit defect)
+  // OpenDeskEditor reachability on player's own claimed A02 desk
   const claimableDesk = OFFICE_MAP_DATA.desks.find(
     (d) => d.zoneId === 'A02' && !d.isExecutive && !d.isReception && !d.interactiveLaptopSlotId,
   );
@@ -176,7 +176,7 @@ test('13.3.2 Pure resolver enforces 6-level E-key priority, deterministic tie-br
 });
 
 
-test('13.3.3 Audit fix: isWorkstationChair resolves real interactiveLaptopSlotId instead of obsolete IDs', () => {
+test('isWorkstationChair resolves the interactive laptop slot ID', () => {
   const deskWithLaptop = OFFICE_MAP_DATA.desks.find((d) => Boolean(d.interactiveLaptopSlotId));
   assert.ok(deskWithLaptop && deskWithLaptop.interactiveLaptopSlotId);
 
@@ -216,7 +216,7 @@ test('13.3.3 Audit fix: isWorkstationChair resolves real interactiveLaptopSlotId
 });
 
 
-test('13.4.1 InteractionCoordinator: E/Click parity, duplicate execution guard, auto-approach, arrival revalidation, and cancellation', () => {
+test('InteractionCoordinator: E/Click parity, duplicate execution guard, auto-approach, arrival revalidation, and cancellation', () => {
   const reg = new InteractionRegistry();
   const mv = new MovementCoordinator();
   const coord = new InteractionCoordinator(reg, mv);

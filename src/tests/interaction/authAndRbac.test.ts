@@ -18,6 +18,7 @@ import { useWalletStore } from '../../modules/economy';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { SCHEMA_VERSION } from '../../kernel/ports/officeSave';
 import { LocalAuthAdapter } from '../../infrastructure/persistence/LocalAuthAdapter';
 import { setAuthAdapter } from '../../app/authAdapter';
 import type { SessionUser } from '../../kernel/types/identity';
@@ -151,7 +152,7 @@ test('RBAC matrix separates Guest, Employee, Admin, and desk ownership', () => {
 });
 
 
-test('Interaction V1 allows Guest desk inspection but blocks editing, hidden-object claims, and Admin ownership bypass', () => {
+test('Interaction allows Guest desk inspection but blocks editing, hidden-object claims, and Admin ownership bypass', () => {
   const target: InteractionTarget = {
     id: 'desk-p1-n-0',
     type: 'desk',
@@ -234,8 +235,10 @@ test('LocalAuthAdapter keeps Guest sessions in sessionStorage and Employee sessi
   assert.equal(guestResult.ok, true);
   if (!guestResult.ok) return;
   assert.match(guestResult.user.id, /^guest:/);
-  assert.equal(localStorage.getItem('xbrain.identity.employee-session.v1'), null);
-  assert.ok(sessionStorage.getItem('xbrain.identity.guest-session.v1'));
+  assert.equal(localStorage.getItem('xbrain.identity.employee-session'), null);
+  const savedGuest = sessionStorage.getItem('xbrain.identity.guest-session');
+  assert.ok(savedGuest);
+  assert.equal(JSON.parse(savedGuest).schemaVersion, SCHEMA_VERSION);
   assert.equal((await auth.getCurrentSession())?.id, guestResult.user.id);
 
   const employeeResult = await auth.authenticateEmployee('minh', 'minh123', 'linh', 'sand');
@@ -244,8 +247,10 @@ test('LocalAuthAdapter keeps Guest sessions in sessionStorage and Employee sessi
   assert.equal(employeeResult.user.id, 'employee-minh');
   assert.equal(employeeResult.user.accountType, 'employee');
   assert.deepEqual(employeeResult.user.roles, ['employee']);
-  assert.equal(sessionStorage.getItem('xbrain.identity.guest-session.v1'), null);
-  assert.ok(localStorage.getItem('xbrain.identity.employee-session.v1'));
+  assert.equal(sessionStorage.getItem('xbrain.identity.guest-session'), null);
+  const savedEmployee = localStorage.getItem('xbrain.identity.employee-session');
+  assert.ok(savedEmployee);
+  assert.equal(JSON.parse(savedEmployee).schemaVersion, SCHEMA_VERSION);
   assert.equal((await auth.getCurrentSession())?.id, 'employee-minh');
 
   const adminResult = await auth.authenticateEmployee('admin', 'admin123', 'huy', 'slate');
@@ -256,8 +261,29 @@ test('LocalAuthAdapter keeps Guest sessions in sessionStorage and Employee sessi
   assert.equal('password' in directory[0], false);
 
   await auth.logout();
-  assert.equal(localStorage.getItem('xbrain.identity.employee-session.v1'), null);
-  assert.equal(sessionStorage.getItem('xbrain.identity.guest-session.v1'), null);
+  assert.equal(localStorage.getItem('xbrain.identity.employee-session'), null);
+  assert.equal(sessionStorage.getItem('xbrain.identity.guest-session'), null);
+  assert.equal(await auth.getCurrentSession(), null);
+});
+
+test('LocalAuthAdapter falls back to a signed-out session for invalid stored records', async () => {
+  const localStorage = new MemoryStorage();
+  const sessionStorage = new MemoryStorage();
+  const auth = new LocalAuthAdapter({ localStorage, sessionStorage });
+  const employee = await auth.authenticateEmployee('minh', 'minh123', 'linh', 'sand');
+  assert.ok(employee.ok);
+
+  localStorage.setItem('xbrain.identity.employee-session', JSON.stringify({
+    schemaVersion: SCHEMA_VERSION + 1,
+    user: employee.user,
+  }));
+  sessionStorage.setItem('xbrain.identity.guest-session', '{corrupted');
+  assert.equal(await auth.getCurrentSession(), null);
+
+  localStorage.setItem('xbrain.identity.employee-session', JSON.stringify({
+    schemaVersion: SCHEMA_VERSION,
+    user: { id: employee.user.id, accountType: 'employee' },
+  }));
   assert.equal(await auth.getCurrentSession(), null);
 });
 
@@ -308,7 +334,7 @@ test('Local persistence isolates employee profiles and shares desk ownership, an
   const guestProfile = await adapterA.loadPlayerProfile(guestId);
   assert.equal(guestProfile.walletBalance, 0);
   assert.equal(guestProfile.inventory.length, 0);
-  assert.equal(storage.has(`virtual_office_v2_profile_v2_${guestId}`), false);
+  assert.equal(storage.has(`xbrain.virtual-office.profile.${guestId}`), false);
 
   const desk = OFFICE_MAP_DATA.desks.find((candidate) => candidate.zoneId === 'A02' && !candidate.isExecutive && !candidate.isReception);
   assert.ok(desk, 'A claimable A02 desk must exist');

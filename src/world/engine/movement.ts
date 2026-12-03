@@ -56,7 +56,7 @@ export function computeCameraRelativeMoveVector(
 }
 
 /**
- * Preserved backward-compatible helper for default isometric camera orientation (+X, +Y, +Z).
+ * Movement helper for the default isometric camera orientation (+X, +Y, +Z).
  */
 export function computeIsometricMoveVector(input: MoveInput): MoveVector {
   return computeCameraRelativeMoveVector(input, -Math.SQRT1_2, -Math.SQRT1_2);

@@ -17,10 +17,10 @@ import type { GiftEventPayload } from '../../kernel/types/social';
  */
 
 export const CLOUDFLARE_REST_ENDPOINTS = {
-  loadProfile: 'GET /api/v2/players/:playerId/profile',
-  loadWorldState: 'GET /api/v2/office/world',
-  submitCommand: 'POST /api/v2/commands',
-  roomWebsocket: 'GET /api/v2/rooms/:roomId/ws',
+  loadProfile: 'GET /api/players/:playerId/profile',
+  loadWorldState: 'GET /api/office/world',
+  submitCommand: 'POST /api/commands',
+  roomWebsocket: 'GET /api/rooms/:roomId/ws',
 } as const;
 
 export const CLOUDFLARE_D1_TABLES = {

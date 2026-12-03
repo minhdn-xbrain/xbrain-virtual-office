@@ -12,7 +12,7 @@ import { FOCUS_RING, getHudTheme } from '../../../ui/hud/hudTheme';
 
 /**
  * Click-to-Interact Character Profile Card for NPCs / remote colleagues.
- * Anchored cleanly below top-right controls & V2 bar so zero overlap occurs at 1280×720 or 1440×900.
+ * Anchored cleanly below top-right controls and workspace bar so zero overlap occurs at 1280×720 or 1440×900.
  */
 export function CharacterProfileCard({ nickname, inventory, getCatalogItemById, openShop }: {
   nickname: string;

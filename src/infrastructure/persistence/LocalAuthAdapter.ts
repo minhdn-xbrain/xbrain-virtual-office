@@ -1,8 +1,7 @@
-import type { RoleId, SessionUser } from '../../kernel/types/identity';
+import type { SessionUser } from '../../kernel/types/identity';
 import type { AuthAdapter, LocalDevEmployeeAccount } from '../../kernel/ports/AuthPort';
-
-const EMPLOYEE_SESSION_KEY = 'xbrain.identity.employee-session.v1';
-const GUEST_SESSION_KEY = 'xbrain.identity.guest-session.v1';
+import { SCHEMA_VERSION } from '../../kernel/ports/officeSave';
+import { EMPLOYEE_SESSION_KEY, GUEST_SESSION_KEY, isRecord, readSchemaRecord } from './storageSchema';
 
 const SEEDED_LOCAL_ACCOUNTS: readonly LocalDevEmployeeAccount[] = [
   {
@@ -98,7 +97,7 @@ function toSessionUser(
     username: account.username,
     displayName: account.displayName,
     accountType: 'employee',
-    roles: [...account.roles] as RoleId[],
+    roles: [...account.roles],
     avatarPresetId,
     clothingColorId,
     createdAt: account.createdAt,
@@ -106,37 +105,39 @@ function toSessionUser(
 }
 
 function parseSession(raw: string | null, accounts: readonly LocalDevEmployeeAccount[]): SessionUser | null {
-  if (!raw) return null;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return null;
-    const user = parsed as Partial<SessionUser>;
-    if (
-      typeof user.id !== 'string' ||
-      typeof user.displayName !== 'string' ||
-      (user.accountType !== 'guest' && user.accountType !== 'employee') ||
-      !Array.isArray(user.roles) ||
-      typeof user.avatarPresetId !== 'string' ||
-      typeof user.clothingColorId !== 'string' ||
-      typeof user.createdAt !== 'number'
-    ) {
-      return null;
-    }
-    if (user.accountType === 'guest' && user.id.startsWith('guest:')) {
-      return { ...user, roles: ['guest'] } as SessionUser;
-    }
-    if (user.accountType === 'employee' && typeof user.username === 'string') {
-      const account = accounts.find((entry) => entry.id === user.id);
-      if (!account) return null;
-      return {
-        ...user,
-        roles: [...account.roles] as RoleId[],
-      } as SessionUser;
-    }
-    return null;
-  } catch {
+  const user = readSchemaRecord(raw)?.user;
+  if (
+    !isRecord(user) ||
+    typeof user.id !== 'string' ||
+    typeof user.displayName !== 'string' ||
+    !Array.isArray(user.roles) ||
+    !user.roles.every((role) => typeof role === 'string') ||
+    typeof user.avatarPresetId !== 'string' ||
+    typeof user.clothingColorId !== 'string' ||
+    typeof user.createdAt !== 'number' ||
+    !Number.isFinite(user.createdAt)
+  ) {
     return null;
   }
+
+  const profile = {
+    id: user.id,
+    displayName: user.displayName,
+    avatarPresetId: user.avatarPresetId,
+    clothingColorId: user.clothingColorId,
+    createdAt: user.createdAt,
+  };
+
+  if (user.accountType === 'guest' && user.id.startsWith('guest:')) {
+    return { ...profile, accountType: 'guest', roles: ['guest'] };
+  }
+  if (user.accountType === 'employee' && typeof user.username === 'string') {
+    const account = accounts.find((entry) => entry.id === user.id);
+    if (account) {
+      return { ...profile, username: user.username, accountType: 'employee', roles: [...account.roles] };
+    }
+  }
+  return null;
 }
 
 function makeEphemeralId(): string {
@@ -147,9 +148,9 @@ function makeEphemeralId(): string {
 }
 
 /**
- * Browser-local identity provider for V1 testing.
- * V3.0 moves credential verification and session issuance to Cloudflare Workers + D1;
- * this adapter deliberately keeps the AuthAdapter surface independent of that transport.
+ * Browser-local identity provider for development.
+ * Cloudflare Workers and D1 can provide credential verification and session issuance.
+ * The AuthAdapter interface keeps session callers independent of the transport.
  */
 export class LocalAuthAdapter implements AuthAdapter {
   private readonly localStorage: StorageLike | null;
@@ -179,7 +180,7 @@ export class LocalAuthAdapter implements AuthAdapter {
       createdAt: Date.now(),
     };
     this.localStorage?.removeItem(EMPLOYEE_SESSION_KEY);
-    this.sessionStorage?.setItem(GUEST_SESSION_KEY, JSON.stringify(user));
+    this.sessionStorage?.setItem(GUEST_SESSION_KEY, JSON.stringify({ schemaVersion: SCHEMA_VERSION, user }));
     return { ok: true, user };
   }
 
@@ -198,7 +199,7 @@ export class LocalAuthAdapter implements AuthAdapter {
     }
     const user = toSessionUser(account, avatarPresetId || account.avatarPresetId, clothingColorId || account.clothingColorId);
     this.sessionStorage?.removeItem(GUEST_SESSION_KEY);
-    this.localStorage?.setItem(EMPLOYEE_SESSION_KEY, JSON.stringify(user));
+    this.localStorage?.setItem(EMPLOYEE_SESSION_KEY, JSON.stringify({ schemaVersion: SCHEMA_VERSION, user }));
     return { ok: true, user };
   }
 

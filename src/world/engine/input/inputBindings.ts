@@ -21,13 +21,13 @@ export const INPUT_CATEGORY_ORDER: readonly InputCategory[] = [
 ] as const;
 
 /**
- * Single source of truth for all Virtual Office V1 keyboard shortcuts.
+ * Single source of truth for Virtual Office keyboard shortcuts.
  * Controls Help UI and InputManager both read from this registry.
  *
  * Deliberate exclusions:
  * - No F5 camera binding (browser reload).
  * - No Space jump binding (office social game).
- * - No number-key quick-access hotbar (1-4 remain legacy emote aliases).
+ * - No number-key quick-access hotbar (1–4 trigger emotes).
  */
 export const DEFAULT_KEY_BINDINGS: readonly KeyBindingDefinition[] = [
   {
@@ -153,7 +153,7 @@ export const DEFAULT_KEY_BINDINGS: readonly KeyBindingDefinition[] = [
     contexts: ['world'],
     holdable: false,
     preventDefault: true,
-    legacy: true,
+    alias: true,
   },
   {
     id: 'emote-2',
@@ -166,7 +166,7 @@ export const DEFAULT_KEY_BINDINGS: readonly KeyBindingDefinition[] = [
     contexts: ['world'],
     holdable: false,
     preventDefault: true,
-    legacy: true,
+    alias: true,
   },
   {
     id: 'emote-3',
@@ -179,7 +179,7 @@ export const DEFAULT_KEY_BINDINGS: readonly KeyBindingDefinition[] = [
     contexts: ['world'],
     holdable: false,
     preventDefault: true,
-    legacy: true,
+    alias: true,
   },
   {
     id: 'emote-4',
@@ -192,7 +192,7 @@ export const DEFAULT_KEY_BINDINGS: readonly KeyBindingDefinition[] = [
     contexts: ['world'],
     holdable: false,
     preventDefault: true,
-    legacy: true,
+    alias: true,
   },
   {
     id: 'open-inventory',
@@ -280,7 +280,7 @@ export const MOUSE_CONTROL_DOCS: readonly MouseControlDocumentation[] = [
 
 /**
  * Groups keyboard bindings cleanly for the Controls Help UI so movement keys
- * and legacy emotes read concisely while staying 100% derived from DEFAULT_KEY_BINDINGS.
+ * and number-key emotes read concisely while staying 100% derived from DEFAULT_KEY_BINDINGS.
  */
 export interface ControlsHelpRow {
   id: string;
@@ -370,7 +370,7 @@ export function buildControlsHelpRows(
 
   if (hasEmoteGroup) {
     grouped.social.push({
-      id: 'group-emotes-legacy',
+      id: 'group-emote-shortcuts',
       inputVi: '1 – 4',
       labelVi: 'Biểu cảm nhanh',
       descriptionVi: 'Vẫy tay (1), Vui vẻ (2), Vỗ tay (3), Thích (4) — hoặc dùng nút Biểu cảm',

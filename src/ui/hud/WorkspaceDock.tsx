@@ -86,7 +86,7 @@ export function WorkspaceDock() {
           role="status"
           aria-live="polite"
           className="pointer-events-none flex flex-col items-center gap-1"
-          data-testid="v2-toast-container"
+          data-testid="toast-container"
         >
           {toasts.slice(-2).map((toast) => (
             <div

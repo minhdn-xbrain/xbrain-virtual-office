@@ -2,8 +2,10 @@ import type { InventoryEntry, EquippedPetLoadout, DeskOwnerRecord } from '../typ
 import type { DeskLayout, DeskSlotId } from '../types/customization';
 import type { ActivityKind, GameResultProof, MiniGameId, LeaderboardEntry, DailyQuestId, DailyQuestProgress, AchievementId, SeasonalEventId, CommunityGoalState, PlayerStatsCounters } from '../types/activity';
 import type { DailyCapsState, WalletTransaction } from '../types/economy';
-
 import type { DeskId, EmployeeId, ItemId } from '../types/actor';
+
+export const SCHEMA_VERSION = 1;
+
 export interface OfficeAuditLogEntry {
   id: string;
   timestamp: number;
@@ -13,7 +15,7 @@ export interface OfficeAuditLogEntry {
 }
 
 export interface PlayerProfileState {
-  version: number;
+  schemaVersion: typeof SCHEMA_VERSION;
   playerId: EmployeeId;
   walletBalance: number;
   transactions: WalletTransaction[];
@@ -33,7 +35,7 @@ export interface PlayerProfileState {
 }
 
 export interface OfficeWorldState {
-  version: number;
+  schemaVersion: typeof SCHEMA_VERSION;
   deskLayouts: Record<string, DeskLayout>;
   deskOwners: Record<string, DeskOwnerRecord>;
   leaderboards: Record<MiniGameId, LeaderboardEntry[]>;

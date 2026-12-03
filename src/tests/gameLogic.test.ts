@@ -6,7 +6,7 @@ import {
   OFFICE_MAP_DATA,
   VOXEL_SIZE,
   WORKSPACE_POD_SPEC,
-} from '../../world/map/officeMapData';
+} from '../world/map/officeMapData';
 import {
   circleIntersectsAABB,
   computeCameraRelativeMoveVector,
@@ -14,7 +14,7 @@ import {
   findZoneAtPosition,
   PLAYER_RADIUS,
   resolveMovementWithCollision,
-} from '../../world/engine/movement';
+} from '../world/engine/movement';
 import {
   buildCameraObstacleBoxes,
   computeMatchedOrthoZoom,
@@ -23,9 +23,9 @@ import {
   intersectRayAabb,
   projectCameraBasisToXZ,
   resolveThirdPersonCameraDistance,
-} from '../../world/engine/cameraMath';
-import { audioManager } from '../../world/engine/audioManager';
-import { applySnapSlotPickup, applySnapSlotPlacement, canPlaceItemInSlot, computeChairAnimationOffset, computeSafeStandPosition, findNearestAvailableChair, isWorkstationChair, normalizeKeySafe, resolveContextualInteraction } from '../../world/engine/interaction';
+} from '../world/engine/cameraMath';
+import { audioManager } from '../world/engine/audioManager';
+import { applySnapSlotPickup, applySnapSlotPlacement, canPlaceItemInSlot, computeChairAnimationOffset, computeSafeStandPosition, findNearestAvailableChair, isWorkstationChair, normalizeKeySafe, resolveContextualInteraction } from '../world/engine/interaction';
 import {
   sanitizeChatMessage,
   appendUniqueChatMessage,
@@ -34,19 +34,19 @@ import {
   PROXIMITY_CHAT_RADIUS_M,
   shouldDeliverChatMessage,
   getNpcGiftThankYouLine,
-} from '../../modules/social';
+} from '../modules/social';
 import {
   isCeilingVisibleForCameraMode,
   isDeskLampIlluminated,
   isMonitorActivelyGlowing,
   LIGHTING_PRESETS,
-} from '../../world/engine/lighting';
+} from '../world/engine/lighting';
 import {
   findSafeApproachPoint,
   findWalkablePath,
   isPointBlocked,
   validateOfficeMapData,
-} from '../../world/engine/navigation';
+} from '../world/engine/navigation';
 
 import {
   applyGomokuMove,
@@ -68,36 +68,38 @@ import {
   createInitialMemoryState,
   flipMemoryCard,
   resolveMemoryMismatch,
-} from '../../modules/activities/minigames';
-import { WORKING_STATUSES } from '../../world/config/officeContent';
-import type { SnapSlotState } from '../../world/types/worldTypes';
-import type { ZoneId } from '../../kernel/types/zone';
-import { createMockOfficeNetwork } from '../../app/localNetwork';
-import { getCatalogItemById, ITEM_CATALOG } from '../../modules/inventory';
-import { ARCADE_STATIONS } from '../../world/config/arcadeStations';
+} from '../modules/activities/minigames';
+import { WORKING_STATUSES } from '../world/config/officeContent';
+import type { SnapSlotState } from '../world/types/worldTypes';
+import type { ZoneId } from '../kernel/types/zone';
+import { createMockOfficeNetwork } from '../app/localNetwork';
+import { getCatalogItemById, ITEM_CATALOG } from '../modules/inventory';
+import { ARCADE_STATIONS } from '../world/config/arcadeStations';
 import {
   ALL_VOXEL_BASE_MODELS,
   buildPetAccessoryBoxes,
   getVoxelAssetBoxes,
-} from '../../world/engine/voxelAssetFactory';
+} from '../world/engine/voxelAssetFactory';
 import {
+  DEFAULT_GRAPHICS_QUALITY,
   GRAPHICS_PRESETS,
   GRAPHICS_QUALITY_ORDER,
   getGraphicsPreset,
   isValidGraphicsQuality,
-} from '../../world/engine/graphicsSettings';
+} from '../world/engine/graphicsSettings';
 import {
   DAILY_GAME_COIN_CAP,
   DEFAULT_GAME_COOLDOWN_MS,
   evaluateGameReward,
   normalizeDailyCaps,
   INITIAL_WALLET_COINS,
-} from '../../modules/economy';
+} from '../modules/economy';
 
 
-import { createLocalOfficePersistence } from '../../app/localPersistence';
-import { createDefaultOfficeWorldState, createDefaultPlayerProfile } from '../../app/persistenceDefaults';
-import { applyOfficeCommand } from '../../app/officeCommands';
+import { SCHEMA_VERSION } from '../kernel/ports/officeSave';
+import { createLocalOfficePersistence } from '../app/localPersistence';
+import { createDefaultOfficeWorldState, createDefaultPlayerProfile } from '../app/persistenceDefaults';
+import { applyOfficeCommand } from '../app/officeCommands';
 
 
 
@@ -117,26 +119,26 @@ import {
   getDeskMatSpecForVariant,
   getDeskVariantForId,
   resolveVisibleDefaultDeskProps,
-} from '../../modules/customization';
+} from '../modules/customization';
 import {
   PET_RADIUS,
   PET_REST_IDLE_SECONDS,
   computeNextPetState,
   createInitialPetSimState,
   type PetSimState,
-} from '../../world/engine/petBehavior';
-import { ACHIEVEMENT_DEFINITIONS } from '../../modules/activities/achievements';
-import { DAILY_QUEST_DEFINITIONS, HIDDEN_OBJECT_REWARD_OC, getDailyHiddenObjects, SEASONAL_EVENTS } from '../../modules/activities/quests';
+} from '../world/engine/petBehavior';
+import { ACHIEVEMENT_DEFINITIONS } from '../modules/activities/achievements';
+import { DAILY_QUEST_DEFINITIONS, HIDDEN_OBJECT_REWARD_OC, getDailyHiddenObjects, SEASONAL_EVENTS } from '../modules/activities/quests';
 
 
-import { getSeasonalWorldProps } from '../../world/config/seasonalProps';
+import { getSeasonalWorldProps } from '../world/config/seasonalProps';
 import {
   CORPORATE_COZY_PALETTE,
   collectAllPaletteColors,
   hashStringDeterministic,
   isValidHexColor,
   pickDeterministicShade,
-} from '../../world/engine/palette';
+} from '../world/engine/palette';
 
 import {
   ORTHO_LOD_THRESHOLDS,
@@ -149,7 +151,7 @@ import {
   resolvePerspectiveLodTier,
   shouldRenderVisualObject,
   type VisualObjectCategory,
-} from '../../world/engine/visualLod';
+} from '../world/engine/visualLod';
 
 function isAlignedToGrid(value: number, grid: number): boolean {
   const ratio = value / grid;
@@ -430,10 +432,10 @@ test('third-person multi-ray camera collision pulls camera in front of solid wal
 });
 
 // =============================================================================
-// 2. 60-PERSON SPACE SCALING & SPATIAL INTEGRITY VERIFICATION
+// Office capacity and spatial integrity
 // =============================================================================
 
-test('SCALING.1 Office enforces 32m x 24m (768m²) footprint, exact 50 A02 desks, and 81 total seats', () => {
+test('Office enforces 32m x 24m (768m²) footprint, exact 50 A02 desks, and 81 total seats', () => {
   assert.equal(OFFICE_MAP_DATA.width, 32.0);
   assert.equal(OFFICE_MAP_DATA.depth, 24.0);
   assert.equal(OFFICE_CAPACITY_SUMMARY.totalAreaSqM, 768);
@@ -486,7 +488,7 @@ test('SCALING.1 Office enforces 32m x 24m (768m²) footprint, exact 50 A02 desks
   assert.ok(WORKSPACE_POD_SPEC.colGapX >= 2.0, 'Pod column cross-aisle must be >= 2.0m');
 });
 
-test('SCALING.2 Every wall, desk, chair, prop, and zone anchor aligns cleanly to the 0.125m voxel grid and stays in bounds', () => {
+test('Every wall, desk, chair, prop, and zone anchor aligns cleanly to the 0.125m voxel grid and stays in bounds', () => {
   const halfW = OFFICE_MAP_DATA.halfWidth;
   const halfD = OFFICE_MAP_DATA.halfDepth;
 
@@ -540,7 +542,7 @@ test('SCALING.2 Every wall, desk, chair, prop, and zone anchor aligns cleanly to
   }
 });
 
-test('SCALING.3 All 6 zone anchors are connected pairwise via collision-free A* routes', () => {
+test('All 6 zone anchors are connected pairwise via collision-free A* routes', () => {
   const a01 = OFFICE_MAP_DATA.zoneAnchors.find((a) => a.zoneId === 'A01')!;
   const targetZones: ZoneId[] = ['A02', 'A03', 'A04', 'A05', 'A06'];
 
@@ -606,7 +608,7 @@ function buildResolverCtx(
 }
 
 // --- Category A: E-key interaction priority ---
-test('A.1 E-key resolver enforces modal/chat locks and safe undefined key normalization', () => {
+test('E-key resolver enforces modal/chat locks and safe undefined key normalization', () => {
   assert.equal(normalizeKeySafe(undefined), null);
   assert.equal(normalizeKeySafe('E'), 'e');
 
@@ -630,7 +632,7 @@ test('A.1 E-key resolver enforces modal/chat locks and safe undefined key normal
   assert.equal(lockedByChat, null);
 });
 
-test('A.2 E-key resolver prioritizes StandFromChair > Place > Pickup > Functional > Chair', () => {
+test('E-key resolver prioritizes StandFromChair > Place > Pickup > Functional > Chair', () => {
   const p1LaptopSlot = OFFICE_MAP_DATA.snapSlots.find((s) => s.slotId === 'slot-a02-p1-laptop')!;
   const a03LaptopSlot = OFFICE_MAP_DATA.snapSlots.find(
     (s) => s.slotId === 'slot-a03-meeting-laptop',
@@ -700,7 +702,7 @@ test('A.2 E-key resolver prioritizes StandFromChair > Place > Pickup > Functiona
 });
 
 // --- Category B: Snap-to-slot items ---
-test('B.1 Snap-to-slot pickup, validation, and placement work atomically without duplication', () => {
+test('Snap-to-slot pickup, validation, and placement work atomically without duplication', () => {
   const initial = createTestSlotStates();
 
   // Pick up laptop from A02 Pod 1 desk
@@ -751,7 +753,7 @@ test('B.1 Snap-to-slot pickup, validation, and placement work atomically without
 });
 
 // --- Category C: Lighting & Smart Ceiling ---
-test('C.1 Ceiling visibility toggles by camera mode and 3 lighting presets behave distinctly', () => {
+test('Ceiling visibility toggles by camera mode and 3 lighting presets behave distinctly', () => {
   assert.equal(isCeilingVisibleForCameraMode('isometric'), false);
   assert.equal(isCeilingVisibleForCameraMode('thirdPerson'), true);
   assert.equal(isCeilingVisibleForCameraMode('firstPerson'), true);
@@ -776,7 +778,7 @@ test('C.1 Ceiling visibility toggles by camera mode and 3 lighting presets behav
 });
 
 // --- Category D: Bounded chair micro-animation & workstation typing ---
-test('D.1 Chair micro-animations remain strictly bounded and workstation typing detection is accurate', () => {
+test('Chair micro-animations remain strictly bounded and workstation typing detection is accurate', () => {
   const occupiedOffset = computeChairAnimationOffset(true, 1.5, 0.5);
   assert.ok(Math.abs(occupiedOffset.localBackSlide) <= 0.08 + 1e-6);
   assert.ok(Math.abs(occupiedOffset.localYawOffset) <= (8 * Math.PI) / 180 + 1e-6);
@@ -793,7 +795,7 @@ test('D.1 Chair micro-animations remain strictly bounded and workstation typing 
 });
 
 // --- Category E: Profile & Working Status ---
-test('E.1 All 4 working statuses have distinct colors and adapter syncs profile changes', async () => {
+test('All 4 working statuses have distinct colors and adapter syncs profile changes', async () => {
   assert.equal(WORKING_STATUSES.length, 4);
   const colors = new Set(WORKING_STATUSES.map((s) => s.color));
   assert.equal(colors.size, 4, 'Each working status must have a distinct color');
@@ -822,7 +824,7 @@ test('E.1 All 4 working statuses have distinct colors and adapter syncs profile 
 });
 
 // --- Category F: Quick Zone Navigation & Map Validation ---
-test('F.1 All 6 zone anchors are collision-free inside their zones and scaled office map passes validation', () => {
+test('All 6 zone anchors are collision-free inside their zones and scaled office map passes validation', () => {
   assert.equal(OFFICE_MAP_DATA.zoneAnchors.length, 6);
   for (const anchor of OFFICE_MAP_DATA.zoneAnchors) {
     assert.equal(
@@ -839,7 +841,7 @@ test('F.1 All 6 zone anchors are collision-free inside their zones and scaled of
 });
 
 // --- Category G: NPC System & supportsDemoNPCs flag ---
-test('G.1 Demo NPCs spawn only when supportsDemoNPCs=true, respect chair reservations, and stay in bounds', async () => {
+test('Demo NPCs spawn only when supportsDemoNPCs=true, respect chair reservations, and stay in bounds', async () => {
   const realLikeAdapter = createMockOfficeNetwork({ supportsDemoNPCs: false });
   await realLikeAdapter.connect({
     playerId: 'test-real',
@@ -890,7 +892,7 @@ test('G.1 Demo NPCs spawn only when supportsDemoNPCs=true, respect chair reserva
 });
 
 // --- Category H: Character Approach & A* Navigation ---
-test('H.1 A* pathfinding routes between A01 and A03 cleanly and finds safe approach spots', () => {
+test('A* pathfinding routes between A01 and A03 cleanly and finds safe approach spots', () => {
   const a01 = OFFICE_MAP_DATA.zoneAnchors.find((a) => a.zoneId === 'A01')!;
   const a03 = OFFICE_MAP_DATA.zoneAnchors.find((a) => a.zoneId === 'A03')!;
 
@@ -910,7 +912,7 @@ test('H.1 A* pathfinding routes between A01 and A03 cleanly and finds safe appro
 });
 
 // --- Category I: Chat Filtering & Private A03 Meeting Channel ---
-test('I.1 Chat enforces ~7m proximity filtering, private meeting:A03 isolation, channel labels, and deduplication', () => {
+test('Chat enforces ~7m proximity filtering, private meeting:A03 isolation, channel labels, and deduplication', () => {
   assert.equal(getChannelForZone('A03'), 'meeting:A03');
   assert.equal(getChannelForZone('A01'), 'proximity');
   assert.equal(getChannelForZone(null), 'proximity');
@@ -997,7 +999,7 @@ test('I.1 Chat enforces ~7m proximity filtering, private meeting:A03 isolation, 
 });
 
 // --- Category J: 9x9 Gomoku Engine & Tactical Bot ---
-test('J.1 Gomoku detects 5-in-a-row in all 4 directions, draws, and prevents illegal overwrites', () => {
+test('Gomoku detects 5-in-a-row in all 4 directions, draws, and prevents illegal overwrites', () => {
   const empty = createGomokuBoard();
   assert.equal(empty.length, GOMOKU_SIZE);
   assert.equal(isValidGomokuMove(empty, 4, 4), true);
@@ -1045,7 +1047,7 @@ test('J.1 Gomoku detects 5-in-a-row in all 4 directions, draws, and prevents ill
   assert.equal(isGomokuDraw(drawBoard), true);
 });
 
-test('J.2 Gomoku tactical heuristic bot takes immediate wins and blocks immediate threats', () => {
+test('Gomoku tactical heuristic bot takes immediate wins and blocks immediate threats', () => {
   // Immediate win for bot (4 O's in row 3, cols 2..5)
   const winThreat = createGomokuBoard();
   winThreat[3][2] = 2;
@@ -1070,7 +1072,7 @@ test('J.2 Gomoku tactical heuristic bot takes immediate wins and blocks immediat
 });
 
 // =============================================================================
-// 4. V2.0–V2.4 ROADMAP ENGINE & INTEGRATION TESTS
+// Office systems and integration tests
 // =============================================================================
 
 function createMemoryStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> {
@@ -1086,8 +1088,8 @@ function createMemoryStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeIte
   };
 }
 
-// --- V2.0 Economy, Persistence, Voxel Asset Factory & Graphics Quality ---
-test('V2.0.1 Catalog has 45+ Vietnamese items and Voxel Asset Factory builds valid finite boxes for all models & accessories', () => {
+// Economy, persistence, voxel assets, and graphics quality
+test('Catalog has 45+ Vietnamese items and Voxel Asset Factory builds valid finite boxes for all models & accessories', () => {
   assert.ok(ITEM_CATALOG.length >= 45, `Expected >= 45 catalog items, got ${ITEM_CATALOG.length}`);
   assert.equal(ALL_VOXEL_BASE_MODELS.length, 20);
 
@@ -1126,7 +1128,7 @@ test('V2.0.1 Catalog has 45+ Vietnamese items and Voxel Asset Factory builds val
   assert.equal(isValidGraphicsQuality('ultra'), false);
 });
 
-test('V2.0.2 Economy enforces integer wallet, duplicate non-consumable rejection, stackable gifts, cooldown, daily cap & date reset', () => {
+test('Economy enforces integer wallet, duplicate non-consumable rejection, stackable gifts, cooldown, daily cap & date reset', () => {
   const t0 = Date.UTC(2026, 4, 10, 9, 0, 0);
   const profile = createDefaultPlayerProfile('tester-1', t0);
   assert.equal(profile.walletBalance, INITIAL_WALLET_COINS);
@@ -1199,11 +1201,12 @@ test('V2.0.2 Economy enforces integer wallet, duplicate non-consumable rejection
   assert.equal(lb3[1].score, 120);
 });
 
-test('V2.0.3 LocalPersistenceAdapter enforces idempotency deduplication and persists round-trip reloads', async () => {
+test('LocalPersistenceAdapter enforces idempotency deduplication and persists round-trip reloads', async () => {
   const mem = createMemoryStorage();
   const adapter1 = createLocalOfficePersistence({ supportsDemoNPCs: true, storage: mem });
   const initial = await adapter1.loadPlayerProfile('local-player');
   assert.equal(initial.walletBalance, INITIAL_WALLET_COINS);
+  assert.equal(initial.schemaVersion, 1);
 
   const cmd = {
     idempotencyKey: 'purchase-idem-fixed-key',
@@ -1230,10 +1233,81 @@ test('V2.0.3 LocalPersistenceAdapter enforces idempotency deduplication and pers
   const reloaded = await adapter2.loadPlayerProfile('local-player');
   assert.equal(reloaded.walletBalance, balanceAfterFirst);
   assert.ok(reloaded.inventory.some((e) => e.itemId === 'pet-corgi-gold'));
+  const savedProfile = mem.getItem('xbrain.virtual-office.profile.local-player');
+  assert.ok(savedProfile);
+  assert.equal(JSON.parse(savedProfile).schemaVersion, SCHEMA_VERSION);
+  assert.equal(reloaded.schemaVersion, SCHEMA_VERSION);
+
+  await adapter1.saveOfficeWorldState({ ...r1.world, announcementMessage: 'Thông báo hôm nay' });
+  adapter1.saveGraphicsQuality('high');
+  const reloadedWorld = await adapter2.loadOfficeWorldState();
+  assert.equal(reloadedWorld.schemaVersion, SCHEMA_VERSION);
+  assert.equal(reloadedWorld.announcementMessage, 'Thông báo hôm nay');
+  const savedWorld = mem.getItem('xbrain.virtual-office.world');
+  assert.ok(savedWorld);
+  assert.equal(JSON.parse(savedWorld).schemaVersion, SCHEMA_VERSION);
+  assert.equal(adapter2.loadGraphicsQuality(), 'high');
+  const savedGraphics = mem.getItem('xbrain.virtual-office.graphics');
+  assert.ok(savedGraphics);
+  assert.deepEqual(JSON.parse(savedGraphics), { schemaVersion: SCHEMA_VERSION, quality: 'high' });
 });
 
-// --- V2.1 Mini-Games & A06 Arcade Stations ---
-test('V2.1.1 Snake handles growth, opposite-turn guard, and wall collision cleanly', () => {
+test('LocalPersistenceAdapter resets malformed, incomplete, and mismatched saves', async () => {
+  const playerId = 'employee-saved-player';
+  const profileKey = `xbrain.virtual-office.profile.${playerId}`;
+  const worldKey = 'xbrain.virtual-office.world';
+  const graphicsKey = 'xbrain.virtual-office.graphics';
+  const profile = { ...createDefaultPlayerProfile(playerId), walletBalance: 1_000 };
+  const world = { ...createDefaultOfficeWorldState(false), announcementMessage: 'Stored announcement' };
+  const scenarios = [
+    {
+      name: 'malformed JSON',
+      profile: '{bad',
+      world: 'null',
+      graphics: '{bad',
+    },
+    {
+      name: 'mismatched schema',
+      profile: JSON.stringify({ ...profile, schemaVersion: SCHEMA_VERSION + 1 }),
+      world: JSON.stringify({ ...world, schemaVersion: SCHEMA_VERSION + 1 }),
+      graphics: JSON.stringify({ schemaVersion: SCHEMA_VERSION + 1, quality: 'high' }),
+    },
+    {
+      name: 'missing required fields',
+      profile: JSON.stringify({ ...profile, inventory: undefined }),
+      world: JSON.stringify({ ...world, leaderboards: undefined }),
+      graphics: JSON.stringify({ schemaVersion: SCHEMA_VERSION }),
+    },
+    {
+      name: 'malformed nested fields',
+      profile: JSON.stringify({ ...profile, inventory: [null] }),
+      world: JSON.stringify({ ...world, leaderboards: { ...world.leaderboards, snake: null } }),
+      graphics: JSON.stringify({ schemaVersion: SCHEMA_VERSION, quality: 'ultra' }),
+    },
+  ];
+
+  for (const scenario of scenarios) {
+    const storage = createMemoryStorage();
+    storage.setItem(profileKey, scenario.profile);
+    storage.setItem(worldKey, scenario.world);
+    storage.setItem(graphicsKey, scenario.graphics);
+    const adapter = createLocalOfficePersistence({ supportsDemoNPCs: false, storage });
+
+    const loadedProfile = await adapter.loadPlayerProfile(playerId);
+    assert.equal(loadedProfile.walletBalance, INITIAL_WALLET_COINS, scenario.name);
+    assert.equal(loadedProfile.schemaVersion, SCHEMA_VERSION, scenario.name);
+    assert.deepEqual(JSON.parse(storage.getItem(profileKey) ?? 'null'), loadedProfile, scenario.name);
+
+    const loadedWorld = await adapter.loadOfficeWorldState();
+    assert.equal(loadedWorld.announcementMessage, createDefaultOfficeWorldState(false).announcementMessage, scenario.name);
+    assert.equal(loadedWorld.schemaVersion, SCHEMA_VERSION, scenario.name);
+    assert.deepEqual(JSON.parse(storage.getItem(worldKey) ?? 'null'), loadedWorld, scenario.name);
+    assert.equal(adapter.loadGraphicsQuality(), DEFAULT_GRAPHICS_QUALITY, scenario.name);
+  }
+});
+
+// Mini-games and A06 arcade stations
+test('Snake handles growth, opposite-turn guard, and wall collision cleanly', () => {
   let s = createInitialSnakeState(10, 10, () => 0.0);
   const startHead = s.snake[0];
   // Place food directly in front of snake head
@@ -1255,7 +1329,7 @@ test('V2.1.1 Snake handles growth, opposite-turn guard, and wall collision clean
   assert.equal(cur.gameOver, true);
 });
 
-test('V2.1.2 Tetris supports movement, rotation, hard drop, and full line clearing', () => {
+test('Tetris supports movement, rotation, hard drop, and full line clearing', () => {
   let t = createInitialTetrisState(() => 0.35);
   const startX = t.current.x;
   t = moveTetrisPiece(t, -1, 0);
@@ -1290,7 +1364,7 @@ test('V2.1.2 Tetris supports movement, rotation, hard drop, and full line cleari
   assert.ok(dropped.score > rigged.score);
 });
 
-test('V2.1.3 Memory Cards matches pairs, locks & resets mismatches, and detects completion', () => {
+test('Memory Cards matches pairs, locks & resets mismatches, and detects completion', () => {
   let state = createInitialMemoryState(() => 0.42);
   assert.equal(state.cards.length, 16);
 
@@ -1320,7 +1394,7 @@ test('V2.1.3 Memory Cards matches pairs, locks & resets mismatches, and detects 
   assert.ok(state.score >= 200);
 });
 
-test('V2.1.4 A06 Arcade stations sit inside A06, never block walkways, and resolve via centralized E-key priority', () => {
+test('A06 Arcade stations sit inside A06, never block walkways, and resolve via centralized E-key priority', () => {
   assert.equal(ARCADE_STATIONS.length, 3);
   const a06Zone = OFFICE_MAP_DATA.zones.find((z) => z.id === 'A06')!;
   for (const st of ARCADE_STATIONS) {
@@ -1339,8 +1413,8 @@ test('V2.1.4 A06 Arcade stations sit inside A06, never block walkways, and resol
   }
 });
 
-// --- V2.2 My Desk ---
-test('V2.2 My Desk enforces single A02 desk ownership, prevents double-claim, and keeps all 8 slots strictly inside desk surface', () => {
+// My Desk
+test('My Desk enforces single A02 desk ownership, prevents double-claim, and keeps all 8 slots strictly inside desk surface', () => {
   const claimable = getClaimableA02Desks(OFFICE_MAP_DATA.desks);
   assert.equal(claimable.length, 50);
 
@@ -1410,8 +1484,8 @@ test('V2.2 My Desk enforces single A02 desk ownership, prevents double-claim, an
   assert.equal(released.deskLayouts[deskB.id], undefined);
 });
 
-// --- V2.3 Office Pets ---
-test('V2.3 Office Pet AI follows owner with collision avoidance, teleports on zone jumps, and rests when sitting or idle near claimed desk', () => {
+// Office pets
+test('Office Pet AI follows owner with collision avoidance, teleports on zone jumps, and rests when sitting or idle near claimed desk', () => {
   const spawn = OFFICE_MAP_DATA.spawnPoint;
   let pet = createInitialPetSimState(spawn.x, spawn.z, 0);
 
@@ -1474,8 +1548,8 @@ test('V2.3 Office Pet AI follows owner with collision avoidance, teleports on zo
   assert.equal(idlePet.behavior, 'rest');
 });
 
-// --- V2.4 Living Office (Quests, Hidden Objects, Achievements, Seasonal Events, Gifts, Community Goal) ---
-test('V2.4 Living Office daily hidden objects are 100% collision-free, quests/achievements/gifts/community goal work end-to-end', async () => {
+// Quests, achievements, seasons, gifts, and the community goal
+test('Living Office daily hidden objects are 100% collision-free, quests/achievements/gifts/community goal work end-to-end', async () => {
   assert.equal(DAILY_QUEST_DEFINITIONS.length, 5);
   assert.equal(ACHIEVEMENT_DEFINITIONS.length, 8);
   assert.equal(SEASONAL_EVENTS.length, 4);
@@ -1581,10 +1655,10 @@ test('V2.4 Living Office daily hidden objects are 100% collision-free, quests/ac
 });
 
 // =============================================================================
-// 5. AUDIT REGRESSION TESTS — PURE ENGINE MATH, AUDIO GUARD & CLOUDFLARE PURITY
+// Camera math and audio guard
 // =============================================================================
 
-test('AUDIT.1 Pure zero-Three.js intersectRayAabb handles hits, misses, parallel rays, and behind-origin boxes accurately', () => {
+test('Pure zero-Three.js intersectRayAabb handles hits, misses, parallel rays, and behind-origin boxes accurately', () => {
   const wallBox = {
     min: { x: 4, y: 0, z: -2 },
     max: { x: 5, y: 3, z: 2 },
@@ -1607,7 +1681,7 @@ test('AUDIT.1 Pure zero-Three.js intersectRayAabb handles hits, misses, parallel
   assert.equal(hitZ, 3);
 });
 
-test('AUDIT.2 Pure resolveThirdPersonCameraDistance pulls camera cleanly in front of obstacles and guards zero-length rays', () => {
+test('Pure resolveThirdPersonCameraDistance pulls camera cleanly in front of obstacles and guards zero-length rays', () => {
   const obstacles = [
     {
       id: 'test-wall',
@@ -1635,13 +1709,13 @@ test('AUDIT.2 Pure resolveThirdPersonCameraDistance pulls camera cleanly in fron
   assert.ok(Number.isFinite(degenerate.distance) && degenerate.distance > 0);
 });
 
-test('AUDIT.3 audioManager.unlockFromUserGesture stays silent without AudioContext when no active browser gesture exists', () => {
+test('audioManager.unlockFromUserGesture stays silent without AudioContext when no active browser gesture exists', () => {
   // In headless Node (no window) it safely returns false without throwing
   assert.equal(audioManager.unlockFromUserGesture(), false);
   assert.equal(audioManager.isUnlocked(), false);
 });
 
-test('AUDIT.4 buildCameraObstacleBoxes produces finite non-degenerate Aabb3 boxes for full 32m x 24m office without Three.js', () => {
+test('buildCameraObstacleBoxes produces finite non-degenerate Aabb3 boxes for full 32m x 24m office without Three.js', () => {
   const boxes = buildCameraObstacleBoxes(OFFICE_MAP_DATA);
   assert.ok(boxes.length > 10, 'Office must build wall, curved facade, and tall furniture obstacle boxes');
   for (const obs of boxes) {
@@ -1661,10 +1735,10 @@ test('AUDIT.4 buildCameraObstacleBoxes produces finite non-degenerate Aabb3 boxe
 });
 
 // ============================================================================
-// V2.6 VISUAL RICHNESS (CORPORATE COZY) UNIT TESTS
+// Corporate Cozy visuals and gameplay invariants
 // ============================================================================
 
-test('V2.6.1 Corporate Cozy multi-shade palette has valid hex colors, exact brand hexes, and deterministic shade selection', () => {
+test('Corporate Cozy multi-shade palette has valid hex colors, exact brand hexes, and deterministic shade selection', () => {
   const allColors = collectAllPaletteColors();
   assert.ok(allColors.length >= 35, `Expected >= 35 palette colors, got ${allColors.length}`);
   for (const hex of allColors) {
@@ -1692,7 +1766,7 @@ test('V2.6.1 Corporate Cozy multi-shade palette has valid hex colors, exact bran
   assert.ok(shades.includes(s1));
 });
 
-test('V2.6.2 Upgraded VoxelAssetFactory models & pet accessories produce grounded finite boxes with valid hex colors', () => {
+test('VoxelAssetFactory models & pet accessories produce grounded finite boxes with valid hex colors', () => {
   for (const model of ALL_VOXEL_BASE_MODELS) {
     const sampleItem = ITEM_CATALOG.find((item) => item.baseModel === model);
     if (!sampleItem) continue;
@@ -1729,7 +1803,7 @@ test('V2.6.2 Upgraded VoxelAssetFactory models & pet accessories produce grounde
   }
 });
 
-test('V2.6.3 Six deterministic desk variants span all 50 A02 desks and strictly obey My Desk 8-slot, lamp & snap-slot priority', () => {
+test('Six deterministic desk variants span all 50 A02 desks and strictly obey My Desk 8-slot, lamp & snap-slot priority', () => {
   const a02Desks = getClaimableA02Desks(OFFICE_MAP_DATA.desks);
   assert.equal(a02Desks.length, 50, 'Baseline must preserve exactly 50 A02 workstation desks');
 
@@ -1798,7 +1872,7 @@ test('V2.6.3 Six deterministic desk variants span all 50 A02 desks and strictly 
   }
 });
 
-test('V2.6.4 Camera-aware visualLod and GraphicsQuality presets enforce hysteresis and never hide gameplay-critical objects', () => {
+test('Camera-aware visualLod and GraphicsQuality presets enforce hysteresis and never hide gameplay-critical objects', () => {
   // Ortho zoom transitions & hysteresis band
   assert.equal(resolveOrthoLodTier(52, 'mid'), 'near');
   assert.equal(resolveOrthoLodTier(44, 'near'), 'near', 'Hysteresis keeps near above nearExit (42)');
@@ -1823,7 +1897,7 @@ test('V2.6.4 Camera-aware visualLod and GraphicsQuality presets enforce hysteres
   assert.equal(resolveCameraLodTier('isometric', 50, 9, 'mid'), 'near');
   assert.equal(resolveCameraLodTier('thirdPerson', 50, 5.4, 'mid'), 'near');
 
-  // GraphicsQuality V2.6 fields
+  // Graphics quality preset fields
   const lowCfg = getGraphicsPreset('low');
   const medCfg = getGraphicsPreset('medium');
   const highCfg = getGraphicsPreset('high');
@@ -1864,7 +1938,7 @@ test('V2.6.4 Camera-aware visualLod and GraphicsQuality presets enforce hysteres
   }
 });
 
-test('V2.6.5 V2.4 immutable gameplay invariants remain untouched (32x24m map, 6 zones, 50 A02 desks, 81 seats, 8 My Desk slots, A* nav)', () => {
+test('Office gameplay invariants (32x24m map, 6 zones, 50 A02 desks, 81 seats, 8 My Desk slots, A* nav)', () => {
   assert.equal(OFFICE_MAP_DATA.width, 32);
   assert.equal(OFFICE_MAP_DATA.depth, 24);
   assert.equal(OFFICE_MAP_DATA.zones.length, 6);

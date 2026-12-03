@@ -41,7 +41,7 @@ import { WorldModals } from '../modals/WorldModals';
 const HUD_CAMERA_ROTATE_STEP = Math.PI / 6; // 30 degrees per click
 
 /**
- * Virtual Office Interaction Framework V1 — Four-Zone HUD.
+ * Virtual Office Interaction Framework — Four-Zone HUD.
  * Keeps >= 80% of the central 3D viewport unobstructed across 1280×720 and 1440×900:
  * - Top-Left: Location + Online Presence + ZoneNavDropdown (+ seasonal chip if active)
  * - Top-Right: OC Balance + Camera Controls (Rotate L/R, Cycle V) + Settings Popover + Profile Popover
