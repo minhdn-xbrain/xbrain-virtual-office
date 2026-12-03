@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CORPORATE_COZY_PALETTE } from '../engine/palette';
 
 export const UNIT_BOX_GEO = new THREE.BoxGeometry(1, 1, 1);
 export const UNIT_PLANE_GEO = new THREE.PlaneGeometry(1, 1);
@@ -45,6 +46,8 @@ export const INVISIBLE_HITBOX_MAT = new THREE.MeshBasicMaterial({
 
 let _sharedContactShadowTex: THREE.CanvasTexture | null = null;
 let _sharedContactShadowMat: THREE.MeshBasicMaterial | null = null;
+let _sharedFurnitureShadowTex: THREE.CanvasTexture | null = null;
+let _sharedFurnitureShadowMat: THREE.MeshBasicMaterial | null = null;
 
 export function getSharedContactShadowTexture(): THREE.CanvasTexture {
   if (!_sharedContactShadowTex) {
@@ -59,36 +62,98 @@ export function getSharedContactShadowMaterial(): THREE.MeshBasicMaterial {
       map: getSharedContactShadowTexture(),
       transparent: true,
       depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     });
   }
   return _sharedContactShadowMat;
 }
 
 /**
- * Generates a tileable architectural grey carpet tile texture matching the reference office.
+ * Soft rounded-rect voxel contact shadow texture for grounding desks, sofas, tables,
+ * cabinets, and chairs via a single InstancedMesh draw call (no harsh rectangular artifacts).
  */
-export function createCarpetTileTexture(maxAnisotropy = 4): THREE.CanvasTexture {
-  const size = 256;
+export function createFurnitureContactShadowTexture(): THREE.CanvasTexture {
+  const size = 128;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
 
   if (ctx) {
-    ctx.fillStyle = '#626568';
+    ctx.clearRect(0, 0, size, size);
+    // Soft multi-layer rounded radial falloff
+    const grad = ctx.createRadialGradient(
+      size / 2,
+      size / 2,
+      size * 0.14,
+      size / 2,
+      size / 2,
+      size * 0.49,
+    );
+    grad.addColorStop(0, 'rgba(20, 24, 30, 0.34)');
+    grad.addColorStop(0.58, 'rgba(20, 24, 30, 0.18)');
+    grad.addColorStop(0.84, 'rgba(20, 24, 30, 0.05)');
+    grad.addColorStop(1, 'rgba(20, 24, 30, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  return tex;
+}
+
+export function getSharedFurnitureShadowMaterial(): THREE.MeshBasicMaterial {
+  if (!_sharedFurnitureShadowMat) {
+    _sharedFurnitureShadowTex = createFurnitureContactShadowTexture();
+    _sharedFurnitureShadowMat = new THREE.MeshBasicMaterial({
+      map: _sharedFurnitureShadowTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.92,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+  }
+  return _sharedFurnitureShadowMat;
+}
+
+/**
+ * Generates a tileable Corporate Cozy multi-tone gray woven carpet texture (4x4 tile variation)
+ * using exact palette shades (#6E7276, #626568, #55585C, #484B4F) without repetitive checkerboard glare.
+ */
+export function createCarpetTileTexture(maxAnisotropy = 4): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  if (ctx) {
+    const { light, base, darkWoven, border } = CORPORATE_COZY_PALETTE.officeCarpet;
+    const tonePattern = [
+      [base, light, base, darkWoven],
+      [darkWoven, base, light, base],
+      [base, darkWoven, base, light],
+      [light, base, darkWoven, base],
+    ];
+
+    ctx.fillStyle = base;
     ctx.fillRect(0, 0, size, size);
 
-    const tile = size / 2;
-    for (let gx = 0; gx < 2; gx++) {
-      for (let gy = 0; gy < 2; gy++) {
+    const tile = size / 4;
+    for (let gx = 0; gx < 4; gx++) {
+      for (let gy = 0; gy < 4; gy++) {
         const ox = gx * tile;
         const oy = gy * tile;
         const alt = (gx + gy) % 2 === 0;
-        ctx.fillStyle = alt ? '#666a6e' : '#5d6064';
+        ctx.fillStyle = tonePattern[gy][gx];
         ctx.fillRect(ox + 1, oy + 1, tile - 2, tile - 2);
 
-        // Subtle geometric corporate carpet tile striations
-        ctx.fillStyle = alt ? 'rgba(255,255,255,0.032)' : 'rgba(0,0,0,0.042)';
+        // Restrained woven carpet striations alternating direction per tile
+        ctx.fillStyle = alt ? 'rgba(255,255,255,0.028)' : 'rgba(0,0,0,0.036)';
         for (let i = 4; i < tile - 4; i += 6) {
           if (alt) {
             ctx.fillRect(ox + i, oy + 2, 2, tile - 4);
@@ -97,10 +162,12 @@ export function createCarpetTileTexture(maxAnisotropy = 4): THREE.CanvasTexture 
           }
         }
 
-        // Subtle carpet tile seam
-        ctx.strokeStyle = 'rgba(26, 28, 32, 0.25)';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(ox + 1, oy + 1, tile - 2, tile - 2);
+        // Subtle tile border seam
+        ctx.strokeStyle = border;
+        ctx.globalAlpha = 0.24;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(ox + 0.75, oy + 0.75, tile - 1.5, tile - 1.5);
+        ctx.globalAlpha = 1;
       }
     }
   }
@@ -115,7 +182,7 @@ export function createCarpetTileTexture(maxAnisotropy = 4): THREE.CanvasTexture 
 }
 
 /**
- * Generates a smooth pale light-stone tile texture (#D8D8D3) for Reception (A01) and Pantry (A04).
+ * Generates a smooth pale light-stone tile texture (#D8D8D3).
  */
 export function createStoneFloorTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   const size = 256;
@@ -137,12 +204,10 @@ export function createStoneFloorTexture(maxAnisotropy = 4): THREE.CanvasTexture 
         ctx.fillStyle = alt ? '#dcdcd7' : '#d5d5d0';
         ctx.fillRect(ox + 1, oy + 1, tile - 2, tile - 2);
 
-        // Very fine stone grain specks
         ctx.fillStyle = 'rgba(130, 128, 122, 0.045)';
         ctx.fillRect(ox + 18, oy + 24, 28, 10);
         ctx.fillRect(ox + 64, oy + 82, 34, 8);
 
-        // Clean fine tile grout
         ctx.strokeStyle = 'rgba(155, 155, 148, 0.28)';
         ctx.lineWidth = 2;
         ctx.strokeRect(ox + 1, oy + 1, tile - 2, tile - 2);
@@ -160,37 +225,50 @@ export function createStoneFloorTexture(maxAnisotropy = 4): THREE.CanvasTexture 
 }
 
 /**
- * Generates a warm natural oak wood plank texture (#D8BB8E).
+ * Generates a Corporate Cozy Warm Oak Wood plank floor texture for A01 Reception & A04 Coffee Corner
+ * using exact palette shades (#E5CFA9, #D8BB8E, #C7A676, #A88659) with clean staggered plank seams.
  */
 export function createWoodFloorTexture(maxAnisotropy = 4): THREE.CanvasTexture {
-  const size = 256;
+  const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
 
   if (ctx) {
-    ctx.fillStyle = '#d8bb8e';
+    const { light, base, grain, darkTrim } = CORPORATE_COZY_PALETTE.warmOak;
+    ctx.fillStyle = base;
     ctx.fillRect(0, 0, size, size);
 
-    const planks = 6;
+    const planks = 8;
     const plankH = size / planks;
-    const shades = ['#dabe93', '#d2b487', '#dfc59c', '#ceb083', '#d7ba8d', '#d1b386'];
+    const shades = [light, base, '#DEC49A', grain, base, light, '#D3B485', base];
 
     for (let i = 0; i < planks; i++) {
       const y = i * plankH;
+      const seamX = ((i * 157 + 64) % (size - 80)) + 40;
+
+      // Left plank segment
       ctx.fillStyle = shades[i % shades.length];
-      ctx.fillRect(0, y, size, plankH);
+      ctx.fillRect(0, y, seamX, plankH);
 
-      ctx.fillStyle = 'rgba(135, 95, 52, 0.08)';
-      ctx.fillRect(0, y + plankH * 0.25, size, 2);
-      ctx.fillRect(0, y + plankH * 0.68, size, 1.5);
+      // Right plank segment (slightly shifted warm tone for natural plank variation)
+      ctx.fillStyle = shades[(i + 3) % shades.length];
+      ctx.fillRect(seamX, y, size - seamX, plankH);
 
-      ctx.fillStyle = 'rgba(110, 78, 44, 0.22)';
-      ctx.fillRect(0, y, size, 1.5);
+      // Subtle wood grain fibers
+      ctx.fillStyle = 'rgba(168, 134, 89, 0.14)';
+      ctx.fillRect(0, y + plankH * 0.24, size, 2);
+      ctx.fillRect(0, y + plankH * 0.62, size, 1.5);
+      ctx.fillStyle = 'rgba(229, 207, 169, 0.18)';
+      ctx.fillRect(0, y + plankH * 0.44, size, 1.5);
 
-      const seamX = ((i * 89) % (size - 40)) + 20;
-      ctx.fillRect(seamX, y, 1.5, plankH);
+      // Clean plank horizontal seam & vertical stagger butt-joint
+      ctx.fillStyle = darkTrim;
+      ctx.globalAlpha = 0.42;
+      ctx.fillRect(0, y, size, 2);
+      ctx.fillRect(seamX, y, 2, plankH);
+      ctx.globalAlpha = 1;
     }
   }
 
@@ -198,7 +276,7 @@ export function createWoodFloorTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(4, 3);
+  tex.repeat.set(3.5, 2.5);
   tex.anisotropy = maxAnisotropy;
   return tex;
 }
@@ -277,7 +355,7 @@ export function createWindowBackdropTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Generates a soft radial contact shadow disc for grounding characters and furniture.
+ * Generates a soft radial contact shadow disc for grounding characters and pets.
  */
 export function createContactShadowTexture(): THREE.CanvasTexture {
   const size = 128;
@@ -307,35 +385,47 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Exact real-office palette from 03_style_and_assets.yaml
+ * Unified Corporate Cozy Office Palette synced directly with src/engine/palette.ts
  */
 export const OFFICE_PALETTE = {
-  ceilingCharcoal: '#202124',
-  wallWarmWhite: '#f1f0ec',
+  ceilingCharcoal: CORPORATE_COZY_PALETTE.industrialCeiling.base,
+  ceilingDeep: CORPORATE_COZY_PALETTE.industrialCeiling.deep,
+  ceilingBeam: CORPORATE_COZY_PALETTE.industrialCeiling.charcoal,
+  wallWarmWhite: CORPORATE_COZY_PALETTE.wallsAndMetals.offWhite,
+  wallSecondary: CORPORATE_COZY_PALETTE.wallsAndMetals.secondaryWall,
   wallCutawayTop: '#282c30',
-  plinthBase: '#282c30',
-  carpetGrey: '#626568',
+  plinthBase: '#25282c',
+  carpetGrey: CORPORATE_COZY_PALETTE.officeCarpet.base,
   stoneLight: '#d8d8d3',
-  woodOak: '#d8bb8e',
-  woodOakLight: '#e2c9a0',
-  woodOakDark: '#b89463',
+  woodOak: CORPORATE_COZY_PALETTE.warmOak.base,
+  woodOakLight: CORPORATE_COZY_PALETTE.warmOak.light,
+  woodOakGrain: CORPORATE_COZY_PALETTE.warmOak.grain,
+  woodOakDark: CORPORATE_COZY_PALETTE.warmOak.darkTrim,
   softWarmGrey: '#c9c7c1',
   metalWhite: '#eeede9',
-  metalSilver: '#c9c7c1',
-  metalDark: '#282c30',
-  matteBlack: '#17191b',
-  burntOrange: '#df7138',
-  sprinklerRed: '#c8342e',
-  counterDark: '#282c30',
-  fridgeSteel: '#9ea3a8',
-  laptopBody: '#282c30',
-  laptopScreen: '#282c30', // Powered-off matte dark grey by default
-  plantPot: '#f1f0ec',
-  plantSoil: '#5a4332',
-  leafDark: '#3f7646',
-  leafMid: '#518f54',
-  leafLight: '#6ca868',
-  fanOrange: '#df7138',
+  metalSilver: CORPORATE_COZY_PALETTE.wallsAndMetals.brushedSilver,
+  metalDark: CORPORATE_COZY_PALETTE.wallsAndMetals.slateMetal,
+  metalSecondary: CORPORATE_COZY_PALETTE.wallsAndMetals.secondaryMetal,
+  matteBlack: CORPORATE_COZY_PALETTE.industrialCeiling.deep,
+  burntOrange: CORPORATE_COZY_PALETTE.brandOrange.base,
+  burntOrangeLight: CORPORATE_COZY_PALETTE.brandOrange.highlight,
+  burntOrangeMid: CORPORATE_COZY_PALETTE.brandOrange.mid,
+  burntOrangeDeep: CORPORATE_COZY_PALETTE.brandOrange.deep,
+  sprinklerRed: CORPORATE_COZY_PALETTE.ceilingPipes.mainRed,
+  sprinklerRedDark: CORPORATE_COZY_PALETTE.ceilingPipes.darkRed,
+  counterDark: CORPORATE_COZY_PALETTE.wallsAndMetals.slateMetal,
+  fridgeSteel: '#aeb6bf',
+  laptopBody: CORPORATE_COZY_PALETTE.wallsAndMetals.slateMetal,
+  laptopScreen: CORPORATE_COZY_PALETTE.screens.offBg,
+  plantPot: CORPORATE_COZY_PALETTE.botanical.ceramicPot,
+  plantPotTerracotta: CORPORATE_COZY_PALETTE.botanical.terracottaPot,
+  plantPotSlate: CORPORATE_COZY_PALETTE.botanical.slatePot,
+  plantSoil: CORPORATE_COZY_PALETTE.botanical.soil,
+  leafDark: CORPORATE_COZY_PALETTE.botanical.deepLeaf,
+  leafMid: CORPORATE_COZY_PALETTE.botanical.baseLeaf,
+  leafLight: CORPORATE_COZY_PALETTE.botanical.midLeaf,
+  leafHighlight: CORPORATE_COZY_PALETTE.botanical.highlightLeaf,
+  fanOrange: CORPORATE_COZY_PALETTE.brandOrange.base,
   softBlue: '#6d94b8',
   warmBeige: '#d8d8d3',
   whiteboard: '#f5f6f7',

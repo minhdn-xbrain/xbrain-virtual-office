@@ -32,6 +32,10 @@ class OfficeAudioManager {
     return this.enabled;
   }
 
+  public isUnlocked(): boolean {
+    return this.unlocked;
+  }
+
   public setEnabled(next: boolean): void {
     this.enabled = next;
     if (next && this.ctx && this.ctx.state === 'suspended') {

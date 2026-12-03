@@ -65,6 +65,14 @@ export interface CameraRuntimeState {
   activeMode: CameraMode;
   /** True while smoothly transitioning between camera modes. */
   transitioning: boolean;
+  /** Live OrthographicCamera zoom value for zero-React-rerender LOD. */
+  currentZoom: number;
+  /** Live active camera world coordinates for perspective LOD distance. */
+  camX: number;
+  camY: number;
+  camZ: number;
+  /** Current hysteresis-stabilized visual LOD tier. */
+  lodTier: 'near' | 'mid' | 'far';
 }
 
 export const DEFAULT_ISO_YAW = 0.16; // South-slightly-East looking NNW: NW curved Z06 Top-Left, SE Reception Bottom-Right
@@ -113,6 +121,11 @@ export const cameraRuntime: CameraRuntimeState = {
   rotateRight: false,
   activeMode: 'isometric',
   transitioning: false,
+  currentZoom: 38,
+  camX: 22,
+  camY: 28,
+  camZ: 22,
+  lodTier: 'mid',
 };
 
 /**
@@ -157,6 +170,11 @@ export function resetPlayerRuntime(): void {
   cameraRuntime.rotateRight = false;
   cameraRuntime.activeMode = 'isometric';
   cameraRuntime.transitioning = false;
+  cameraRuntime.currentZoom = 38;
+  cameraRuntime.camX = 22;
+  cameraRuntime.camY = 28;
+  cameraRuntime.camZ = 22;
+  cameraRuntime.lodTier = 'mid';
 
   remoteScreenAnchors.clear();
 }

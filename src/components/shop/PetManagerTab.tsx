@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { getCatalogItemById } from '../../config/itemCatalog';
-import type { CatalogItem, EquippedPetState } from '../../types/v2';
+import type { CatalogItem, EquippedPetLoadout } from '../../types/v2';
 import { FOCUS_RING } from '../hud/hudTheme';
 
 export function ItemVoxelBadge({ item }: { item: CatalogItem }) {
@@ -19,10 +19,10 @@ export function ItemVoxelBadge({ item }: { item: CatalogItem }) {
 }
 
 interface PetManagerTabProps {
-  equippedPet: EquippedPetState | null;
+  equippedPet: EquippedPetLoadout | null;
   ownedPets: Array<{ item: CatalogItem }>;
   ownedPetAccessories: Array<{ item: CatalogItem }>;
-  onEquipPet: (next: EquippedPetState | null) => Promise<unknown>;
+  onEquipPet: (next: EquippedPetLoadout | null) => Promise<unknown>;
   onSelectAccessory: (accessoryId: string | null) => Promise<void>;
   onOpenShopPets: () => void;
 }

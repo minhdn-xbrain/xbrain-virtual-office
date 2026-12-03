@@ -1,17 +1,35 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import {
+  DESK_VARIANT_META,
+  getDeskMatSpecForVariant,
+  getDeskVariantForId,
+  resolveVisibleDefaultDeskProps,
+  type DeskConflictContext,
+} from '../engine/deskVariants';
+import { getGraphicsPreset } from '../engine/graphicsSettings';
 import { getLightingPreset } from '../engine/lighting';
+import { CORPORATE_COZY_PALETTE, hashStringDeterministic } from '../engine/palette';
+import { cameraRuntime } from '../engine/playerRuntime';
+import {
+  areMicroDetailsVisible,
+  getAmbientAnimationScale,
+  shouldRenderVisualObject,
+} from '../engine/visualLod';
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
+import { useEconomyStore } from '../store/useEconomyStore';
 import { useGameStore } from '../store/useGameStore';
 import type { CurvedCornerSpec, DeskUnit, PropItem, WallSegment } from '../types/game';
 import { VoxelInstancedGroup, type VoxelBoxSpec } from './VoxelInstancedGroup';
 import {
   createCarpetTileTexture,
-  createStoneFloorTexture,
+  createWoodFloorTexture,
   createWindowBackdropTexture,
+  getSharedFurnitureShadowMaterial,
   OFFICE_PALETTE,
   UNIT_BOX_GEO,
+  UNIT_PLANE_GEO,
 } from './voxelMaterials';
 
 interface VoxelBuckets {
@@ -20,12 +38,15 @@ interface VoxelBuckets {
   metal: VoxelBoxSpec[];
   screens: VoxelBoxSpec[];
   emissive: VoxelBoxSpec[];
+  foliage: VoxelBoxSpec[];
   glass: Array<{
     pos: [number, number, number];
     scale: [number, number, number];
     rotY?: number;
   }>;
 }
+
+const _shadowDummy = new THREE.Object3D();
 
 /**
  * Builds the exact 18m x 14m floorplan 2D shape with the quarter-circle curved NW corner.
@@ -270,6 +291,7 @@ function buildWallVoxels(wall: WallSegment, buckets: VoxelBuckets) {
 
   if (kind === 'glass') {
     // Sleek interior architectural glass partition (A03 Meeting Room & A05 Manager Office)
+    // Enhanced with dark slate perimeter frames, mid-height horizontal transom, and brushed silver glazing beads
     const alongX = width >= depth;
     const span = alongX ? width : depth;
     const curbH = 0.28;
@@ -277,24 +299,47 @@ function buildWallVoxels(wall: WallSegment, buckets: VoxelBuckets) {
     const glassH = Math.max(0.4, height - curbH - headerH);
     const glassY = curbH + glassH / 2;
 
+    // Bottom dark metal curb + subtle silver top bead
     buckets.metal.push({
       pos: [x, curbH / 2, z],
       scale: [width, curbH, depth],
       color: OFFICE_PALETTE.metalDark,
     });
     buckets.metal.push({
+      pos: [x, curbH + 0.012, z],
+      scale: [alongX ? width : width * 0.78, 0.022, alongX ? depth * 0.78 : depth],
+      color: OFFICE_PALETTE.metalSilver,
+    });
+    // Top header beam
+    buckets.metal.push({
       pos: [x, height - headerH / 2, z],
       scale: [width, headerH, depth],
       color: OFFICE_PALETTE.metalDark,
     });
+    // Mid-height horizontal architectural transom rail
+    if (height >= 2.0) {
+      buckets.metal.push({
+        pos: [x, 1.48, z],
+        scale: [alongX ? width : width * 0.56, 0.045, alongX ? depth * 0.56 : depth],
+        color: OFFICE_PALETTE.metalDark,
+      });
+    }
     const panels = Math.max(1, Math.round(span / 1.4));
     for (let i = 0; i <= panels; i += 1) {
       const offset = -span / 2 + (span * i) / panels;
       buckets.metal.push({
         pos: [alongX ? x + offset : x, height / 2, alongX ? z : z + offset],
-        scale: [alongX ? 0.065 : width * 0.72, height, alongX ? depth * 0.72 : 0.065],
+        scale: [alongX ? 0.068 : width * 0.76, height, alongX ? depth * 0.76 : 0.068],
         color: OFFICE_PALETTE.metalDark,
       });
+      // Subtle vertical silver reveal strip on interior mullions
+      if (i > 0 && i < panels) {
+        buckets.metal.push({
+          pos: [alongX ? x + offset : x, glassY, alongX ? z : z + offset],
+          scale: [alongX ? 0.022 : width * 0.82, glassH - 0.08, alongX ? depth * 0.82 : 0.022],
+          color: OFFICE_PALETTE.metalSilver,
+        });
+      }
     }
     buckets.glass.push({
       pos: [x, glassY, z],
@@ -373,9 +418,11 @@ function buildWallVoxels(wall: WallSegment, buckets: VoxelBuckets) {
     return;
   }
 
-  // Standard solid or cutaway architectural wall (warm off-white #F1F0EC or custom Matte Black #17191B)
+  // Standard solid or cutaway architectural wall (Corporate Cozy warm off-white or matte dark)
   const wallColor = wall.color ?? OFFICE_PALETTE.wallWarmWhite;
-  const isDarkFeature = wallColor.toLowerCase() === OFFICE_PALETTE.matteBlack.toLowerCase();
+  const isDarkFeature =
+    wallColor.toLowerCase() === OFFICE_PALETTE.matteBlack.toLowerCase() ||
+    wallColor.toLowerCase() === '#17191b';
 
   buckets.matte.push({
     pos: [x, height / 2, z],
@@ -383,11 +430,16 @@ function buildWallVoxels(wall: WallSegment, buckets: VoxelBuckets) {
     color: wallColor,
   });
 
-  // Baseboard trim
+  // Flush architectural baseboard trim (0.11m tall, subtle flush overhang, zero corridor intrusion)
   buckets.matte.push({
     pos: [x, 0.055, z],
-    scale: [width + 0.015, 0.11, depth + 0.015],
-    color: isDarkFeature ? '#101214' : '#e0ded8',
+    scale: [width + 0.016, 0.11, depth + 0.016],
+    color: isDarkFeature ? '#101214' : CORPORATE_COZY_PALETTE.wallsAndMetals.secondaryWall,
+  });
+  buckets.wood.push({
+    pos: [x, 0.112, z],
+    scale: [width + 0.018, 0.016, depth + 0.018],
+    color: isDarkFeature ? OFFICE_PALETTE.woodOakDark : OFFICE_PALETTE.woodOakGrain,
   });
 
   // Dark cutaway top cap
@@ -397,12 +449,62 @@ function buildWallVoxels(wall: WallSegment, buckets: VoxelBuckets) {
     color: isDarkFeature ? '#25282c' : OFFICE_PALETTE.wallCutawayTop,
   });
 
-  // Optional Burnt-Orange architectural accent panel on the North face (Z06 South wall)
+  // Optional Burnt-Orange architectural accent panel on the North face (A05 South wall)
   if (wall.accentNorthColor) {
     buckets.matte.push({
       pos: [x, height * 0.5, z - depth / 2 - 0.012],
       scale: [width - 0.16, height - 0.16, 0.024],
       color: wall.accentNorthColor,
+    });
+  }
+
+  // Selective Corporate Cozy wainscoting & acoustic wood slats on key focal walls (flush <= 0.02m, zero collision impact)
+  if (wall.id === 'part-reception-divider') {
+    // A01 Reception dark privacy wall: warm vertical oak slats + subtle burnt-orange trim band facing South (+Z)
+    const slatCount = 18;
+    for (let i = 0; i < slatCount; i++) {
+      const sx = x - width / 2 + 0.25 + ((width - 0.5) * i) / (slatCount - 1);
+      buckets.wood.push({
+        pos: [sx, height * 0.5, z + depth / 2 + 0.012],
+        scale: [0.065, height - 0.24, 0.022],
+        color: i % 2 === 0 ? OFFICE_PALETTE.woodOak : OFFICE_PALETTE.woodOakLight,
+      });
+    }
+    buckets.matte.push({
+      pos: [x, height - 0.14, z + depth / 2 + 0.016],
+      scale: [width - 0.2, 0.045, 0.018],
+      color: OFFICE_PALETTE.burntOrange,
+    });
+  } else if (wall.id === 'part-a04-east-north' || wall.id === 'part-a04-east-south') {
+    // A04 Coffee Corner archway framing walls: warm oak lower wainscoting + burnt-orange trim rail
+    buckets.wood.push({
+      pos: [x, 0.54, z],
+      scale: [width + 0.024, 0.84, depth - 0.06],
+      color: OFFICE_PALETTE.woodOak,
+    });
+    buckets.wood.push({
+      pos: [x, 0.98, z],
+      scale: [width + 0.032, 0.045, depth - 0.04],
+      color: OFFICE_PALETTE.woodOakDark,
+    });
+    // Clean archway jamb trim facing the open A04 doorway
+    const jambZ = wall.id === 'part-a04-east-north' ? z + depth / 2 : z - depth / 2;
+    buckets.wood.push({
+      pos: [x, height / 2, jambZ],
+      scale: [width + 0.02, height, 0.055],
+      color: OFFICE_PALETTE.woodOakDark,
+    });
+  } else if (wall.id === 'part-a04-a03') {
+    // South wall of A04 Coffee Corner: subtle warm-oak wainscot trim strip on North face (-Z)
+    buckets.wood.push({
+      pos: [x, 0.92, z - depth / 2 - 0.012],
+      scale: [width - 0.24, 0.055, 0.022],
+      color: OFFICE_PALETTE.woodOakGrain,
+    });
+    buckets.matte.push({
+      pos: [x, 0.5, z - depth / 2 - 0.008],
+      scale: [width - 0.24, 0.78, 0.016],
+      color: CORPORATE_COZY_PALETTE.wallsAndMetals.secondaryWall,
     });
   }
 }
@@ -411,129 +513,115 @@ function buildDeskVoxels(desk: DeskUnit, buckets: VoxelBuckets) {
   const { x, z, width, depth, hasLaptop, isExecutive, laptopOffsets } = desk;
   const height = isExecutive ? 0.76 : 0.75;
   const rotY = desk.rotationY ?? 0;
+  const variant = getDeskVariantForId(desk.id);
+  const variantMeta = DESK_VARIANT_META[variant];
 
   if (isExecutive) {
-    // Z06 Executive Desk (A07): dark charcoal pedestal body + warm light-oak top
-    addLocalBox(
-      buckets.wood,
-      x,
-      z,
-      rotY,
-      0,
-      height - 0.035,
-      0,
-      width,
-      0.07,
-      depth,
-      OFFICE_PALETTE.woodOak,
-    );
-    // Left & right matte dark pedestal drawers
+    // A05 Executive Desk: dark charcoal pedestal body + layered warm oak desktop + silver pulls
+    addLocalBox(buckets.wood, x, z, rotY, 0, height - 0.02, 0, width, 0.04, depth, OFFICE_PALETTE.woodOakLight);
+    addLocalBox(buckets.wood, x, z, rotY, 0, height - 0.055, 0, width - 0.02, 0.032, depth - 0.02, OFFICE_PALETTE.woodOakGrain);
+    // Executive leather blotter pad
+    addLocalBox(buckets.matte, x, z, rotY, 0, height + 0.004, 0.08, 0.86, 0.008, 0.36, '#23272e');
+    // Left & right matte dark pedestal drawers with brushed silver handles
     for (const sx of [-width / 2 + 0.24, width / 2 - 0.24]) {
-      addLocalBox(
-        buckets.matte,
-        x,
-        z,
-        rotY,
-        sx,
-        (height - 0.07) / 2,
-        0,
-        0.44,
-        height - 0.07,
-        depth - 0.08,
-        OFFICE_PALETTE.metalDark,
-      );
+      addLocalBox(buckets.matte, x, z, rotY, sx, (height - 0.07) / 2, 0, 0.44, height - 0.07, depth - 0.08, OFFICE_PALETTE.metalDark);
+      addLocalBox(buckets.metal, x, z, rotY, sx, height - 0.2, -depth / 2 + 0.035, 0.14, 0.02, 0.02, OFFICE_PALETTE.metalSilver);
+      addLocalBox(buckets.metal, x, z, rotY, sx, height - 0.42, -depth / 2 + 0.035, 0.14, 0.02, 0.02, OFFICE_PALETTE.metalSilver);
     }
-    // Dark front modesty panel (on +Z side facing lounge)
-    addLocalBox(
-      buckets.matte,
-      x,
-      z,
-      rotY,
-      0,
-      (height - 0.07) * 0.55,
-      depth / 2 - 0.08,
-      width - 0.92,
-      (height - 0.07) * 0.72,
-      0.06,
-      '#222529',
-    );
+    // Dark front modesty panel (on +Z side facing lounge) with warm oak inset trim
+    addLocalBox(buckets.matte, x, z, rotY, 0, (height - 0.07) * 0.55, depth / 2 - 0.08, width - 0.92, (height - 0.07) * 0.72, 0.06, '#222529');
+    addLocalBox(buckets.wood, x, z, rotY, 0, (height - 0.07) * 0.62, depth / 2 - 0.045, width - 1.1, 0.045, 0.016, OFFICE_PALETTE.woodOakDark);
   } else {
-    // Shared Light-Oak Workstation Bench (#D8BB8E top + clean white powder-coated metal frame)
-    addLocalBox(
-      buckets.wood,
-      x,
-      z,
-      rotY,
-      0,
-      height - 0.03125,
-      0,
-      width,
-      0.0625,
-      depth,
-      OFFICE_PALETTE.woodOak,
-    );
-    // Slim center cable-management trough bar
-    addLocalBox(
-      buckets.metal,
-      x,
-      z,
-      rotY,
-      0,
-      height + 0.01,
-      0,
-      width - 0.16,
-      0.02,
-      0.06,
-      OFFICE_PALETTE.metalWhite,
-    );
-    // White metal under-frame beam
-    addLocalBox(
-      buckets.metal,
-      x,
-      z,
-      rotY,
-      0,
-      height - 0.085,
-      0,
-      width - 0.14,
-      0.05,
-      depth - 0.22,
-      OFFICE_PALETTE.metalWhite,
-    );
-    // 4 crisp white metal legs
+    // Corporate Cozy A02 Workstation: Layered Warm Oak desktop + chamfered bevel + dark slate legs + crossbars + under-desk drawer pedestal
+    // Top oak slab (#E5CFA9) + darker beveled underside lip (#C7A676)
+    addLocalBox(buckets.wood, x, z, rotY, 0, height - 0.018, 0, width, 0.036, depth, OFFICE_PALETTE.woodOak);
+    addLocalBox(buckets.wood, x, z, rotY, 0, height - 0.048, 0, width - 0.025, 0.026, depth - 0.025, OFFICE_PALETTE.woodOakGrain);
+    // Subtle front oak highlight edge
+    addLocalBox(buckets.wood, x, z, rotY, 0, height - 0.012, depth / 2 - 0.008, width - 0.02, 0.016, 0.016, OFFICE_PALETTE.woodOakLight);
+
+    // Recessed cable grommet at back edge of desktop
+    addLocalBox(buckets.metal, x, z, rotY, 0, height + 0.003, -depth / 2 + 0.075, 0.16, 0.008, 0.055, OFFICE_PALETTE.metalDark);
+
+    // Dark slate metal under-frame beam & rear modesty crossbar
+    addLocalBox(buckets.metal, x, z, rotY, 0, height - 0.084, 0, width - 0.12, 0.045, depth - 0.22, OFFICE_PALETTE.metalDark);
+    addLocalBox(buckets.metal, x, z, rotY, 0, 0.2, -depth / 2 + 0.09, width - 0.18, 0.036, 0.036, OFFICE_PALETTE.metalDark);
+
+    // 4 dark slate metal legs with side crossbar rails
     const lx = width / 2 - 0.08;
     const lz = depth / 2 - 0.08;
     for (const sx of [-lx, lx]) {
       for (const sz of [-lz, lz]) {
-        addLocalBox(
-          buckets.metal,
-          x,
-          z,
-          rotY,
-          sx,
-          (height - 0.0625) / 2,
-          sz,
-          0.055,
-          height - 0.0625,
-          0.055,
-          OFFICE_PALETTE.metalWhite,
-        );
+        addLocalBox(buckets.metal, x, z, rotY, sx, (height - 0.0625) / 2, sz, 0.052, height - 0.0625, 0.052, OFFICE_PALETTE.metalDark);
       }
+      addLocalBox(buckets.metal, x, z, rotY, sx, 0.18, 0, 0.035, 0.035, depth - 0.18, OFFICE_PALETTE.metalSecondary);
     }
+
+    // Compact 2-drawer under-desk pedestal tucked cleanly on right side (strictly inside desk footprint)
+    const pedX = width / 2 - 0.27;
+    addLocalBox(buckets.matte, x, z, rotY, pedX, 0.34, -0.02, 0.3, 0.56, depth - 0.18, OFFICE_PALETTE.metalSecondary);
+    // Drawer separator seam + two brushed silver pulls
+    addLocalBox(buckets.metal, x, z, rotY, pedX, 0.35, depth / 2 - 0.105, 0.28, 0.014, 0.014, OFFICE_PALETTE.matteBlack);
+    addLocalBox(buckets.metal, x, z, rotY, pedX, 0.48, depth / 2 - 0.098, 0.11, 0.018, 0.022, OFFICE_PALETTE.metalSilver);
+    addLocalBox(buckets.metal, x, z, rotY, pedX, 0.22, depth / 2 - 0.098, 0.11, 0.018, 0.022, OFFICE_PALETTE.metalSilver);
   }
 
-  // Workstation desktop monitor + keyboard OR laptop (all instanced!)
+  // Multi-scale desktop monitor with stylized voxel UI + detailed keyboard & mouse
   if (desk.hasMonitor && !desk.isExecutive) {
-    // Monitor stand base & neck
-    addLocalBox(buckets.metal, x, z, rotY, 0, height + 0.014, -0.18, 0.22, 0.025, 0.16, OFFICE_PALETTE.metalDark);
-    addLocalBox(buckets.metal, x, z, rotY, 0, height + 0.12, -0.2, 0.055, 0.18, 0.055, OFFICE_PALETTE.metalDark);
-    // Monitor bezel casing
-    addLocalBox(buckets.metal, x, z, rotY, 0, height + 0.28, -0.17, 0.56, 0.32, 0.032, OFFICE_PALETTE.laptopBody);
-    // Monitor screen surface (instanced in buckets.screens)
-    addLocalBox(buckets.screens, x, z, rotY, 0, height + 0.28, -0.15, 0.5, 0.26, 0.014, OFFICE_PALETTE.laptopScreen);
-    // Compact mechanical keyboard + mouse
-    addLocalBox(buckets.metal, x, z, rotY, -0.04, height + 0.014, 0.1, 0.36, 0.024, 0.13, '#333840');
-    addLocalBox(buckets.metal, x, z, rotY, 0.24, height + 0.014, 0.11, 0.065, 0.024, 0.1, '#3d434d');
+    // Monitor stand base, brushed silver neck trim & VESA mount
+    addLocalBox(buckets.metal, x, z, rotY, 0, height + 0.012, -0.19, 0.24, 0.022, 0.16, OFFICE_PALETTE.metalDark);
+    addLocalBox(buckets.metal, x, z, rotY, 0, height + 0.125, -0.21, 0.056, 0.2, 0.048, OFFICE_PALETTE.metalDark);
+    addLocalBox(buckets.metal, x, z, rotY, 0, height + 0.125, -0.183, 0.026, 0.14, 0.01, OFFICE_PALETTE.metalSilver);
+
+    // Layered dark bezel casing + subtle lower chin
+    addLocalBox(buckets.metal, x, z, rotY, 0, height + 0.285, -0.175, 0.58, 0.33, 0.034, OFFICE_PALETTE.matteBlack);
+    addLocalBox(buckets.metal, x, z, rotY, 0, height + 0.132, -0.165, 0.58, 0.028, 0.036, OFFICE_PALETTE.metalDark);
+    // Micro green power LED on bottom-right bezel
+    addLocalBox(buckets.emissive, x, z, rotY, 0.24, height + 0.132, -0.145, 0.016, 0.012, 0.008, CORPORATE_COZY_PALETTE.screens.ledGreen);
+
+    // Monitor screen canvas (instanced in buckets.screens)
+    addLocalBox(buckets.screens, x, z, rotY, 0, height + 0.292, -0.154, 0.52, 0.27, 0.012, OFFICE_PALETTE.laptopScreen);
+
+    // Stylized voxel UI blocks on screen (varies by desk variant theme: code, charts, dashboard, design, docs)
+    const { codeAccentA, codeAccentB, chartAccentA, dashAccent, codeBg } =
+      CORPORATE_COZY_PALETTE.screens;
+    if (variantMeta.screenTheme === 'code') {
+      // Sidebar + staggered code lines
+      addLocalBox(buckets.matte, x, z, rotY, -0.19, height + 0.292, -0.145, 0.09, 0.22, 0.006, codeBg);
+      addLocalBox(buckets.matte, x, z, rotY, 0.01, height + 0.36, -0.145, 0.22, 0.024, 0.006, codeAccentA);
+      addLocalBox(buckets.matte, x, z, rotY, 0.05, height + 0.315, -0.145, 0.18, 0.022, 0.006, codeAccentB);
+      addLocalBox(buckets.matte, x, z, rotY, -0.02, height + 0.27, -0.145, 0.16, 0.022, 0.006, chartAccentA);
+      addLocalBox(buckets.matte, x, z, rotY, 0.06, height + 0.225, -0.145, 0.2, 0.022, 0.006, codeAccentA);
+    } else if (variantMeta.screenTheme === 'charts' || variantMeta.screenTheme === 'dashboard') {
+      // Dashboard header + bar chart columns
+      addLocalBox(buckets.matte, x, z, rotY, 0, height + 0.375, -0.145, 0.44, 0.032, 0.006, codeBg);
+      addLocalBox(buckets.matte, x, z, rotY, -0.14, height + 0.245, -0.145, 0.06, 0.09, 0.006, codeAccentA);
+      addLocalBox(buckets.matte, x, z, rotY, -0.05, height + 0.265, -0.145, 0.06, 0.13, 0.006, codeAccentB);
+      addLocalBox(buckets.matte, x, z, rotY, 0.04, height + 0.285, -0.145, 0.06, 0.17, 0.006, chartAccentA);
+      addLocalBox(buckets.matte, x, z, rotY, 0.14, height + 0.255, -0.145, 0.08, 0.11, 0.006, OFFICE_PALETTE.burntOrangeLight);
+    } else if (variantMeta.screenTheme === 'design') {
+      // Artboard canvas + palette swatches
+      addLocalBox(buckets.matte, x, z, rotY, -0.04, height + 0.295, -0.145, 0.28, 0.19, 0.006, '#e5e7eb');
+      addLocalBox(buckets.matte, x, z, rotY, -0.05, height + 0.305, -0.141, 0.12, 0.11, 0.005, OFFICE_PALETTE.burntOrange);
+      addLocalBox(buckets.matte, x, z, rotY, 0.18, height + 0.34, -0.145, 0.07, 0.05, 0.006, codeAccentA);
+      addLocalBox(buckets.matte, x, z, rotY, 0.18, height + 0.26, -0.145, 0.07, 0.05, 0.006, chartAccentA);
+    } else {
+      // Clean document / executive layout
+      addLocalBox(buckets.matte, x, z, rotY, -0.08, height + 0.355, -0.145, 0.24, 0.03, 0.006, '#dce6f2');
+      addLocalBox(buckets.matte, x, z, rotY, -0.02, height + 0.305, -0.145, 0.36, 0.02, 0.006, dashAccent);
+      addLocalBox(buckets.matte, x, z, rotY, -0.05, height + 0.26, -0.145, 0.3, 0.02, 0.006, codeBg);
+      addLocalBox(buckets.matte, x, z, rotY, 0.15, height + 0.225, -0.145, 0.1, 0.036, 0.006, codeAccentB);
+    }
+
+    // Mechanical keyboard body + keycap clusters + spacebar + orange Esc/Enter accents
+    addLocalBox(buckets.metal, x, z, rotY, -0.05, height + 0.017, 0.1, 0.37, 0.02, 0.135, '#2b3038');
+    addLocalBox(buckets.matte, x, z, rotY, -0.06, height + 0.029, 0.085, 0.28, 0.01, 0.075, '#e5e2dc');
+    addLocalBox(buckets.matte, x, z, rotY, -0.06, height + 0.029, 0.142, 0.14, 0.01, 0.022, '#d5d1c8');
+    // Orange Esc key & Enter accent
+    addLocalBox(buckets.matte, x, z, rotY, -0.205, height + 0.03, 0.058, 0.026, 0.012, 0.024, OFFICE_PALETTE.burntOrange);
+    addLocalBox(buckets.matte, x, z, rotY, 0.095, height + 0.03, 0.1, 0.038, 0.012, 0.026, OFFICE_PALETTE.burntOrange);
+    // Sculpted voxel mouse + scroll wheel accent
+    addLocalBox(buckets.metal, x, z, rotY, 0.235, height + 0.019, 0.105, 0.066, 0.024, 0.102, OFFICE_PALETTE.metalDark);
+    addLocalBox(buckets.matte, x, z, rotY, 0.235, height + 0.032, 0.082, 0.014, 0.008, 0.024, OFFICE_PALETTE.metalSilver);
   } else if (hasLaptop) {
     const offsets =
       laptopOffsets && laptopOffsets.length > 0
@@ -543,48 +631,14 @@ function buildDeskVoxels(desk: DeskUnit, buckets: VoxelBuckets) {
       const lyaw = rotY + off.facingYaw;
       const wx = x + off.x;
       const wz = z + off.z;
-      // Laptop keyboard base
-      addLocalBox(
-        buckets.metal,
-        wx,
-        wz,
-        lyaw,
-        0,
-        height + 0.016,
-        0,
-        0.38,
-        0.03,
-        0.26,
-        OFFICE_PALETTE.laptopBody,
-      );
+      // Laptop keyboard base + metallic hinge + keycap cluster
+      addLocalBox(buckets.metal, wx, wz, lyaw, 0, height + 0.016, 0, 0.38, 0.03, 0.26, OFFICE_PALETTE.laptopBody);
+      addLocalBox(buckets.matte, wx, wz, lyaw, 0, height + 0.033, 0.01, 0.31, 0.008, 0.14, '#242930');
+      addLocalBox(buckets.metal, wx, wz, lyaw, 0, height + 0.032, -0.115, 0.28, 0.018, 0.024, OFFICE_PALETTE.metalSilver);
       // Laptop lid frame
-      addLocalBox(
-        buckets.metal,
-        wx,
-        wz,
-        lyaw,
-        0,
-        height + 0.14,
-        -0.12,
-        0.38,
-        0.23,
-        0.028,
-        OFFICE_PALETTE.laptopBody,
-      );
+      addLocalBox(buckets.metal, wx, wz, lyaw, 0, height + 0.14, -0.12, 0.38, 0.23, 0.028, OFFICE_PALETTE.laptopBody);
       // Screen surface
-      addLocalBox(
-        buckets.screens,
-        wx,
-        wz,
-        lyaw,
-        0,
-        height + 0.14,
-        -0.102,
-        0.33,
-        0.185,
-        0.012,
-        OFFICE_PALETTE.laptopScreen,
-      );
+      addLocalBox(buckets.screens, wx, wz, lyaw, 0, height + 0.14, -0.102, 0.33, 0.185, 0.012, OFFICE_PALETTE.laptopScreen);
     }
   }
 }
@@ -729,19 +783,59 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
         scale: [0.045, 0.045, 0.18],
         color: '#d4dade',
       });
-      // Voxel Espresso Coffee Machine positioned dynamically from OFFICE_MAP_DATA interactables
+      // Upgraded Corporate Cozy Espresso Coffee Machine (brushed metal body, dual spouts, drip tray, top cup warmer)
       const cmAnchor = OFFICE_MAP_DATA.interactables.find((i) => i.kind === 'coffee-machine');
       const cmX = cmAnchor ? cmAnchor.x : x + width / 2 - 0.85;
+      // Main dark slate espresso housing + brushed silver front fascia
       buckets.metal.push({
-        pos: [cmX, 1.11, z - 0.04],
-        scale: [0.42, 0.4, 0.34],
+        pos: [cmX, 1.12, z - 0.05],
+        scale: [0.46, 0.42, 0.34],
         color: OFFICE_PALETTE.metalDark,
       });
       buckets.metal.push({
-        pos: [cmX, 1.22, z + 0.14],
-        scale: [0.3, 0.12, 0.035],
+        pos: [cmX, 1.24, z + 0.125],
+        scale: [0.42, 0.14, 0.03],
         color: OFFICE_PALETTE.metalSilver,
       });
+      // Dual espresso brew spouts
+      buckets.metal.push({
+        pos: [cmX - 0.07, 1.13, z + 0.11],
+        scale: [0.045, 0.07, 0.045],
+        color: OFFICE_PALETTE.matteBlack,
+      });
+      buckets.metal.push({
+        pos: [cmX + 0.07, 1.13, z + 0.11],
+        scale: [0.045, 0.07, 0.045],
+        color: OFFICE_PALETTE.matteBlack,
+      });
+      // Stainless drip tray at counter surface
+      buckets.metal.push({
+        pos: [cmX, 0.93, z + 0.12],
+        scale: [0.42, 0.036, 0.14],
+        color: OFFICE_PALETTE.metalSilver,
+      });
+      // Top cup warmer guard rail + stacked ceramic mugs
+      buckets.metal.push({
+        pos: [cmX, 1.35, z - 0.05],
+        scale: [0.42, 0.025, 0.3],
+        color: OFFICE_PALETTE.metalSilver,
+      });
+      buckets.matte.push({
+        pos: [cmX - 0.1, 1.39, z - 0.04],
+        scale: [0.08, 0.08, 0.08],
+        color: '#f6f4ef',
+      });
+      buckets.matte.push({
+        pos: [cmX + 0.02, 1.39, z - 0.05],
+        scale: [0.08, 0.08, 0.08],
+        color: OFFICE_PALETTE.burntOrangeLight,
+      });
+      buckets.matte.push({
+        pos: [cmX + 0.12, 1.39, z - 0.04],
+        scale: [0.08, 0.08, 0.08],
+        color: '#f6f4ef',
+      });
+      // Waiting mug beside machine
       buckets.matte.push({
         pos: [cmX + 0.34, 0.98, z + 0.1],
         scale: [0.09, 0.11, 0.09],
@@ -753,14 +847,19 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
         scale: [width, 0.62, 0.4],
         color: OFFICE_PALETTE.burntOrange,
       });
-      // Subtle cabinet door divider seams
+      // Top highlight cornice & subtle cabinet door divider seams
+      buckets.matte.push({
+        pos: [x, 2.24, z - 0.11],
+        scale: [width + 0.02, 0.035, 0.42],
+        color: OFFICE_PALETTE.burntOrangeMid,
+      });
       const doorCount = 6;
       for (let i = 1; i < doorCount; i++) {
         const dx = -width / 2 + (width * i) / doorCount;
         buckets.matte.push({
           pos: [x + dx, 1.92, z + 0.095],
           scale: [0.018, 0.6, 0.015],
-          color: '#b85624',
+          color: OFFICE_PALETTE.burntOrangeDeep,
         });
       }
       // Subtle warm under-cabinet strip
@@ -1022,20 +1121,55 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
     }
 
     case 'printer': {
+      // Upgraded multi-scale A02 office multifunction printer: paper cassette, visible white stack, output catch tray, control panel
       buckets.matte.push({
-        pos: [x, 0.32, z],
-        scale: [width * 0.9, 0.64, depth * 0.9],
-        color: '#e5e7ea',
+        pos: [x, 0.3, z],
+        scale: [width * 0.9, 0.6, depth * 0.9],
+        color: '#e5e3de',
+      });
+      // Lower paper drawer seam + recessed dark pull
+      buckets.metal.push({
+        pos: [x, 0.2, z + depth * 0.455],
+        scale: [width * 0.66, 0.16, 0.018],
+        color: OFFICE_PALETTE.metalSilver,
       });
       buckets.metal.push({
-        pos: [x, 0.74, z],
+        pos: [x, 0.44, z + depth * 0.455],
+        scale: [width * 0.66, 0.16, 0.018],
+        color: OFFICE_PALETTE.metalSilver,
+      });
+      // Mid dark output bay + visible white printed paper stack
+      buckets.metal.push({
+        pos: [x, 0.7, z],
         scale: [width * 0.94, 0.2, depth * 0.92],
         color: OFFICE_PALETTE.metalDark,
       });
       buckets.matte.push({
-        pos: [x, 0.89, z],
+        pos: [x - 0.06, 0.65, z + depth * 0.18],
+        scale: [width * 0.44, 0.036, depth * 0.48],
+        color: '#faf9f5',
+      });
+      // Scanner flatbed lid + top ADF document feeder
+      buckets.matte.push({
+        pos: [x, 0.86, z],
         scale: [width * 0.92, 0.09, depth * 0.9],
         color: OFFICE_PALETTE.wallWarmWhite,
+      });
+      buckets.matte.push({
+        pos: [x - 0.04, 0.935, z - 0.06],
+        scale: [width * 0.68, 0.055, depth * 0.56],
+        color: '#d9d6cf',
+      });
+      // Front-right dark control panel console with micro buttons
+      buckets.metal.push({
+        pos: [x + width * 0.24, 0.89, z + depth * 0.44],
+        scale: [0.28, 0.09, 0.09],
+        color: OFFICE_PALETTE.matteBlack,
+      });
+      buckets.screens.push({
+        pos: [x + width * 0.21, 0.905, z + depth * 0.488],
+        scale: [0.14, 0.048, 0.012],
+        color: CORPORATE_COZY_PALETTE.screens.codeAccentA,
       });
       break;
     }
@@ -1129,9 +1263,13 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
       addLocalBox(buckets.matte, x, z, rotationY, 0, boardY, 0, boardW - 0.16, boardH, 0.065, '#f8fafc');
       // Marker tray
       addLocalBox(buckets.metal, x, z, rotationY, 0, boardY - boardH / 2 - 0.02, 0.055, boardW - 0.3, 0.035, 0.08, OFFICE_PALETTE.metalSilver);
-      // 3 Kanban column header strips + colorful instanced sticky notes (both faces readable!)
-      const colColors = ['#f59e0b', '#3b82f6', '#10b981'];
-      const noteColors = ['#fde047', '#fdba74', '#93c5fd', '#86efac', '#fda4af', '#c4b5fd'];
+      // 3 Kanban column header strips + Corporate Cozy harmonized sticky notes (both faces readable!)
+      const colColors = [
+        OFFICE_PALETTE.burntOrange,
+        CORPORATE_COZY_PALETTE.screens.codeAccentA,
+        CORPORATE_COZY_PALETTE.botanical.baseLeaf,
+      ];
+      const noteColors = CORPORATE_COZY_PALETTE.stickyNotes;
       for (let colIdx = 0; colIdx < 3; colIdx += 1) {
         const cx = (colIdx - 1) * ((boardW - 0.42) / 3);
         addLocalBox(buckets.matte, x, z, rotationY, cx, boardY + 0.36, 0.038, 0.42, 0.075, 0.012, colColors[colIdx]);
@@ -1147,35 +1285,46 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
           }
         }
       }
+      // Micro dry-erase markers on tray
+      addLocalBox(buckets.matte, x, z, rotationY, -0.22, boardY - boardH / 2 + 0.01, 0.06, 0.13, 0.022, 0.022, OFFICE_PALETTE.burntOrange);
+      addLocalBox(buckets.matte, x, z, rotationY, -0.02, boardY - boardH / 2 + 0.01, 0.06, 0.13, 0.022, 0.022, OFFICE_PALETTE.metalDark);
       break;
     }
 
     case 'bookshelf': {
-      // Multi-color voxel bookshelf (all shelves & books instanced)
+      // Multi-color Corporate Cozy voxel bookshelf (layered warm oak + harmonized books + small decor stacks)
       const shelfW = Math.max(width, depth);
       const shelfD = Math.min(width, depth);
       const shelfH = height;
       // Outer oak casing (sides, top, bottom, back)
       addLocalBox(buckets.wood, x, z, rotationY, -shelfW / 2 + 0.035, shelfH / 2, 0, 0.07, shelfH, shelfD, OFFICE_PALETTE.woodOakDark);
       addLocalBox(buckets.wood, x, z, rotationY, shelfW / 2 - 0.035, shelfH / 2, 0, 0.07, shelfH, shelfD, OFFICE_PALETTE.woodOakDark);
-      addLocalBox(buckets.wood, x, z, rotationY, 0, shelfH - 0.035, 0, shelfW, 0.07, shelfD, OFFICE_PALETTE.woodOak);
+      addLocalBox(buckets.wood, x, z, rotationY, 0, shelfH - 0.035, 0, shelfW, 0.07, shelfD, OFFICE_PALETTE.woodOakLight);
       addLocalBox(buckets.wood, x, z, rotationY, 0, 0.045, 0, shelfW, 0.09, shelfD, OFFICE_PALETTE.woodOakDark);
-      addLocalBox(buckets.wood, x, z, rotationY, 0, shelfH / 2, -shelfD / 2 + 0.025, shelfW - 0.06, shelfH - 0.06, 0.04, '#b89b72');
+      addLocalBox(buckets.wood, x, z, rotationY, 0, shelfH / 2, -shelfD / 2 + 0.025, shelfW - 0.06, shelfH - 0.06, 0.04, OFFICE_PALETTE.woodOakGrain);
 
-      const bookPalette = ['#2563eb', '#dc2626', '#0d9488', '#d97706', '#4f46e5', '#16a34a', '#475569', '#e11d48'];
+      const bookPalette = CORPORATE_COZY_PALETTE.books;
       const levels = 4;
       for (let lvl = 0; lvl < levels; lvl += 1) {
         const sy = 0.09 + ((shelfH - 0.2) / levels) * lvl;
         if (lvl > 0) {
           addLocalBox(buckets.wood, x, z, rotationY, 0, sy, 0, shelfW - 0.12, 0.045, shelfD - 0.05, OFFICE_PALETTE.woodOak);
         }
-        const slots = Math.max(4, Math.floor((shelfW - 0.28) / 0.14));
+        const slots = Math.max(4, Math.floor((shelfW - 0.28) / 0.13));
         for (let b = 0; b < slots; b += 1) {
-          if ((lvl * 5 + b) % 5 === 4) continue;
           const bx = -shelfW / 2 + 0.16 + b * ((shelfW - 0.32) / Math.max(1, slots - 1));
-          const bh = 0.22 + ((lvl + b * 3) % 3) * 0.045;
+          if ((lvl * 5 + b) % 5 === 4) {
+            // Horizontal stacked books or small ceramic accent in empty gap
+            if (b % 2 === 0) {
+              addLocalBox(buckets.matte, x, z, rotationY, bx, sy + 0.042, 0.03, 0.13, 0.034, shelfD - 0.2, bookPalette[(lvl + b) % bookPalette.length]);
+              addLocalBox(buckets.matte, x, z, rotationY, bx, sy + 0.076, 0.03, 0.11, 0.032, shelfD - 0.22, OFFICE_PALETTE.wallWarmWhite);
+            }
+            continue;
+          }
+          const bh = 0.2 + ((lvl * 2 + b * 3) % 4) * 0.038;
+          const bw = 0.065 + ((lvl + b) % 3) * 0.012;
           const bCol = bookPalette[(lvl * 7 + b) % bookPalette.length];
-          addLocalBox(buckets.matte, x, z, rotationY, bx, sy + 0.025 + bh / 2, 0.04, 0.085, bh, shelfD - 0.16, bCol);
+          addLocalBox(buckets.matte, x, z, rotationY, bx, sy + 0.025 + bh / 2, 0.04, bw, bh, shelfD - 0.16, bCol);
         }
       }
       break;
@@ -1237,60 +1386,63 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
     }
 
     case 'plant-tall': {
+      // Multi-shade Corporate Cozy indoor plant with varied pot finish, soil, branched stem, and layered foliage
+      const styleHash = hashStringDeterministic(prop.id);
+      const potColors = [
+        OFFICE_PALETTE.plantPot,
+        OFFICE_PALETTE.plantPotTerracotta,
+        OFFICE_PALETTE.plantPotSlate,
+      ];
+      const potCol = potColors[styleHash % potColors.length];
       const potH = 0.38;
       const potW = 0.38;
-      buckets.matte.push({
-        pos: [x, potH / 2, z],
-        scale: [potW, potH, potW],
-        color: OFFICE_PALETTE.plantPot,
-      });
-      buckets.matte.push({
-        pos: [x, potH + 0.018, z],
-        scale: [potW - 0.08, 0.036, potW - 0.08],
-        color: OFFICE_PALETTE.plantSoil,
-      });
-      buckets.wood.push({
-        pos: [x, potH + 0.26, z],
-        scale: [0.08, 0.52, 0.08],
-        color: '#6e5239',
-      });
+      // Stepped planter pot + rim + soil bed
+      buckets.matte.push({ pos: [x, potH * 0.45, z], scale: [potW * 0.9, potH * 0.9, potW * 0.9], color: potCol });
+      buckets.matte.push({ pos: [x, potH - 0.03, z], scale: [potW, 0.065, potW], color: potCol });
+      buckets.matte.push({ pos: [x, potH + 0.015, z], scale: [potW - 0.08, 0.03, potW - 0.08], color: OFFICE_PALETTE.plantSoil });
+      // Multi-branch woody trunk
+      buckets.wood.push({ pos: [x, potH + 0.26, z], scale: [0.075, 0.52, 0.075], color: '#6b4f38' });
+      buckets.wood.push({ pos: [x + 0.09, potH + 0.46, z - 0.06], scale: [0.045, 0.24, 0.045], color: '#7a5a40' });
+      buckets.wood.push({ pos: [x - 0.08, potH + 0.42, z + 0.07], scale: [0.045, 0.2, 0.045], color: '#7a5a40' });
+
       const leafY = potH + 0.52;
-      buckets.matte.push({
-        pos: [x, leafY + 0.14, z],
-        scale: [0.48, 0.42, 0.48],
-        color: OFFICE_PALETTE.leafDark,
-      });
-      buckets.matte.push({
-        pos: [x + 0.12, leafY + 0.3, z - 0.1],
-        scale: [0.36, 0.32, 0.36],
-        color: OFFICE_PALETTE.leafMid,
-      });
-      buckets.matte.push({
-        pos: [x - 0.12, leafY + 0.24, z + 0.1],
-        scale: [0.32, 0.28, 0.32],
-        color: OFFICE_PALETTE.leafLight,
-      });
+      const variantType = styleHash % 3;
+      if (variantType === 0) {
+        // Layered fiddle-leaf cluster (4 harmonized botanical greens in foliage sway bucket)
+        buckets.foliage.push({ pos: [x, leafY + 0.14, z], scale: [0.46, 0.36, 0.46], color: OFFICE_PALETTE.leafDark });
+        buckets.foliage.push({ pos: [x + 0.15, leafY + 0.28, z - 0.11], scale: [0.34, 0.28, 0.34], color: OFFICE_PALETTE.leafMid });
+        buckets.foliage.push({ pos: [x - 0.14, leafY + 0.24, z + 0.12], scale: [0.32, 0.26, 0.32], color: OFFICE_PALETTE.leafLight });
+        buckets.foliage.push({ pos: [x + 0.03, leafY + 0.44, z + 0.02], scale: [0.24, 0.2, 0.24], color: OFFICE_PALETTE.leafHighlight });
+      } else if (variantType === 1) {
+        // Broad monstera-style stepped fronds
+        buckets.foliage.push({ pos: [x, leafY + 0.1, z], scale: [0.52, 0.26, 0.52], color: OFFICE_PALETTE.leafDark });
+        buckets.foliage.push({ pos: [x + 0.18, leafY + 0.24, z + 0.08], scale: [0.32, 0.18, 0.26], rotY: 0.4, color: OFFICE_PALETTE.leafMid });
+        buckets.foliage.push({ pos: [x - 0.18, leafY + 0.28, z - 0.09], scale: [0.3, 0.18, 0.28], rotY: -0.35, color: OFFICE_PALETTE.leafLight });
+        buckets.foliage.push({ pos: [x, leafY + 0.38, z + 0.04], scale: [0.28, 0.2, 0.28], rotY: 0.2, color: OFFICE_PALETTE.leafHighlight });
+      } else {
+        // Tall sculpted snake-leaf blades
+        buckets.foliage.push({ pos: [x, leafY + 0.16, z], scale: [0.38, 0.44, 0.38], color: OFFICE_PALETTE.leafDark });
+        buckets.foliage.push({ pos: [x + 0.11, leafY + 0.32, z - 0.08], scale: [0.22, 0.36, 0.22], color: OFFICE_PALETTE.leafMid });
+        buckets.foliage.push({ pos: [x - 0.11, leafY + 0.26, z + 0.09], scale: [0.24, 0.32, 0.24], color: OFFICE_PALETTE.leafLight });
+        buckets.foliage.push({ pos: [x + 0.04, leafY + 0.48, z - 0.02], scale: [0.16, 0.24, 0.16], color: OFFICE_PALETTE.leafHighlight });
+      }
       break;
     }
 
     case 'plant-small': {
+      const styleHash = hashStringDeterministic(prop.id);
+      const potColors = [
+        OFFICE_PALETTE.plantPotTerracotta,
+        OFFICE_PALETTE.plantPot,
+        OFFICE_PALETTE.plantPotSlate,
+      ];
       const potH = 0.3;
       const potW = 0.34;
-      buckets.matte.push({
-        pos: [x, potH / 2, z],
-        scale: [potW, potH, potW],
-        color: '#d9c5b2',
-      });
-      buckets.matte.push({
-        pos: [x, potH + 0.16, z],
-        scale: [0.44, 0.3, 0.44],
-        color: OFFICE_PALETTE.leafMid,
-      });
-      buckets.matte.push({
-        pos: [x + 0.08, potH + 0.28, z - 0.06],
-        scale: [0.28, 0.22, 0.28],
-        color: OFFICE_PALETTE.leafLight,
-      });
+      buckets.matte.push({ pos: [x, potH / 2, z], scale: [potW, potH, potW], color: potColors[styleHash % potColors.length] });
+      buckets.matte.push({ pos: [x, potH + 0.012, z], scale: [potW - 0.06, 0.024, potW - 0.06], color: OFFICE_PALETTE.plantSoil });
+      buckets.foliage.push({ pos: [x, potH + 0.15, z], scale: [0.42, 0.26, 0.42], color: OFFICE_PALETTE.leafDark });
+      buckets.foliage.push({ pos: [x + 0.08, potH + 0.26, z - 0.06], scale: [0.28, 0.2, 0.28], color: OFFICE_PALETTE.leafMid });
+      buckets.foliage.push({ pos: [x - 0.07, potH + 0.3, z + 0.05], scale: [0.2, 0.16, 0.2], color: OFFICE_PALETTE.leafHighlight });
       break;
     }
 
@@ -1363,6 +1515,398 @@ function AnimatedWallFan({ prop }: { prop: PropItem }) {
   );
 }
 
+/**
+ * Corporate Cozy Voxel Wall Clock mounted cleanly on the East face of part-a04-east-south
+ * facing +X into the Central Spine & A02/A06 (x=-5.855, y=1.95, z=2.0).
+ * Updates real-time hands via local Three.js refs throttled to 1Hz (zero Zustand updates, zero allocations).
+ */
+function VoxelWallClock() {
+  const hourRef = useRef<THREE.Group>(null);
+  const minuteRef = useRef<THREE.Group>(null);
+  const secondRef = useRef<THREE.Group>(null);
+  const lastSecRef = useRef(-1);
+
+  useFrame(() => {
+    const now = new Date();
+    const sec = now.getSeconds();
+    if (sec === lastSecRef.current) return;
+    lastSecRef.current = sec;
+
+    const min = now.getMinutes() + sec / 60;
+    const hr = (now.getHours() % 12) + min / 60;
+
+    if (hourRef.current) hourRef.current.rotation.z = -(hr / 12) * Math.PI * 2;
+    if (minuteRef.current) minuteRef.current.rotation.z = -(min / 60) * Math.PI * 2;
+    if (secondRef.current) secondRef.current.rotation.z = -(sec / 60) * Math.PI * 2;
+  });
+
+  return (
+    <group name="voxel-wall-clock" position={[-5.855, 1.95, 2.0]} rotation={[0, Math.PI / 2, 0]}>
+      {/* Warm oak outer frame + slate metal inner bezel */}
+      <mesh geometry={UNIT_BOX_GEO} scale={[0.48, 0.48, 0.05]} castShadow>
+        <meshStandardMaterial color={OFFICE_PALETTE.woodOakDark} roughness={0.62} metalness={0.05} />
+      </mesh>
+      <mesh geometry={UNIT_BOX_GEO} position={[0, 0, 0.014]} scale={[0.42, 0.42, 0.036]}>
+        <meshStandardMaterial color={OFFICE_PALETTE.metalDark} roughness={0.42} metalness={0.45} />
+      </mesh>
+      {/* Off-white clock face */}
+      <mesh geometry={UNIT_BOX_GEO} position={[0, 0, 0.026]} scale={[0.37, 0.37, 0.02]}>
+        <meshStandardMaterial color={OFFICE_PALETTE.wallWarmWhite} roughness={0.82} />
+      </mesh>
+      {/* 12 / 3 / 6 / 9 cardinal hour markers */}
+      <mesh geometry={UNIT_BOX_GEO} position={[0, 0.145, 0.04]} scale={[0.024, 0.045, 0.01]}>
+        <meshStandardMaterial color={OFFICE_PALETTE.burntOrange} roughness={0.5} />
+      </mesh>
+      <mesh geometry={UNIT_BOX_GEO} position={[0.145, 0, 0.04]} scale={[0.045, 0.022, 0.01]}>
+        <meshStandardMaterial color={OFFICE_PALETTE.metalDark} roughness={0.5} />
+      </mesh>
+      <mesh geometry={UNIT_BOX_GEO} position={[0, -0.145, 0.04]} scale={[0.022, 0.045, 0.01]}>
+        <meshStandardMaterial color={OFFICE_PALETTE.metalDark} roughness={0.5} />
+      </mesh>
+      <mesh geometry={UNIT_BOX_GEO} position={[-0.145, 0, 0.04]} scale={[0.045, 0.022, 0.01]}>
+        <meshStandardMaterial color={OFFICE_PALETTE.metalDark} roughness={0.5} />
+      </mesh>
+      {/* Hour hand */}
+      <group ref={hourRef} position={[0, 0, 0.045]}>
+        <mesh geometry={UNIT_BOX_GEO} position={[0, 0.048, 0]} scale={[0.024, 0.11, 0.01]}>
+          <meshStandardMaterial color={OFFICE_PALETTE.matteBlack} roughness={0.4} />
+        </mesh>
+      </group>
+      {/* Minute hand */}
+      <group ref={minuteRef} position={[0, 0, 0.05]}>
+        <mesh geometry={UNIT_BOX_GEO} position={[0, 0.072, 0]} scale={[0.018, 0.155, 0.01]}>
+          <meshStandardMaterial color={OFFICE_PALETTE.metalDark} roughness={0.4} />
+        </mesh>
+      </group>
+      {/* Burnt-orange second hand */}
+      <group ref={secondRef} position={[0, 0, 0.055]}>
+        <mesh geometry={UNIT_BOX_GEO} position={[0, 0.068, 0]} scale={[0.01, 0.16, 0.008]}>
+          <meshStandardMaterial color={OFFICE_PALETTE.burntOrange} roughness={0.4} />
+        </mesh>
+      </group>
+      {/* Center pin cap */}
+      <mesh geometry={UNIT_BOX_GEO} position={[0, 0, 0.06]} scale={[0.032, 0.032, 0.016]}>
+        <meshStandardMaterial color={OFFICE_PALETTE.burntOrange} roughness={0.35} metalness={0.3} />
+      </mesh>
+    </group>
+  );
+}
+
+/**
+ * Lightweight instanced foliage group that applies a subtle indoor AC breeze sway
+ * when GraphicsQuality >= medium (disabled on low, zero per-frame allocations).
+ */
+function PlantFoliageSwayGroup({ boxes }: { boxes: VoxelBoxSpec[] }) {
+  const graphicsQuality = useEconomyStore((s) => s.graphicsQuality);
+  const groupRef = useRef<THREE.Group>(null);
+  const swayScaleRef = useRef(1);
+  swayScaleRef.current = getAmbientAnimationScale(graphicsQuality, 'plant_sway');
+
+  useFrame(({ clock }) => {
+    const g = groupRef.current;
+    if (!g) return;
+    const scale = swayScaleRef.current;
+    if (scale <= 0) {
+      if (g.position.x !== 0 || g.position.z !== 0) {
+        g.position.set(0, 0, 0);
+      }
+      return;
+    }
+    const t = clock.getElapsedTime();
+    g.position.x = Math.sin(t * 1.15) * 0.009 * scale;
+    g.position.z = Math.cos(t * 0.85) * 0.007 * scale;
+  });
+
+  return (
+    <group ref={groupRef} name="plant-foliage-sway">
+      <VoxelInstancedGroup boxes={boxes} roughness={0.82} metalness={0.02} />
+    </group>
+  );
+}
+
+/**
+ * Renders the 6 deterministic Corporate Cozy desk variants across all 50 A02 workstations
+ * in 3 batched InstancedMesh draw calls (standard props + micro details + warm mini lamps).
+ * Strictly obeys My Desk 8-slot ownership, interactive desk lamps, laptop/coffee snap-slots,
+ * GraphicsQuality decorative detail ratio, and camera-aware LOD micro-detail visibility.
+ */
+function DefaultDeskVariantsLayer() {
+  const deskLayouts = useEconomyStore((s) => s.world.deskLayouts);
+  const graphicsQuality = useEconomyStore((s) => s.graphicsQuality);
+  const snapSlotStates = useGameStore((s) => s.snapSlotStates);
+  const lightingMode = useGameStore((s) => s.lightingMode);
+
+  const microGroupRef = useRef<THREE.Group>(null);
+  const qualityRef = useRef(graphicsQuality);
+  qualityRef.current = graphicsQuality;
+
+  // Precompute static proximity lookup for desk lamps & snap-slots relative to each A02 desk
+  const deskHardwareFlags = useMemo(() => {
+    const flags = new Map<
+      string,
+      { hasDeskLamp: boolean; centerSlotIds: string[]; rightSlotIds: string[] }
+    >();
+
+    for (const desk of OFFICE_MAP_DATA.desks) {
+      if (desk.isExecutive) continue;
+      const rotY = desk.rotationY ?? 0;
+      const cos = Math.cos(-rotY);
+      const sin = Math.sin(-rotY);
+
+      let hasDeskLamp = false;
+      for (const lamp of OFFICE_MAP_DATA.deskLamps) {
+        if (Math.hypot(lamp.x - desk.x, lamp.z - desk.z) < 0.72) {
+          hasDeskLamp = true;
+          break;
+        }
+      }
+
+      const centerSlotIds: string[] = [];
+      const rightSlotIds: string[] = [];
+      for (const slot of OFFICE_MAP_DATA.snapSlots) {
+        const dx = slot.position.x - desk.x;
+        const dz = slot.position.z - desk.z;
+        if (Math.hypot(dx, dz) > 0.78) continue;
+        // Project slot into desk local X space
+        const localX = dx * cos + dz * sin;
+        if (localX > 0.2) {
+          rightSlotIds.push(slot.slotId);
+        } else {
+          centerSlotIds.push(slot.slotId);
+        }
+      }
+
+      flags.set(desk.id, { hasDeskLamp, centerSlotIds, rightSlotIds });
+    }
+    return flags;
+  }, []);
+
+  const { standardBoxes, microBoxes, emissiveBoxes } = useMemo(() => {
+    const std: VoxelBoxSpec[] = [];
+    const micro: VoxelBoxSpec[] = [];
+    const emis: VoxelBoxSpec[] = [];
+    const topY = 0.75;
+
+    for (const desk of OFFICE_MAP_DATA.desks) {
+      if (desk.isExecutive) continue;
+      const rotY = desk.rotationY ?? 0;
+      const hw = deskHardwareFlags.get(desk.id);
+      const hasCenterSnapSlotItem = Boolean(
+        hw?.centerSlotIds.some((id) => snapSlotStates[id]?.currentItem != null),
+      );
+      const hasRightSnapSlotItem = Boolean(
+        hw?.rightSlotIds.some((id) => snapSlotStates[id]?.currentItem != null),
+      );
+
+      const variant = getDeskVariantForId(desk.id);
+      const conflictCtx: DeskConflictContext = {
+        deskLayout: deskLayouts[desk.id] ?? null,
+        hasDeskLamp: hw?.hasDeskLamp ?? false,
+        hasCenterSnapSlotItem,
+        hasRightSnapSlotItem,
+      };
+
+      // 1. Flat soft voxel desk mat (always shown on standard desks unless center laptop occupies it)
+      const matSpecs = getDeskMatSpecForVariant(variant, hasCenterSnapSlotItem);
+      for (const m of matSpecs) {
+        addLocalBox(
+          std,
+          desk.x,
+          desk.z,
+          rotY,
+          m.pos[0],
+          topY + m.pos[1],
+          m.pos[2],
+          m.scale[0],
+          m.scale[1],
+          m.scale[2],
+          m.color,
+        );
+      }
+
+      // 2. Deterministic variant props filtered by My Desk / Lamp / SnapSlot & GraphicsQuality ratio
+      const visiblePieces = resolveVisibleDefaultDeskProps(desk.id, conflictCtx);
+      for (const piece of visiblePieces) {
+        const pieceId = `${desk.id}:${piece.pieceKey}`;
+        const category = piece.detailTier === 'micro' ? 'micro_detail' : 'decorative_prop';
+        if (!shouldRenderVisualObject(pieceId, category, graphicsQuality, 'near')) {
+          continue;
+        }
+        const targetBucket = piece.detailTier === 'micro' ? micro : std;
+        for (const box of piece.boxes) {
+          const cos = Math.cos(rotY);
+          const sin = Math.sin(rotY);
+          const wx = desk.x + box.pos[0] * cos + box.pos[2] * sin;
+          const wz = desk.z - box.pos[0] * sin + box.pos[2] * cos;
+          targetBucket.push({
+            pos: [wx, topY + box.pos[1], wz],
+            scale: [box.scale[0], box.scale[1], box.scale[2]],
+            rotY: rotY + (box.rotY ?? 0),
+            color: box.color,
+          });
+        }
+        if (piece.emissiveBoxes) {
+          for (const ebox of piece.emissiveBoxes) {
+            const cos = Math.cos(rotY);
+            const sin = Math.sin(rotY);
+            const wx = desk.x + ebox.pos[0] * cos + ebox.pos[2] * sin;
+            const wz = desk.z - ebox.pos[0] * sin + ebox.pos[2] * cos;
+            emis.push({
+              pos: [wx, topY + ebox.pos[1], wz],
+              scale: [ebox.scale[0], ebox.scale[1], ebox.scale[2]],
+              rotY: rotY + (ebox.rotY ?? 0),
+              color: ebox.color,
+            });
+          }
+        }
+      }
+    }
+
+    return { standardBoxes: std, microBoxes: micro, emissiveBoxes: emis };
+  }, [deskLayouts, graphicsQuality, snapSlotStates, deskHardwareFlags]);
+
+  // Dynamically toggle Level D micro-details based on live camera LOD tier (zero React re-renders!)
+  useFrame(() => {
+    const g = microGroupRef.current;
+    if (!g) return;
+    g.visible = areMicroDetailsVisible(qualityRef.current, cameraRuntime.lodTier);
+  });
+
+  return (
+    <group name="default-desk-variants-layer">
+      <VoxelInstancedGroup boxes={standardBoxes} roughness={0.76} metalness={0.08} />
+      <group ref={microGroupRef}>
+        <VoxelInstancedGroup
+          boxes={microBoxes}
+          roughness={0.62}
+          metalness={0.22}
+          castShadow={false}
+        />
+      </group>
+      <VoxelInstancedGroup
+        boxes={emissiveBoxes}
+        roughness={0.3}
+        metalness={0}
+        emissive="#ffdca0"
+        emissiveIntensity={lightingMode === 'overtime' ? 1.4 : 0.45}
+        castShadow={false}
+        receiveShadow={false}
+      />
+    </group>
+  );
+}
+
+interface ShadowPlacement {
+  x: number;
+  z: number;
+  sx: number;
+  sz: number;
+  rotY: number;
+}
+
+/**
+ * Single InstancedMesh rendering soft stylized contact shadows beneath desks, chairs,
+ * sofas, tables, cabinets, bookshelves, and plants (1 draw call total, zero leaks).
+ */
+function ContactShadowInstances() {
+  const graphicsQuality = useEconomyStore((s) => s.graphicsQuality);
+  const enabled = getGraphicsPreset(graphicsQuality).contactShadowsEnabled;
+  const meshRef = useRef<THREE.InstancedMesh>(null);
+  const shadowMat = useMemo(() => getSharedFurnitureShadowMaterial(), []);
+
+  const placements = useMemo<ShadowPlacement[]>(() => {
+    const list: ShadowPlacement[] = [];
+
+    // 1. All 51 desks
+    for (const d of OFFICE_MAP_DATA.desks) {
+      list.push({
+        x: d.x,
+        z: d.z,
+        sx: d.width * 1.18,
+        sz: d.depth * 1.24,
+        rotY: d.rotationY ?? 0,
+      });
+    }
+
+    // 2. All 81 rendered chairs
+    for (const c of OFFICE_MAP_DATA.chairs) {
+      if (!c.renderMesh) continue;
+      const isArm = c.kind === 'armchair';
+      list.push({
+        x: c.x,
+        z: c.z,
+        sx: isArm ? 0.92 : 0.64,
+        sz: isArm ? 0.9 : 0.64,
+        rotY: c.facingYaw,
+      });
+    }
+
+    // 3. Grounded furniture props (tables, sofas, cabinets, bookshelves, printer, fridge, plants)
+    for (const p of OFFICE_MAP_DATA.props) {
+      if (
+        p.kind === 'rug' ||
+        p.kind === 'welcome-mat' ||
+        p.kind === 'wall-fan' ||
+        p.kind === 'wall-display' ||
+        p.kind === 'wall-painting' ||
+        p.kind === 'announcement-board' ||
+        p.kind === 'meeting-projector'
+      ) {
+        continue;
+      }
+      const w = p.width ?? 0.5;
+      const d = p.depth ?? 0.5;
+      list.push({
+        x: p.x,
+        z: p.z,
+        sx: w * 1.16,
+        sz: d * 1.16,
+        rotY: p.rotationY ?? 0,
+      });
+    }
+
+    return list;
+  }, []);
+
+  useLayoutEffect(() => {
+    const mesh = meshRef.current;
+    if (!mesh || placements.length === 0) return;
+
+    for (let i = 0; i < placements.length; i++) {
+      const p = placements[i];
+      _shadowDummy.position.set(p.x, 0.022, p.z);
+      _shadowDummy.rotation.set(-Math.PI / 2, 0, p.rotY);
+      _shadowDummy.scale.set(p.sx, p.sz, 1);
+      _shadowDummy.updateMatrix();
+      mesh.setMatrixAt(i, _shadowDummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [placements]);
+
+  useEffect(() => {
+    const mesh = meshRef.current;
+    return () => {
+      if (mesh) {
+        mesh.dispose();
+      }
+    };
+  }, [placements.length]);
+
+  if (placements.length === 0) return null;
+
+  return (
+    <instancedMesh
+      ref={meshRef}
+      name="furniture-contact-shadows"
+      args={[UNIT_PLANE_GEO, shadowMat, placements.length]}
+      visible={enabled}
+      frustumCulled={false}
+      renderOrder={1}
+    />
+  );
+}
+
 export function OfficeEnvironment() {
   const { gl } = useThree();
   const lightingMode = useGameStore((s) => s.lightingMode);
@@ -1371,15 +1915,15 @@ export function OfficeEnvironment() {
 
   const textures = useMemo(() => {
     const carpet = createCarpetTileTexture(maxAniso);
-    // ShapeGeometry uses world-meter UVs, so repeat sets tiles-per-meter (~0.65 = ~0.77m tile grid)
-    carpet.repeat.set(0.65, 0.65);
+    // ShapeGeometry uses world-meter UVs, so repeat sets tiles-per-meter (~0.45 = crisp 4x4 corporate carpet tiles)
+    carpet.repeat.set(0.45, 0.45);
 
-    const stone = createStoneFloorTexture(maxAniso);
-    stone.repeat.set(4, 2.5);
+    const wood = createWoodFloorTexture(maxAniso);
+    wood.repeat.set(3.2, 2.4);
 
     return {
       carpet,
-      stone,
+      wood,
       windowView: createWindowBackdropTexture(),
     };
   }, [maxAniso]);
@@ -1387,7 +1931,7 @@ export function OfficeEnvironment() {
   useEffect(() => {
     return () => {
       textures.carpet.dispose();
-      textures.stone.dispose();
+      textures.wood.dispose();
       textures.windowView.dispose();
     };
   }, [textures]);
@@ -1420,6 +1964,7 @@ export function OfficeEnvironment() {
       metal: [],
       screens: [],
       emissive: [],
+      foliage: [],
       glass: [],
     };
 
@@ -1434,6 +1979,29 @@ export function OfficeEnvironment() {
     }
     for (const prop of OFFICE_MAP_DATA.props) {
       buildPropVoxels(prop, b);
+    }
+
+    // Subtle dark-oak floor threshold transition strips framing A04 Coffee Corner & A01 Reception warm wood floors
+    const zA04 = OFFICE_MAP_DATA.zones.find((z) => z.id === 'A04');
+    if (zA04) {
+      b.wood.push({
+        pos: [zA04.maxX - 0.04, 0.015, (zA04.minZ + zA04.maxZ) / 2],
+        scale: [0.09, 0.012, zA04.maxZ - zA04.minZ - 0.15],
+        color: OFFICE_PALETTE.woodOakDark,
+      });
+    }
+    const zA01 = OFFICE_MAP_DATA.zones.find((z) => z.id === 'A01');
+    if (zA01) {
+      b.wood.push({
+        pos: [zA01.minX + 0.04, 0.015, (zA01.minZ + zA01.maxZ) / 2 - 0.08],
+        scale: [0.09, 0.012, zA01.maxZ - zA01.minZ - 0.2],
+        color: OFFICE_PALETTE.woodOakDark,
+      });
+      b.wood.push({
+        pos: [(zA01.minX + zA01.maxX) / 2 - 0.08, 0.015, zA01.minZ + 0.04],
+        scale: [zA01.maxX - zA01.minX - 0.2, 0.012, 0.09],
+        color: OFFICE_PALETTE.woodOakDark,
+      });
     }
 
     return b;
@@ -1465,7 +2033,7 @@ export function OfficeEnvironment() {
         />
       </mesh>
 
-      {/* Main Geometric Grey Carpet Tile Floor (#626568, curved NW contour) */}
+      {/* Main Multi-Tone Corporate Cozy Gray Carpet Tile Floor (curved NW contour) */}
       <mesh
         geometry={floorGeo}
         rotation={[-Math.PI / 2, 0, 0]}
@@ -1480,7 +2048,7 @@ export function OfficeEnvironment() {
         />
       </mesh>
 
-      {/* A04 Coffee Corner / Pantry Smooth Pale Light-Stone Floor (#D8D8D3) */}
+      {/* A04 Coffee Corner / Pantry Warm Oak Wood Plank Floor */}
       {(() => {
         const zA04 = OFFICE_MAP_DATA.zones.find((z) => z.id === 'A04');
         if (!zA04) return null;
@@ -1494,9 +2062,9 @@ export function OfficeEnvironment() {
           >
             <planeGeometry args={[w, d]} />
             <meshStandardMaterial
-              map={textures.stone}
+              map={textures.wood}
               color="#ffffff"
-              roughness={0.76}
+              roughness={0.68}
               metalness={0.04}
               polygonOffset
               polygonOffsetFactor={-1}
@@ -1506,7 +2074,7 @@ export function OfficeEnvironment() {
         );
       })()}
 
-      {/* A01 Entry / Reception Smooth Pale Light-Stone Floor (#D8D8D3) */}
+      {/* A01 Entry / Reception Warm Oak Wood Plank Floor */}
       {(() => {
         const zA01 = OFFICE_MAP_DATA.zones.find((z) => z.id === 'A01');
         if (!zA01) return null;
@@ -1520,9 +2088,9 @@ export function OfficeEnvironment() {
           >
             <planeGeometry args={[w, d]} />
             <meshStandardMaterial
-              map={textures.stone}
+              map={textures.wood}
               color="#ffffff"
-              roughness={0.76}
+              roughness={0.68}
               metalness={0.04}
               polygonOffset
               polygonOffsetFactor={-1}
@@ -1538,11 +2106,18 @@ export function OfficeEnvironment() {
         <meshBasicMaterial map={textures.windowView} color={lightingPreset.windowTint} />
       </mesh>
 
+      {/* Instanced Soft Stylized Contact Shadows beneath desks, chairs, sofas, tables & plants (1 draw call) */}
+      <ContactShadowInstances />
+
       {/* Instanced Static Voxel Geometry Batches */}
       <VoxelInstancedGroup boxes={buckets.matte} roughness={0.86} metalness={0.03} />
       <VoxelInstancedGroup boxes={buckets.wood} roughness={0.62} metalness={0.04} />
       <VoxelInstancedGroup boxes={buckets.metal} roughness={0.34} metalness={0.62} />
-      {/* Powered-off matte dark grey displays by default (emissiveIntensity = 0) */}
+      {/* Stylized indoor plant foliage with subtle AC breeze sway (disabled on low quality) */}
+      <PlantFoliageSwayGroup boxes={buckets.foliage} />
+      {/* 6 Deterministic Corporate Cozy Desk Variants (respects My Desk 8-slot & SnapSlot priority + LOD) */}
+      <DefaultDeskVariantsLayer />
+      {/* Powered-off matte dark grey displays by default (emissiveIntensity = 0 in day, subtle glow in overtime) */}
       <VoxelInstancedGroup
         boxes={buckets.screens}
         roughness={0.28}
@@ -1573,6 +2148,9 @@ export function OfficeEnvironment() {
         receiveShadow={false}
         renderOrder={2}
       />
+
+      {/* Real-time Voxel Wall Clock facing Central Spine & A02/A06 */}
+      <VoxelWallClock />
 
       {/* Wall-Mounted Orange Ventilation Fans (A15) */}
       {wallFans.map((fan) => (

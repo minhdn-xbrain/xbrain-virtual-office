@@ -137,6 +137,33 @@ import {
   getNpcGiftThankYouLine,
   getSeasonalWorldProps,
 } from './livingOfficeEngine';
+import {
+  CORPORATE_COZY_PALETTE,
+  collectAllPaletteColors,
+  hashStringDeterministic,
+  isValidHexColor,
+  pickDeterministicShade,
+} from './palette';
+import {
+  ALL_DESK_VARIANTS,
+  DESK_VARIANT_META,
+  buildDeskVariantMap,
+  getDeskMatSpecForVariant,
+  getDeskVariantForId,
+  resolveVisibleDefaultDeskProps,
+} from './deskVariants';
+import {
+  ORTHO_LOD_THRESHOLDS,
+  PERSPECTIVE_LOD_THRESHOLDS,
+  areMicroDetailsVisible,
+  getAmbientAnimationScale,
+  isGameplayCriticalCategory,
+  resolveCameraLodTier,
+  resolveOrthoLodTier,
+  resolvePerspectiveLodTier,
+  shouldRenderVisualObject,
+  type VisualObjectCategory,
+} from './visualLod';
 
 function isAlignedToGrid(value: number, grid: number): boolean {
   const ratio = value / grid;
@@ -1636,5 +1663,233 @@ test('AUDIT.4 buildCameraObstacleBoxes produces finite non-degenerate Aabb3 boxe
     );
   }
 });
+
+// ============================================================================
+// V2.6 VISUAL RICHNESS (CORPORATE COZY) UNIT TESTS
+// ============================================================================
+
+test('V2.6.1 Corporate Cozy multi-shade palette has valid hex colors, exact brand hexes, and deterministic shade selection', () => {
+  const allColors = collectAllPaletteColors();
+  assert.ok(allColors.length >= 35, `Expected >= 35 palette colors, got ${allColors.length}`);
+  for (const hex of allColors) {
+    assert.equal(isValidHexColor(hex), true, `Invalid hex color in palette: ${hex}`);
+  }
+
+  // Exact Corporate Cozy brand identity hexes
+  assert.equal(CORPORATE_COZY_PALETTE.brandOrange.base, '#DF7138');
+  assert.equal(CORPORATE_COZY_PALETTE.warmOak.base, '#D8BB8E');
+  assert.equal(CORPORATE_COZY_PALETTE.officeCarpet.base, '#626568');
+  assert.equal(CORPORATE_COZY_PALETTE.industrialCeiling.base, '#252525');
+  assert.equal(CORPORATE_COZY_PALETTE.ceilingPipes.mainRed, '#C83E37');
+  assert.equal(CORPORATE_COZY_PALETTE.wallsAndMetals.offWhite, '#EDEAE4');
+
+  // Deterministic hashing & shade picking
+  assert.equal(hashStringDeterministic('desk-p1-n-0'), hashStringDeterministic('desk-p1-n-0'));
+  const shades: readonly string[] = [
+    CORPORATE_COZY_PALETTE.warmOak.light,
+    CORPORATE_COZY_PALETTE.warmOak.base,
+    CORPORATE_COZY_PALETTE.warmOak.grain,
+  ];
+  const s1 = pickDeterministicShade('plant-a01-se', shades);
+  const s2 = pickDeterministicShade('plant-a01-se', shades);
+  assert.equal(s1, s2);
+  assert.ok(shades.includes(s1));
+});
+
+test('V2.6.2 Upgraded VoxelAssetFactory models & pet accessories produce grounded finite boxes with valid hex colors', () => {
+  for (const model of ALL_VOXEL_BASE_MODELS) {
+    const sampleItem = ITEM_CATALOG.find((item) => item.baseModel === model);
+    if (!sampleItem) continue;
+    const boxes = getVoxelAssetBoxes(sampleItem);
+    assert.ok(boxes.length > 0, `Model ${model} must produce at least one voxel box`);
+
+    for (const box of boxes) {
+      assert.equal(isValidHexColor(box.color), true, `Invalid color ${box.color} in ${model}`);
+      assert.ok(
+        box.scale[0] > 0 && box.scale[1] > 0 && box.scale[2] > 0,
+        `Non-positive scale in ${model}`,
+      );
+      assert.ok(
+        box.pos.every(Number.isFinite) && box.scale.every(Number.isFinite),
+        `Non-finite transform in ${model}`,
+      );
+      const bottomY = box.pos[1] - box.scale[1] / 2;
+      assert.ok(bottomY >= -0.02, `Model ${model} sinks below floor/surface (bottomY=${bottomY})`);
+    }
+  }
+
+  // Upgraded Office Pets have rich multi-part silhouettes (>= 14 voxel boxes)
+  for (const petModel of ['pet_corgi', 'pet_cat', 'pet_shiba', 'pet_duck'] as const) {
+    const petItem = ITEM_CATALOG.find((item) => item.baseModel === petModel);
+    assert.ok(petItem, `Missing catalog entry for ${petModel}`);
+    const boxes = getVoxelAssetBoxes(petItem);
+    assert.ok(
+      boxes.length >= 14,
+      `Upgraded ${petModel} should have rich multi-shade detail (>= 14 boxes), got ${boxes.length}`,
+    );
+
+    const accBoxes = buildPetAccessoryBoxes('bow', petItem.palette, petModel);
+    assert.ok(accBoxes.length > 0, `Pet accessory boxes missing for ${petModel}`);
+  }
+});
+
+test('V2.6.3 Six deterministic desk variants span all 50 A02 desks and strictly obey My Desk 8-slot, lamp & snap-slot priority', () => {
+  const a02Desks = getClaimableA02Desks(OFFICE_MAP_DATA.desks);
+  assert.equal(a02Desks.length, 50, 'Baseline must preserve exactly 50 A02 workstation desks');
+
+  const variantMap1 = buildDeskVariantMap(a02Desks);
+  const variantMap2 = buildDeskVariantMap(a02Desks);
+  assert.deepEqual(variantMap1, variantMap2, 'Desk variant assignment must be 100% deterministic');
+
+  const counts = new Map<string, number>();
+  for (const v of ALL_DESK_VARIANTS) counts.set(v, 0);
+  for (const desk of a02Desks) {
+    const v = variantMap1[desk.id];
+    assert.ok(DESK_VARIANT_META[v], `Unknown desk variant ${v}`);
+    counts.set(v, (counts.get(v) ?? 0) + 1);
+  }
+
+  for (const v of ALL_DESK_VARIANTS) {
+    const count = counts.get(v) ?? 0;
+    assert.ok(
+      count >= 6 && count <= 12,
+      `Desk variant '${v}' should be balanced across 50 desks (got ${count})`,
+    );
+  }
+
+  // My Desk 8-slot override hides ONLY conflicting default pieces, keeping non-conflicting ones visible
+  const minimalDeskId = a02Desks.find((d) => getDeskVariantForId(d.id) === 'minimal')!.id;
+  const fullMinimal = resolveVisibleDefaultDeskProps(minimalDeskId, {});
+  assert.equal(fullMinimal.length, 2, 'Unclaimed minimal desk renders both default pieces');
+
+  const partialSlots = createEmptyDeskSlots();
+  partialSlots.slot_01 = 'item-mini-cactus'; // conflicts with slim-lamp only, NOT single-notebook
+  const partialMinimal = resolveVisibleDefaultDeskProps(minimalDeskId, {
+    deskLayout: {
+      deskId: minimalDeskId,
+      ownerId: 'user-1',
+      ownerName: 'Tester',
+      version: 1,
+      updatedAt: Date.now(),
+      slots: partialSlots,
+    },
+  });
+  assert.equal(partialMinimal.length, 1);
+  assert.equal(partialMinimal[0].pieceKey, 'single-notebook');
+
+  // Interactive desk lamp hides lamp-conflicting default piece; right snap-slot hides right-side piece
+  const lampAndSnapFiltered = resolveVisibleDefaultDeskProps(minimalDeskId, {
+    hasDeskLamp: true,
+    hasRightSnapSlotItem: true,
+  });
+  assert.equal(lampAndSnapFiltered.length, 0);
+
+  // Desk mat hides when interactive laptop occupies center snap-slot
+  assert.ok(getDeskMatSpecForVariant('tech', false).length > 0);
+  assert.equal(getDeskMatSpecForVariant('tech', true).length, 0);
+
+  // Verify every default piece box stays within 1.25m × 0.75m desk surface bounds
+  for (const desk of a02Desks) {
+    const pieces = resolveVisibleDefaultDeskProps(desk.id, {});
+    for (const p of pieces) {
+      for (const box of p.boxes) {
+        assert.ok(Math.abs(box.pos[0]) <= 0.6, `Prop X out of desk bounds on ${desk.id}`);
+        assert.ok(Math.abs(box.pos[2]) <= 0.36, `Prop Z out of desk bounds on ${desk.id}`);
+        assert.ok(box.pos[1] - box.scale[1] / 2 >= -0.005, `Prop sinks into desk on ${desk.id}`);
+        assert.equal(isValidHexColor(box.color), true);
+      }
+    }
+  }
+});
+
+test('V2.6.4 Camera-aware visualLod and GraphicsQuality presets enforce hysteresis and never hide gameplay-critical objects', () => {
+  // Ortho zoom transitions & hysteresis band
+  assert.equal(resolveOrthoLodTier(52, 'mid'), 'near');
+  assert.equal(resolveOrthoLodTier(44, 'near'), 'near', 'Hysteresis keeps near above nearExit (42)');
+  assert.equal(resolveOrthoLodTier(40, 'near'), 'mid');
+  assert.equal(resolveOrthoLodTier(27, 'mid'), 'mid', 'Hysteresis keeps mid above midExit (26)');
+  assert.equal(resolveOrthoLodTier(24, 'mid'), 'far');
+  assert.equal(resolveOrthoLodTier(28, 'far'), 'far', 'Hysteresis keeps far below midEnter (29)');
+  assert.equal(resolveOrthoLodTier(31, 'far'), 'mid');
+  assert.ok(ORTHO_LOD_THRESHOLDS.nearEnter > ORTHO_LOD_THRESHOLDS.nearExit);
+  assert.ok(ORTHO_LOD_THRESHOLDS.midEnter > ORTHO_LOD_THRESHOLDS.midExit);
+
+  // Perspective distance transitions & hysteresis band
+  assert.equal(resolvePerspectiveLodTier(5.0, 'mid'), 'near');
+  assert.equal(resolvePerspectiveLodTier(7.4, 'near'), 'near', 'Hysteresis keeps near below nearExit (7.8m)');
+  assert.equal(resolvePerspectiveLodTier(9.0, 'near'), 'mid');
+  assert.equal(resolvePerspectiveLodTier(18.0, 'mid'), 'far');
+  assert.ok(PERSPECTIVE_LOD_THRESHOLDS.nearExit > PERSPECTIVE_LOD_THRESHOLDS.nearEnter);
+  assert.ok(PERSPECTIVE_LOD_THRESHOLDS.midExit > PERSPECTIVE_LOD_THRESHOLDS.midEnter);
+
+  // Unified camera mode resolver
+  assert.equal(resolveCameraLodTier('firstPerson', 22, 12, 'far'), 'near');
+  assert.equal(resolveCameraLodTier('isometric', 50, 9, 'mid'), 'near');
+  assert.equal(resolveCameraLodTier('thirdPerson', 50, 5.4, 'mid'), 'near');
+
+  // GraphicsQuality V2.6 fields
+  const lowCfg = getGraphicsPreset('low');
+  const medCfg = getGraphicsPreset('medium');
+  const highCfg = getGraphicsPreset('high');
+  assert.equal(lowCfg.contactShadowsEnabled, false);
+  assert.equal(lowCfg.microDetailsVisible, false);
+  assert.equal(medCfg.contactShadowsEnabled, true);
+  assert.equal(medCfg.microDetailsVisible, true);
+  assert.equal(highCfg.decorativeDetailRatio, 1.0);
+  assert.ok(lowCfg.decorativeDetailRatio < medCfg.decorativeDetailRatio);
+  assert.ok(medCfg.decorativeDetailRatio < highCfg.decorativeDetailRatio);
+
+  // Micro details visibility by quality & LOD
+  assert.equal(areMicroDetailsVisible('low', 'near'), false);
+  assert.equal(areMicroDetailsVisible('medium', 'near'), true);
+  assert.equal(areMicroDetailsVisible('medium', 'far'), false);
+  assert.equal(areMicroDetailsVisible('high', 'far'), true);
+
+  // Plant sway disables on low, clock always ticks at 1Hz
+  assert.equal(getAmbientAnimationScale('low', 'plant_sway'), 0);
+  assert.ok(getAmbientAnimationScale('medium', 'plant_sway') > 0);
+  assert.equal(getAmbientAnimationScale('low', 'clock'), 1);
+
+  // Gameplay-critical categories MUST NEVER be hidden at any quality or LOD
+  const criticalCategories: VisualObjectCategory[] = [
+    'player_avatar',
+    'remote_avatar',
+    'npc',
+    'pet',
+    'desk',
+    'seat',
+    'my_desk_item',
+    'interactive_furniture',
+    'zone_architecture',
+  ];
+  for (const cat of criticalCategories) {
+    assert.equal(isGameplayCriticalCategory(cat), true);
+    assert.equal(shouldRenderVisualObject('any-id', cat, 'low', 'far'), true);
+  }
+});
+
+test('V2.6.5 V2.4 immutable gameplay invariants remain untouched (32x24m map, 6 zones, 50 A02 desks, 81 seats, 8 My Desk slots, A* nav)', () => {
+  assert.equal(OFFICE_MAP_DATA.width, 32);
+  assert.equal(OFFICE_MAP_DATA.depth, 24);
+  assert.equal(OFFICE_MAP_DATA.zones.length, 6);
+  assert.equal(OFFICE_CAPACITY_SUMMARY.a02DeskCount, 50);
+  assert.equal(OFFICE_MAP_DATA.chairs.length, 81);
+  assert.equal(DESK_SLOT_DEFINITIONS.length, 8);
+  assert.equal(DESK_SURFACE_Y, 0.75);
+
+  const validation = validateOfficeMapData(OFFICE_MAP_DATA);
+  assert.equal(validation.valid, true, `Map validation issues: ${validation.issues.join('; ')}`);
+
+  // Verify A* pathfinding from A01 Reception spawn to A04 Coffee Corner remains completely walkable
+  const path = findWalkablePath(
+    OFFICE_MAP_DATA.spawnPoint.x,
+    OFFICE_MAP_DATA.spawnPoint.z,
+    -9.5,
+    -1.0,
+    OFFICE_MAP_DATA,
+  );
+  assert.ok(path.length > 0, 'A* navigation between A01 Reception and A04 Coffee Corner must remain walkable');
+});
+
 
 

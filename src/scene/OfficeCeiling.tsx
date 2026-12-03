@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getLightingPreset, isCeilingVisibleForCameraMode } from '../engine/lighting';
 import { isOutsideCurvedCorner } from '../engine/movement';
+import { CORPORATE_COZY_PALETTE } from '../engine/palette';
 import { cameraRuntime } from '../engine/playerRuntime';
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { useGameStore } from '../store/useGameStore';
@@ -13,11 +14,13 @@ import { OFFICE_PALETTE } from './voxelMaterials';
 export const CEILING_BASE_Y = 3.0;
 
 /**
- * Smart Modular Voxel Ceiling dynamically sized to OFFICE_MAP_DATA (32m x 24m):
+ * V2.6 Industrial Black Smart Ceiling dynamically sized to OFFICE_MAP_DATA (32m x 24m):
  * - Hidden in Isometric mode for clean dollhouse cutaway
  * - Visible in Third-Person & First-Person modes without roof clipping
- * - All beams, HVAC ducts, red sprinkler piping, luminous office light panels,
- *   and recessed cassette AC units are batched via VoxelInstancedGroup
+ * - Matte black ceiling panels (#252525 / #1A1C1E), structural beams (#33363A),
+ *   exposed red overhead pipes (#C83E37 / #A8302A) with dark pipe hangers & elbows,
+ *   and suspended rectangular LED light trays that respond warmly to Tăng ca tối.
+ * - Batched via VoxelInstancedGroup (5 draw calls total when visible).
  */
 export function OfficeCeiling() {
   const cameraMode = useGameStore((s) => s.cameraMode);
@@ -71,85 +74,170 @@ export function OfficeCeiling() {
       Math.abs(z) <= hd - margin &&
       !isOutsideCurvedCorner(x, z, margin, cc);
 
-    // 1. Modular structural ceiling beam grid across full WORLD_WIDTH x WORLD_DEPTH
+    const { charcoal, base, deep } = CORPORATE_COZY_PALETTE.industrialCeiling;
+    const { mainRed, darkRed, hangerDark } = CORPORATE_COZY_PALETTE.ceilingPipes;
+
+    // 1. Matte black acoustic ceiling coffer ribs & structural I-beam grid
     const beamStepX = 4.0;
     const beamStepZ = 4.0;
     for (let bx = -hw + beamStepX; bx <= hw - beamStepX; bx += beamStepX) {
+      // Main web
       ducts.push({
-        pos: [bx, CEILING_BASE_Y - 0.03, 0],
-        scale: [0.16, 0.1, OFFICE_MAP_DATA.depth - 0.5],
-        color: '#191b1e',
+        pos: [bx, CEILING_BASE_Y - 0.04, 0],
+        scale: [0.16, 0.11, OFFICE_MAP_DATA.depth - 0.5],
+        color: deep,
+      });
+      // Lower flange highlight
+      ducts.push({
+        pos: [bx, CEILING_BASE_Y - 0.095, 0],
+        scale: [0.22, 0.024, OFFICE_MAP_DATA.depth - 0.5],
+        color: charcoal,
       });
     }
     for (let bz = -hd + beamStepZ; bz <= hd - beamStepZ; bz += beamStepZ) {
       ducts.push({
-        pos: [0, CEILING_BASE_Y - 0.03, bz],
-        scale: [OFFICE_MAP_DATA.width - 0.5, 0.1, 0.16],
-        color: '#191b1e',
+        pos: [0, CEILING_BASE_Y - 0.04, bz],
+        scale: [OFFICE_MAP_DATA.width - 0.5, 0.11, 0.16],
+        color: deep,
+      });
+      ducts.push({
+        pos: [0, CEILING_BASE_Y - 0.095, bz],
+        scale: [OFFICE_MAP_DATA.width - 0.5, 0.024, 0.22],
+        color: charcoal,
       });
     }
 
-    // 2. Exposed rectangular dark HVAC ventilation trunks running across West & East wings
+    // 2. Exposed rectangular dark HVAC ventilation trunks with flanged seam collars
     for (const trunkX of [-11.0, -5.0, 5.75]) {
       if (!insideCeiling(trunkX, 0, 0.8)) continue;
       ducts.push({
-        pos: [trunkX, CEILING_BASE_Y - 0.08, 0],
-        scale: [0.44, 0.14, OFFICE_MAP_DATA.depth - 1.2],
-        color: '#2d3138',
+        pos: [trunkX, CEILING_BASE_Y - 0.085, 0],
+        scale: [0.46, 0.14, OFFICE_MAP_DATA.depth - 1.2],
+        color: charcoal,
       });
+      for (let fz = -hd + 3.0; fz <= hd - 3.0; fz += 4.0) {
+        ducts.push({
+          pos: [trunkX, CEILING_BASE_Y - 0.085, fz],
+          scale: [0.51, 0.16, 0.05],
+          color: base,
+        });
+      }
     }
     for (const branchZ of [-8.75, -3.75, 1.25, 7.5]) {
       ducts.push({
-        pos: [0, CEILING_BASE_Y - 0.08, branchZ],
+        pos: [0, CEILING_BASE_Y - 0.085, branchZ],
         scale: [OFFICE_MAP_DATA.width - 1.6, 0.12, 0.3],
-        color: '#2d3138',
+        color: charcoal,
       });
     }
 
-    // 3. Exposed RED fire-service / sprinkler pipes spanning full ceiling
-    redPipes.push({
-      pos: [-5.4, CEILING_BASE_Y - 0.16, 0],
-      scale: [0.065, 0.065, OFFICE_MAP_DATA.depth - 0.8],
-      color: OFFICE_PALETTE.sprinklerRed,
-    });
-    for (let rz = -hd + 2.5; rz <= hd - 2.5; rz += 4.75) {
+    // 3. Exposed RED fire-service / sprinkler pipes (#C83E37 / #A8302A) + dark hangers & elbow joints
+    const mainRiserXs = [-5.4, 5.1];
+    for (const rx of mainRiserXs) {
       redPipes.push({
-        pos: [0, CEILING_BASE_Y - 0.16, rz],
-        scale: [OFFICE_MAP_DATA.width - 1.0, 0.048, 0.048],
-        color: OFFICE_PALETTE.sprinklerRed,
+        pos: [rx, CEILING_BASE_Y - 0.165, 0],
+        scale: [0.072, 0.072, OFFICE_MAP_DATA.depth - 0.8],
+        color: mainRed,
       });
-      for (let sx = -hw + 3.0; sx <= hw - 3.0; sx += 5.0) {
-        if (!insideCeiling(sx, rz, 0.6)) continue;
-        redPipes.push({
-          pos: [sx, CEILING_BASE_Y - 0.21, rz],
-          scale: [0.04, 0.08, 0.04],
-          color: '#a82823',
+      // Dark pipe hangers clamping main red riser to ceiling slab
+      for (let hz = -hd + 2.5; hz <= hd - 2.5; hz += 3.8) {
+        ducts.push({
+          pos: [rx, CEILING_BASE_Y - 0.085, hz],
+          scale: [0.032, 0.15, 0.032],
+          color: hangerDark,
+        });
+        ducts.push({
+          pos: [rx, CEILING_BASE_Y - 0.165, hz],
+          scale: [0.095, 0.095, 0.055],
+          color: hangerDark,
         });
       }
     }
 
-    // 4. Modular Luminous White Ceiling Light Panel Array spanning full 32m x 24m ceiling
+    for (let rz = -hd + 2.5; rz <= hd - 2.5; rz += 4.75) {
+      // Cross branch pipe
+      redPipes.push({
+        pos: [0, CEILING_BASE_Y - 0.165, rz],
+        scale: [OFFICE_MAP_DATA.width - 1.0, 0.052, 0.052],
+        color: mainRed,
+      });
+      // Dark-red T-connection joints at main riser intersections
+      for (const rx of mainRiserXs) {
+        redPipes.push({
+          pos: [rx, CEILING_BASE_Y - 0.165, rz],
+          scale: [0.105, 0.1, 0.105],
+          color: darkRed,
+        });
+      }
+      // Sprinkler heads + dark pipe hangers along each branch
+      for (let sx = -hw + 3.0; sx <= hw - 3.0; sx += 5.0) {
+        if (!insideCeiling(sx, rz, 0.6)) continue;
+        // Pipe coupling & downward nozzle
+        redPipes.push({
+          pos: [sx, CEILING_BASE_Y - 0.165, rz],
+          scale: [0.078, 0.078, 0.078],
+          color: darkRed,
+        });
+        redPipes.push({
+          pos: [sx, CEILING_BASE_Y - 0.215, rz],
+          scale: [0.036, 0.075, 0.036],
+          color: darkRed,
+        });
+        // Dark ceiling strap hanger nearby
+        ducts.push({
+          pos: [sx + 1.25, CEILING_BASE_Y - 0.09, rz],
+          scale: [0.028, 0.14, 0.028],
+          color: hangerDark,
+        });
+        ducts.push({
+          pos: [sx + 1.25, CEILING_BASE_Y - 0.165, rz],
+          scale: [0.045, 0.075, 0.075],
+          color: hangerDark,
+        });
+      }
+    }
+
+    // 4. Suspended Rectangular LED Light Trays with steel suspension rods
     const lightXs = [-13.0, -8.5, -1.5, 3.75, 8.25, 12.75];
     const lightZs = [-8.75, -3.75, 1.25, 7.5];
     for (const lx of lightXs) {
       for (const lz of lightZs) {
         if (!insideCeiling(lx, lz, 1.0)) continue;
-        const lw = 2.1;
-        const ld = 0.62;
+        const lw = 2.15;
+        const ld = 0.56;
+        const trayY = CEILING_BASE_Y - 0.145;
+        // Two slim dark suspension wires connecting tray to slab
         ducts.push({
-          pos: [lx, CEILING_BASE_Y - 0.08, lz],
-          scale: [lw + 0.1, 0.06, ld + 0.1],
-          color: '#2c3036',
+          pos: [lx - lw * 0.38, CEILING_BASE_Y - 0.075, lz],
+          scale: [0.025, 0.13, 0.025],
+          color: hangerDark,
         });
+        ducts.push({
+          pos: [lx + lw * 0.38, CEILING_BASE_Y - 0.075, lz],
+          scale: [0.025, 0.13, 0.025],
+          color: hangerDark,
+        });
+        // Matte charcoal LED tray housing + brushed inner bezel
+        ducts.push({
+          pos: [lx, trayY, lz],
+          scale: [lw + 0.12, 0.055, ld + 0.12],
+          color: charcoal,
+        });
+        ducts.push({
+          pos: [lx, trayY - 0.022, lz],
+          scale: [lw + 0.06, 0.018, ld + 0.06],
+          color: deep,
+        });
+        // Luminous diffuser panel
         lights.push({
-          pos: [lx, CEILING_BASE_Y - 0.115, lz],
-          scale: [lw, 0.03, ld],
-          color: '#ffffff',
+          pos: [lx, trayY - 0.036, lz],
+          scale: [lw, 0.024, ld],
+          color: '#fffcf5',
         });
       }
     }
 
-    // 5. Recessed Square White Cassette AC Units distributed across zones
+    // 5. Recessed Square Cassette AC Units distributed across zones
     const acPositions: Array<[number, number]> = [
       [-11.0, -8.5], // A05 Manager Office
       [-11.0, -1.0], // A04 Coffee Corner
@@ -165,12 +253,12 @@ export function OfficeCeiling() {
       cassettes.push({
         pos: [ax, CEILING_BASE_Y - 0.08, az],
         scale: [0.88, 0.1, 0.88],
-        color: '#ecebe7',
+        color: '#e5e2dc',
       });
       ducts.push({
         pos: [ax, CEILING_BASE_Y - 0.135, az],
         scale: [0.48, 0.02, 0.48],
-        color: '#34383e',
+        color: charcoal,
       });
       for (const [vx, vz, sx, sz] of [
         [0, -0.34, 0.56, 0.06],
@@ -181,7 +269,7 @@ export function OfficeCeiling() {
         ducts.push({
           pos: [ax + vx, CEILING_BASE_Y - 0.135, az + vz],
           scale: [sx, 0.02, sz],
-          color: '#25282c',
+          color: deep,
         });
       }
     }
@@ -193,12 +281,12 @@ export function OfficeCeiling() {
     lightingMode === 'overtime'
       ? '#161b24'
       : lightingMode === 'sunset'
-        ? '#26211e'
-        : '#1e2024';
+        ? '#241e1a'
+        : '#1a1c1e';
 
   return (
     <group ref={groupRef} name="smart-office-ceiling">
-      {/* Exposed Matte Charcoal Structural Ceiling Slab (#202124) */}
+      {/* Exposed Matte Industrial Black Structural Ceiling Slab (#252525) */}
       <mesh
         geometry={ceilingDeckGeo}
         rotation={[-Math.PI / 2, 0, 0]}
@@ -206,48 +294,48 @@ export function OfficeCeiling() {
       >
         <meshStandardMaterial
           color={OFFICE_PALETTE.ceilingCharcoal}
-          roughness={0.94}
+          roughness={0.95}
           metalness={0.04}
           emissive={deckEmissive}
-          emissiveIntensity={0.45}
+          emissiveIntensity={0.42}
           side={THREE.DoubleSide}
         />
       </mesh>
 
-      {/* Dark HVAC Ductwork & Modular Ceiling Beams */}
+      {/* Dark HVAC Ductwork, Structural Beams, Pipe Hangers & LED Tray Housings */}
       <VoxelInstancedGroup
         boxes={ceilingBuckets.ducts}
         roughness={0.68}
-        metalness={0.28}
-        emissive="#1a1d22"
-        emissiveIntensity={0.35}
+        metalness={0.3}
+        emissive="#181a1e"
+        emissiveIntensity={0.32}
         castShadow={false}
         receiveShadow={false}
       />
 
-      {/* Exposed Red Fire-Service / Sprinkler Piping */}
+      {/* Exposed Red Overhead Fire-Service / Sprinkler Piping (#C83E37 / #A8302A) */}
       <VoxelInstancedGroup
         boxes={ceilingBuckets.redPipes}
-        roughness={0.42}
-        metalness={0.35}
-        emissive="#4a1210"
-        emissiveIntensity={0.35}
+        roughness={0.4}
+        metalness={0.34}
+        emissive="#4a1412"
+        emissiveIntensity={0.36}
         castShadow={false}
         receiveShadow={false}
       />
 
-      {/* Square White Cassette AC Units */}
+      {/* Square Cassette AC Units */}
       <VoxelInstancedGroup
         boxes={ceilingBuckets.cassettes}
-        roughness={0.55}
+        roughness={0.58}
         metalness={0.08}
-        emissive="#2d2f33"
-        emissiveIntensity={0.25}
+        emissive="#25272b"
+        emissiveIntensity={0.22}
         castShadow={false}
         receiveShadow={false}
       />
 
-      {/* Modular Luminous White Ceiling Light Panel Array */}
+      {/* Suspended Rectangular LED Light Tray Diffusers (warm cozy response in Tăng ca tối) */}
       <VoxelInstancedGroup
         boxes={ceilingBuckets.lights}
         roughness={0.18}

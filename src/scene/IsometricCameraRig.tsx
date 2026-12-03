@@ -22,6 +22,7 @@ import {
   playerRuntime,
   remoteScreenAnchors,
 } from '../engine/playerRuntime';
+import { resolveCameraLodTier } from '../engine/visualLod';
 import { useGameStore } from '../store/useGameStore';
 import type { CameraMode } from '../types/game';
 import { CEILING_BASE_Y } from './OfficeCeiling';
@@ -551,6 +552,27 @@ export function IsometricCameraRig() {
     cameraRuntime.forwardZ = basis.forwardZ;
     cameraRuntime.rightX = basis.rightX;
     cameraRuntime.rightZ = basis.rightZ;
+
+    // 6b. Export camera-aware visual LOD tier (zero React re-renders, hysteresis-protected)
+    const activeZoom = ortho ? ortho.zoom : store.cameraZoom;
+    cameraRuntime.currentZoom = activeZoom;
+    cameraRuntime.camX = liveCam.position.x;
+    cameraRuntime.camY = liveCam.position.y;
+    cameraRuntime.camZ = liveCam.position.z;
+    const perspDist =
+      mode === 'isometric'
+        ? store.thirdPersonDistance
+        : Math.hypot(
+            liveCam.position.x - playerRuntime.x,
+            liveCam.position.y - 1.0,
+            liveCam.position.z - playerRuntime.z,
+          );
+    cameraRuntime.lodTier = resolveCameraLodTier(
+      mode,
+      activeZoom,
+      perspDist,
+      cameraRuntime.lodTier,
+    );
 
     // 7. Project local player head anchor to 2D viewport coordinates for zero-root DOM nameplate
     const anchorY = playerRuntime.sitting ? playerRuntime.seatY + 1.38 : 1.98;

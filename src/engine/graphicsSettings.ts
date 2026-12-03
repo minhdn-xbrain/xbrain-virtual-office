@@ -9,8 +9,12 @@ export const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsPresetConfig> = {
     dpr: 1,
     shadowsEnabled: false,
     shadowMapSize: 512,
-    particleDensity: 0.25,
+    particleDensity: 0.2,
     petAnimLod: 'minimal',
+    decorativeDetailRatio: 0.4,
+    ambientAnimationLevel: 0.2,
+    contactShadowsEnabled: false,
+    microDetailsVisible: false,
   },
   medium: {
     id: 'medium',
@@ -20,6 +24,10 @@ export const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsPresetConfig> = {
     shadowMapSize: 1024,
     particleDensity: 0.65,
     petAnimLod: 'standard',
+    decorativeDetailRatio: 0.75,
+    ambientAnimationLevel: 0.65,
+    contactShadowsEnabled: true,
+    microDetailsVisible: true,
   },
   high: {
     id: 'high',
@@ -27,8 +35,12 @@ export const GRAPHICS_PRESETS: Record<GraphicsQuality, GraphicsPresetConfig> = {
     dpr: [1, 2],
     shadowsEnabled: true,
     shadowMapSize: 2048,
-    particleDensity: 1,
+    particleDensity: 1.0,
     petAnimLod: 'full',
+    decorativeDetailRatio: 1.0,
+    ambientAnimationLevel: 1.0,
+    contactShadowsEnabled: true,
+    microDetailsVisible: true,
   },
 };
 

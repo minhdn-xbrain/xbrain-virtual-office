@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { getGraphicsPreset } from '../engine/graphicsSettings';
 import { computeChairAnimationOffset } from '../engine/interaction';
 import { getLightingPreset, isDeskLampIlluminated, isMonitorActivelyGlowing } from '../engine/lighting';
+import { getAmbientAnimationScale } from '../engine/visualLod';
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { useEconomyStore } from '../store/useEconomyStore';
 import { useGameStore } from '../store/useGameStore';
@@ -57,33 +58,51 @@ function appendStaticChairBoxes(
     const isExec = chair.kind === 'executive';
     const isPaleChair = chair.color.toLowerCase() === '#c9c7c1';
     const frameCol = isPaleChair ? OFFICE_PALETTE.metalWhite : OFFICE_PALETTE.metalDark;
+    const wheelCol = OFFICE_PALETTE.matteBlack;
+    const trimCol = isPaleChair ? '#dad8d2' : OFFICE_PALETTE.metalSecondary;
     const headrestCol = isPaleChair ? '#dad8d2' : '#1b1f26';
     const backH = isExec ? 0.68 : 0.52;
 
-    pushLocalChairBox(metalBoxes, chair, 0, 0.06, 0, 0.5, 0.06, 0.08, frameCol);
-    pushLocalChairBox(metalBoxes, chair, 0, 0.06, 0, 0.08, 0.06, 0.5, frameCol);
-    pushLocalChairBox(metalBoxes, chair, 0, 0.24, 0, 0.085, 0.34, 0.085, frameCol);
-    pushLocalChairBox(metalBoxes, chair, -0.24, 0.56, 0, 0.055, 0.21, 0.055, frameCol);
-    pushLocalChairBox(metalBoxes, chair, 0.24, 0.56, 0, 0.055, 0.21, 0.055, frameCol);
+    // 5-star caster base arms + 5 dark wheel casters
+    const spokeAngles = [0, 1.2566, 2.5133, 3.7699, 5.0265];
+    for (const ang of spokeAngles) {
+      const cx = Math.sin(ang) * 0.22;
+      const cz = Math.cos(ang) * 0.22;
+      pushLocalChairBox(metalBoxes, chair, cx * 0.55, 0.068, cz * 0.55, 0.055, 0.038, 0.22, frameCol);
+      pushLocalChairBox(metalBoxes, chair, cx, 0.028, cz, 0.052, 0.052, 0.052, wheelCol);
+    }
+    // Central swivel gas-lift shaft + brushed silver piston collar
+    pushLocalChairBox(metalBoxes, chair, 0, 0.23, 0, 0.072, 0.32, 0.072, frameCol);
+    pushLocalChairBox(metalBoxes, chair, 0, 0.34, 0, 0.088, 0.045, 0.088, OFFICE_PALETTE.metalSilver);
+    // Backrest spine bracket + armrest support brackets
+    pushLocalChairBox(metalBoxes, chair, 0, 0.48, -0.235, 0.09, 0.22, 0.045, frameCol);
+    pushLocalChairBox(metalBoxes, chair, -0.24, 0.56, 0, 0.048, 0.21, 0.052, frameCol);
+    pushLocalChairBox(metalBoxes, chair, 0.24, 0.56, 0, 0.048, 0.21, 0.052, frameCol);
 
-    pushLocalChairBox(cushionBoxes, chair, 0, 0.44, 0.02, 0.48, 0.085, 0.46, chair.color);
-    pushLocalChairBox(cushionBoxes, chair, 0, 0.48 + backH / 2, -0.21, 0.45, backH, 0.075, chair.color);
-    pushLocalChairBox(cushionBoxes, chair, -0.24, 0.65, 0.02, 0.065, 0.045, 0.34, chair.color);
-    pushLocalChairBox(cushionBoxes, chair, 0.24, 0.65, 0.02, 0.065, 0.045, 0.34, chair.color);
+    // Layered cushioned seat pan + contoured top pad
+    pushLocalChairBox(cushionBoxes, chair, 0, 0.42, 0.02, 0.48, 0.055, 0.46, trimCol);
+    pushLocalChairBox(cushionBoxes, chair, 0, 0.462, 0.02, 0.45, 0.042, 0.43, chair.color);
+    // Contoured backrest + lumbar support accent
+    pushLocalChairBox(cushionBoxes, chair, 0, 0.49 + backH / 2, -0.21, 0.45, backH, 0.068, chair.color);
+    pushLocalChairBox(cushionBoxes, chair, 0, 0.59, -0.18, 0.38, 0.11, 0.036, trimCol);
+    // Armrest pads
+    pushLocalChairBox(cushionBoxes, chair, -0.24, 0.655, 0.02, 0.068, 0.042, 0.34, trimCol);
+    pushLocalChairBox(cushionBoxes, chair, 0.24, 0.655, 0.02, 0.068, 0.042, 0.34, trimCol);
     if (isExec) {
-      pushLocalChairBox(cushionBoxes, chair, 0, 0.48 + backH + 0.08, -0.21, 0.32, 0.14, 0.08, headrestCol);
+      pushLocalChairBox(cushionBoxes, chair, 0, 0.49 + backH + 0.08, -0.21, 0.32, 0.14, 0.08, headrestCol);
     }
     return;
   }
 
   if (chair.kind === 'cafe') {
-    const legCol = '#3a3f48';
-    pushLocalChairBox(metalBoxes, chair, -0.18, 0.21, -0.18, 0.05, 0.42, 0.05, legCol);
-    pushLocalChairBox(metalBoxes, chair, 0.18, 0.21, -0.18, 0.05, 0.42, 0.05, legCol);
-    pushLocalChairBox(metalBoxes, chair, -0.18, 0.21, 0.18, 0.05, 0.42, 0.05, legCol);
-    pushLocalChairBox(metalBoxes, chair, 0.18, 0.21, 0.18, 0.05, 0.42, 0.05, legCol);
-    pushLocalChairBox(cushionBoxes, chair, 0, 0.44, 0, 0.48, 0.08, 0.46, chair.color);
-    pushLocalChairBox(cushionBoxes, chair, 0, 0.68, -0.2, 0.48, 0.42, 0.08, chair.color);
+    const legCol = OFFICE_PALETTE.metalDark;
+    pushLocalChairBox(metalBoxes, chair, -0.18, 0.21, -0.18, 0.048, 0.42, 0.048, legCol);
+    pushLocalChairBox(metalBoxes, chair, 0.18, 0.21, -0.18, 0.048, 0.42, 0.048, legCol);
+    pushLocalChairBox(metalBoxes, chair, -0.18, 0.21, 0.18, 0.048, 0.42, 0.048, legCol);
+    pushLocalChairBox(metalBoxes, chair, 0.18, 0.21, 0.18, 0.048, 0.42, 0.048, legCol);
+    pushLocalChairBox(metalBoxes, chair, 0, 0.16, 0, 0.34, 0.028, 0.028, legCol);
+    pushLocalChairBox(cushionBoxes, chair, 0, 0.44, 0, 0.48, 0.075, 0.46, chair.color);
+    pushLocalChairBox(cushionBoxes, chair, 0, 0.68, -0.2, 0.48, 0.42, 0.075, chair.color);
     return;
   }
 
@@ -93,7 +112,8 @@ function appendStaticChairBoxes(
   pushLocalChairBox(metalBoxes, chair, 0.28, 0.1, -0.28, 0.07, 0.2, 0.07, legCol);
   pushLocalChairBox(metalBoxes, chair, -0.28, 0.1, 0.28, 0.07, 0.2, 0.07, legCol);
   pushLocalChairBox(metalBoxes, chair, 0.28, 0.1, 0.28, 0.07, 0.2, 0.07, legCol);
-  pushLocalChairBox(cushionBoxes, chair, 0, 0.32, 0, 0.72, 0.24, 0.7, chair.color);
+  pushLocalChairBox(cushionBoxes, chair, 0, 0.3, 0, 0.72, 0.2, 0.7, chair.color);
+  pushLocalChairBox(cushionBoxes, chair, 0, 0.42, 0.03, 0.56, 0.07, 0.58, '#dad7d0');
   pushLocalChairBox(cushionBoxes, chair, 0, 0.64, -0.28, 0.72, 0.46, 0.16, chair.color);
   pushLocalChairBox(cushionBoxes, chair, -0.32, 0.52, 0.04, 0.12, 0.28, 0.58, chair.color);
   pushLocalChairBox(cushionBoxes, chair, 0.32, 0.52, 0.04, 0.12, 0.28, 0.58, chair.color);
@@ -184,8 +204,14 @@ function AnimatedChair({
     [isPaleChair],
   );
   const cushionMat = useMemo(() => getSharedStandardMaterial(chair.color, 0.84, 0.04), [chair.color]);
+  const trimMat = useMemo(
+    () => getSharedStandardMaterial(isPaleChair ? '#dad8d2' : OFFICE_PALETTE.metalSecondary, 0.76, 0.06),
+    [isPaleChair],
+  );
+  const wheelMat = useMemo(() => getSharedStandardMaterial(OFFICE_PALETTE.matteBlack, 0.55, 0.2), []);
+  const silverMat = useMemo(() => getSharedStandardMaterial(OFFICE_PALETTE.metalSilver, 0.3, 0.7), []);
   const woodMat = useMemo(() => getSharedStandardMaterial(OFFICE_PALETTE.woodOakDark, 0.65, 0.05), []);
-  const legMat = useMemo(() => getSharedStandardMaterial('#3a3f48', 0.42, 0.55), []);
+  const legMat = useMemo(() => getSharedStandardMaterial(OFFICE_PALETTE.metalDark, 0.42, 0.55), []);
   const headrestMat = useMemo(
     () => getSharedStandardMaterial(isPaleChair ? '#dad8d2' : '#1b1f26', 0.78, 0.05),
     [isPaleChair],
@@ -222,18 +248,30 @@ function AnimatedChair({
     const backH = isExec ? 0.68 : 0.52;
     return (
       <group ref={groupRef} position={[chair.x, 0, chair.z]} rotation={[0, chair.facingYaw, 0]}>
-        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[0, 0.06, 0]} scale={[0.5, 0.06, 0.08]} castShadow />
-        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[0, 0.06, 0]} scale={[0.08, 0.06, 0.5]} castShadow />
-        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[0, 0.24, 0]} scale={[0.085, 0.34, 0.085]} castShadow />
-        <mesh geometry={UNIT_BOX_GEO} material={cushionMat} position={[0, 0.44, 0.02]} scale={[0.48, 0.085, 0.46]} castShadow receiveShadow />
-        <mesh geometry={UNIT_BOX_GEO} material={cushionMat} position={[0, 0.48 + backH / 2, -0.21]} scale={[0.45, backH, 0.075]} castShadow />
+        {/* 5-star caster base + wheels */}
+        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[0, 0.068, 0]} scale={[0.46, 0.038, 0.06]} castShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[0, 0.068, 0]} scale={[0.06, 0.038, 0.46]} castShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={wheelMat} position={[0.21, 0.028, 0]} scale={[0.052, 0.052, 0.052]} />
+        <mesh geometry={UNIT_BOX_GEO} material={wheelMat} position={[-0.21, 0.028, 0]} scale={[0.052, 0.052, 0.052]} />
+        <mesh geometry={UNIT_BOX_GEO} material={wheelMat} position={[0, 0.028, 0.21]} scale={[0.052, 0.052, 0.052]} />
+        <mesh geometry={UNIT_BOX_GEO} material={wheelMat} position={[0, 0.028, -0.21]} scale={[0.052, 0.052, 0.052]} />
+        {/* Swivel cylinder + silver collar */}
+        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[0, 0.23, 0]} scale={[0.072, 0.32, 0.072]} castShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={silverMat} position={[0, 0.34, 0]} scale={[0.088, 0.045, 0.088]} />
+        {/* Layered seat cushion */}
+        <mesh geometry={UNIT_BOX_GEO} material={trimMat} position={[0, 0.42, 0.02]} scale={[0.48, 0.055, 0.46]} castShadow receiveShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={cushionMat} position={[0, 0.462, 0.02]} scale={[0.45, 0.042, 0.43]} castShadow receiveShadow />
+        {/* Backrest + lumbar support */}
+        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[0, 0.48, -0.235]} scale={[0.09, 0.22, 0.045]} />
+        <mesh geometry={UNIT_BOX_GEO} material={cushionMat} position={[0, 0.49 + backH / 2, -0.21]} scale={[0.45, backH, 0.068]} castShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={trimMat} position={[0, 0.59, -0.18]} scale={[0.38, 0.11, 0.036]} />
         {isExec && (
-          <mesh geometry={UNIT_BOX_GEO} material={headrestMat} position={[0, 0.48 + backH + 0.08, -0.21]} scale={[0.32, 0.14, 0.08]} />
+          <mesh geometry={UNIT_BOX_GEO} material={headrestMat} position={[0, 0.49 + backH + 0.08, -0.21]} scale={[0.32, 0.14, 0.08]} />
         )}
-        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[-0.24, 0.56, 0]} scale={[0.055, 0.21, 0.055]} />
-        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[0.24, 0.56, 0]} scale={[0.055, 0.21, 0.055]} />
-        <mesh geometry={UNIT_BOX_GEO} material={cushionMat} position={[-0.24, 0.65, 0.02]} scale={[0.065, 0.045, 0.34]} />
-        <mesh geometry={UNIT_BOX_GEO} material={cushionMat} position={[0.24, 0.65, 0.02]} scale={[0.065, 0.045, 0.34]} />
+        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[-0.24, 0.56, 0]} scale={[0.048, 0.21, 0.052]} />
+        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[0.24, 0.56, 0]} scale={[0.048, 0.21, 0.052]} />
+        <mesh geometry={UNIT_BOX_GEO} material={trimMat} position={[-0.24, 0.655, 0.02]} scale={[0.068, 0.042, 0.34]} />
+        <mesh geometry={UNIT_BOX_GEO} material={trimMat} position={[0.24, 0.655, 0.02]} scale={[0.068, 0.042, 0.34]} />
       </group>
     );
   }
@@ -329,7 +367,13 @@ function SnapSlotItemMesh({ slot }: { slot: SnapSlotData }) {
     () => getSharedStandardMaterial(OFFICE_PALETTE.laptopBody, 0.34, 0.6),
     [],
   );
+  const laptopHingeMat = useMemo(
+    () => getSharedStandardMaterial(OFFICE_PALETTE.metalSilver, 0.28, 0.72),
+    [],
+  );
   const keyboardMat = useMemo(() => getSharedStandardMaterial('#1d2229', 0.6, 0.05), []);
+  const keyAccentMat = useMemo(() => getSharedStandardMaterial(OFFICE_PALETTE.burntOrange, 0.55, 0.05), []);
+  const touchpadMat = useMemo(() => getSharedStandardMaterial('#4b535e', 0.45, 0.25), []);
   const cupMat = useMemo(() => getSharedStandardMaterial('#f7f3eb', 0.45, 0.05), []);
   const coffeeMat = useMemo(() => getSharedStandardMaterial('#4a2c18', 0.3, 0.05), []);
   const sleeveMat = useMemo(() => getSharedStandardMaterial('#c87941', 0.78, 0.02), []);
@@ -342,10 +386,17 @@ function SnapSlotItemMesh({ slot }: { slot: SnapSlotData }) {
     >
       {currentItem === 'laptop' && (
         <group name={`placed-laptop-${slot.slotId}`}>
-          <mesh geometry={UNIT_BOX_GEO} material={laptopBodyMat} position={[0, 0.02, 0]} scale={[0.44, 0.035, 0.31]} castShadow />
-          <mesh geometry={UNIT_BOX_GEO} material={keyboardMat} position={[0, 0.039, 0.015]} scale={[0.36, 0.008, 0.19]} />
-          <mesh geometry={UNIT_BOX_GEO} material={laptopBodyMat} position={[0, 0.16, -0.14]} scale={[0.44, 0.26, 0.035]} castShadow />
-          <mesh geometry={UNIT_BOX_GEO} position={[0, 0.16, -0.118]} scale={[0.38, 0.21, 0.015]}>
+          {/* Layered chassis base + metallic hinge bar */}
+          <mesh geometry={UNIT_BOX_GEO} material={laptopBodyMat} position={[0, 0.018, 0]} scale={[0.44, 0.032, 0.31]} castShadow />
+          <mesh geometry={UNIT_BOX_GEO} material={laptopHingeMat} position={[0, 0.036, -0.132]} scale={[0.32, 0.018, 0.024]} />
+          {/* Distinct keycap deck + orange Esc accent + glass touchpad */}
+          <mesh geometry={UNIT_BOX_GEO} material={keyboardMat} position={[0, 0.037, -0.01]} scale={[0.36, 0.008, 0.16]} />
+          <mesh geometry={UNIT_BOX_GEO} material={keyAccentMat} position={[-0.162, 0.04, -0.072]} scale={[0.024, 0.008, 0.022]} />
+          <mesh geometry={UNIT_BOX_GEO} material={touchpadMat} position={[0, 0.036, 0.105]} scale={[0.11, 0.006, 0.06]} />
+          {/* Multi-layer lid + glowing display */}
+          <mesh geometry={UNIT_BOX_GEO} material={laptopBodyMat} position={[0, 0.16, -0.14]} scale={[0.44, 0.26, 0.03]} castShadow />
+          <mesh geometry={UNIT_BOX_GEO} material={laptopHingeMat} position={[0, 0.16, -0.157]} scale={[0.075, 0.05, 0.006]} />
+          <mesh geometry={UNIT_BOX_GEO} position={[0, 0.16, -0.12]} scale={[0.38, 0.21, 0.015]}>
             <meshStandardMaterial
               color="#66a6e0"
               roughness={0.2}
@@ -454,7 +505,33 @@ function ActiveWorkstationMonitors() {
     return items;
   }, [occupiedChairs, lightingMode, chairById, deskById]);
 
-  const intensity = preset.screenActiveIntensity + 0.25;
+  const graphicsQuality = useEconomyStore((s) => s.graphicsQuality);
+  const shimmerMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#7cb8f0',
+        emissive: '#4da2eb',
+        emissiveIntensity: preset.screenActiveIntensity + 0.25,
+        roughness: 0.2,
+      }),
+    [],
+  );
+
+  useEffect(() => {
+    return () => {
+      shimmerMat.dispose();
+    };
+  }, [shimmerMat]);
+
+  const baseIntensity = preset.screenActiveIntensity + 0.25;
+  const shimmerScaleRef = useRef(1);
+  shimmerScaleRef.current = getAmbientAnimationScale(graphicsQuality, 'screen');
+
+  useFrame(({ clock }) => {
+    const scale = shimmerScaleRef.current;
+    const pulse = scale > 0 ? Math.sin(clock.getElapsedTime() * 2.4) * 0.09 * scale : 0;
+    shimmerMat.emissiveIntensity = baseIntensity + pulse;
+  });
 
   return (
     <group name="active-workstation-glow">
@@ -462,17 +539,11 @@ function ActiveWorkstationMonitors() {
         <mesh
           key={scr.key}
           geometry={UNIT_BOX_GEO}
+          material={shimmerMat}
           position={[scr.x, scr.y, scr.z]}
           rotation={[0, scr.yaw, 0]}
           scale={scr.scale}
-        >
-          <meshStandardMaterial
-            color="#7cb8f0"
-            emissive="#4da2eb"
-            emissiveIntensity={intensity}
-            roughness={0.2}
-          />
-        </mesh>
+        />
       ))}
     </group>
   );
@@ -515,10 +586,17 @@ function FirstPersonHeldItemViewmodel() {
     <group ref={viewRef} name="fp-held-item-viewmodel">
       {heldItem === 'laptop' && (
         <group rotation={[0.22, -0.35, 0.08]}>
-          <mesh geometry={UNIT_BOX_GEO} scale={[0.32, 0.042, 0.22]}>
+          {/* Multi-layer folded clamshell + hinge bar + brushed silver badge */}
+          <mesh geometry={UNIT_BOX_GEO} position={[0, -0.008, 0]} scale={[0.32, 0.018, 0.22]}>
+            <meshStandardMaterial color={OFFICE_PALETTE.metalSecondary} roughness={0.4} metalness={0.55} />
+          </mesh>
+          <mesh geometry={UNIT_BOX_GEO} position={[0, 0.01, 0]} scale={[0.32, 0.02, 0.22]}>
             <meshStandardMaterial color={OFFICE_PALETTE.laptopBody} roughness={0.35} metalness={0.55} />
           </mesh>
-          <mesh geometry={UNIT_BOX_GEO} position={[0, 0.023, 0]} scale={[0.07, 0.005, 0.05]}>
+          <mesh geometry={UNIT_BOX_GEO} position={[0, 0.002, -0.106]} scale={[0.24, 0.026, 0.016]}>
+            <meshStandardMaterial color={OFFICE_PALETTE.metalSilver} roughness={0.25} metalness={0.75} />
+          </mesh>
+          <mesh geometry={UNIT_BOX_GEO} position={[0, 0.022, 0]} scale={[0.07, 0.005, 0.05]}>
             <meshStandardMaterial color="#cfd7e0" roughness={0.25} metalness={0.7} />
           </mesh>
         </group>
@@ -585,25 +663,115 @@ function ContextualTargetHighlight() {
 }
 
 /**
- * Subtle glowing indicator LEDs on the Coffee Machine in A04 (dynamically positioned from OFFICE_MAP_DATA).
+ * Subtle pulsing indicator LEDs + rising espresso steam on the Coffee Machine in A04.
+ * Zero per-frame allocations, scaled cleanly by GraphicsQuality ambientAnimationLevel.
  */
 function CoffeeMachineIndicator() {
   const lightingMode = useGameStore((s) => s.lightingMode);
-  const intensity = lightingMode === 'overtime' ? 1.8 : 0.7;
+  const graphicsQuality = useEconomyStore((s) => s.graphicsQuality);
+  const baseIntensity = lightingMode === 'overtime' ? 1.8 : 0.75;
   const cmAnchor = useMemo(
     () => OFFICE_MAP_DATA.interactables.find((i) => i.kind === 'coffee-machine'),
     [],
   );
+
+  const greenMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const amberMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const ledScaleRef = useRef(1);
+  ledScaleRef.current = getAmbientAnimationScale(graphicsQuality, 'led');
+
+  useFrame(({ clock }) => {
+    const scale = ledScaleRef.current;
+    const t = clock.getElapsedTime();
+    if (greenMatRef.current) {
+      greenMatRef.current.emissiveIntensity =
+        baseIntensity * (0.82 + (scale > 0 ? Math.sin(t * 2.2) * 0.22 * scale : 0));
+    }
+    if (amberMatRef.current) {
+      amberMatRef.current.emissiveIntensity =
+        baseIntensity * (0.7 + (scale > 0 ? Math.sin(t * 3.8 + 1.2) * 0.35 * scale : 0));
+    }
+  });
 
   if (!cmAnchor) return null;
 
   return (
     <group position={[cmAnchor.x, 1.22, cmAnchor.z + 0.04]}>
       <mesh geometry={UNIT_BOX_GEO} position={[-0.08, 0.02, 0]} scale={[0.032, 0.032, 0.018]}>
-        <meshStandardMaterial color="#34d399" emissive="#10b981" emissiveIntensity={intensity} />
+        <meshStandardMaterial
+          ref={greenMatRef}
+          color="#34d399"
+          emissive="#10b981"
+          emissiveIntensity={baseIntensity}
+        />
       </mesh>
       <mesh geometry={UNIT_BOX_GEO} position={[-0.02, 0.02, 0]} scale={[0.032, 0.032, 0.018]}>
-        <meshStandardMaterial color="#fbbf24" emissive="#f59e0b" emissiveIntensity={intensity} />
+        <meshStandardMaterial
+          ref={amberMatRef}
+          color="#fbbf24"
+          emissive="#f59e0b"
+          emissiveIntensity={baseIntensity}
+        />
+      </mesh>
+      {/* Ambient espresso steam drifting gently above the dual brew spout */}
+      <group position={[0, -0.14, 0.04]}>
+        <VoxelCoffeeSteam baseY={0.05} />
+      </group>
+    </group>
+  );
+}
+
+/**
+ * Lightweight blinking status LEDs on the A02 Multifunction Printer (zero allocations).
+ */
+function PrinterStatusIndicator() {
+  const lightingMode = useGameStore((s) => s.lightingMode);
+  const graphicsQuality = useEconomyStore((s) => s.graphicsQuality);
+  const printer = useMemo(
+    () => OFFICE_MAP_DATA.props.find((p) => p.kind === 'printer'),
+    [],
+  );
+
+  const readyLedRef = useRef<THREE.MeshStandardMaterial>(null);
+  const activityLedRef = useRef<THREE.MeshStandardMaterial>(null);
+  const ledScaleRef = useRef(1);
+  ledScaleRef.current = getAmbientAnimationScale(graphicsQuality, 'led');
+  const baseIntensity = lightingMode === 'overtime' ? 1.7 : 0.85;
+
+  useFrame(({ clock }) => {
+    const scale = ledScaleRef.current;
+    const t = clock.getElapsedTime();
+    if (readyLedRef.current) {
+      readyLedRef.current.emissiveIntensity = baseIntensity * (0.85 + Math.sin(t * 1.6) * 0.15 * scale);
+    }
+    if (activityLedRef.current) {
+      // Periodic gentle activity blink pulse
+      const blink = scale > 0 && Math.sin(t * 4.6) > 0.45 ? 1.15 : 0.25;
+      activityLedRef.current.emissiveIntensity = baseIntensity * blink;
+    }
+  });
+
+  if (!printer) return null;
+  const w = printer.width ?? 0.875;
+  const d = printer.depth ?? 0.75;
+
+  return (
+    <group position={[printer.x + w * 0.34, 0.905, printer.z + d * 0.488]}>
+      <mesh geometry={UNIT_BOX_GEO} position={[-0.02, 0, 0]} scale={[0.018, 0.018, 0.014]}>
+        <meshStandardMaterial
+          ref={readyLedRef}
+          color="#34d399"
+          emissive="#10b981"
+          emissiveIntensity={baseIntensity}
+        />
+      </mesh>
+      <mesh geometry={UNIT_BOX_GEO} position={[0.018, 0, 0]} scale={[0.018, 0.018, 0.014]}>
+        <meshStandardMaterial
+          ref={activityLedRef}
+          color="#fbbf24"
+          emissive="#f59e0b"
+          emissiveIntensity={baseIntensity * 0.4}
+        />
       </mesh>
     </group>
   );
@@ -722,8 +890,11 @@ export function InteractiveWorldObjects() {
       {/* Active workstation screen glow */}
       <ActiveWorkstationMonitors />
 
-      {/* Subtle Coffee Machine LED indicators */}
+      {/* Subtle Coffee Machine LED indicators & espresso steam */}
       <CoffeeMachineIndicator />
+
+      {/* Subtle A02 Printer blinking status LEDs */}
+      <PrinterStatusIndicator />
 
       {/* First-Person Held Item Viewmodel */}
       <FirstPersonHeldItemViewmodel />

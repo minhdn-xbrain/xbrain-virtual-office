@@ -58,18 +58,23 @@ export function VoxelCharacterRig({
     () => ({
       pants: getSharedStandardMaterial(preset.pantsColor, 0.82, 0.04),
       shoe: getSharedStandardMaterial(preset.shoeColor, 0.55, 0.05),
+      shoeSole: getSharedStandardMaterial('#ebe8e0', 0.72, 0.04),
       shirt: getSharedStandardMaterial(clothing.primary, 0.76, 0.04),
+      shirtTrim: getSharedStandardMaterial(clothing.accent, 0.65, 0.05),
       tie: getSharedStandardMaterial(clothing.accent, 0.5, 0.05),
       belt: getSharedStandardMaterial('#27272a', 0.5, 0.05),
+      beltBuckle: getSharedStandardMaterial(OFFICE_PALETTE.metalSilver, 0.3, 0.75),
       collar: getSharedStandardMaterial('#f5f3ee', 0.7, 0.04),
       skin: getSharedStandardMaterial(preset.skinColor, 0.72, 0.04),
       eye: getSharedStandardMaterial('#1e2229', 0.3, 0.05),
+      eyeGlint: getSharedStandardMaterial('#ffffff', 0.2, 0.1),
       mouth: getSharedStandardMaterial('#a66855', 0.8, 0.04),
       glasses: getSharedStandardMaterial('#272c36', 0.35, 0.4),
       hpBand: getSharedStandardMaterial('#222730', 0.4, 0.5),
-      hpCup: getSharedStandardMaterial('#3b82f6', 0.35, 0.3),
+      hpCup: getSharedStandardMaterial(OFFICE_PALETTE.burntOrange, 0.38, 0.25),
       hair: getSharedStandardMaterial(preset.hairColor, 0.82, 0.04),
       hairCurly: getSharedStandardMaterial(preset.hairColor, 0.86, 0.04),
+      watch: getSharedStandardMaterial(OFFICE_PALETTE.metalDark, 0.35, 0.65),
       laptopBody: getSharedStandardMaterial(OFFICE_PALETTE.laptopBody, 0.34, 0.6),
       laptopLogo: getSharedStandardMaterial('#cfd7e0', 0.25, 0.75),
       cup: getSharedStandardMaterial('#f7f3eb', 0.45, 0.05),
@@ -81,42 +86,55 @@ export function VoxelCharacterRig({
 
   return (
     <group ref={bodyRigRef} visible={visible}>
-      {/* LEFT LEG (hip at y = 0.625m) */}
+      {/* LEFT LEG (hip at y = 0.625m) + Two-Tone Sneaker/Shoe */}
       <group ref={leftLegRef} position={[-0.125, 0.625, 0]}>
         <mesh geometry={UNIT_BOX_GEO} material={mats.pants} position={[0, -0.25, 0]} scale={[0.1875, 0.5, 0.1875]} castShadow />
-        <mesh geometry={UNIT_BOX_GEO} material={mats.shoe} position={[0, -0.5625, 0.03]} scale={[0.195, 0.125, 0.25]} castShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={mats.shoe} position={[0, -0.545, 0.03]} scale={[0.195, 0.092, 0.25]} castShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={mats.shoeSole} position={[0, -0.608, 0.03]} scale={[0.202, 0.034, 0.26]} />
       </group>
 
-      {/* RIGHT LEG (hip at y = 0.625m) */}
+      {/* RIGHT LEG (hip at y = 0.625m) + Two-Tone Sneaker/Shoe */}
       <group ref={rightLegRef} position={[0.125, 0.625, 0]}>
         <mesh geometry={UNIT_BOX_GEO} material={mats.pants} position={[0, -0.25, 0]} scale={[0.1875, 0.5, 0.1875]} castShadow />
-        <mesh geometry={UNIT_BOX_GEO} material={mats.shoe} position={[0, -0.5625, 0.03]} scale={[0.195, 0.125, 0.25]} castShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={mats.shoe} position={[0, -0.545, 0.03]} scale={[0.195, 0.092, 0.25]} castShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={mats.shoeSole} position={[0, -0.608, 0.03]} scale={[0.202, 0.034, 0.26]} />
       </group>
 
       {/* TORSO (y = 0.625m to 1.1875m, height = 0.5625m) */}
       <mesh geometry={UNIT_BOX_GEO} material={mats.shirt} position={[0, 0.90625, 0]} scale={[0.46, 0.5625, 0.26]} castShadow />
+      {/* Belt + metallic buckle */}
       <mesh geometry={UNIT_BOX_GEO} material={mats.belt} position={[0, 0.65, 0]} scale={[0.47, 0.0625, 0.27]} />
-      <mesh geometry={UNIT_BOX_GEO} material={mats.collar} position={[0, 1.16, 0.06]} scale={[0.24, 0.0625, 0.18]} />
-      {preset.hasTie && (
+      <mesh geometry={UNIT_BOX_GEO} material={mats.beltBuckle} position={[0, 0.65, 0.138]} scale={[0.075, 0.048, 0.015]} />
+      {/* Crisp collar + subtle chest pocket & pen accent */}
+      <mesh geometry={UNIT_BOX_GEO} material={mats.collar} position={[0, 1.162, 0.05]} scale={[0.26, 0.0625, 0.2]} />
+      <mesh geometry={UNIT_BOX_GEO} material={mats.shirtTrim} position={[-0.125, 1.01, 0.132]} scale={[0.095, 0.088, 0.014]} />
+      <mesh geometry={UNIT_BOX_GEO} material={mats.collar} position={[-0.105, 1.052, 0.136]} scale={[0.016, 0.038, 0.014]} />
+      {preset.hasTie ? (
         <mesh geometry={UNIT_BOX_GEO} material={mats.tie} position={[0, 0.96, 0.135]} scale={[0.075, 0.34, 0.03]} />
+      ) : (
+        <mesh geometry={UNIT_BOX_GEO} material={mats.collar} position={[0, 0.95, 0.132]} scale={[0.042, 0.38, 0.012]} />
       )}
 
-      {/* LEFT ARM (shoulder at y = 1.125m) */}
+      {/* LEFT ARM (shoulder at y = 1.125m) + Cuffed Sleeve + Subtle Wristwatch */}
       <group ref={leftArmRef} position={[-0.31, 1.125, 0]}>
-        <mesh geometry={UNIT_BOX_GEO} material={mats.shirt} position={[0, -0.19, 0]} scale={[0.15, 0.38, 0.16]} castShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={mats.shirt} position={[0, -0.18, 0]} scale={[0.15, 0.36, 0.16]} castShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={mats.collar} position={[0, -0.365, 0]} scale={[0.156, 0.035, 0.166]} />
         <mesh geometry={UNIT_BOX_GEO} material={mats.skin} position={[0, -0.44, 0]} scale={[0.135, 0.14, 0.14]} castShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={mats.watch} position={[0, -0.395, 0]} scale={[0.146, 0.028, 0.15]} />
       </group>
 
-      {/* RIGHT ARM (shoulder at y = 1.125m) + Attached Held Item */}
+      {/* RIGHT ARM (shoulder at y = 1.125m) + Cuffed Sleeve + Attached Held Item */}
       <group ref={rightArmRef} position={[0.31, 1.125, 0]}>
-        <mesh geometry={UNIT_BOX_GEO} material={mats.shirt} position={[0, -0.19, 0]} scale={[0.15, 0.38, 0.16]} castShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={mats.shirt} position={[0, -0.18, 0]} scale={[0.15, 0.36, 0.16]} castShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={mats.collar} position={[0, -0.365, 0]} scale={[0.156, 0.035, 0.166]} />
         <mesh geometry={UNIT_BOX_GEO} material={mats.skin} position={[0, -0.44, 0]} scale={[0.135, 0.14, 0.14]} castShadow />
 
-        {/* Folded Laptop attached to right hand */}
+        {/* Multi-layer Folded Laptop attached to right hand */}
         {heldItem === 'laptop' && (
           <group position={[0.04, -0.46, 0.12]} rotation={[0.25, 0.15, 0.1]}>
-            <mesh geometry={UNIT_BOX_GEO} material={mats.laptopBody} scale={[0.055, 0.28, 0.36]} castShadow />
-            <mesh geometry={UNIT_BOX_GEO} material={mats.laptopLogo} position={[0.03, 0, 0]} scale={[0.008, 0.06, 0.08]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.laptopBody} scale={[0.052, 0.28, 0.36]} castShadow />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.laptopLogo} position={[0, 0.142, 0]} scale={[0.056, 0.018, 0.28]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.laptopLogo} position={[0.028, 0, 0]} scale={[0.008, 0.06, 0.08]} />
           </group>
         )}
 
@@ -138,10 +156,12 @@ export function VoxelCharacterRig({
       <group ref={headGroupRef} position={[0, 1.46875, 0]}>
         <mesh geometry={UNIT_BOX_GEO} material={mats.skin} scale={[0.4375, 0.4375, 0.4375]} castShadow />
 
-        {/* Eyes & Smile */}
+        {/* Expressive Eyes with subtle glint + Smile */}
         <mesh geometry={UNIT_BOX_GEO} material={mats.eye} position={[-0.095, 0.02, 0.222]} scale={[0.055, 0.065, 0.02]} />
+        <mesh geometry={UNIT_BOX_GEO} material={mats.eyeGlint} position={[-0.082, 0.036, 0.233]} scale={[0.018, 0.018, 0.006]} />
         <mesh geometry={UNIT_BOX_GEO} material={mats.eye} position={[0.095, 0.02, 0.222]} scale={[0.055, 0.065, 0.02]} />
-        <mesh geometry={UNIT_BOX_GEO} material={mats.mouth} position={[0, -0.09, 0.222]} scale={[0.12, 0.028, 0.015]} />
+        <mesh geometry={UNIT_BOX_GEO} material={mats.eyeGlint} position={[0.108, 0.036, 0.233]} scale={[0.018, 0.018, 0.006]} />
+        <mesh geometry={UNIT_BOX_GEO} material={mats.mouth} position={[0, -0.09, 0.222]} scale={[0.11, 0.026, 0.015]} />
 
         {/* Customizable Glasses */}
         {showGlasses && (
@@ -155,7 +175,7 @@ export function VoxelCharacterRig({
         {/* Customizable Over-Ear Voxel Headphones */}
         {hasHeadphones && (
           <group name="avatar-headphones">
-            <mesh geometry={UNIT_BOX_GEO} material={mats.hpBand} position={[0, 0.29, 0]} scale={[0.52, 0.05, 0.09]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hpBand} position={[0, 0.295, 0]} scale={[0.52, 0.05, 0.09]} />
             <mesh geometry={UNIT_BOX_GEO} material={mats.hpBand} position={[-0.255, 0.14, 0]} scale={[0.045, 0.28, 0.07]} />
             <mesh geometry={UNIT_BOX_GEO} material={mats.hpBand} position={[0.255, 0.14, 0]} scale={[0.045, 0.28, 0.07]} />
             <mesh geometry={UNIT_BOX_GEO} material={mats.hpCup} position={[-0.265, 0.01, 0]} scale={[0.075, 0.17, 0.17]} />
@@ -163,42 +183,51 @@ export function VoxelCharacterRig({
           </group>
         )}
 
-        {/* Hair Variations */}
-        <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0, 0.23, -0.01]} scale={[0.47, 0.1, 0.47]} castShadow />
+        {/* Layered Hair Variations (crown volume + refined sideburn & bangs silhouette) */}
+        <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0, 0.23, -0.01]} scale={[0.47, 0.105, 0.47]} castShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0, 0.282, -0.02]} scale={[0.38, 0.038, 0.38]} />
         <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0, 0.06, -0.225]} scale={[0.46, 0.36, 0.07]} castShadow />
+        {/* Subtle sideburns */}
+        <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[-0.225, 0.12, 0.04]} scale={[0.036, 0.16, 0.18]} />
+        <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0.225, 0.12, 0.04]} scale={[0.036, 0.16, 0.18]} />
 
         {preset.hairStyle === 'short' && (
-          <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0, 0.16, 0.21]} scale={[0.45, 0.09, 0.06]} />
+          <>
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0, 0.165, 0.212]} scale={[0.45, 0.09, 0.06]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[-0.08, 0.135, 0.218]} scale={[0.14, 0.045, 0.045]} />
+          </>
         )}
 
         {preset.hairStyle === 'parted' && (
           <>
-            <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[-0.08, 0.17, 0.215]} scale={[0.28, 0.11, 0.06]} />
-            <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0.16, 0.18, 0.215]} scale={[0.12, 0.08, 0.06]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[-0.08, 0.17, 0.215]} scale={[0.28, 0.115, 0.06]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0.16, 0.18, 0.215]} scale={[0.12, 0.085, 0.06]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[-0.14, 0.13, 0.22]} scale={[0.11, 0.05, 0.04]} />
           </>
         )}
 
         {preset.hairStyle === 'bob' && (
           <>
-            <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[-0.235, -0.03, -0.02]} scale={[0.065, 0.44, 0.42]} />
-            <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0.235, -0.03, -0.02]} scale={[0.065, 0.44, 0.42]} />
-            <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0, 0.16, 0.215]} scale={[0.44, 0.09, 0.055]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[-0.235, -0.03, -0.02]} scale={[0.068, 0.44, 0.42]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0.235, -0.03, -0.02]} scale={[0.068, 0.44, 0.42]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0, 0.16, 0.215]} scale={[0.44, 0.095, 0.055]} />
           </>
         )}
 
         {preset.hairStyle === 'bun' && (
           <>
-            <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0, 0.25, -0.26]} scale={[0.18, 0.18, 0.16]} castShadow />
-            <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0, 0.17, 0.215]} scale={[0.44, 0.08, 0.05]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0, 0.25, -0.26]} scale={[0.19, 0.19, 0.17]} castShadow />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.shirtTrim} position={[0, 0.25, -0.21]} scale={[0.205, 0.045, 0.06]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0, 0.17, 0.215]} scale={[0.44, 0.085, 0.05]} />
           </>
         )}
 
         {preset.hairStyle === 'curly' && (
           <>
-            <mesh geometry={UNIT_BOX_GEO} material={mats.hairCurly} position={[-0.12, 0.27, 0.08]} scale={[0.2, 0.11, 0.2]} />
-            <mesh geometry={UNIT_BOX_GEO} material={mats.hairCurly} position={[0.11, 0.28, -0.04]} scale={[0.22, 0.12, 0.22]} />
-            <mesh geometry={UNIT_BOX_GEO} material={mats.hairCurly} position={[-0.22, 0.12, 0]} scale={[0.08, 0.2, 0.36]} />
-            <mesh geometry={UNIT_BOX_GEO} material={mats.hairCurly} position={[0.22, 0.12, 0]} scale={[0.08, 0.2, 0.36]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hairCurly} position={[-0.12, 0.275, 0.08]} scale={[0.21, 0.12, 0.21]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hairCurly} position={[0.11, 0.285, -0.04]} scale={[0.22, 0.125, 0.22]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hairCurly} position={[-0.22, 0.12, 0]} scale={[0.085, 0.21, 0.36]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hairCurly} position={[0.22, 0.12, 0]} scale={[0.085, 0.21, 0.36]} />
           </>
         )}
       </group>

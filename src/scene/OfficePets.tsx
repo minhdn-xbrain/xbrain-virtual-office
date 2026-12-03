@@ -9,12 +9,14 @@ import {
   type PetSimState,
 } from '../engine/petBehavior';
 import { playerRuntime } from '../engine/playerRuntime';
+import { getAmbientAnimationScale } from '../engine/visualLod';
 import { buildPetAccessoryBoxes, getVoxelAssetBoxes } from '../engine/voxelAssetFactory';
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { useEconomyStore } from '../store/useEconomyStore';
 import { networkAdapter, useGameStore } from '../store/useGameStore';
 import type { EquippedPetLoadout, VoxelBoxSpecData } from '../types/v2';
 import { VoxelInstancedGroup } from './VoxelInstancedGroup';
+import { getSharedContactShadowMaterial, UNIT_CIRCLE_GEO } from './voxelMaterials';
 
 function buildPetCompositeBoxes(
   petId: string,
@@ -65,7 +67,10 @@ function LocalOfficePet({ loadout }: { loadout: EquippedPetLoadout }) {
     return desk ? { x: desk.x, z: desk.z } : null;
   }, [claimedDeskId]);
 
-  const animLod = getGraphicsPreset(graphicsQuality).petAnimLod;
+  const presetCfg = getGraphicsPreset(graphicsQuality);
+  const animLod = presetCfg.petAnimLod;
+  const petAnimScale = getAmbientAnimationScale(graphicsQuality, 'pet');
+  const shadowMat = useMemo(() => getSharedContactShadowMaterial(), []);
 
   useFrame(({ clock }, rawDelta) => {
     const root = rootRef.current;
@@ -94,22 +99,25 @@ function LocalOfficePet({ loadout }: { loadout: EquippedPetLoadout }) {
     const t = clock.getElapsedTime();
     if (next.behavior === 'rest' && !next.isMoving) {
       // Gentle lowered resting posture + calm breathing
-      const breathe = Math.sin(t * 2.2) * 0.02;
+      const breathe = Math.sin(t * 2.2) * 0.022 * petAnimScale;
       body.position.set(0, -0.045, 0);
       body.scale.set(1.03, 0.88 + breathe, 1.03);
       body.rotation.set(0, 0, 0);
     } else if (next.isMoving && animLod !== 'minimal') {
-      // Lively voxel trot hop
+      // Lively voxel trot hop + playful side-to-side wag
       const hop = Math.abs(Math.sin(next.walkPhase)) * 0.065;
-      const tilt = animLod === 'full' ? Math.sin(next.walkPhase) * 0.07 : 0;
+      const tilt = animLod === 'full' ? Math.sin(next.walkPhase) * 0.075 : 0;
+      const wagY = Math.sin(next.walkPhase * 2) * 0.055 * petAnimScale;
       body.position.set(0, hop, 0);
       body.scale.set(1, 1, 1);
-      body.rotation.set(0, 0, tilt);
+      body.rotation.set(0, wagY, tilt);
     } else {
-      const idleBreath = Math.sin(t * 3.0) * 0.015;
+      // Cheerful idle breathing + subtle happy wag wiggle
+      const idleBreath = Math.sin(t * 3.0) * 0.016 * petAnimScale;
+      const happyWag = Math.sin(t * 6.4) * 0.045 * petAnimScale;
       body.position.set(0, 0, 0);
       body.scale.set(1, 1 + idleBreath, 1);
-      body.rotation.set(0, 0, 0);
+      body.rotation.set(0, happyWag, 0);
     }
 
     // Throttled multiplayer pet state sync (~4Hz)
@@ -137,6 +145,15 @@ function LocalOfficePet({ loadout }: { loadout: EquippedPetLoadout }) {
       name="local-office-pet"
       position={[simRef.current.x, 0, simRef.current.z]}
     >
+      {/* Grounding soft contact shadow beneath pet */}
+      <mesh
+        geometry={UNIT_CIRCLE_GEO}
+        material={shadowMat}
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, 0.023, 0]}
+        scale={[0.3, 0.3, 1]}
+        visible={presetCfg.contactShadowsEnabled}
+      />
       <group ref={bodyRef}>
         <VoxelInstancedGroup boxes={boxes} roughness={0.78} metalness={0.05} />
       </group>
@@ -153,10 +170,21 @@ interface RemoteOfficePetProps {
 }
 
 function RemoteOfficePet({ petId, accessoryId, px, pz, yaw }: RemoteOfficePetProps) {
+  const graphicsQuality = useEconomyStore((s) => s.graphicsQuality);
+  const showShadow = getGraphicsPreset(graphicsQuality).contactShadowsEnabled;
+  const shadowMat = useMemo(() => getSharedContactShadowMaterial(), []);
   const boxes = useMemo(() => buildPetCompositeBoxes(petId, accessoryId), [petId, accessoryId]);
   if (boxes.length === 0) return null;
   return (
     <group position={[px, 0, pz]} rotation={[0, yaw, 0]}>
+      <mesh
+        geometry={UNIT_CIRCLE_GEO}
+        material={shadowMat}
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, 0.023, 0]}
+        scale={[0.3, 0.3, 1]}
+        visible={showShadow}
+      />
       <VoxelInstancedGroup boxes={boxes} roughness={0.78} metalness={0.05} />
     </group>
   );

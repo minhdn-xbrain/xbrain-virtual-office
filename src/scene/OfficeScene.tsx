@@ -95,29 +95,29 @@ function OfficeLightingRig() {
         intensity={preset.fillIntensity}
         color={preset.fillColor}
       />
-      {/* Minimal interior overhead fill lights active in Sunset / Overtime across 32m x 24m floor */}
+      {/* Minimal interior overhead fill lights active in Sunset / Overtime across 32m x 24m floor (strictly <= 3) */}
       {preset.ceilingFillIntensity > 0 && (
         <>
           <pointLight
-            position={[5.5, 2.75, -4.5]}
+            position={[5.5, 2.72, -4.5]}
             intensity={preset.ceilingFillIntensity * 22}
             distance={26}
             decay={2}
-            color="#e9f2ff"
+            color={lightingMode === 'overtime' ? '#eef4ff' : '#fff4e0'}
           />
           <pointLight
-            position={[-11.0, 2.75, 1.5]}
+            position={[-11.0, 2.68, -1.0]}
+            intensity={preset.ceilingFillIntensity * 22}
+            distance={22}
+            decay={2}
+            color="#ffddb0"
+          />
+          <pointLight
+            position={[5.0, 2.72, 8.2]}
             intensity={preset.ceilingFillIntensity * 18}
             distance={22}
             decay={2}
-            color="#ffebd2"
-          />
-          <pointLight
-            position={[6.0, 2.75, 8.0]}
-            intensity={preset.ceilingFillIntensity * 16}
-            distance={20}
-            decay={2}
-            color="#fff1dc"
+            color="#ffe8c8"
           />
         </>
       )}
