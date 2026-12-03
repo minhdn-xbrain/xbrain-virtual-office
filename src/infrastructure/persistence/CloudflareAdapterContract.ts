@@ -1,49 +1,32 @@
-import type { DeskLayout } from '../../kernel/types/customization';
-import type { EconomyCommandEnvelope, EconomyCommandResult, OfficeWorldState, PlayerProfileState } from '../../kernel/ports/officeSave';
-import type { EquippedPetNetworkSnapshot } from '../../kernel/types/inventory';
-import type { GiftEventPayload } from '../../kernel/types/social';
+import type { EconomyCommandEnvelope, EconomyCommandResult } from '../../kernel/ports/officeSave';
 
-/**
- * Cloudflare All-In-One Integration Contract (Documentation & Typed Wire Protocol).
- *
- * Target production stack:
- * 1. Cloudflare Pages: Hosts the built Vite SPA (`dist/`).
- * 2. Cloudflare Durable Objects (WebSocket Room Coordinator):
- *    - Ephemeral real-time state: player transform, yaw, chair occupancy, pet follow/rest position,
- *      proximity/A03 chat, live desk layout broadcast, gift burst events, community goal pulse.
- * 3. Cloudflare Workers + D1 (SQLite relational persistence):
- *    - Authoritative economy mutations validated with `idempotency_key` deduplication and
- *      server-side anti-cheat verification (`GameResultProof`).
- */
+import { PRIMARY_OFFICE_ROOM_ID, type SupportedRoomId } from '../cloudflare/network/roomProtocol';
+
+export { PRIMARY_OFFICE_ROOM_ID, ROOM_PROTOCOL_VERSION } from '../cloudflare/network/roomProtocol';
+export type { RoomClientMessage, RoomServerMessage, SupportedRoomId } from '../cloudflare/network/roomProtocol';
 
 export const CLOUDFLARE_REST_ENDPOINTS = {
-  loadProfile: 'GET /api/players/:playerId/profile',
-  loadWorldState: 'GET /api/office/world',
-  submitCommand: 'POST /api/commands',
-  roomWebsocket: 'GET /api/rooms/:roomId/ws',
+  health: '/api/health',
+  guest: '/api/auth/guest',
+  login: '/api/auth/login',
+  logout: '/api/auth/logout',
+  session: '/api/auth/session',
+  bootstrapAdmin: '/api/auth/bootstrap-admin',
+  loadProfile: '/api/players/me/profile',
+  world: '/api/office/world',
+  submitCommand: '/api/commands',
+  employees: '/api/admin/employees',
+  roomWebsocket: '/api/rooms/:roomId/ws',
 } as const;
 
-export const CLOUDFLARE_D1_TABLES = {
-  wallets: 'CREATE TABLE IF NOT EXISTS wallets (player_id TEXT PRIMARY KEY, balance INTEGER NOT NULL CHECK(balance >= 0), updated_at INTEGER NOT NULL);',
-  transactions: 'CREATE TABLE IF NOT EXISTS transactions (id TEXT PRIMARY KEY, idempotency_key TEXT UNIQUE NOT NULL, player_id TEXT NOT NULL, type TEXT NOT NULL, amount INTEGER NOT NULL, source TEXT NOT NULL, label_vi TEXT NOT NULL, created_at INTEGER NOT NULL);',
-  inventory: 'CREATE TABLE IF NOT EXISTS inventory (player_id TEXT NOT NULL, item_id TEXT NOT NULL, quantity INTEGER NOT NULL CHECK(quantity > 0), acquired_at INTEGER NOT NULL, PRIMARY KEY (player_id, item_id));',
-  desk_layouts: 'CREATE TABLE IF NOT EXISTS desk_layouts (desk_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, owner_name TEXT NOT NULL, version INTEGER NOT NULL, slots_json TEXT NOT NULL, updated_at INTEGER NOT NULL);',
-  pet_loadouts: 'CREATE TABLE IF NOT EXISTS pet_loadouts (player_id TEXT PRIMARY KEY, pet_id TEXT NOT NULL, accessory_id TEXT, nickname TEXT NOT NULL, updated_at INTEGER NOT NULL);',
-  scores: 'CREATE TABLE IF NOT EXISTS scores (game_id TEXT NOT NULL, player_id TEXT NOT NULL, player_name TEXT NOT NULL, best_score INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (game_id, player_id));',
-  quests: 'CREATE TABLE IF NOT EXISTS quests (player_id TEXT NOT NULL, date_key TEXT NOT NULL, quests_json TEXT NOT NULL, hidden_ids_json TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (player_id, date_key));',
-  gifts: 'CREATE TABLE IF NOT EXISTS gifts (id TEXT PRIMARY KEY, from_player_id TEXT NOT NULL, to_player_id TEXT NOT NULL, item_id TEXT NOT NULL, created_at INTEGER NOT NULL);',
-} as const;
-
-export type CloudflareWsServerEvent =
-  | { type: 'DESK_LAYOUT_UPDATED'; deskLayout: DeskLayout }
-  | { type: 'DESK_RELEASED'; deskId: string }
-  | { type: 'PET_STATE_SYNC'; playerId: string; pet: EquippedPetNetworkSnapshot | null }
-  | { type: 'GIFT_RECEIVED'; gift: GiftEventPayload }
-  | { type: 'COMMUNITY_GOAL_UPDATED'; currentCount: number; targetCount: number };
+// GET /api/rooms/:roomId/ws is authorized by the Worker room registry.
+// Currently only office is supported. Unsupported room IDs receive a JSON 404.
+export function roomWebSocketPath(roomId: SupportedRoomId = PRIMARY_OFFICE_ROOM_ID): string {
+  return CLOUDFLARE_REST_ENDPOINTS.roomWebsocket.replace(':roomId', roomId);
+}
 
 export interface CloudflareWorkerCommandRequest {
   command: EconomyCommandEnvelope;
-  authBearerToken?: string;
 }
 
 export interface CloudflareWorkerCommandResponse {
@@ -51,8 +34,6 @@ export interface CloudflareWorkerCommandResponse {
   serverTimestamp: number;
 }
 
-export interface CloudflareWorldBootstrapResponse {
-  profile: PlayerProfileState;
-  world: OfficeWorldState;
-  serverTimestamp: number;
+export interface CloudflareApiError {
+  error: { code: string; message: string };
 }

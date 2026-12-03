@@ -25,6 +25,9 @@ export interface NetworkEvents {
   onChatMessage?: (message: ChatMessage) => void;
   onChairOccupancyChange?: (occupiedByChairId: Record<string, string>) => void;
   onRemotePlayersChange?: (players: NetworkPlayerSnapshot[]) => void;
+  onLocalChairChange?: (chairId: string | null) => void;
+  onRoomReconnected?: () => void;
+  onNetworkError?: (code: string, message: string) => void;
   /** Real-time multiplayer events for room synchronization */
   onDeskLayoutUpdated?: (deskLayout: DeskLayout | null, deskId: string) => void;
   onGiftReceived?: (gift: GiftEventPayload) => void;

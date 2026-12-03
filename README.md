@@ -8,16 +8,22 @@ Install dependencies using the checked-in Bun lockfile.
 
 ```sh
 bun install --frozen-lockfile
-npm run dev
+bun run dev
 ```
 
 Run the checks from the repository root.
 
 ```sh
-npx tsc --noEmit
-npm run build
-node --import tsx --test src/tests/*.test.ts src/tests/interaction/*.test.ts
+bun run typecheck
+bun run test
+bun run build
 ```
+
+## Cloudflare runtime
+
+`bun run dev:cloudflare` builds the Cloudflare frontend, applies D1 migrations locally, and starts the Worker with its simulated D1 and SQLite-backed office room. Use `bun run check` for build validation and `bun run test:cloudflare` for the local Worker integration suite.
+
+See the [Cloudflare Free deployment guide](docs/deployment/cloudflare-free-gitops.md) for account setup, administrator provisioning, CI/CD, and isolated previews.
 
 ## Browser storage
 

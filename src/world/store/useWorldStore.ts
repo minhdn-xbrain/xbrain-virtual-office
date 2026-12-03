@@ -90,6 +90,7 @@ interface WorldStoreState {
   executeContextualInteraction: () => void;
   toggleSitChair: () => void;
   sitOnChairById: (chairId: string) => boolean;
+  applyNetworkChair: (chairId: string | null) => void;
   toggleDeskLamp: (lampId: string) => void;
   setLightingMode: (mode: LightingMode) => void;
   toggleAudio: () => void;
@@ -230,8 +231,20 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
       networkAdapter.releaseChair(state.sittingChairId);
     }
 
-    const granted = networkAdapter.requestSitChair(targetChair.id);
-    if (!granted) return false;
+    if (!networkAdapter.requestSitChair(targetChair.id)) return false;
+    if (networkAdapter.mode === 'local-mock') get().applyNetworkChair(chairId);
+    return true;
+  },
+
+  applyNetworkChair: (chairId) => {
+    const state = get();
+    if (state.screen !== 'playing') return;
+    if (chairId === null) {
+      if (state.sittingChairId) state.toggleSitChair();
+      return;
+    }
+    const targetChair = OFFICE_MAP_DATA.chairs.find((chair) => chair.id === chairId);
+    if (!targetChair) return;
 
     clearAutoApproachRuntime();
     movementCoordinator.cancel('sit');
@@ -254,7 +267,6 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
       activityStatus: 'sitting',
     });
     worldBindings.recordActivityEvent('morning_start');
-    return true;
   },
 
   toggleSitChair: () => {

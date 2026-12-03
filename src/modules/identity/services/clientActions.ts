@@ -1,7 +1,18 @@
 import type { EmployeeId } from '../../../kernel/types/actor';
 import type { SeasonalEventId } from '../../../kernel/types/activity';
-import type { EconomyCommandEnvelope } from '../../../kernel/ports/officeSave';
+import type { EconomyCommandEnvelope, OfficeWorldPatch } from '../../../kernel/ports/officeSave';
 import type { OfficeClientPort } from '../../../kernel/contracts/OfficeClientPort';
+
+async function saveSettings(client: OfficeClientPort, actorId: EmployeeId, patch: OfficeWorldPatch, success: string) {
+  try {
+    await client.updateWorld(actorId, patch);
+  } catch (error) {
+    client.notify(actorId, error instanceof Error ? error.message : 'Không thể lưu cấu hình văn phòng.', 'warning');
+    return false;
+  }
+  client.notify(actorId, success, 'success');
+  return true;
+}
 
 export function createOfficeAdminActions(resolveClient: () => OfficeClientPort) {
   return {
@@ -14,7 +25,7 @@ export function createOfficeAdminActions(resolveClient: () => OfficeClientPort) 
         return false;
       }
       const now = client.clock.now(actorId);
-      await client.updateWorld(actorId, {
+      return saveSettings(client, actorId, {
         guestAccessEnabled,
         auditEntry: {
           id: `audit-${now}-${Math.random().toString(36).slice(2, 8)}`,
@@ -23,9 +34,7 @@ export function createOfficeAdminActions(resolveClient: () => OfficeClientPort) 
           action: 'admin.office.configure',
           detail: `Cập nhật quyền truy cập Khách: ${guestAccessEnabled ? 'bật' : 'tắt'}`,
         },
-      });
-      client.notify(actorId, 'Đã lưu cấu hình văn phòng.', 'success');
-      return true;
+      }, 'Đã lưu cấu hình văn phòng.');
     },
 
     broadcastAnnouncement: async (message: string, requestedActorId?: EmployeeId) => {
@@ -42,7 +51,7 @@ export function createOfficeAdminActions(resolveClient: () => OfficeClientPort) 
         return false;
       }
       const now = client.clock.now(actorId);
-      await client.updateWorld(actorId, {
+      return saveSettings(client, actorId, {
         announcementMessage: cleanMessage,
         auditEntry: {
           id: `audit-${now}-${Math.random().toString(36).slice(2, 8)}`,
@@ -51,9 +60,7 @@ export function createOfficeAdminActions(resolveClient: () => OfficeClientPort) 
           action: 'admin.announcement.broadcast',
           detail: cleanMessage,
         },
-      });
-      client.notify(actorId, 'Thông báo đã được phát tới toàn văn phòng.', 'success');
-      return true;
+      }, 'Thông báo đã được phát tới toàn văn phòng.');
     },
 
     setSeasonalEvent: async (eventId: SeasonalEventId, requestedActorId?: EmployeeId) => {

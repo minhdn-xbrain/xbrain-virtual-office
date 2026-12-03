@@ -8,7 +8,7 @@ import { AvatarPreviewSvg } from '../shared/AvatarPreviewSvg';
 
 type LoginTab = 'guest' | 'employee';
 
-export function WelcomeScreen() {
+export function WelcomeScreen({ sessionError = '' }: { sessionError?: string }) {
   const nickname = useIdentityStore((s) => s.nickname);
   const avatarPresetId = useIdentityStore((s) => s.avatarPresetId);
   const clothingColorId = useIdentityStore((s) => s.clothingColorId);
@@ -22,7 +22,8 @@ export function WelcomeScreen() {
   const [showDevAccounts, setShowDevAccounts] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
-  const showLocalDevHelper = import.meta.env?.DEV !== false;
+  const displayedError = errorText ?? sessionError;
+  const showLocalDevHelper = import.meta.env?.DEV !== false && import.meta.env?.VITE_RUNTIME_MODE !== 'cloudflare';
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -215,7 +216,7 @@ export function WelcomeScreen() {
             </div>
           </div>
 
-          {errorText && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{errorText}</p>}
+          {displayedError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{displayedError}</p>}
 
           <button
             type="submit"

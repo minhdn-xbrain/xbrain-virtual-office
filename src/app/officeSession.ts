@@ -1,6 +1,8 @@
 import type { OfficeClientPort } from '../kernel/contracts/OfficeClientPort';
 import type { CustomizationPort } from '../kernel/contracts/CustomizationPort';
-import type { OfficeWorldState, PlayerProfileState } from '../kernel/ports/officeSave';
+import type { EconomyCommandResult, OfficeWorldState, PlayerProfileState } from '../kernel/ports/officeSave';
+import type { DeskLayout } from '../kernel/types/customization';
+import type { CommunityGoalState } from '../kernel/types/activity';
 import type { SessionUser } from '../kernel/types/identity';
 import { connectAchievementsClient, useAchievementsStore } from '../modules/activities/achievements';
 import { connectMinigamesClient, useMinigamesStore } from '../modules/activities/minigames';
@@ -9,7 +11,7 @@ import { connectCommerceClient } from '../modules/commerce';
 import { connectCustomizationClient, useCustomizationStore } from '../modules/customization';
 import { useWalletStore } from '../modules/economy';
 import { canEditDesk, connectOfficeAdminClient, createIdentityPort, getPermissionDeniedReason, useOfficeAdminStore } from '../modules/identity';
-import { connectInventoryClient, getCatalogItemById, useInventoryStore } from '../modules/inventory';
+import { buildDeskOwnerRegistry, connectInventoryClient, getCatalogItemById, useInventoryStore } from '../modules/inventory';
 import { connectGiftsClient, useGiftsStore } from '../modules/social';
 import { useNotificationStore } from '../ui/hud/useNotificationStore';
 import { audioManager } from '../world/engine/audioManager';
@@ -68,6 +70,18 @@ export function clearOfficeSession(): void {
   useGiftsStore.setState({ recentGiftBurst: null });
 }
 
+export function applyLiveDeskLayout(layout: DeskLayout | null, deskId: string): void {
+  if (!activeUser) return;
+  const deskLayouts = { ...world.deskLayouts };
+  if (layout) deskLayouts[deskId] = layout;
+  else delete deskLayouts[deskId];
+  projectOfficeSnapshot(profile, { ...world, deskLayouts, deskOwners: buildDeskOwnerRegistry(deskLayouts) });
+}
+
+export function applyLiveCommunityGoal(communityGoal: CommunityGoalState): void {
+  if (activeUser) projectOfficeSnapshot(profile, { ...world, communityGoal });
+}
+
 export function readOfficeSnapshot() {
   return { profile, world, sessionUser: activeUser };
 }
@@ -96,7 +110,13 @@ const client: OfficeClientPort = {
   permissionDeniedReason: getPermissionDeniedReason,
   async submit(command, actorId) {
     const revision = sessionRevision;
-    const result = await persistenceAdapter.submitCommand(command, actorId);
+    let result: EconomyCommandResult;
+    try {
+      result = await persistenceAdapter.submitCommand(command, actorId);
+    } catch (error) {
+      if (persistenceAdapter.mode !== 'cloudflare-d1') throw error;
+      return { ok: false, errorVi: error instanceof Error ? error.message : 'Không thể lưu thay đổi.', profile, world };
+    }
     if (revision === sessionRevision && activeUser?.id === actorId) {
       projectOfficeSnapshot(result.profile, result.world);
     }

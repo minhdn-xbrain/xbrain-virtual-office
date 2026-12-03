@@ -1,5 +1,5 @@
 import { loginGuest, restoreSession } from './sessionLifecycle';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { GameHud } from '../ui/hud/GameHud';
 import { WelcomeScreen } from '../ui/modals/WelcomeScreen';
 import { OfficeScene } from '../world/scene/OfficeScene';
@@ -8,6 +8,7 @@ import { UiInputBridge } from '../ui/overlay/uiInputBridge';
 
 export default function AppShell() {
   const screen = useWorldStore((state) => state.screen);
+  const [sessionError, setSessionError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -21,7 +22,9 @@ export default function AppShell() {
       if (useWorldStore.getState().screen === 'title') {
         document.body.dataset.state = 'title';
       }
-    })();
+    })().catch(() => {
+      if (active) setSessionError('Không thể khôi phục phiên văn phòng. Vui lòng thử đăng nhập lại.');
+    });
     return () => { active = false; };
   }, []);
 
@@ -29,7 +32,7 @@ export default function AppShell() {
     <div className="relative h-screen w-screen overflow-hidden">
       <UiInputBridge />
       <OfficeScene />
-      {screen === 'title' ? <WelcomeScreen /> : <GameHud />}
+      {screen === 'title' ? <WelcomeScreen sessionError={sessionError} /> : <GameHud />}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { createMockOfficeNetwork } from './localNetwork';
+import { createOfficeNetwork } from './runtimeNetwork';
 import type { NetworkPort } from '../kernel/ports/NetworkPort';
 import type { ActiveModalType } from '../kernel/types/world';
 import { useMinigamesStore } from '../modules/activities/minigames';
@@ -25,7 +25,7 @@ import { wireOfficeSession } from './officeSession';
 
 let bootstrapped = false;
 
-export function bootstrapOffice(network: NetworkPort = createMockOfficeNetwork()): void {
+export function bootstrapOffice(network: NetworkPort = createOfficeNetwork()): void {
   if (bootstrapped) return;
   bootstrapped = true;
   wireOfficeSession();

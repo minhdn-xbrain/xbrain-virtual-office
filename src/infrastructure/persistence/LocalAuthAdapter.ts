@@ -57,32 +57,7 @@ function resolveBrowserStorage(
   }
 }
 
-function parseDevAccounts(raw: string | undefined): LocalDevEmployeeAccount[] | null {
-  if (!raw) return null;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return null;
-    const accounts = parsed.filter((entry): entry is LocalDevEmployeeAccount => {
-      if (!entry || typeof entry !== 'object') return false;
-      const account = entry as Partial<LocalDevEmployeeAccount>;
-      return Boolean(
-        typeof account.id === 'string' &&
-        typeof account.username === 'string' &&
-        typeof account.password === 'string' &&
-        typeof account.displayName === 'string' &&
-        Array.isArray(account.roles) &&
-        account.roles.every((role) => role === 'employee' || role === 'admin'),
-      );
-    });
-    return accounts.length > 0 ? accounts : null;
-  } catch {
-    return null;
-  }
-}
-
 function configuredAccounts(): readonly LocalDevEmployeeAccount[] {
-  const override = parseDevAccounts(import.meta.env?.VITE_DEV_ACCOUNTS_JSON);
-  if (override) return override;
   // Never ship the seeded development credentials in a production Vite bundle.
   return import.meta.env?.DEV === false ? [] : SEEDED_LOCAL_ACCOUNTS;
 }

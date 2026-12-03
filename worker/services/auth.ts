@@ -1,0 +1,143 @@
+import { timingSafeEqual } from 'node:crypto';
+import type { SessionUser } from '../../src/kernel/types/identity';
+import { ApiError } from '../middleware/http';
+
+const GUEST_TTL = 8 * 60 * 60 * 1000;
+const EMPLOYEE_TTL = 7 * 24 * 60 * 60 * 1000;
+
+export interface EmployeeRow {
+  id: string;
+  username: string;
+  display_name: string;
+  is_admin: number;
+  avatar_preset_id: string;
+  clothing_color_id: string;
+  created_at: number;
+}
+
+interface SessionRow extends EmployeeRow {
+  guest_json: string | null;
+  expires_at: number;
+  session_avatar: string;
+  session_clothing: string;
+}
+
+export interface AuthenticatedSession {
+  user: SessionUser;
+  tokenHash: string;
+  expiresAt: number;
+}
+
+export function employeeUser(row: EmployeeRow): SessionUser {
+  return {
+    id: row.id, username: row.username, displayName: row.display_name, accountType: 'employee',
+    roles: row.is_admin ? ['employee', 'admin'] : ['employee'],
+    avatarPresetId: row.avatar_preset_id, clothingColorId: row.clothing_color_id, createdAt: row.created_at,
+  };
+}
+
+function secureRequest(request: Request): boolean {
+  return new URL(request.url).protocol === 'https:';
+}
+
+function cookieName(request: Request): string {
+  return secureRequest(request) ? '__Host-xbrain_session' : 'xbrain_session';
+}
+
+export function sessionCookie(request: Request, token: string, maxAge: number): string {
+  const secure = secureRequest(request) ? '; Secure' : '';
+  return `${cookieName(request)}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure}`;
+}
+
+function hex(bytes: Uint8Array): string {
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function digest(value: string): Promise<Uint8Array> {
+  return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
+}
+
+export async function matchesSecret(candidate: string, secret: string): Promise<boolean> {
+  const [left, right] = await Promise.all([digest(candidate), digest(secret)]);
+  return timingSafeEqual(left, right);
+}
+
+export async function readTokenHash(request: Request): Promise<string | null> {
+  const prefix = cookieName(request) + '=';
+  const token = request.headers.get('Cookie')?.split(';').map((value) => value.trim())
+    .find((value) => value.startsWith(prefix))?.slice(prefix.length);
+  return token && /^[a-f0-9]{64}$/.test(token) ? hex(await digest(token)) : null;
+}
+
+export async function readSession(request: Request, db: D1Database): Promise<AuthenticatedSession | null> {
+  const tokenHash = await readTokenHash(request);
+  if (!tokenHash) return null;
+  const row = await db.prepare(`
+    SELECT e.*, s.guest_json, s.expires_at,
+      s.avatar_preset_id AS session_avatar, s.clothing_color_id AS session_clothing
+    FROM auth_sessions s LEFT JOIN employee_accounts e ON e.id = s.employee_id
+    WHERE s.token_hash = ? AND s.expires_at > ?
+  `).bind(tokenHash, Date.now()).first<SessionRow>();
+  if (!row) return null;
+  const user: SessionUser = row.guest_json === null ? employeeUser(row) : JSON.parse(row.guest_json);
+  return {
+    user: { ...user, avatarPresetId: row.session_avatar, clothingColorId: row.session_clothing },
+    tokenHash, expiresAt: row.expires_at,
+  };
+}
+
+export async function requireSession(request: Request, db: D1Database): Promise<AuthenticatedSession> {
+  const session = await readSession(request, db);
+  if (!session) throw new ApiError(401, 'SESSION_REQUIRED', 'Please sign in to continue.');
+  return session;
+}
+
+export function requireAdmin(user: SessionUser): void {
+  if (user.accountType !== 'employee' || !user.roles.includes('admin')) {
+    throw new ApiError(403, 'FORBIDDEN', 'Administrator access is required.');
+  }
+}
+
+export async function issueSession(request: Request, db: D1Database, user: SessionUser) {
+  const token = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const tokenHash = hex(await digest(token));
+  const previous = await readTokenHash(request);
+  const now = Date.now();
+  const ttl = user.accountType === 'guest' ? GUEST_TTL : EMPLOYEE_TTL;
+  await db.batch([
+    db.prepare('DELETE FROM auth_sessions WHERE token_hash = ?').bind(previous),
+    db.prepare(`DELETE FROM auth_sessions WHERE token_hash IN (
+      SELECT token_hash FROM auth_sessions WHERE expires_at <= ? LIMIT 32
+    )`).bind(now),
+    db.prepare(`INSERT INTO auth_sessions
+      (token_hash, employee_id, guest_json, avatar_preset_id, clothing_color_id, expires_at)
+      VALUES (?, ?, ?, ?, ?, ?)`).bind(
+      tokenHash, user.accountType === 'employee' ? user.id : null,
+      user.accountType === 'guest' ? JSON.stringify(user) : null,
+      user.avatarPresetId, user.clothingColorId, now + ttl,
+    ),
+  ]);
+  return { cookie: sessionCookie(request, token, ttl / 1000), previous };
+}
+
+export async function throttleAuth(
+  request: Request, db: D1Database, action: string, ipLimit: number, account?: string,
+): Promise<void> {
+  const now = Date.now();
+  const buckets = [{ scope: `${action}:ip:${request.headers.get('CF-Connecting-IP') ?? 'local'}`, limit: ipLimit }];
+  if (account) buckets.push({ scope: `${action}:account:${account}`, limit: 8 });
+  const checks = await Promise.all(buckets.map(async ({ scope, limit }) => (
+    db.prepare(`INSERT INTO auth_rate_limits (key, expires_at, attempts) VALUES (?, ?, 1)
+      ON CONFLICT(key) DO UPDATE SET attempts = min(attempts + 1, ?)
+      RETURNING attempts`).bind(hex(await digest(scope)), now + 60_000, limit + 1)
+  )));
+  const [, ...results] = await db.batch<{ attempts: number }>([
+    db.prepare(`DELETE FROM auth_rate_limits WHERE key IN (
+      SELECT key FROM auth_rate_limits WHERE expires_at <= ? LIMIT 32
+    )`).bind(now),
+    ...checks,
+  ]);
+  if (results.some((result, index) => !result.results[0] || result.results[0].attempts > buckets[index].limit)) {
+    throw new ApiError(429, 'AUTH_RATE_LIMIT', 'Too many sign-in attempts. Please try again in a minute.');
+  }
+}

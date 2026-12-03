@@ -1,0 +1,3 @@
+# Copy to .dev.vars for local first-admin provisioning.
+# Generate a fresh value with openssl rand -hex 32.
+FIRST_ADMIN_SECRET=
