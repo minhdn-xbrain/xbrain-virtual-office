@@ -1,14 +1,17 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { ARCADE_STATIONS } from '../config/arcadeStations';
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { audioManager } from '../engine/audioManager';
+import { inputManager } from '../engine/input/InputManager';
 import {
   findNearestAvailableChair,
   isWorkstationChair,
-  normalizeKeySafe,
-  resolveContextualInteraction,
 } from '../engine/interaction';
+import {
+  createLiveInteractionSnapshot,
+  interactionCoordinator,
+  resolveLiveContextualInteraction,
+} from '../engine/interaction/officeInteractionRuntime';
 import {
   computeCameraRelativeMoveVector,
   dampAngle,
@@ -17,43 +20,45 @@ import {
   PLAYER_RADIUS,
   resolveMovementWithCollision,
 } from '../engine/movement';
+import { movementCoordinator } from '../engine/movement/MovementCoordinator';
 import {
   cameraRuntime,
   clearAutoApproachRuntime,
   playerRuntime,
 } from '../engine/playerRuntime';
-import { useEconomyStore } from '../store/useEconomyStore';
 import { useGameStore } from '../store/useGameStore';
-import type { EmoteType } from '../types/game';
+import type { ContextualInteractionTarget, InteractionActionType } from '../types/game';
 
-const EMOTE_KEY_MAP: Record<string, EmoteType> = {
-  '1': 'wave',
-  '2': 'happy',
-  '3': 'clap',
-  '4': 'thumbsup',
-};
-
-const MOVEMENT_KEYS = new Set([
-  'w',
-  'a',
-  's',
-  'd',
-  'arrowup',
-  'arrowdown',
-  'arrowleft',
-  'arrowright',
-]);
+function toLegacyContextualTarget(
+  res: ReturnType<typeof resolveLiveContextualInteraction>,
+): ContextualInteractionTarget | null {
+  if (!res) return null;
+  if (
+    res.actionId === 'SelectCharacter' ||
+    res.actionId === 'ApproachCharacter' ||
+    res.actionId === 'GiftCharacter' ||
+    res.actionId === 'PetInteract'
+  ) {
+    return null;
+  }
+  return {
+    type: res.actionId as InteractionActionType,
+    targetId:
+      res.actionId === 'OpenArcadeStation' && res.metadata?.gameId
+        ? res.metadata.gameId
+        : res.targetId,
+    hintVi: res.hintVi,
+    worldX: res.worldX,
+    worldZ: res.worldZ,
+  };
+}
 
 /**
- * Centralized player input and movement controller:
- * - Single keyboard listener (WASD/Arrows, V camera cycle, Q/R camera orbit, centralized E interaction, 1-4 emotes, Enter/Esc chat & modals)
- * - Camera-relative movement in Isometric, Third-Person, and First-Person modes
- * - Smooth responsive velocity + wall sliding collision + shortest-angle turning
- * - Auto-approach path follower (immediately cancelled on any WASD press)
- * - Throttled Web Audio footsteps + NPC simulation tick
+ * Centralized player movement & frame simulation controller.
+ * Keyboard/pointer event ingestion is owned by InputManager + UiInputBridge;
+ * pathing & arrival revalidation are owned by MovementCoordinator + InteractionCoordinator.
  */
 export function PlayerController() {
-  const keysRef = useRef<Set<string>>(new Set());
   const netSyncAccumRef = useRef(0);
   const occupiedObjRef = useRef<Record<string, string> | null>(null);
   const occupiedSetRef = useRef<Set<string>>(new Set());
@@ -62,206 +67,57 @@ export function PlayerController() {
   const lastZoneDsRef = useRef('');
   const lastPosDsRef = useRef('');
 
-  useEffect(() => {
-    const clearKeys = () => {
-      keysRef.current.clear();
-      cameraRuntime.rotateLeft = false;
-      cameraRuntime.rotateRight = false;
-    };
-
-    const isEditableElement = (target: EventTarget | null): boolean => {
-      if (!(target instanceof HTMLElement)) return false;
-      const tag = target.tagName;
-      return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable;
-    };
-
-    const handlePointerGesture = () => {
-      audioManager.unlockFromUserGesture();
-    };
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const store = useGameStore.getState();
-      if (store.screen !== 'playing') return;
-
-      const lower = normalizeKeySafe(e.key);
-      if (!lower) return;
-
-      audioManager.unlockFromUserGesture();
-
-      // Priority 1: Escape closes active modal, popover, character card, or chat in strict ownership order
-      if (e.key === 'Escape') {
-        if (store.activeModal !== null) {
-          e.preventDefault();
-          store.closeActiveModal();
-          clearKeys();
-          return;
-        }
-        if (store.profilePopoverOpen) {
-          e.preventDefault();
-          store.setProfilePopoverOpen(false);
-          return;
-        }
-        if (store.zoneDropdownOpen) {
-          e.preventDefault();
-          store.setZoneDropdownOpen(false);
-          return;
-        }
-        if (store.selectedCharacterId) {
-          e.preventDefault();
-          store.selectCharacter(null);
-          return;
-        }
-        if (store.chatOpen) {
-          e.preventDefault();
-          store.setChatOpen(false);
-          if (document.activeElement instanceof HTMLElement) {
-            document.activeElement.blur();
-          }
-          clearKeys();
-        }
-        return;
-      }
-
-      // Lock ALL game controls while a modal or text input / chat is active
-      if (store.activeModal !== null || isEditableElement(e.target) || store.chatOpen) {
-        clearKeys();
-        return;
-      }
-
-      // Enter opens chat interface
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        clearKeys();
-        store.setChatOpen(true);
-        return;
-      }
-
-      // Camera rotation keys Q (left) and R (right) — held keys, allowed while sitting
-      if (lower === 'q') {
-        e.preventDefault();
-        cameraRuntime.rotateLeft = true;
-        return;
-      }
-      if (lower === 'r') {
-        e.preventDefault();
-        cameraRuntime.rotateRight = true;
-        return;
-      }
-
-      // Movement keys (held) — immediately cancels any active auto-approach!
-      if (MOVEMENT_KEYS.has(lower)) {
-        e.preventDefault();
-        if (playerRuntime.autoApproachActive) {
-          clearAutoApproachRuntime();
-        }
-        keysRef.current.add(lower);
-        return;
-      }
-
-      // Ignore key repeat for one-shot actions below
-      if (e.repeat) return;
-
-      // V cycles camera modes (Isometric -> Third-Person -> First-Person -> Isometric), works while sitting
-      if (lower === 'v') {
-        e.preventDefault();
-        store.cycleCameraMode();
-        return;
-      }
-
-      // Centralized E-key contextual interaction resolver
-      if (lower === 'e') {
-        e.preventDefault();
-        store.executeContextualInteraction();
-        return;
-      }
-
-      // 1-4 triggers emotes
-      if (EMOTE_KEY_MAP[e.key]) {
-        e.preventDefault();
-        store.triggerEmote(EMOTE_KEY_MAP[e.key]);
-      }
-    };
-
-    const handleKeyUp = (e: KeyboardEvent) => {
-      const lower = normalizeKeySafe(e.key);
-      if (!lower) return;
-      keysRef.current.delete(lower);
-      if (lower === 'q') cameraRuntime.rotateLeft = false;
-      if (lower === 'r') cameraRuntime.rotateRight = false;
-    };
-
-    const handleVisibilityChange = () => {
-      if (document.hidden) clearKeys();
-    };
-
-    window.addEventListener('pointerdown', handlePointerGesture);
-    window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('keyup', handleKeyUp);
-    window.addEventListener('blur', clearKeys);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    return () => {
-      clearKeys();
-      window.removeEventListener('pointerdown', handlePointerGesture);
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('keyup', handleKeyUp);
-      window.removeEventListener('blur', clearKeys);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, []);
-
   useFrame((_, rawDelta) => {
     const store = useGameStore.getState();
     if (store.screen !== 'playing') return;
 
     const dt = Math.min(rawDelta, 0.05);
 
+    // Sync held Q/R camera rotation intents from centralized InputManager
+    const camRot = inputManager.getHeldCameraRotation();
+    cameraRuntime.rotateLeft = camRot.rotateLeft;
+    cameraRuntime.rotateRight = camRot.rotateRight;
+
     // Tick demo NPC simulation in adapter
     store.tickNetworkSimulation(dt);
 
-    // Block walking while sitting, typing in chat, or inside any modal
-    if (store.sittingChairId || store.chatOpen || store.activeModal !== null) {
+    // Reuse cached occupiedChairIds Set unless occupiedChairs reference changed
+    if (occupiedObjRef.current !== store.occupiedChairs) {
+      occupiedObjRef.current = store.occupiedChairs;
+      const s = occupiedSetRef.current;
+      s.clear();
+      for (const k in store.occupiedChairs) {
+        if (Object.prototype.hasOwnProperty.call(store.occupiedChairs, k)) {
+          s.add(k);
+        }
+      }
+    }
+    const occupiedSet = occupiedSetRef.current;
+
+    const worldKeyboardAllowed = inputManager.contextManager.isWorldKeyboardAllowed();
+
+    // Block walking while sitting, typing in chat, or inside any blocking modal
+    if (store.sittingChairId || store.chatOpen || store.activeModal !== null || !worldKeyboardAllowed) {
       playerRuntime.vx = 0;
       playerRuntime.vz = 0;
       playerRuntime.isMoving = false;
       playerRuntime.speed = 0;
       if (store.sittingChairId) {
         const chair = OFFICE_MAP_DATA.chairs.find((c) => c.id === store.sittingChairId);
-        playerRuntime.isTyping = isWorkstationChair(chair, store.snapSlotStates);
+        playerRuntime.isTyping = isWorkstationChair(
+          chair,
+          store.snapSlotStates,
+          OFFICE_MAP_DATA.desks,
+        );
         store.setActivityStatus('sitting');
       } else {
         playerRuntime.isTyping = false;
         store.setActivityStatus('idle');
       }
 
-      // Reuse cached occupiedChairIds Set unless occupiedChairs reference changed
-      if (occupiedObjRef.current !== store.occupiedChairs) {
-        occupiedObjRef.current = store.occupiedChairs;
-        const s = occupiedSetRef.current;
-        s.clear();
-        for (const k in store.occupiedChairs) {
-          if (Object.prototype.hasOwnProperty.call(store.occupiedChairs, k)) {
-            s.add(k);
-          }
-        }
-      }
-      const ctxAction = resolveContextualInteraction({
-        playerX: playerRuntime.x,
-        playerZ: playerRuntime.z,
-        sittingChairId: store.sittingChairId,
-        heldItem: store.heldItem,
-        activeModal: store.activeModal,
-        chatOpen: store.chatOpen,
-        lightingMode: store.lightingMode,
-        occupiedChairIds: occupiedSetRef.current,
-        chairs: OFFICE_MAP_DATA.chairs,
-        snapSlots: OFFICE_MAP_DATA.snapSlots,
-        snapSlotStates: store.snapSlotStates,
-        deskLamps: OFFICE_MAP_DATA.deskLamps,
-        deskLampStates: store.deskLampStates,
-        interactables: OFFICE_MAP_DATA.interactables,
-      });
-      store.setActiveInteraction(ctxAction);
+      const resolved = resolveLiveContextualInteraction(occupiedSet);
+      store.setActiveInteraction(toLegacyContextualTarget(resolved));
+
       const nextSitting = store.sittingChairId ? 'true' : 'false';
       const nextHeld = store.heldItem ?? 'none';
       if (lastSittingDsRef.current !== nextSitting) {
@@ -275,14 +131,9 @@ export function PlayerController() {
       return;
     }
 
-    const keys = keysRef.current;
+    const heldMove = inputManager.getHeldMovement();
     const manualVec = computeCameraRelativeMoveVector(
-      {
-        forward: keys.has('w') || keys.has('arrowup'),
-        backward: keys.has('s') || keys.has('arrowdown'),
-        left: keys.has('a') || keys.has('arrowleft'),
-        right: keys.has('d') || keys.has('arrowright'),
-      },
+      heldMove,
       cameraRuntime.forwardX,
       cameraRuntime.forwardZ,
     );
@@ -292,32 +143,26 @@ export function PlayerController() {
     let isIntentMoving = manualVec.moving;
     let intendedYaw = manualVec.facingYaw;
 
-    // Auto-approach movement if active and no manual WASD pressed
-    if (manualVec.moving && playerRuntime.autoApproachActive) {
+    // Unified MovementCoordinator (Click-to-Walk & Object/NPC Auto-Approach)
+    if (manualVec.moving && (movementCoordinator.isActive() || playerRuntime.autoApproachActive)) {
+      movementCoordinator.cancel('manual-input');
       clearAutoApproachRuntime();
-    } else if (!manualVec.moving && playerRuntime.autoApproachActive) {
-      const path = playerRuntime.autoApproachPath;
-      if (path.length > 0) {
-        const nextWp = path[0];
-        const dx = nextWp.x - playerRuntime.x;
-        const dz = nextWp.z - playerRuntime.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist <= 0.28) {
-          path.shift();
-          if (path.length === 0) {
-            // Arrived: face the target character cleanly
-            const fdx = playerRuntime.autoApproachFaceX - playerRuntime.x;
-            const fdz = playerRuntime.autoApproachFaceZ - playerRuntime.z;
-            if (Math.hypot(fdx, fdz) > 0.05) {
-              playerRuntime.rotationY = Math.atan2(fdx, fdz);
-            }
-            clearAutoApproachRuntime();
-          }
-        } else {
-          desiredDx = dx / dist;
-          desiredDz = dz / dist;
-          isIntentMoving = true;
-          intendedYaw = Math.atan2(desiredDx, desiredDz);
+    } else if (!manualVec.moving && movementCoordinator.isActive()) {
+      const stepRes = movementCoordinator.step(playerRuntime.x, playerRuntime.z);
+      if (stepRes.moving) {
+        desiredDx = stepRes.dirX;
+        desiredDz = stepRes.dirZ;
+        isIntentMoving = true;
+        intendedYaw = stepRes.facingYaw;
+        playerRuntime.autoApproachActive = true;
+      } else if (stepRes.arrived) {
+        if (stepRes.finalFaceYaw !== null) {
+          playerRuntime.rotationY = stepRes.finalFaceYaw;
+        }
+        clearAutoApproachRuntime();
+        if (stepRes.arrivedMode === 'approach-target' && stepRes.arrivedTargetId) {
+          const freshSnap = createLiveInteractionSnapshot(occupiedSet);
+          interactionCoordinator.handleApproachArrival(stepRes.arrivedTargetId, freshSnap);
         }
       } else {
         clearAutoApproachRuntime();
@@ -325,7 +170,7 @@ export function PlayerController() {
     }
 
     // Snappy acceleration/deceleration so movement feels responsive without slipperiness
-    const moveSpeed = playerRuntime.autoApproachActive ? PLAYER_MOVE_SPEED * 0.85 : PLAYER_MOVE_SPEED;
+    const moveSpeed = movementCoordinator.isActive() ? PLAYER_MOVE_SPEED * 0.9 : PLAYER_MOVE_SPEED;
     const targetVx = isIntentMoving ? desiredDx * moveSpeed : 0;
     const targetVz = isIntentMoving ? desiredDz * moveSpeed : 0;
     const accelLambda = isIntentMoving ? 22 : 28;
@@ -347,7 +192,7 @@ export function PlayerController() {
       const prevX = playerRuntime.x;
       const prevZ = playerRuntime.z;
 
-      const resolved = resolveMovementWithCollision(
+      const resolvedMove = resolveMovementWithCollision(
         prevX,
         prevZ,
         dispX,
@@ -356,12 +201,12 @@ export function PlayerController() {
         OFFICE_MAP_DATA,
       );
 
-      const movedX = resolved.x - prevX;
-      const movedZ = resolved.z - prevZ;
+      const movedX = resolvedMove.x - prevX;
+      const movedZ = resolvedMove.z - prevZ;
       const movedDist = Math.hypot(movedX, movedZ);
 
-      playerRuntime.x = resolved.x;
-      playerRuntime.z = resolved.z;
+      playerRuntime.x = resolvedMove.x;
+      playerRuntime.z = resolvedMove.z;
 
       if (isIntentMoving) {
         const targetYaw =
@@ -385,18 +230,7 @@ export function PlayerController() {
       store.setActivityStatus('idle');
     }
 
-    // Resolve centralized E-key contextual interaction + keep nearbyChairId synced (zero-alloc Set reuse)
-    if (occupiedObjRef.current !== store.occupiedChairs) {
-      occupiedObjRef.current = store.occupiedChairs;
-      const s = occupiedSetRef.current;
-      s.clear();
-      for (const k in store.occupiedChairs) {
-        if (Object.prototype.hasOwnProperty.call(store.occupiedChairs, k)) {
-          s.add(k);
-        }
-      }
-    }
-    const occupiedSet = occupiedSetRef.current;
+    // Resolve centralized E-key / ContextActionPill interaction + nearbyChairId
     const nearbyChair = findNearestAvailableChair(
       playerRuntime.x,
       playerRuntime.z,
@@ -406,25 +240,8 @@ export function PlayerController() {
     );
     store.setNearbyChairId(nearbyChair?.id ?? null);
 
-    const ctxAction = resolveContextualInteraction({
-      playerX: playerRuntime.x,
-      playerZ: playerRuntime.z,
-      sittingChairId: store.sittingChairId,
-      heldItem: store.heldItem,
-      activeModal: store.activeModal,
-      chatOpen: store.chatOpen,
-      lightingMode: store.lightingMode,
-      occupiedChairIds: occupiedSet,
-      chairs: OFFICE_MAP_DATA.chairs,
-      snapSlots: OFFICE_MAP_DATA.snapSlots,
-      snapSlotStates: store.snapSlotStates,
-      deskLamps: OFFICE_MAP_DATA.deskLamps,
-      deskLampStates: store.deskLampStates,
-      interactables: OFFICE_MAP_DATA.interactables,
-      arcadeStations: ARCADE_STATIONS,
-      hiddenObjects: useEconomyStore.getState().getRemainingDailyHiddenObjects(),
-    });
-    store.setActiveInteraction(ctxAction);
+    const resolvedCtx = resolveLiveContextualInteraction(occupiedSet);
+    store.setActiveInteraction(toLegacyContextualTarget(resolvedCtx));
 
     // Check current office zone (automatically updates proximity vs meeting:A03 chat channel)
     const zone = findZoneAtPosition(

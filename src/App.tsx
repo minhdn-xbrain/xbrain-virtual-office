@@ -3,6 +3,7 @@ import { GameHud } from './components/GameHud';
 import { WelcomeScreen } from './components/WelcomeScreen';
 import { OfficeScene } from './scene/OfficeScene';
 import { useGameStore } from './store/useGameStore';
+import { UiInputBridge } from './ui/uiInputBridge';
 
 export default function App() {
   const screen = useGameStore((s) => s.screen);
@@ -20,6 +21,9 @@ export default function App() {
 
   return (
     <div className="relative h-screen w-screen overflow-hidden">
+      {/* Centralized V1 Input & Overlay Bridge */}
+      <UiInputBridge />
+
       {/* Persistent 3D Voxel Office Viewport */}
       <OfficeScene />
 

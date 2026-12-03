@@ -25,11 +25,26 @@ import {
 import { resolveCameraLodTier } from '../engine/visualLod';
 import { useGameStore } from '../store/useGameStore';
 import type { CameraMode } from '../types/game';
+import {
+  sharedPointerGesture,
+  shouldAllowCanvasWheelZoom,
+} from '../engine/camera/pointerGesture';
+import { isEditableEventTarget } from '../engine/input/InputContextManager';
+import { inputManager } from '../engine/input/InputManager';
+import { clearWorldTargetHover } from '../engine/interaction/officeInteractionRuntime';
+import { overlayManager, useOverlayUiStore } from '../ui/OverlayManager';
 import { CEILING_BASE_Y } from './OfficeCeiling';
 
 const KEYBOARD_ROTATE_SPEED = 2.0; // rad/s when holding Q or R
 const MOUSE_YAW_SENSITIVITY = 0.0055; // rad per pixel
 const MOUSE_PITCH_SENSITIVITY = 0.0042; // rad per pixel
+
+/**
+ * Smoothly rotates the camera yaw by a discrete step (used by Top-Right HUD rotate buttons).
+ */
+export function nudgeCameraYaw(deltaRad: number): void {
+  cameraRuntime.targetYaw += deltaRad;
+}
 
 interface TransitionState {
   active: boolean;
@@ -210,26 +225,27 @@ export function IsometricCameraRig() {
     }
   }, [cameraMode, perspCam, set, size.height]);
 
-  // Right-mouse-button drag rotation (with pointer capture) + mouse wheel zoom on canvas
+  // Shift+Left Drag & legacy Right Drag camera rotation (via PointerGestureManager) + gated wheel zoom
   useEffect(() => {
     const dom = gl.domElement;
-    let dragging = false;
-    let activePointerId: number | null = null;
-    let lastX = 0;
-    let lastY = 0;
+    let capturedPointerId: number | null = null;
 
-    const releaseDrag = () => {
-      if (dragging && activePointerId !== null) {
+    const releaseCapture = () => {
+      if (capturedPointerId !== null) {
         try {
-          if (dom.hasPointerCapture(activePointerId)) {
-            dom.releasePointerCapture(activePointerId);
+          if (dom.hasPointerCapture(capturedPointerId)) {
+            dom.releasePointerCapture(capturedPointerId);
           }
         } catch {
           // Ignore already-released pointer capture
         }
+        capturedPointerId = null;
       }
-      dragging = false;
-      activePointerId = null;
+    };
+
+    const cancelGesture = () => {
+      releaseCapture();
+      sharedPointerGesture.cancel();
     };
 
     const handleContextMenu = (e: MouseEvent) => {
@@ -237,63 +253,97 @@ export function IsometricCameraRig() {
     };
 
     const handlePointerDown = (e: PointerEvent) => {
-      if (e.button !== 2) return;
+      if (e.button !== 0 && e.button !== 2) return;
       const store = useGameStore.getState();
-      if (store.screen !== 'playing' || store.chatOpen || store.activeModal !== null) return;
+      if (
+        store.screen !== 'playing' ||
+        !inputManager.contextManager.isWorldPointerAllowed()
+      ) {
+        return;
+      }
 
-      e.preventDefault();
-      dragging = true;
-      activePointerId = e.pointerId;
-      lastX = e.clientX;
-      lastY = e.clientY;
-      try {
-        dom.setPointerCapture(e.pointerId);
-      } catch {
-        // Fallback still works via window listeners
+      const mode = sharedPointerGesture.onPointerDown({
+        button: e.button,
+        clientX: e.clientX,
+        clientY: e.clientY,
+        pointerId: e.pointerId,
+        shiftKey: e.shiftKey,
+      });
+
+      if (mode === 'camera-rotate') {
+        e.preventDefault();
+        clearWorldTargetHover();
+        capturedPointerId = e.pointerId;
+        try {
+          dom.setPointerCapture(e.pointerId);
+        } catch {
+          // Fallback still works via window listeners
+        }
       }
     };
 
     const handlePointerMove = (e: PointerEvent) => {
-      if (!dragging) return;
-      if (activePointerId !== null && e.pointerId !== activePointerId) return;
+      const move = sharedPointerGesture.onPointerMove({
+        clientX: e.clientX,
+        clientY: e.clientY,
+        pointerId: e.pointerId,
+      });
+      if (!move.isCameraDrag) return;
 
       const store = useGameStore.getState();
-      if (store.screen !== 'playing' || store.chatOpen || store.activeModal !== null) {
-        releaseDrag();
+      if (
+        store.screen !== 'playing' ||
+        !inputManager.contextManager.isWorldPointerAllowed()
+      ) {
+        cancelGesture();
         return;
       }
 
-      const dx = e.clientX - lastX;
-      const dy = e.clientY - lastY;
-      lastX = e.clientX;
-      lastY = e.clientY;
-
       // Dragging right rotates camera clockwise (view turns right)
-      cameraRuntime.targetYaw -= dx * MOUSE_YAW_SENSITIVITY;
+      cameraRuntime.targetYaw -= move.dx * MOUSE_YAW_SENSITIVITY;
 
       // Vertical drag adjusts pitch in Third-Person and First-Person modes
       if (store.cameraMode === 'thirdPerson') {
         cameraRuntime.targetPitch = clampCameraPitch(
-          cameraRuntime.targetPitch + dy * MOUSE_PITCH_SENSITIVITY,
+          cameraRuntime.targetPitch + move.dy * MOUSE_PITCH_SENSITIVITY,
           'thirdPerson',
         );
       } else if (store.cameraMode === 'firstPerson') {
         cameraRuntime.targetPitch = clampCameraPitch(
-          cameraRuntime.targetPitch - dy * MOUSE_PITCH_SENSITIVITY,
+          cameraRuntime.targetPitch - move.dy * MOUSE_PITCH_SENSITIVITY,
           'firstPerson',
         );
       }
     };
 
     const handlePointerUp = (e: PointerEvent) => {
-      if (activePointerId === null || e.pointerId === activePointerId) {
-        releaseDrag();
+      if (capturedPointerId === null || e.pointerId === capturedPointerId) {
+        releaseCapture();
       }
+      sharedPointerGesture.onPointerUp(e.pointerId);
     };
 
     const handleWheel = (e: WheelEvent) => {
       const store = useGameStore.getState();
-      if (store.screen !== 'playing' || store.activeModal !== null) return;
+      const ui = useOverlayUiStore.getState();
+      const allowed = shouldAllowCanvasWheelZoom({
+        screen: store.screen,
+        activeModalOpen:
+          store.activeModal !== null ||
+          ui.controlsHelpOpen ||
+          overlayManager.hasActiveModal(),
+        chatOpen: store.chatOpen,
+        popoverOpen:
+          store.profilePopoverOpen ||
+          store.zoneDropdownOpen ||
+          ui.settingsPopoverOpen ||
+          ui.emotePickerOpen,
+        editableFocused:
+          typeof document !== 'undefined' && isEditableEventTarget(document.activeElement),
+        pointerOverCanvas: e.target === dom,
+      });
+      if (!allowed) return;
+
       e.preventDefault();
       if (store.cameraMode === 'isometric') {
         const zoomStep = -Math.sign(e.deltaY) * 4.5;
@@ -308,18 +358,18 @@ export function IsometricCameraRig() {
     dom.addEventListener('pointerdown', handlePointerDown);
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
-    window.addEventListener('pointercancel', releaseDrag);
-    window.addEventListener('blur', releaseDrag);
+    window.addEventListener('pointercancel', cancelGesture);
+    window.addEventListener('blur', cancelGesture);
     dom.addEventListener('wheel', handleWheel, { passive: false });
 
     return () => {
-      releaseDrag();
+      cancelGesture();
       dom.removeEventListener('contextmenu', handleContextMenu);
       dom.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
-      window.removeEventListener('pointercancel', releaseDrag);
-      window.removeEventListener('blur', releaseDrag);
+      window.removeEventListener('pointercancel', cancelGesture);
+      window.removeEventListener('blur', cancelGesture);
       dom.removeEventListener('wheel', handleWheel);
     };
   }, [gl, adjustCameraZoom, adjustThirdPersonDistance]);
@@ -367,7 +417,7 @@ export function IsometricCameraRig() {
 
     // 2. Apply Q / R keyboard horizontal camera rotation smoothly in all three modes
     const keyRotDir = (cameraRuntime.rotateLeft ? 1 : 0) - (cameraRuntime.rotateRight ? 1 : 0);
-    if (keyRotDir !== 0 && !store.chatOpen && store.activeModal === null) {
+    if (keyRotDir !== 0 && inputManager.contextManager.isWorldKeyboardAllowed()) {
       cameraRuntime.targetYaw += keyRotDir * KEYBOARD_ROTATE_SPEED * dt;
     }
 

@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react';
 import { Glasses, Headphones, UserRoundCog, X } from 'lucide-react';
 import { AVATAR_PRESETS, CLOTHING_COLORS } from '../../config/avatars';
 import { getWorkingStatusDefinition, WORKING_STATUSES } from '../../config/officeContent';
@@ -10,6 +9,7 @@ import { FOCUS_RING, getHudTheme } from '../hud/hudTheme';
 
 /**
  * Upper-right Player Profile, Working Status & Quick Avatar Customization Popover.
+ * Dismissal (Escape + outside-click) is handled centrally by OverlayManager.
  */
 export function ProfilePopover() {
   const nickname = useGameStore((s) => s.nickname);
@@ -31,21 +31,7 @@ export function ProfilePopover() {
 
   const activeBadgeId = useEconomyStore((s) => s.profile.activeBadgeId);
   const activeBadge = getAchievementDefinition(activeBadgeId);
-  const popoverRef = useRef<HTMLDivElement>(null);
   const theme = getHudTheme(lightingMode);
-
-  useEffect(() => {
-    if (!profilePopoverOpen) return;
-    const handlePointerDown = (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target?.closest('[data-testid="profile-popover-trigger"]')) return;
-      if (popoverRef.current && !popoverRef.current.contains(target)) {
-        setProfilePopoverOpen(false);
-      }
-    };
-    window.addEventListener('mousedown', handlePointerDown);
-    return () => window.removeEventListener('mousedown', handlePointerDown);
-  }, [profilePopoverOpen, setProfilePopoverOpen]);
 
   if (!profilePopoverOpen) return null;
 
@@ -53,10 +39,10 @@ export function ProfilePopover() {
 
   return (
     <div
-      ref={popoverRef}
       role="dialog"
       aria-label="Hồ sơ và tùy chỉnh nhân vật"
       data-testid="profile-popover"
+      data-overlay-id="popover:profile"
       className={`pointer-events-auto absolute right-0 top-full z-30 mt-2 max-h-[80vh] w-[312px] overflow-y-auto rounded-2xl border p-4 ${theme.panelStrong}`}
     >
       {/* Header */}

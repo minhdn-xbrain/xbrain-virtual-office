@@ -19,6 +19,7 @@ import { OfficePets } from './OfficePets';
 import { PlayerController } from './PlayerController';
 import { VoxelAvatar } from './VoxelAvatar';
 import { VoxelDeskDecorations } from './VoxelDeskDecorations';
+import { WorldTargetingLayer } from './WorldTargetingLayer';
 
 /**
  * Generates zero-dependency procedural studio environment reflections (RoomEnvironment)
@@ -298,8 +299,9 @@ export function OfficeScene() {
           {/* Three-Mode Office Lighting Rig */}
           <OfficeLightingRig />
 
-          {/* 3D Voxel World, Interactive Objects, Avatars, Camera, Controls & Smart Ceiling */}
+          {/* 3D Voxel World, Interactive Objects, Targeting Layer, Avatars, Camera, Controls & Smart Ceiling */}
           <OfficeEnvironment />
+          <WorldTargetingLayer />
           <InteractiveWorldObjects />
           <ArcadeStations />
           <VoxelDeskDecorations />

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, lazy } from 'react';
 import {
   Calendar,
   CheckCircle2,
@@ -52,18 +52,6 @@ function ModalLoadingFallback() {
 export function WorldModals() {
   const activeModal = useGameStore((s) => s.activeModal);
   const closeActiveModal = useGameStore((s) => s.closeActiveModal);
-
-  useEffect(() => {
-    if (!activeModal) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        closeActiveModal();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeModal, closeActiveModal]);
 
   if (!activeModal) return null;
 

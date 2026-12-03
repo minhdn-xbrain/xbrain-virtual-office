@@ -1,8 +1,15 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getCatalogItemById } from '../config/itemCatalog';
+import { sharedPointerGesture } from '../engine/camera/pointerGesture';
 import { getGraphicsPreset } from '../engine/graphicsSettings';
+import {
+  clearWorldTargetHover,
+  handleWorldTargetClick,
+  handleWorldTargetHover,
+  updateLocalPetTargetAnchor,
+} from '../engine/interaction/officeInteractionRuntime';
 import {
   computeNextPetState,
   createInitialPetSimState,
@@ -16,7 +23,12 @@ import { useEconomyStore } from '../store/useEconomyStore';
 import { networkAdapter, useGameStore } from '../store/useGameStore';
 import type { EquippedPetLoadout, VoxelBoxSpecData } from '../types/v2';
 import { VoxelInstancedGroup } from './VoxelInstancedGroup';
-import { getSharedContactShadowMaterial, UNIT_CIRCLE_GEO } from './voxelMaterials';
+import {
+  getSharedContactShadowMaterial,
+  INVISIBLE_HITBOX_MAT,
+  UNIT_BOX_GEO,
+  UNIT_CIRCLE_GEO,
+} from './voxelMaterials';
 
 function buildPetCompositeBoxes(
   petId: string,
@@ -72,6 +84,22 @@ function LocalOfficePet({ loadout }: { loadout: EquippedPetLoadout }) {
   const petAnimScale = getAmbientAnimationScale(graphicsQuality, 'pet');
   const shadowMat = useMemo(() => getSharedContactShadowMaterial(), []);
 
+  const petDisplayName =
+    loadout.nickname || getCatalogItemById(loadout.petId)?.nameVi || 'Thú cưng';
+
+  useEffect(() => {
+    updateLocalPetTargetAnchor({
+      id: loadout.petId,
+      nameVi: petDisplayName,
+      x: simRef.current.x,
+      y: 0,
+      z: simRef.current.z,
+    });
+    return () => {
+      updateLocalPetTargetAnchor(null);
+    };
+  }, [loadout.petId, petDisplayName]);
+
   useFrame(({ clock }, rawDelta) => {
     const root = rootRef.current;
     const body = bodyRef.current;
@@ -120,10 +148,17 @@ function LocalOfficePet({ loadout }: { loadout: EquippedPetLoadout }) {
       body.rotation.set(0, happyWag, 0);
     }
 
-    // Throttled multiplayer pet state sync (~4Hz)
+    // Throttled multiplayer pet state sync & interaction anchor update (~4Hz)
     netAccumRef.current += dt;
     if (netAccumRef.current >= 0.25) {
       netAccumRef.current = 0;
+      updateLocalPetTargetAnchor({
+        id: loadout.petId,
+        nameVi: petDisplayName,
+        x: next.x,
+        y: 0,
+        z: next.z,
+      });
       networkAdapter.updateLocalV2Meta?.({
         equippedPet: {
           petId: loadout.petId,
@@ -144,7 +179,25 @@ function LocalOfficePet({ loadout }: { loadout: EquippedPetLoadout }) {
       ref={rootRef}
       name="local-office-pet"
       position={[simRef.current.x, 0, simRef.current.z]}
+      onPointerMove={(e) => {
+        if (sharedPointerGesture.isCameraRotating) return;
+        e.stopPropagation();
+        handleWorldTargetHover(`pet:${loadout.petId}`, e.clientX, e.clientY);
+      }}
+      onPointerOut={() => clearWorldTargetHover()}
+      onClick={(e) => {
+        if (sharedPointerGesture.shouldIgnoreWorldClick()) return;
+        e.stopPropagation();
+        handleWorldTargetClick(`pet:${loadout.petId}`);
+      }}
     >
+      {/* Generous transparent hitbox for clicking pet */}
+      <mesh
+        geometry={UNIT_BOX_GEO}
+        material={INVISIBLE_HITBOX_MAT}
+        position={[0, 0.34, 0]}
+        scale={[0.68, 0.68, 0.68]}
+      />
       {/* Grounding soft contact shadow beneath pet */}
       <mesh
         geometry={UNIT_CIRCLE_GEO}

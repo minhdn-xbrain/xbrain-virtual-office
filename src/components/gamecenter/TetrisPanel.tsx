@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { inputManager } from '../../engine/input/InputManager';
 import {
   createInitialTetrisState,
   hardDropTetrisPiece,
@@ -13,11 +14,6 @@ import {
 import type { GameResultProof } from '../../types/v2';
 import { FOCUS_RING } from '../hud/hudTheme';
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
-}
-
 export function TetrisPanel({
   onSubmitProof,
 }: {
@@ -27,6 +23,8 @@ export function TetrisPanel({
   const [running, setRunning] = useState(false);
   const startedAtRef = useRef<number>(Date.now());
   const submittedRef = useRef<boolean>(false);
+  const gameOverRef = useRef<boolean>(false);
+  gameOverRef.current = state.gameOver;
 
   useEffect(() => {
     if (!running || state.gameOver) return;
@@ -52,33 +50,43 @@ export function TetrisPanel({
   }, [state.gameOver, state.score, state.movesCount, onSubmitProof]);
 
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (!e.key || isEditableTarget(e.target)) return;
-      const k = e.key.toLowerCase();
-      if (k === 'arrowleft' || k === 'a') {
-        e.preventDefault();
+    return inputManager.registerScope(
+      'minigame-tetris',
+      'minigame',
+      (e, k, eventType) => {
+        if (eventType !== 'keydown') return false;
+        const isTetrisKey =
+          k === 'arrowleft' ||
+          k === 'a' ||
+          k === 'arrowright' ||
+          k === 'd' ||
+          k === 'arrowdown' ||
+          k === 's' ||
+          k === 'arrowup' ||
+          k === 'w' ||
+          k === ' ';
+        if (!isTetrisKey) return false;
+
+        e.preventDefault?.();
+        // Never restart running loop after Game Over — require explicit Restart button
+        if (gameOverRef.current) return true;
+
         setRunning(true);
-        setState((prev) => moveTetrisPiece(prev, -1, 0));
-      } else if (k === 'arrowright' || k === 'd') {
-        e.preventDefault();
-        setRunning(true);
-        setState((prev) => moveTetrisPiece(prev, 1, 0));
-      } else if (k === 'arrowdown' || k === 's') {
-        e.preventDefault();
-        setRunning(true);
-        setState((prev) => tickTetrisGravity(prev));
-      } else if (k === 'arrowup' || k === 'w') {
-        e.preventDefault();
-        setRunning(true);
-        setState((prev) => rotateTetrisPiece(prev));
-      } else if (k === ' ') {
-        e.preventDefault();
-        setRunning(true);
-        setState((prev) => hardDropTetrisPiece(prev));
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+        if (k === 'arrowleft' || k === 'a') {
+          setState((prev) => (prev.gameOver ? prev : moveTetrisPiece(prev, -1, 0)));
+        } else if (k === 'arrowright' || k === 'd') {
+          setState((prev) => (prev.gameOver ? prev : moveTetrisPiece(prev, 1, 0)));
+        } else if (k === 'arrowdown' || k === 's') {
+          setState((prev) => (prev.gameOver ? prev : tickTetrisGravity(prev)));
+        } else if (k === 'arrowup' || k === 'w') {
+          setState((prev) => (prev.gameOver ? prev : rotateTetrisPiece(prev)));
+        } else if (k === ' ') {
+          setState((prev) => (prev.gameOver ? prev : hardDropTetrisPiece(prev)));
+        }
+        return true;
+      },
+      10,
+    );
   }, []);
 
   const displayBoard = useMemo(() => {
@@ -157,11 +165,13 @@ export function TetrisPanel({
           </button>
           <button
             type="button"
+            disabled={state.gameOver}
             onClick={() => {
+              if (state.gameOver) return;
               setRunning(true);
-              setState((prev) => hardDropTetrisPiece(prev));
+              setState((prev) => (prev.gameOver ? prev : hardDropTetrisPiece(prev)));
             }}
-            className={`min-h-[36px] rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 font-semibold text-slate-800 hover:bg-slate-100 ${FOCUS_RING}`}
+            className={`min-h-[36px] rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 font-semibold text-slate-800 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
           >
             Thả nhanh
           </button>

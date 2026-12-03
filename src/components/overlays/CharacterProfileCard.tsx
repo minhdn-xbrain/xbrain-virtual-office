@@ -65,7 +65,8 @@ export function CharacterProfileCard() {
       role="dialog"
       aria-label={`Thông tin đồng nghiệp ${character.nickname}`}
       data-testid="character-card"
-      className={`pointer-events-auto fixed right-3.5 top-[112px] z-20 w-[280px] rounded-2xl border p-3.5 ${theme.panelStrong}`}
+      data-overlay-id="card:character"
+      className={`pointer-events-auto fixed right-3.5 top-[72px] z-20 w-[280px] rounded-2xl border p-3.5 ${theme.panelStrong}`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">

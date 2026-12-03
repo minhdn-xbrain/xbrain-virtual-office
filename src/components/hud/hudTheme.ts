@@ -10,6 +10,7 @@ export interface HudThemeClasses {
   textMuted: string;
   buttonIdle: string;
   buttonActive: string;
+  accentActive: string;
   kbd: string;
   input: string;
   subSurface: string;
@@ -19,20 +20,21 @@ export interface HudThemeClasses {
 
 const LIGHT_THEME: HudThemeClasses = {
   isDark: false,
-  panel: 'border-slate-300/90 bg-[#fbfaf7]/95 text-slate-900 shadow-sm',
-  panelStrong: 'border-slate-300 bg-[#fbfaf7] text-slate-900 shadow-xl',
+  panel: 'border-[#D8BB8E]/80 bg-[#fbfaf7]/95 text-slate-900 shadow-sm',
+  panelStrong: 'border-[#D8BB8E] bg-[#fbfaf7] text-slate-900 shadow-xl',
   borderDivider: 'border-slate-200/90',
   textPrimary: 'text-slate-900',
   textSecondary: 'text-slate-700',
-  textMuted: 'text-slate-600',
-  buttonIdle: 'text-slate-700 hover:bg-slate-200/75 hover:text-slate-950',
+  textMuted: 'text-[#626568]',
+  buttonIdle: 'text-slate-700 hover:bg-[#EFE7DA] hover:text-slate-950',
   buttonActive: 'bg-[#223042] text-white shadow-sm',
+  accentActive: 'bg-[#DF7138] text-white shadow-sm',
   kbd: 'bg-slate-200/90 text-slate-800',
   input:
-    'border-slate-300 bg-white text-slate-900 placeholder:text-slate-500 focus:border-blue-600',
+    'border-slate-300 bg-white text-slate-900 placeholder:text-slate-500 focus:border-[#DF7138]',
   subSurface: 'border-slate-200 bg-white text-slate-800',
-  iconMuted: 'text-slate-600',
-  dividerBar: 'bg-slate-300/80',
+  iconMuted: 'text-[#626568]',
+  dividerBar: 'bg-[#D8BB8E]/70',
 };
 
 const OVERTIME_THEME: HudThemeClasses = {
@@ -45,9 +47,10 @@ const OVERTIME_THEME: HudThemeClasses = {
   textMuted: 'text-slate-300',
   buttonIdle: 'text-slate-200 hover:bg-slate-800 hover:text-white',
   buttonActive: 'bg-sky-600 text-white shadow-sm',
+  accentActive: 'bg-[#DF7138] text-white shadow-sm',
   kbd: 'bg-slate-800 text-slate-100 border border-slate-600/80',
   input:
-    'border-slate-600 bg-slate-950 text-slate-50 placeholder:text-slate-400 focus:border-sky-400',
+    'border-slate-600 bg-slate-950 text-slate-50 placeholder:text-slate-400 focus:border-[#DF7138]',
   subSurface: 'border-slate-700 bg-slate-800/95 text-slate-100',
   iconMuted: 'text-slate-300',
   dividerBar: 'bg-slate-700',
@@ -62,4 +65,4 @@ export function getHudTheme(lightingMode: LightingMode): HudThemeClasses {
 }
 
 export const FOCUS_RING =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1';
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DF7138] focus-visible:ring-offset-1';

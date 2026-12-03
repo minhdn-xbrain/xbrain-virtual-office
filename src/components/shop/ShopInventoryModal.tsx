@@ -317,9 +317,21 @@ export const ShopInventoryModal: React.FC = () => {
               ) : (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {ownedItems.map(({ entry, item }) => {
-                    const isEquippedShirt =
-                      item.avatarStylePayload?.clothingColorId &&
-                      clothingColorId === item.avatarStylePayload.clothingColorId;
+                    const payload = item.avatarStylePayload;
+                    const isEquippedShirt = Boolean(
+                      payload?.clothingColorId && clothingColorId === payload.clothingColorId,
+                    );
+                    const isEquippedGlasses = Boolean(payload?.unlockGlasses && hasGlasses);
+                    const isEquippedHeadphones = Boolean(payload?.unlockHeadphones && hasHeadphones);
+                    const isEquippedAvatarStyle =
+                      isEquippedShirt || isEquippedGlasses || isEquippedHeadphones;
+                    const avatarStyleLabel = isEquippedShirt
+                      ? 'Đang mặc'
+                      : isEquippedGlasses || isEquippedHeadphones
+                        ? 'Đang đeo (Tháo)'
+                        : payload?.unlockGlasses || payload?.unlockHeadphones
+                          ? 'Đeo vào'
+                          : 'Sử dụng';
                     const isEquippedPet = equippedPet?.petId === item.id;
 
                     return (
@@ -343,14 +355,15 @@ export const ShopInventoryModal: React.FC = () => {
                           {item.category === 'avatar_style' && (
                             <button
                               type="button"
+                              data-testid={`equip-style-${item.id}`}
                               onClick={() => handleEquipAvatarStyle(item)}
                               className={`min-h-[34px] rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${FOCUS_RING} ${
-                                isEquippedShirt
-                                  ? 'bg-emerald-700 text-white'
+                                isEquippedAvatarStyle
+                                  ? 'bg-emerald-700 text-white hover:bg-emerald-800'
                                   : 'bg-[#223042] text-white hover:bg-[#192433]'
                               }`}
                             >
-                              {isEquippedShirt ? 'Đang mặc' : 'Sử dụng'}
+                              {avatarStyleLabel}
                             </button>
                           )}
                           {(item.category === 'desk_decor' || item.deskPlaceable) && (

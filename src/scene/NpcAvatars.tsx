@@ -1,6 +1,12 @@
 import { useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
+import { sharedPointerGesture } from '../engine/camera/pointerGesture';
+import {
+  clearWorldTargetHover,
+  handleWorldTargetClick,
+  handleWorldTargetHover,
+} from '../engine/interaction/officeInteractionRuntime';
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { useGameStore } from '../store/useGameStore';
 import type { NetworkPlayerSnapshot } from '../types/game';
@@ -144,10 +150,9 @@ function RemoteCharacterInstance({ player, isSelected }: RemoteCharacterProps) {
   });
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
+    if (sharedPointerGesture.shouldIgnoreWorldClick()) return;
     e.stopPropagation();
-    const state = useGameStore.getState();
-    if (state.screen !== 'playing' || state.activeModal !== null) return;
-    state.selectCharacter(player.id);
+    handleWorldTargetClick(`npc:${player.id}`);
   };
 
   return (
@@ -155,16 +160,13 @@ function RemoteCharacterInstance({ player, isSelected }: RemoteCharacterProps) {
       ref={rootRef}
       name={`remote-player-${player.id}`}
       onClick={handleClick}
-      onPointerOver={(e) => {
+      onPointerMove={(e) => {
+        if (sharedPointerGesture.isCameraRotating) return;
         e.stopPropagation();
-        if (typeof document !== 'undefined') {
-          document.body.style.cursor = 'pointer';
-        }
+        handleWorldTargetHover(`npc:${player.id}`, e.clientX, e.clientY);
       }}
       onPointerOut={() => {
-        if (typeof document !== 'undefined') {
-          document.body.style.cursor = 'auto';
-        }
+        clearWorldTargetHover();
       }}
     >
       {/* Grounding Contact Shadow */}
@@ -181,20 +183,19 @@ function RemoteCharacterInstance({ player, isSelected }: RemoteCharacterProps) {
       {isSelected && (
         <mesh
           geometry={UNIT_RING_GEO}
-          material={getSharedBasicMaterial('#2563eb', 0.85, true, false)}
+          material={getSharedBasicMaterial('#DF7138', 0.9, true, false)}
           rotation={[-Math.PI / 2, 0, 0]}
           position={[0, 0.032, 0]}
           scale={[0.54, 0.54, 1]}
         />
       )}
 
-      {/* Generous invisible click hitbox so clicking NPCs is responsive across all camera modes */}
+      {/* Generous transparent raycast hitbox so clicking NPCs is responsive across all camera modes */}
       <mesh
         geometry={UNIT_BOX_GEO}
         material={INVISIBLE_HITBOX_MAT}
         position={[0, 0.9, 0]}
         scale={[0.85, 1.85, 0.85]}
-        visible={false}
       />
 
       <VoxelCharacterRig

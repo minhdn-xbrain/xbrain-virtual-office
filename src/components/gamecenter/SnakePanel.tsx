@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { inputManager } from '../../engine/input/InputManager';
 import {
   createInitialSnakeState,
   queueSnakeDirection,
@@ -10,11 +11,6 @@ import {
 import type { GameResultProof } from '../../types/v2';
 import { FOCUS_RING } from '../hud/hudTheme';
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
-}
-
 export function SnakePanel({
   onSubmitProof,
 }: {
@@ -24,6 +20,8 @@ export function SnakePanel({
   const [running, setRunning] = useState(false);
   const startedAtRef = useRef<number>(Date.now());
   const submittedRef = useRef<boolean>(false);
+  const gameOverRef = useRef<boolean>(false);
+  gameOverRef.current = state.gameOver;
 
   useEffect(() => {
     if (!running || state.gameOver) return;
@@ -48,23 +46,27 @@ export function SnakePanel({
   }, [state.gameOver, state.score, state.movesCount, state.won, onSubmitProof]);
 
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (!e.key || isEditableTarget(e.target)) return;
-      const k = e.key.toLowerCase();
-      let dir: SnakeDirection | null = null;
-      if (k === 'arrowup' || k === 'w') dir = 'up';
-      else if (k === 'arrowdown' || k === 's') dir = 'down';
-      else if (k === 'arrowleft' || k === 'a') dir = 'left';
-      else if (k === 'arrowright' || k === 'd') dir = 'right';
-      if (dir !== null) {
+    return inputManager.registerScope(
+      'minigame-snake',
+      'minigame',
+      (e, k, eventType) => {
+        if (eventType !== 'keydown') return false;
+        let dir: SnakeDirection | null = null;
+        if (k === 'arrowup' || k === 'w') dir = 'up';
+        else if (k === 'arrowdown' || k === 's') dir = 'down';
+        else if (k === 'arrowleft' || k === 'a') dir = 'left';
+        else if (k === 'arrowright' || k === 'd') dir = 'right';
+        if (dir === null) return false;
+        e.preventDefault?.();
+        // Never restart or accept movement inputs after Game Over — require explicit Restart
+        if (gameOverRef.current) return true;
         const nextDir = dir;
-        e.preventDefault();
         setRunning(true);
-        setState((prev) => queueSnakeDirection(prev, nextDir));
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+        setState((prev) => (prev.gameOver ? prev : queueSnakeDirection(prev, nextDir)));
+        return true;
+      },
+      10,
+    );
   }, []);
 
   const handleRestart = () => {
@@ -151,9 +153,11 @@ export function SnakePanel({
               type="button"
               aria-label={b.aria}
               title={b.aria}
+              disabled={state.gameOver}
               onClick={() => {
+                if (state.gameOver) return;
                 setRunning(true);
-                setState((prev) => queueSnakeDirection(prev, b.dir));
+                setState((prev) => (prev.gameOver ? prev : queueSnakeDirection(prev, b.dir)));
               }}
               className={`flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 hover:bg-slate-100 ${FOCUS_RING}`}
             >

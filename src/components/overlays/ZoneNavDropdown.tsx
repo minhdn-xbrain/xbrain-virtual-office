@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react';
 import { ChevronDown, MapPin } from 'lucide-react';
 import { ZONE_SHORT_LABELS_VI } from '../../config/officeContent';
 import { OFFICE_MAP_DATA } from '../../map/officeMapData';
@@ -11,6 +10,7 @@ const ZONE_IDS: readonly ZoneId[] = ['A01', 'A02', 'A03', 'A04', 'A05', 'A06'];
 /**
  * Top-left Quick Zone Navigation dropdown (A01–A06).
  * Teleports cleanly to predefined collision-free zone anchors while preserving held items.
+ * Outside-click & Escape dismissal managed centrally by OverlayManager.
  */
 export function ZoneNavDropdown() {
   const currentZone = useGameStore((s) => s.currentZone);
@@ -19,26 +19,14 @@ export function ZoneNavDropdown() {
   const setZoneDropdownOpen = useGameStore((s) => s.setZoneDropdownOpen);
   const teleportToZone = useGameStore((s) => s.teleportToZone);
 
-  const containerRef = useRef<HTMLDivElement>(null);
   const theme = getHudTheme(lightingMode);
-
-  useEffect(() => {
-    if (!zoneDropdownOpen) return;
-    const handlePointerDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setZoneDropdownOpen(false);
-      }
-    };
-    window.addEventListener('mousedown', handlePointerDown);
-    return () => window.removeEventListener('mousedown', handlePointerDown);
-  }, [zoneDropdownOpen, setZoneDropdownOpen]);
 
   const activeLabel = currentZone
     ? ZONE_SHORT_LABELS_VI[currentZone.id]
     : 'Hành lang chính';
 
   return (
-    <div ref={containerRef} className="relative">
+    <div data-overlay-id="dropdown:zone" className="relative">
       <button
         type="button"
         data-testid="zone-nav-trigger"

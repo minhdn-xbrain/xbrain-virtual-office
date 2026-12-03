@@ -11,8 +11,6 @@ import {
 } from '../engine/cameraMath';
 import { appendUniqueChatMessage, getChannelForZone } from '../engine/chatFilter';
 import {
-  applySnapSlotPickup,
-  applySnapSlotPlacement,
   computeSafeStandPosition,
   isWorkstationChair,
   resolveContextualInteraction,
@@ -20,16 +18,19 @@ import {
 } from '../engine/interaction';
 import { DEFAULT_LIGHTING_MODE, isDeskLampIlluminated } from '../engine/lighting';
 import { findZoneAtPosition } from '../engine/movement';
-import { findSafeApproachPoint, findWalkablePath } from '../engine/navigation';
 import {
   clearAutoApproachRuntime,
   playerRuntime,
   resetPlayerRuntime,
 } from '../engine/playerRuntime';
+import { movementCoordinator } from '../engine/movement/MovementCoordinator';
+import {
+  interactionCoordinator,
+  triggerUnifiedContextualInteraction,
+} from '../engine/interaction/officeInteractionRuntime';
 import { MockNetworkAdapter } from '../network/MockNetworkAdapter';
 import type { NetworkAdapter } from '../network/NetworkAdapter';
 import { useEconomyStore } from './useEconomyStore';
-import type { MiniGameId } from '../types/v2';
 import type {
   ActiveEmote,
   ActiveModalType,
@@ -145,6 +146,7 @@ interface GameStoreState {
   setActiveInteraction: (target: ContextualInteractionTarget | null) => void;
   executeContextualInteraction: () => void;
   toggleSitChair: () => void;
+  sitOnChairById: (chairId: string) => boolean;
   toggleDeskLamp: (lampId: string) => void;
   setLightingMode: (mode: LightingMode) => void;
   toggleAudio: () => void;
@@ -335,6 +337,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   returnToWelcome: () => {
     networkAdapter.disconnect();
     clearAutoApproachRuntime();
+    movementCoordinator.cancel('explicit');
+    interactionCoordinator.cancel();
     if (typeof document !== 'undefined') {
       document.body.dataset.state = 'title';
       document.body.dataset.cameraMode = 'isometric';
@@ -399,141 +403,44 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   executeContextualInteraction: () => {
     const state = get();
     if (state.screen !== 'playing' || state.activeModal !== null || state.chatOpen) return;
+    triggerUnifiedContextualInteraction();
+  },
 
-    audioManager.unlockFromUserGesture();
-    const target = state.activeInteraction;
-    if (!target) {
-      if (state.sittingChairId || state.nearbyChairId) {
-        state.toggleSitChair();
-      }
-      return;
+  sitOnChairById: (chairId) => {
+    const state = get();
+    if (state.screen !== 'playing') return false;
+    const targetChair = OFFICE_MAP_DATA.chairs.find((c) => c.id === chairId);
+    if (!targetChair) return false;
+
+    if (state.sittingChairId && state.sittingChairId !== chairId) {
+      networkAdapter.releaseChair(state.sittingChairId);
     }
 
-    switch (target.type) {
-      case 'StandFromChair':
-      case 'SitOnChair': {
-        state.toggleSitChair();
-        return;
-      }
+    const granted = networkAdapter.requestSitChair(targetChair.id);
+    if (!granted) return false;
 
-      case 'PlaceLaptop':
-      case 'PlaceCoffee': {
-        if (!state.heldItem) return;
-        const result = applySnapSlotPlacement(
-          target.targetId,
-          state.heldItem,
-          networkAdapter.localPlayerId,
-          OFFICE_MAP_DATA.snapSlots,
-          state.snapSlotStates,
-        );
-        if (result.success) {
-          audioManager.playItemPlace();
-          networkAdapter.setHeldItem?.(result.nextHeldItem);
-          set({
-            snapSlotStates: result.nextSlotStates,
-            heldItem: result.nextHeldItem,
-          });
-        }
-        return;
-      }
+    clearAutoApproachRuntime();
+    movementCoordinator.cancel('sit');
+    playerRuntime.x = targetChair.x;
+    playerRuntime.z = targetChair.z;
+    playerRuntime.rotationY = targetChair.facingYaw;
+    playerRuntime.sitting = true;
+    playerRuntime.seatY = targetChair.seatY;
+    playerRuntime.isTyping = isWorkstationChair(
+      targetChair,
+      state.snapSlotStates,
+      OFFICE_MAP_DATA.desks,
+    );
+    playerRuntime.isMoving = false;
+    playerRuntime.speed = 0;
 
-      case 'PickUpLaptop':
-      case 'PickUpCoffee': {
-        const result = applySnapSlotPickup(
-          target.targetId,
-          state.heldItem,
-          state.snapSlotStates,
-        );
-        if (result.success) {
-          playerRuntime.pickupAnimStartedAt = Date.now();
-          audioManager.playItemPickup();
-          networkAdapter.setHeldItem?.(result.nextHeldItem);
-          set({
-            snapSlotStates: result.nextSlotStates,
-            heldItem: result.nextHeldItem,
-          });
-        }
-        return;
-      }
-
-      case 'UseCoffeeMachine': {
-        if (state.heldItem !== null) return;
-        playerRuntime.pickupAnimStartedAt = Date.now();
-        audioManager.playItemPickup();
-        networkAdapter.setHeldItem?.('coffee');
-        set({ heldItem: 'coffee' });
-        void useEconomyStore.getState().recordActivityEvent('morning_start');
-        return;
-      }
-
-      case 'ToggleDeskLamp': {
-        state.toggleDeskLamp(target.targetId);
-        void useEconomyStore.getState().recordActivityEvent('overtime');
-        return;
-      }
-
-      case 'OpenAnnouncementBoard': {
-        clearAutoApproachRuntime();
-        set({
-          activeModal: 'announcements',
-          profilePopoverOpen: false,
-          zoneDropdownOpen: false,
-          selectedCharacterId: null,
-        });
-        return;
-      }
-
-      case 'OpenMeetingProjector': {
-        clearAutoApproachRuntime();
-        set({
-          activeModal: 'meetingNotes',
-          profilePopoverOpen: false,
-          zoneDropdownOpen: false,
-          selectedCharacterId: null,
-        });
-        return;
-      }
-
-      case 'OpenGomokuGame': {
-        clearAutoApproachRuntime();
-        useEconomyStore.getState().setActiveGameTab('gomoku');
-        set({
-          activeModal: 'gameCenter',
-          profilePopoverOpen: false,
-          zoneDropdownOpen: false,
-          selectedCharacterId: null,
-        });
-        return;
-      }
-
-      case 'OpenArcadeStation': {
-        clearAutoApproachRuntime();
-        useEconomyStore.getState().setActiveGameTab(target.targetId as MiniGameId);
-        set({
-          activeModal: 'gameCenter',
-          profilePopoverOpen: false,
-          zoneDropdownOpen: false,
-          selectedCharacterId: null,
-        });
-        return;
-      }
-
-      case 'CollectHiddenObject': {
-        void useEconomyStore.getState().collectHiddenObject(target.targetId);
-        return;
-      }
-
-      case 'OpenDeskEditor': {
-        clearAutoApproachRuntime();
-        set({
-          activeModal: 'deskEditor',
-          profilePopoverOpen: false,
-          zoneDropdownOpen: false,
-          selectedCharacterId: null,
-        });
-        return;
-      }
-    }
+    audioManager.playChairSit();
+    set({
+      sittingChairId: targetChair.id,
+      activityStatus: 'sitting',
+    });
+    void useEconomyStore.getState().recordActivityEvent('morning_start');
+    return true;
   },
 
   toggleSitChair: () => {
@@ -572,28 +479,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
         ? state.activeInteraction.targetId
         : state.nearbyChairId;
     if (!targetChairId) return;
-    const targetChair = OFFICE_MAP_DATA.chairs.find((c) => c.id === targetChairId);
-    if (!targetChair) return;
-
-    const granted = networkAdapter.requestSitChair(targetChair.id);
-    if (!granted) return;
-
-    clearAutoApproachRuntime();
-    playerRuntime.x = targetChair.x;
-    playerRuntime.z = targetChair.z;
-    playerRuntime.rotationY = targetChair.facingYaw;
-    playerRuntime.sitting = true;
-    playerRuntime.seatY = targetChair.seatY;
-    playerRuntime.isTyping = isWorkstationChair(targetChair, state.snapSlotStates);
-    playerRuntime.isMoving = false;
-    playerRuntime.speed = 0;
-
-    audioManager.playChairSit();
-    set({
-      sittingChairId: targetChair.id,
-      activityStatus: 'sitting',
-    });
-    void useEconomyStore.getState().recordActivityEvent('morning_start');
+    state.sitOnChairById(targetChairId);
   },
 
   toggleDeskLamp: (lampId) => {
@@ -639,8 +525,14 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   setActiveModal: (modal) => {
     if (modal !== null) {
       clearAutoApproachRuntime();
+      movementCoordinator.cancel('modal-open');
     }
-    set({ activeModal: modal });
+    set({
+      activeModal: modal,
+      ...(modal !== null
+        ? { profilePopoverOpen: false, zoneDropdownOpen: false, selectedCharacterId: null }
+        : {}),
+    });
   },
 
   closeActiveModal: () => set({ activeModal: null }),
@@ -701,34 +593,27 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       set({ sittingChairId: null, activityStatus: 'idle' });
     }
 
-    const approachPoint = findSafeApproachPoint(
+    const res = movementCoordinator.approachTarget(
+      playerRuntime.x,
+      playerRuntime.z,
+      `npc:${target.id}`,
       target.x,
       target.z,
-      playerRuntime.x,
-      playerRuntime.z,
       OFFICE_MAP_DATA,
     );
-    if (!approachPoint) return false;
-
-    const path = findWalkablePath(
-      playerRuntime.x,
-      playerRuntime.z,
-      approachPoint.x,
-      approachPoint.z,
-      OFFICE_MAP_DATA,
-    );
-    if (path.length === 0) return false;
+    if (!res.ok) return false;
 
     playerRuntime.autoApproachActive = true;
     playerRuntime.autoApproachTargetId = target.id;
     playerRuntime.autoApproachFaceX = target.x;
     playerRuntime.autoApproachFaceZ = target.z;
-    playerRuntime.autoApproachPath = path;
     return true;
   },
 
   cancelAutoApproach: () => {
     clearAutoApproachRuntime();
+    movementCoordinator.cancel('explicit');
+    interactionCoordinator.cancel();
   },
 
   teleportToZone: (zoneId) => {
@@ -747,8 +632,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       playerRuntime.y = 0;
     }
 
-    // 2. Cancel active auto-approach & velocities
+    // 2. Cancel active auto-approach / click-to-walk & velocities
     clearAutoApproachRuntime();
+    movementCoordinator.cancel('teleport');
+    interactionCoordinator.cancel();
     playerRuntime.vx = 0;
     playerRuntime.vz = 0;
     playerRuntime.isMoving = false;
@@ -802,6 +689,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   setChatOpen: (open) => {
+    if (open) {
+      clearAutoApproachRuntime();
+      movementCoordinator.cancel('chat-open');
+    }
     set({ chatOpen: open });
   },
 

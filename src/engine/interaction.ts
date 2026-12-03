@@ -127,17 +127,26 @@ export function normalizeKeySafe(key: unknown): string | null {
 /**
  * Determines whether a chair is positioned in front of an active computer/laptop workstation,
  * activating typing animation and monitor glow.
+ * Uses actual DeskUnit.interactiveLaptopSlotId metadata (replacing obsolete desk-ws-r3-c1 hardcoding).
  */
 export function isWorkstationChair(
   chair: ChairData | undefined,
   snapSlots?: Record<string, SnapSlotState>,
+  desks?: readonly { id: string; interactiveLaptopSlotId?: string }[],
 ): boolean {
   if (!chair || !chair.workstationDeskId) return false;
-  // If this desk uses the interactive laptop slot (desk-ws-r3-c1), only type when a laptop is actually on it
-  if (chair.workstationDeskId === 'desk-ws-r3-c1' && snapSlots) {
-    const slot = snapSlots['slot-a02-desk-laptop'];
-    if (slot && slot.currentItem !== 'laptop') {
-      return false;
+  if (snapSlots) {
+    const linkedDesk = desks?.find((d) => d.id === chair.workstationDeskId);
+    if (linkedDesk?.interactiveLaptopSlotId) {
+      const slot = snapSlots[linkedDesk.interactiveLaptopSlotId];
+      if (slot && slot.currentItem !== 'laptop') {
+        return false;
+      }
+    } else if (chair.workstationDeskId === 'desk-p1-n-0' && snapSlots['slot-a02-p1-laptop']) {
+      // Fallback when caller omits desks array for default map workstation
+      if (snapSlots['slot-a02-p1-laptop'].currentItem !== 'laptop') {
+        return false;
+      }
     }
   }
   return true;

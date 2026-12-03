@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { MessageSquare, Send } from 'lucide-react';
-import { EMOTES } from '../../config/avatars';
 import { getChannelLabelVi } from '../../engine/chatFilter';
 import { useGameStore } from '../../store/useGameStore';
+import { EmotePicker } from './EmotePicker';
 import { FOCUS_RING, getHudTheme } from './hudTheme';
 
 /**
- * Bottom-left Proximity & Meeting Room Chat panel with quick Emotes strip.
+ * Bottom-left Proximity & Meeting Room Chat panel with compact EmotePicker.
  * WCAG 2.2 AA contrast in both Ban ngày and Tăng ca tối, compact footprint for 1280×720.
  */
 export function OfficeChatPanel() {
@@ -16,7 +16,6 @@ export function OfficeChatPanel() {
   const chatMessages = useGameStore((s) => s.chatMessages);
   const setChatOpen = useGameStore((s) => s.setChatOpen);
   const sendChat = useGameStore((s) => s.sendChat);
-  const triggerEmote = useGameStore((s) => s.triggerEmote);
 
   const [draft, setDraft] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -50,18 +49,20 @@ export function OfficeChatPanel() {
   return (
     <section
       aria-label="Khung trò chuyện nội bộ"
-      className={`pointer-events-auto w-full max-w-[324px] rounded-xl border xl:max-w-[356px] ${theme.panel}`}
+      data-overlay-id="chat"
+      data-testid="office-chat-panel"
+      className={`pointer-events-auto w-full max-w-[284px] rounded-xl border xl:max-w-[332px] ${theme.panel}`}
     >
-      {/* Header: Title + Active Channel Indicator + Emotes Strip */}
-      <div className={`border-b px-3 py-2 ${theme.borderDivider}`}>
-        <div className="flex items-center justify-between gap-2">
-          <div className={`flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap ${theme.textPrimary}`}>
-            <MessageSquare className={`h-3.5 w-3.5 shrink-0 ${theme.iconMuted}`} />
-            <span>Trò chuyện</span>
-          </div>
+      {/* Header: Title + Active Channel Indicator + Compact EmotePicker */}
+      <div className={`flex items-center justify-between gap-2 border-b px-2.5 py-2 ${theme.borderDivider}`}>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <MessageSquare className={`h-3.5 w-3.5 shrink-0 ${theme.iconMuted}`} />
+          <span className={`text-xs font-semibold whitespace-nowrap ${theme.textPrimary}`}>
+            Trò chuyện
+          </span>
           <span
             data-testid="chat-channel-label"
-            className={`rounded-md px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
+            className={`truncate rounded-md px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
               isMeetingChannel
                 ? theme.isDark
                   ? 'bg-sky-900/90 text-sky-100'
@@ -75,40 +76,13 @@ export function OfficeChatPanel() {
           </span>
         </div>
 
-        <div className="mt-1.5 grid grid-cols-4 gap-1">
-          {EMOTES.map((emote) => (
-            <button
-              key={emote.type}
-              type="button"
-              onClick={(e) => {
-                triggerEmote(emote.type);
-                e.currentTarget.blur();
-              }}
-              title={`${emote.labelVi} (Phím ${emote.key})`}
-              aria-label={`Biểu cảm ${emote.labelVi} (Phím ${emote.key})`}
-              className={`rounded-md border px-1.5 py-1 text-center text-[11px] font-medium transition-colors whitespace-nowrap ${FOCUS_RING} ${
-                theme.isDark
-                  ? 'border-slate-700 bg-slate-800 text-slate-100 hover:border-slate-500 hover:bg-slate-700'
-                  : 'border-slate-200 bg-white text-slate-800 hover:border-slate-300 hover:bg-slate-100'
-              }`}
-            >
-              <span
-                className={`font-mono-num mr-1 text-[10px] font-semibold ${
-                  theme.isDark ? 'text-slate-300' : 'text-slate-600'
-                }`}
-              >
-                {emote.key}
-              </span>
-              {emote.shortVi}
-            </button>
-          ))}
-        </div>
+        <EmotePicker />
       </div>
 
       {/* Message History */}
       <div
         data-testid="chat-message-list"
-        className="chat-scroll max-h-24 space-y-1.5 overflow-y-auto px-3 py-2 text-xs leading-relaxed xl:max-h-28"
+        className="chat-scroll max-h-20 space-y-1 overflow-y-auto px-2.5 py-2 text-xs leading-relaxed xl:max-h-24"
       >
         {chatMessages.map((msg) => (
           <div key={msg.id} className="break-words">
@@ -145,10 +119,8 @@ export function OfficeChatPanel() {
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Escape') {
+                if (e.nativeEvent.isComposing && e.key === 'Enter') {
                   e.preventDefault();
-                  setChatOpen(false);
-                  inputRef.current?.blur();
                 }
               }}
               aria-label="Nhập tin nhắn trò chuyện"
