@@ -1,0 +1,202 @@
+import { create } from 'zustand';
+import type { NetworkPort } from '../../../kernel/ports/NetworkPort';
+import type { ActiveEmote, ActiveSpeechBubble, ChatChannel, ChatMessage, EmoteType } from '../../../kernel/types/social';
+import type { NetworkPlayerSnapshot } from '../../../kernel/types/world';
+import type { ZoneId } from '../../../kernel/types/zone';
+import { appendUniqueChatMessage, getChannelForZone, sanitizeChatMessage } from '../domain/chatFilter';
+
+const SPEECH_BUBBLE_DURATION_MS = 6000;
+const EMOTE_DURATION_MS = 2600;
+
+interface SocialBindings {
+  network: NetworkPort;
+  canChat(channel: ChatChannel): boolean;
+  canEmote(): boolean;
+  denyChat(permission: 'chat.meeting' | 'chat.public'): void;
+  onChatOpen(): void;
+  faceCharacter(x: number, z: number): void;
+  isPlaying(): boolean;
+  unlockAudio(): void;
+  playWave(): void;
+  playChatSent(id: string): void;
+  playChatReceived(id: string): void;
+  recordFriendlyActivity(): void;
+}
+
+let bindings: SocialBindings;
+let bubbleTimeoutId: number | null = null;
+let emoteTimeoutId: number | null = null;
+
+export function configureSocialStore(dependencies: SocialBindings): void {
+  bindings = dependencies;
+}
+
+interface SocialState {
+  onlineCount: number;
+  remotePlayers: NetworkPlayerSnapshot[];
+  chatOpen: boolean;
+  activeChatChannel: ChatChannel;
+  chatMessages: ChatMessage[];
+  speechBubble: ActiveSpeechBubble | null;
+  activeEmote: ActiveEmote | null;
+  waveAtCharacter: (id: string) => void;
+  setChatOpen: (open: boolean) => void;
+  setActiveChatChannel: (channel: ChatChannel) => void;
+  sendChat: (rawText: string) => boolean;
+  triggerEmote: (emote: EmoteType) => void;
+}
+
+export const useSocialStore = create<SocialState>((set, get) => ({
+  onlineCount: 1,
+
+  remotePlayers: [],
+
+  chatOpen: false,
+
+  activeChatChannel: 'proximity',
+
+  chatMessages: [
+    {
+      id: 'welcome-sys-1',
+      senderId: 'system',
+      senderName: 'Hệ thống',
+      text: 'Chào mừng đến Virtual Office! (Chế độ Demo nội bộ — chat khu mở trong phạm vi ~7m)',
+      timestamp: Date.now(),
+      isSystem: true,
+      channel: 'proximity',
+    },
+  ],
+
+  speechBubble: null,
+
+  activeEmote: null,
+
+  waveAtCharacter: (id) => {
+    const target = get().remotePlayers.find((player) => player.id === id);
+    if (!target) return;
+    bindings.unlockAudio();
+    bindings.faceCharacter(target.x, target.z);
+    bindings.playWave();
+    get().triggerEmote('wave');
+  },
+
+  setChatOpen: (open) => {
+    if (open) {
+      bindings.onChatOpen();
+    }
+    set({ chatOpen: open });
+  },
+
+  setActiveChatChannel: (channel) => {
+    if (!bindings.canChat(channel)) {
+      const permission = channel === 'meeting:A03' ? 'chat.meeting' : 'chat.public';
+      bindings.denyChat(permission);
+      return;
+    }
+    if (get().activeChatChannel === channel) return;
+    bindings.network.setChatChannel?.(channel);
+    set({ activeChatChannel: channel });
+  },
+
+  sendChat: (rawText) => {
+    const clean = sanitizeChatMessage(rawText, 140);
+    if (!clean) return false;
+
+    bindings.unlockAudio();
+    const channel = get().activeChatChannel;
+    if (!bindings.canChat(channel)) {
+      const permission = channel === 'meeting:A03' ? 'chat.meeting' : 'chat.public';
+      bindings.denyChat(permission);
+      return false;
+    }
+    const msg = bindings.network.sendChatMessage(clean, channel);
+    if (!msg) return false;
+
+    bindings.playChatSent(msg.id);
+
+    const now = Date.now();
+    const bubble: ActiveSpeechBubble = {
+      id: msg.id,
+      text: msg.text,
+      expiresAt: now + SPEECH_BUBBLE_DURATION_MS,
+    };
+
+    if (bubbleTimeoutId !== null) {
+      window.clearTimeout(bubbleTimeoutId);
+    }
+    bubbleTimeoutId = window.setTimeout(() => {
+      set((prev) =>
+        prev.speechBubble?.id === bubble.id ? { speechBubble: null } : prev,
+      );
+      bubbleTimeoutId = null;
+    }, SPEECH_BUBBLE_DURATION_MS);
+
+    set({ speechBubble: bubble });
+    bindings.recordFriendlyActivity();
+    return true;
+  },
+
+  triggerEmote: (emote) => {
+    if (!bindings.isPlaying() || !bindings.canEmote()) return;
+    bindings.unlockAudio();
+    bindings.network.triggerEmote(emote);
+
+    const now = Date.now();
+    const nextEmote: ActiveEmote = {
+      type: emote,
+      startedAt: now,
+      expiresAt: now + EMOTE_DURATION_MS,
+    };
+
+    if (emoteTimeoutId !== null) {
+      window.clearTimeout(emoteTimeoutId);
+    }
+    emoteTimeoutId = window.setTimeout(() => {
+      set((prev) =>
+        prev.activeEmote?.startedAt === nextEmote.startedAt
+          ? { activeEmote: null }
+          : prev,
+      );
+      emoteTimeoutId = null;
+    }, EMOTE_DURATION_MS);
+
+    set({ activeEmote: nextEmote });
+    if (emote === 'wave') {
+      bindings.recordFriendlyActivity();
+    }
+  },
+}));
+
+export function syncChatChannel(zoneId: ZoneId | null, force = false): void {
+  const channel = getChannelForZone(zoneId);
+  const next = bindings.canChat(channel) ? channel : 'proximity';
+  if (force || useSocialStore.getState().activeChatChannel !== next) {
+    bindings.network.setChatChannel?.(next);
+    useSocialStore.setState({ activeChatChannel: next });
+  }
+}
+
+export function receiveChatMessage(message: ChatMessage): void {
+  if (message.senderId !== bindings.network.localPlayerId && !message.isSystem) bindings.playChatReceived(message.id);
+  useSocialStore.setState((state) => ({ chatMessages: appendUniqueChatMessage(state.chatMessages, message, 45) }));
+}
+
+export function resetSocialSession(): void {
+  useSocialStore.setState({
+    remotePlayers: [],
+    chatOpen: false,
+    chatMessages: [{
+      id: `welcome-sys-${Date.now()}`,
+      senderId: 'system',
+      senderName: 'Hệ thống',
+      text: 'Đã đăng xuất. Chọn tài khoản để tiếp tục.',
+      timestamp: Date.now(),
+      isSystem: true,
+      channel: 'proximity',
+    }],
+    speechBubble: null,
+    activeEmote: null,
+    activeChatChannel: 'proximity',
+    onlineCount: 1,
+  });
+}

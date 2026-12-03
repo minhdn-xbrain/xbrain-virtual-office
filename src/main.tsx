@@ -1,5 +1,8 @@
 import {createRoot} from 'react-dom/client';
-import App from './App.tsx';
+import AppShell from './app/AppShell.tsx';
 import './index.css';
+import { bootstrapOffice } from './app/bootstrap';
 
-createRoot(document.getElementById('root')!).render(<App />);
+bootstrapOffice();
+
+createRoot(document.getElementById('root')!).render(<AppShell />);

@@ -1,0 +1,332 @@
+import { useOfficeOverlayStore } from '../overlay/useOfficeOverlayStore';
+import { logout } from '../../app/sessionLifecycle';
+import { getAchievementDefinition, useAchievementsStore } from '../../modules/activities/achievements';
+import { getCatalogItemById, useInventoryStore } from '../../modules/inventory';
+import { useQuestsStore, getSeasonalEventDefinition } from '../../modules/activities/quests';
+import { useCommerceStore } from '../../modules/commerce';
+import { useWalletStore } from '../../modules/economy';
+import { useIdentityStore, canAccessChatChannel, hasPermission, ProfilePopover } from '../../modules/identity';
+import { useSocialStore, OfficeChatPanel, CharacterProfileCard } from '../../modules/social';
+import { useMemo } from 'react';
+import {
+  Camera,
+  ChevronDown,
+  RotateCcw,
+  RotateCw,
+  Settings,
+  ShieldCheck,
+} from 'lucide-react';
+import { getWorkingStatusDefinition } from '../../world/config/officeContent';
+
+import { CAMERA_MODE_LABELS_VI } from '../../world/engine/cameraMath';
+
+import { nudgeCameraYaw } from '../../world/scene/IsometricCameraRig';
+import { useWorldStore } from '../../world/store/useWorldStore';
+import { useOverlayUiStore } from '../overlay/OverlayManager';
+import { AvatarPreviewSvg } from '../shared/AvatarPreviewSvg';
+import { ContextActionPill } from './ContextActionPill';
+import { ControlsHelp } from './ControlsHelp';
+import { FOCUS_RING, getHudTheme } from './hudTheme';
+
+import { PlayerNameplateOverlay } from './PlayerNameplateOverlay';
+import { WorkspaceDock } from './WorkspaceDock';
+import { WorldHoverTooltip } from './WorldHoverTooltip';
+import { SettingsPopover } from '../overlays/SettingsPopover';
+
+
+import { RemoteNameplatesOverlay } from '../overlays/RemoteNameplatesOverlay';
+import { ZoneNavDropdown } from '../overlays/ZoneNavDropdown';
+import { WorldModals } from '../modals/WorldModals';
+
+const HUD_CAMERA_ROTATE_STEP = Math.PI / 6; // 30 degrees per click
+
+/**
+ * Virtual Office Interaction Framework V1 — Four-Zone HUD.
+ * Keeps >= 80% of the central 3D viewport unobstructed across 1280×720 and 1440×900:
+ * - Top-Left: Location + Online Presence + ZoneNavDropdown (+ seasonal chip if active)
+ * - Top-Right: OC Balance + Camera Controls (Rotate L/R, Cycle V) + Settings Popover + Profile Popover
+ * - Bottom-Center: ContextActionPill + WorkspaceDock (+ dismissible toasts)
+ * - Bottom-Left: OfficeChatPanel (+ EmotePicker)
+ * - Bottom-Right: Compact ControlsHelp (?) trigger
+ */
+export function GameHud() {
+  const inventory = useInventoryStore((s) => s.inventory);
+  const activeBadgeId = useAchievementsStore((s) => s.activeBadgeId);
+  const nickname = useIdentityStore((s) => s.nickname);
+  const sessionUser = useIdentityStore((s) => s.sessionUser);
+  const avatarPresetId = useIdentityStore((s) => s.avatarPresetId);
+  const clothingColorId = useIdentityStore((s) => s.clothingColorId);
+  const hasGlasses = useIdentityStore((s) => s.hasGlasses);
+  const hasHeadphones = useIdentityStore((s) => s.hasHeadphones);
+  const workingStatus = useIdentityStore((s) => s.workingStatus);
+  const onlineCount = useSocialStore((s) => s.onlineCount);
+  const remoteCount = useSocialStore((s) => s.remotePlayers.length);
+  const lightingMode = useWorldStore((s) => s.lightingMode);
+  const cameraMode = useWorldStore((s) => s.cameraMode);
+  const profilePopoverOpen = useOfficeOverlayStore((s) => s.profilePopoverOpen);
+
+  const cycleCameraMode = useWorldStore((s) => s.cycleCameraMode);
+  const setProfilePopoverOpen = useOfficeOverlayStore((s) => s.setProfilePopoverOpen);
+  const setActiveModal = useOfficeOverlayStore((s) => s.setActiveModal);
+
+  const walletBalance = useWalletStore((s) => s.walletBalance);
+  const activeSeasonalEvent = useQuestsStore((s) => s.activeSeasonalEvent);
+  const setActiveShopTab = useCommerceStore((s) => s.setActiveShopTab);
+
+  const settingsPopoverOpen = useOverlayUiStore((s) => s.settingsPopoverOpen);
+  const setSettingsPopoverOpen = useOverlayUiStore((s) => s.setSettingsPopoverOpen);
+
+  const theme = getHudTheme(lightingMode);
+  const statusDef = getWorkingStatusDefinition(workingStatus);
+  const totalPresent = onlineCount + remoteCount;
+
+  const seasonalDef = useMemo(
+    () => getSeasonalEventDefinition(activeSeasonalEvent),
+    [activeSeasonalEvent],
+  );
+
+  return (
+    <>
+      <PlayerNameplateOverlay />
+      <RemoteNameplatesOverlay />
+      <WorldHoverTooltip />
+      <CharacterProfileCard
+        nickname={nickname}
+        inventory={inventory}
+        getCatalogItemById={getCatalogItemById}
+        openShop={() => { setActiveShopTab('shop'); setActiveModal('shop'); }}
+      />
+      <WorldModals />
+
+      <div
+        aria-label="Giao diện văn phòng ảo"
+        className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-2.5 sm:p-3.5"
+      >
+        {/* TOP ROW: Zone 1 (Top-Left) & Zone 2 (Top-Right) */}
+        <div className="flex items-start justify-between gap-2">
+          {/* ZONE 1 — TOP LEFT: Brand + Online Presence + ZoneNavDropdown */}
+          <div className="pointer-events-auto flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
+            <div
+              className={`flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-1.5 sm:px-3 ${theme.panel}`}
+            >
+              <svg
+                width="26"
+                height="26"
+                viewBox="0 0 44 44"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true"
+                className="shrink-0"
+              >
+                <rect width="44" height="44" rx="9" fill={theme.isDark ? '#1e293b' : '#223042'} />
+                <polygon points="22,8 34,15 22,22 10,15" fill="#D8BB8E" />
+                <polygon points="10,15 22,22 22,36 10,29" fill="#DF7138" />
+                <polygon points="34,15 22,22 22,36 34,29" fill="#5e8cb8" />
+              </svg>
+              <div className="min-w-0 leading-tight">
+                <div
+                  className={`text-xs font-bold tracking-tight whitespace-nowrap sm:text-[13px] ${theme.textPrimary}`}
+                >
+                  Virtual Office
+                </div>
+                <div className={`flex items-center gap-1 text-[11px] whitespace-nowrap ${theme.textMuted}`}>
+                  <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                  <span className={`font-mono-num font-semibold ${theme.textSecondary}`}>
+                    {totalPresent} hiện diện
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <ZoneNavDropdown />
+
+            {activeSeasonalEvent !== 'normal' && (
+              <div
+                className="hidden items-center gap-1.5 rounded-xl border border-white/40 px-2.5 py-1.5 text-[11px] font-bold text-white shadow-sm whitespace-nowrap xl:flex"
+                style={{ backgroundColor: seasonalDef.accentColor }}
+                data-testid="active-seasonal-banner"
+              >
+                <span>{seasonalDef.nameVi}</span>
+              </div>
+            )}
+          </div>
+
+          {/* ZONE 2 — TOP RIGHT: OC Balance + Camera Controls + Settings + Profile */}
+          <div className="pointer-events-auto relative flex min-w-0 shrink-0 items-center justify-end gap-1.5 sm:gap-2">
+            {/* OC Balance Pill */}
+            {hasPermission(sessionUser, 'economy.earn') && <button
+              type="button"
+              data-testid="hud-coin-pill"
+              title="Ví Office Coins (OC) — Xem lịch sử giao dịch"
+              onClick={(e) => {
+                setActiveShopTab('history');
+                setActiveModal('shop');
+                e.currentTarget.blur();
+              }}
+              className={`flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-extrabold transition-colors whitespace-nowrap ${FOCUS_RING} ${
+                theme.isDark
+                  ? 'border-amber-500/60 bg-amber-950/85 text-amber-200 hover:bg-amber-900/90'
+                  : 'border-amber-300 bg-amber-50/95 text-amber-900 hover:bg-amber-100'
+              }`}
+            >
+              <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-[#DF7138]" />
+              <span className="font-mono-num">{walletBalance.toLocaleString('vi-VN')} OC</span>
+            </button>}
+
+            {/* Camera Control Cluster: Rotate Left | Mode [V] | Rotate Right */}
+            <div
+              role="group"
+              aria-label="Điều khiển góc nhìn"
+              className={`flex min-h-[36px] shrink-0 items-center rounded-xl border p-0.5 ${theme.panel}`}
+            >
+              <button
+                type="button"
+                data-testid="camera-rotate-left-btn"
+                aria-label="Xoay camera sang trái (Phím Q)"
+                title="Xoay trái (Q)"
+                onClick={(e) => {
+                  nudgeCameraYaw(HUD_CAMERA_ROTATE_STEP);
+                  e.currentTarget.blur();
+                }}
+                className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${FOCUS_RING} ${theme.buttonIdle}`}
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+
+              <button
+                type="button"
+                data-testid="camera-mode-button"
+                onClick={(e) => {
+                  cycleCameraMode();
+                  e.currentTarget.blur();
+                }}
+                aria-label={`${CAMERA_MODE_LABELS_VI[cameraMode]} — Nhấn để đổi góc nhìn (Phím V)`}
+                title="Đổi góc nhìn (Phím V)"
+                className={`flex h-8 items-center gap-1.5 rounded-lg px-2 text-[11px] font-semibold transition-colors whitespace-nowrap xl:px-2.5 xl:text-xs ${FOCUS_RING} ${theme.buttonIdle}`}
+              >
+                <Camera className={`h-3.5 w-3.5 shrink-0 ${theme.iconMuted}`} />
+                <span>{CAMERA_MODE_LABELS_VI[cameraMode]}</span>
+                <kbd
+                  className={`font-mono-num hidden rounded px-1 py-0.5 text-[10px] font-bold sm:inline ${theme.kbd}`}
+                >
+                  V
+                </kbd>
+              </button>
+
+              <button
+                type="button"
+                data-testid="camera-rotate-right-btn"
+                aria-label="Xoay camera sang phải (Phím R)"
+                title="Xoay phải (R)"
+                onClick={(e) => {
+                  nudgeCameraYaw(-HUD_CAMERA_ROTATE_STEP);
+                  e.currentTarget.blur();
+                }}
+                className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${FOCUS_RING} ${theme.buttonIdle}`}
+              >
+                <RotateCw className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            {/* Settings Popover Trigger (Lighting + Graphics Quality + Audio + Camera Reset) */}
+            <button
+              type="button"
+              data-testid="settings-popover-trigger"
+              data-overlay-trigger="popover:settings"
+              aria-expanded={settingsPopoverOpen}
+              aria-haspopup="dialog"
+              aria-label="Cài đặt hiển thị và âm thanh"
+              title="Cài đặt (Ánh sáng, Đồ họa, Âm thanh)"
+              onClick={(e) => {
+                setSettingsPopoverOpen(!settingsPopoverOpen);
+                e.currentTarget.blur();
+              }}
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${FOCUS_RING} ${
+                settingsPopoverOpen
+                  ? `border-transparent ${theme.accentActive}`
+                  : `${theme.panel} ${theme.buttonIdle}`
+              }`}
+            >
+              <Settings className="h-4 w-4" />
+            </button>
+
+            {hasPermission(sessionUser, 'admin.console.access') && (
+              <button
+                type="button"
+                data-testid="hud-open-admin-console-btn"
+                title="Mở Bảng điều khiển Quản trị"
+                onClick={(event) => {
+                  setActiveModal('adminConsole');
+                  event.currentTarget.blur();
+                }}
+                className={`flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors ${FOCUS_RING} ${theme.panel} ${theme.buttonIdle}`}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Quản trị</span>
+              </button>
+            )}
+
+            {/* Clickable Player Profile Trigger */}
+            <button
+              type="button"
+              data-testid="profile-popover-trigger"
+              data-overlay-trigger="popover:profile"
+              aria-expanded={profilePopoverOpen}
+              aria-haspopup="dialog"
+              onClick={(e) => {
+                setProfilePopoverOpen(!profilePopoverOpen);
+                e.currentTarget.blur();
+              }}
+              className={`flex min-h-[36px] min-w-0 shrink-0 items-center gap-2 rounded-xl border px-2 py-1 text-left transition-colors xl:px-2.5 ${FOCUS_RING} ${theme.panel}`}
+            >
+              <AvatarPreviewSvg
+                presetId={avatarPresetId}
+                clothingColorId={clothingColorId}
+                hasGlasses={hasGlasses}
+                hasHeadphones={hasHeadphones}
+                size={28}
+                className="shrink-0"
+              />
+              <div className="min-w-0 pr-0.5 leading-tight">
+                <div
+                  data-testid="hud-player-nickname"
+                  className={`max-w-[82px] truncate text-xs font-bold xl:max-w-[116px] ${theme.textPrimary}`}
+                >
+                  {nickname}
+                </div>
+                <div className={`flex items-center gap-1 text-[11px] whitespace-nowrap ${theme.textMuted}`}>
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-2 w-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: statusDef.color }}
+                  />
+                  <span data-testid="hud-player-status">{statusDef.labelVi}</span>
+                </div>
+              </div>
+              <ChevronDown
+                className={`h-3.5 w-3.5 shrink-0 transition-transform ${theme.iconMuted} ${
+                  profilePopoverOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            <SettingsPopover />
+            <ProfilePopover activeBadge={getAchievementDefinition(activeBadgeId)} logout={logout} />
+          </div>
+        </div>
+
+        {/* ZONE 3 — BOTTOM CENTER: ContextActionPill + WorkspaceDock */}
+        <div className="pointer-events-none fixed bottom-2.5 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-1.5 sm:bottom-3.5">
+          <ContextActionPill />
+          <WorkspaceDock />
+        </div>
+
+        {/* ZONE 4 — BOTTOM CORNERS: Bottom-Left Chat (+ Emotes) | Bottom-Right ControlsHelp (?) */}
+        <div className="flex items-end justify-between gap-3">
+          <OfficeChatPanel canJoinMeeting={canAccessChatChannel(sessionUser, 'meeting:A03')} />
+          <ControlsHelp />
+        </div>
+      </div>
+    </>
+  );
+}

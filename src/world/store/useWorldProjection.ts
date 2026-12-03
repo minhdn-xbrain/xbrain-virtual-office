@@ -1,0 +1,40 @@
+import { create } from 'zustand';
+import type { DeskLayout } from '../../kernel/types/customization';
+import type { EquippedPetLoadout } from '../../kernel/types/inventory';
+import type { ActiveEmote } from '../../kernel/types/social';
+import type { GraphicsQuality, NetworkPlayerSnapshot } from '../../kernel/types/world';
+import type { SeasonalEventId } from '../../kernel/types/activity';
+
+interface WorldProjection {
+  activeSeasonalEvent: SeasonalEventId;
+  collectedHiddenIds: string[];
+  collectedHiddenIdsDateKey: string;
+  claimedDeskId: string | null;
+  deskLayouts: Record<string, DeskLayout>;
+  equippedPet: EquippedPetLoadout | null;
+  graphicsQuality: GraphicsQuality;
+  avatarPresetId: string;
+  clothingColorId: string;
+  hasGlasses: boolean;
+  hasHeadphones: boolean;
+  activeEmote: ActiveEmote | null;
+  remotePlayers: NetworkPlayerSnapshot[];
+  chatOpen: boolean;
+}
+
+export const useWorldProjection = create<WorldProjection>(() => ({
+  activeSeasonalEvent: 'normal',
+  collectedHiddenIds: [],
+  collectedHiddenIdsDateKey: '',
+  claimedDeskId: null,
+  deskLayouts: {},
+  equippedPet: null,
+  graphicsQuality: 'high',
+  avatarPresetId: '',
+  clothingColorId: '',
+  hasGlasses: false,
+  hasHeadphones: false,
+  activeEmote: null,
+  remotePlayers: [],
+  chatOpen: false,
+}));

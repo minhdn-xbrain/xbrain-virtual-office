@@ -1,0 +1,473 @@
+import { useOfficeOverlayStore } from '../../ui/overlay/useOfficeOverlayStore';
+import { useCommerceStore } from '../../modules/commerce';
+import { useCustomizationStore, createEmptyDeskSlots } from '../../modules/customization';
+import { useGiftsStore } from '../../modules/social';
+import { useInventoryStore } from '../../modules/inventory';
+import { useMinigamesStore } from '../../modules/activities/minigames';
+import {
+  useOfficeAdminStore,
+  canAccessChatChannel,
+  canPerformWorldAction,
+  getEffectivePermissions,
+  getPermissionDeniedReason,
+  hasPermission,
+  useIdentityStore,
+} from '../../modules/identity';
+import { useQuestsStore } from '../../modules/activities/quests';
+import { useWalletStore } from '../../modules/economy';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { LocalAuthAdapter } from '../../infrastructure/persistence/LocalAuthAdapter';
+import { setAuthAdapter } from '../../app/authAdapter';
+import type { SessionUser } from '../../kernel/types/identity';
+
+import { OFFICE_MAP_DATA } from '../../world/map/officeMapData';
+
+import { evaluateInteractionTarget } from '../../world/engine/interaction/interactionResolver';
+import type { InteractionTarget, InteractionWorldSnapshot } from '../../world/engine/interaction/interactionTypes';
+import { createMockOfficeNetwork } from '../../app/localNetwork';
+import { createLocalOfficePersistence } from '../../app/localPersistence';
+import { bootstrapOffice } from '../../app/bootstrap';
+import { hydrateOfficeSession, projectOfficeSnapshot, readOfficeSnapshot } from '../../app/officeSession';
+import { setPersistenceAdapter, persistenceAdapter } from '../../app/persistenceAdapter';
+import { logout } from '../../app/sessionLifecycle';
+
+import { useWorldStore } from '../../world/store/useWorldStore';
+import { networkAdapter } from '../../world/store/worldBindings';
+import { OverlayManager } from '../../ui/overlay/OverlayManager';
+import type { EconomyCommandEnvelope } from '../../kernel/ports/officeSave';
+
+bootstrapOffice();
+
+class MemoryStorage {
+  private readonly values = new Map<string, string>();
+
+  getItem(key: string): string | null {
+    return this.values.get(key) ?? null;
+  }
+
+  setItem(key: string, value: string): void {
+    this.values.set(key, value);
+  }
+
+  removeItem(key: string): void {
+    this.values.delete(key);
+  }
+
+  has(key: string): boolean {
+    return this.values.has(key);
+  }
+}
+
+function makeUser(
+  id: string,
+  accountType: 'guest' | 'employee',
+  roles: SessionUser['roles'],
+): SessionUser {
+  return {
+    id,
+    username: accountType === 'employee' ? id : undefined,
+    displayName: id,
+    accountType,
+    roles,
+    avatarPresetId: 'minh',
+    clothingColorId: 'sky',
+    createdAt: 1_735_689_600_000,
+  };
+}
+
+const guestUser = makeUser('guest:test-visitor', 'guest', ['guest']);
+const employeeUser = makeUser('employee-a', 'employee', ['employee']);
+const adminUser = makeUser('employee-admin', 'employee', ['employee', 'admin']);
+
+test('auth domain modules remain pure and browser/framework independent', async () => {
+  const sourceFiles = [
+    new URL('../../kernel/types/identity.ts', import.meta.url),
+    new URL('../../modules/identity/domain/permissionPolicy.ts', import.meta.url),
+  ];
+  for (const file of sourceFiles) {
+    const source = await readFile(file, 'utf8');
+    assert.doesNotMatch(source, /from\s+['"](?:react|three|@react-three\/[^'"]*)['"]/i);
+    assert.doesNotMatch(source, /\b(?:window|localStorage|sessionStorage)\b/);
+  }
+});
+
+test('RBAC matrix separates Guest, Employee, Admin, and desk ownership', () => {
+  assert.equal(hasPermission(guestUser, 'world.move'), true);
+  assert.equal(hasPermission(guestUser, 'world.sit'), true);
+  assert.equal(hasPermission(guestUser, 'world.interact.basic'), true);
+  assert.equal(hasPermission(guestUser, 'chat.public'), true);
+  assert.equal(hasPermission(guestUser, 'chat.meeting'), false);
+  assert.equal(hasPermission(guestUser, 'minigame.play'), true);
+  assert.equal(hasPermission(guestUser, 'shop.purchase'), false);
+  assert.equal(hasPermission(guestUser, 'desk.claim'), false);
+  assert.equal(hasPermission(guestUser, 'quest.claim'), false);
+  assert.equal(hasPermission(guestUser, 'admin.console.access'), false);
+  assert.equal(canAccessChatChannel(guestUser, 'proximity'), true);
+  assert.equal(canAccessChatChannel(guestUser, 'meeting:A03'), false);
+
+  assert.equal(hasPermission(employeeUser, 'chat.meeting'), true);
+  assert.equal(hasPermission(employeeUser, 'economy.earn'), true);
+  assert.equal(hasPermission(employeeUser, 'shop.purchase'), true);
+  assert.equal(hasPermission(employeeUser, 'inventory.manage'), true);
+  assert.equal(hasPermission(employeeUser, 'desk.claim'), true);
+  assert.equal(hasPermission(employeeUser, 'desk.edit.own'), true);
+  assert.equal(hasPermission(employeeUser, 'pet.manage'), true);
+  assert.equal(hasPermission(employeeUser, 'gift.send'), true);
+  assert.equal(hasPermission(employeeUser, 'quest.claim'), true);
+  assert.equal(hasPermission(employeeUser, 'admin.console.access'), false);
+
+  const adminPermissions = getEffectivePermissions(adminUser);
+  assert.equal(adminPermissions.has('shop.purchase'), true);
+  assert.equal(adminPermissions.has('admin.console.access'), true);
+  assert.equal(adminPermissions.has('admin.office.configure'), true);
+  assert.equal(adminPermissions.has('admin.announcement.broadcast'), true);
+  assert.equal(adminPermissions.has('admin.event.trigger'), true);
+  assert.equal(adminPermissions.has('admin.roles.view'), true);
+
+  assert.equal(
+    canPerformWorldAction(employeeUser, 'OpenDeskEditor', { resourceType: 'desk', ownerId: employeeUser.id }),
+    true,
+  );
+  assert.equal(
+    canPerformWorldAction(employeeUser, 'OpenDeskEditor', { resourceType: 'desk', ownerId: null }),
+    true,
+  );
+  assert.equal(
+    canPerformWorldAction(adminUser, 'OpenDeskEditor', { resourceType: 'desk', ownerId: 'employee-b' }),
+    false,
+    'Admin privilege must not confer ownership of another employee desk',
+  );
+  assert.equal(
+    canPerformWorldAction(adminUser, 'OpenDeskEditor', { resourceType: 'desk', ownerId: adminUser.id }),
+    true,
+  );
+  assert.equal(
+    canPerformWorldAction(guestUser, 'OpenDeskEditor', { resourceType: 'desk', ownerId: null }),
+    false,
+  );
+  assert.match(getPermissionDeniedReason('chat.meeting'), /Nhân viên/);
+});
+
+
+test('Interaction V1 allows Guest desk inspection but blocks editing, hidden-object claims, and Admin ownership bypass', () => {
+  const target: InteractionTarget = {
+    id: 'desk-p1-n-0',
+    type: 'desk',
+    labelVi: 'Bàn làm việc A02',
+    worldX: 0,
+    worldY: 0,
+    worldZ: 0,
+    interactRadius: 3,
+    clickPolicy: 'immediate',
+    metadata: { isClaimableDesk: true },
+  };
+  const baseSnapshot: InteractionWorldSnapshot = {
+    playerId: guestUser.id,
+    sessionUser: guestUser,
+    playerX: 0,
+    playerZ: 0,
+    sittingChairId: null,
+    heldItem: null,
+    inputLocked: false,
+    lightingMode: 'day',
+    occupiedChairIds: new Set<string>(),
+    snapSlots: OFFICE_MAP_DATA.snapSlots,
+    snapSlotStates: {},
+    deskLampStates: {},
+    deskLayouts: {},
+    claimedDeskId: null,
+    collectedHiddenObjectIds: new Set<string>(),
+  };
+  const guestDesk = evaluateInteractionTarget(target, baseSnapshot);
+  assert.equal(guestDesk?.actionId, 'InspectDesk');
+  assert.equal(guestDesk?.available, true);
+
+  const employeeDesk = evaluateInteractionTarget(target, {
+    ...baseSnapshot,
+    playerId: employeeUser.id,
+    sessionUser: employeeUser,
+  });
+  assert.equal(employeeDesk?.actionId, 'OpenDeskEditor');
+  assert.equal(employeeDesk?.available, true);
+
+  const otherOwnerLayout = {
+    deskId: target.id,
+    ownerId: 'employee-b',
+    ownerName: 'Nhân viên B',
+    version: 1,
+    slots: createEmptyDeskSlots(),
+    updatedAt: 1,
+  };
+  const adminOnOtherDesk = evaluateInteractionTarget(target, {
+    ...baseSnapshot,
+    playerId: adminUser.id,
+    sessionUser: adminUser,
+    deskLayouts: { [target.id]: otherOwnerLayout },
+  });
+  assert.equal(adminOnOtherDesk?.actionId, 'InspectDesk');
+  assert.equal(adminOnOtherDesk?.available, true);
+
+  const hiddenObject: InteractionTarget = {
+    id: 'hidden-test',
+    type: 'hidden-object',
+    labelVi: 'Vật phẩm ẩn',
+    worldX: 0,
+    worldY: 0,
+    worldZ: 0,
+    interactRadius: 2,
+    clickPolicy: 'immediate',
+    metadata: { rewardOc: 10 },
+  };
+  const guestHidden = evaluateInteractionTarget(hiddenObject, baseSnapshot);
+  assert.equal(guestHidden?.available, false);
+  assert.match(guestHidden?.unavailableReasonVi ?? '', /Nhân viên/);
+});
+
+test('LocalAuthAdapter keeps Guest sessions in sessionStorage and Employee sessions in localStorage', async () => {
+  const localStorage = new MemoryStorage();
+  const sessionStorage = new MemoryStorage();
+  const auth = new LocalAuthAdapter({ localStorage, sessionStorage });
+
+  const guestResult = await auth.createGuestSession('Khách thử nghiệm', 'minh', 'sky');
+  assert.equal(guestResult.ok, true);
+  if (!guestResult.ok) return;
+  assert.match(guestResult.user.id, /^guest:/);
+  assert.equal(localStorage.getItem('xbrain.identity.employee-session.v1'), null);
+  assert.ok(sessionStorage.getItem('xbrain.identity.guest-session.v1'));
+  assert.equal((await auth.getCurrentSession())?.id, guestResult.user.id);
+
+  const employeeResult = await auth.authenticateEmployee('minh', 'minh123', 'linh', 'sand');
+  assert.equal(employeeResult.ok, true);
+  if (!employeeResult.ok) return;
+  assert.equal(employeeResult.user.id, 'employee-minh');
+  assert.equal(employeeResult.user.accountType, 'employee');
+  assert.deepEqual(employeeResult.user.roles, ['employee']);
+  assert.equal(sessionStorage.getItem('xbrain.identity.guest-session.v1'), null);
+  assert.ok(localStorage.getItem('xbrain.identity.employee-session.v1'));
+  assert.equal((await auth.getCurrentSession())?.id, 'employee-minh');
+
+  const adminResult = await auth.authenticateEmployee('admin', 'admin123', 'huy', 'slate');
+  assert.equal(adminResult.ok, true);
+  if (adminResult.ok) assert.deepEqual(adminResult.user.roles, ['employee', 'admin']);
+  const directory = await auth.listEmployees();
+  assert.equal(directory.length, 3);
+  assert.equal('password' in directory[0], false);
+
+  await auth.logout();
+  assert.equal(localStorage.getItem('xbrain.identity.employee-session.v1'), null);
+  assert.equal(sessionStorage.getItem('xbrain.identity.guest-session.v1'), null);
+  assert.equal(await auth.getCurrentSession(), null);
+});
+
+test('MockNetworkAdapter binds the local player id dynamically on connect and reconnect', async () => {
+  const adapter = createMockOfficeNetwork({ supportsDemoNPCs: false });
+  const basePayload = {
+    nickname: 'Nhân viên thử',
+    avatarPresetId: 'minh',
+    clothingColorId: 'sky',
+    spawnX: OFFICE_MAP_DATA.spawnPoint.x,
+    spawnZ: OFFICE_MAP_DATA.spawnPoint.z,
+    spawnYaw: OFFICE_MAP_DATA.spawnPoint.rotationY,
+  };
+  await adapter.connect({ ...basePayload, playerId: employeeUser.id });
+  assert.equal(adapter.localPlayerId, employeeUser.id);
+  assert.equal(adapter.getRemotePlayers().length, 0);
+  adapter.disconnect();
+  await adapter.connect({ ...basePayload, playerId: guestUser.id });
+  assert.equal(adapter.localPlayerId, guestUser.id);
+  adapter.disconnect();
+});
+
+test('Local persistence isolates employee profiles and shares desk ownership, announcements, and audit logs', async () => {
+  const storage = new MemoryStorage();
+  const adapterA = createLocalOfficePersistence({ storage, supportsDemoNPCs: false });
+  const profileA = await adapterA.loadPlayerProfile('employee-a');
+  assert.equal(profileA.walletBalance, 500);
+
+  const purchase: EconomyCommandEnvelope<'PURCHASE_ITEM', { itemId: string }> = {
+    idempotencyKey: 'test-buy-employee-a',
+    playerId: 'employee-a',
+    clientTimestamp: Date.now(),
+    type: 'PURCHASE_ITEM',
+    payload: { itemId: 'decor-cactus-pink' },
+  };
+  const purchased = await adapterA.submitCommand(purchase);
+  assert.equal(purchased.ok, true);
+  assert.equal(purchased.profile.walletBalance, 415);
+
+  const profileB = await adapterA.loadPlayerProfile('employee-b');
+  assert.equal(profileB.walletBalance, 500);
+  assert.equal(profileB.inventory.find((item) => item.itemId === 'decor-cactus-mini')?.quantity, 1);
+  const reloadedProfileA = await adapterA.loadPlayerProfile('employee-a');
+  assert.equal(reloadedProfileA.walletBalance, 415);
+  assert.equal(reloadedProfileA.inventory.find((item) => item.itemId === 'decor-cactus-pink')?.quantity, 1);
+
+  const guestId = 'guest:ephemeral-isolation-check';
+  const guestProfile = await adapterA.loadPlayerProfile(guestId);
+  assert.equal(guestProfile.walletBalance, 0);
+  assert.equal(guestProfile.inventory.length, 0);
+  assert.equal(storage.has(`virtual_office_v2_profile_v2_${guestId}`), false);
+
+  const desk = OFFICE_MAP_DATA.desks.find((candidate) => candidate.zoneId === 'A02' && !candidate.isExecutive && !candidate.isReception);
+  assert.ok(desk, 'A claimable A02 desk must exist');
+  const claim: EconomyCommandEnvelope<'CLAIM_DESK', { deskId: string; playerName: string }> = {
+    idempotencyKey: 'test-claim-employee-a',
+    playerId: 'employee-a',
+    clientTimestamp: Date.now(),
+    type: 'CLAIM_DESK',
+    payload: { deskId: desk.id, playerName: 'Nhân viên A' },
+  };
+  const claimed = await adapterA.submitCommand(claim);
+  assert.equal(claimed.ok, true);
+  assert.equal(claimed.world.deskOwners[desk.id]?.ownerId, 'employee-a');
+
+  const adminWorld = await adapterA.loadOfficeWorldState();
+  const now = Date.now();
+  await adapterA.saveOfficeWorldState({
+    ...adminWorld,
+    announcementMessage: 'Thông báo dùng chung từ Admin',
+    auditLogs: [
+      ...adminWorld.auditLogs,
+      { id: 'audit-test-admin', timestamp: now, actorId: 'employee-admin', action: 'admin.announcement.broadcast', detail: 'Thông báo dùng chung từ Admin' },
+    ],
+  });
+
+  const adapterB = createLocalOfficePersistence({ storage, supportsDemoNPCs: false });
+  const sharedWorldForEmployeeB = await adapterB.loadOfficeWorldState();
+  const sharedWorldForGuest = await adapterB.loadOfficeWorldState();
+  assert.equal(sharedWorldForEmployeeB.announcementMessage, 'Thông báo dùng chung từ Admin');
+  assert.equal(sharedWorldForEmployeeB.deskOwners[desk.id]?.ownerName, 'Nhân viên A');
+  assert.equal(sharedWorldForGuest.deskOwners[desk.id]?.ownerId, 'employee-a');
+  assert.ok(sharedWorldForGuest.auditLogs.some((entry) => entry.action === 'desk.claim'));
+  assert.ok(sharedWorldForGuest.auditLogs.some((entry) => entry.action === 'admin.announcement.broadcast'));
+});
+
+test('Economy store rejects Guest mutations, skips OC payout for practice, and audits Admin actions', async () => {
+  const storage = new MemoryStorage();
+  const adapter = createLocalOfficePersistence({ storage, supportsDemoNPCs: false });
+  const originalAdapter = persistenceAdapter;
+  setPersistenceAdapter(adapter);
+
+  await hydrateOfficeSession(guestUser);
+  const deniedPurchase = await useCommerceStore.getState().purchaseItem('decor-cactus-pink');
+  assert.equal(deniedPurchase.ok, false);
+  assert.match(deniedPurchase.errorVi ?? '', /Nhân viên/);
+
+  assert.equal((await useCustomizationStore.getState().claimDesk('desk-p1-n-0', guestUser.displayName)).ok, false);
+  assert.equal((await useCustomizationStore.getState().saveDeskLayout('desk-p1-n-0', createEmptyDeskSlots())).ok, false);
+  assert.equal((await useInventoryStore.getState().equipPet(null)).ok, false);
+  assert.equal((await useQuestsStore.getState().collectHiddenObject('hidden-guest-test')).ok, false);
+  assert.equal((await useQuestsStore.getState().claimQuest('quest_morning_start')).ok, false);
+  assert.equal((await useQuestsStore.getState().claimCommunityGoal()).ok, false);
+  const deniedGift = await useGiftsStore.getState().sendGiftToColleague('gift-iced-milk-coffee', guestUser.displayName, 'employee-b', 'Nhân viên B');
+  assert.equal(deniedGift.result.ok, false);
+
+  const guestGameResult = await useMinigamesStore.getState().submitGameResult({
+    gameId: 'snake',
+    score: 100,
+    durationMs: 30_000,
+    movesCount: 12,
+    outcome: 'complete',
+    clientTimestamp: Date.now(),
+  }, guestUser.displayName);
+  assert.equal(guestGameResult.ok, true);
+  assert.equal(guestGameResult.coinsDelta, 0);
+  assert.equal(guestGameResult.meta?.guestPractice, true);
+  assert.equal(useWalletStore.getState().walletBalance, 0);
+
+  await hydrateOfficeSession(employeeUser);
+  const deniedUnownedDeskEdit = await useCustomizationStore.getState().saveDeskLayout('desk-p1-n-0', createEmptyDeskSlots());
+  assert.equal(deniedUnownedDeskEdit.ok, false);
+  assert.match(deniedUnownedDeskEdit.errorVi ?? '', /sở hữu của mình/);
+  const deniedAdminAction = await useOfficeAdminStore.getState().setSeasonalEvent('normal');
+  assert.equal(deniedAdminAction.ok, false);
+  assert.match(deniedAdminAction.errorVi ?? '', /không có quyền/i);
+
+  await hydrateOfficeSession(adminUser);
+  const adminWorld = readOfficeSnapshot().world;
+  projectOfficeSnapshot(readOfficeSnapshot().profile, {
+      ...adminWorld,
+      deskLayouts: {
+        'desk-p1-n-0': {
+          deskId: 'desk-p1-n-0',
+          ownerId: 'employee-b',
+          ownerName: 'Nhân viên B',
+          version: 1,
+          slots: createEmptyDeskSlots(),
+          updatedAt: Date.now(),
+        },
+      },
+  });
+  const deniedAdminDeskEdit = await useCustomizationStore.getState().saveDeskLayout('desk-p1-n-0', createEmptyDeskSlots());
+  assert.equal(deniedAdminDeskEdit.ok, false);
+  assert.match(deniedAdminDeskEdit.errorVi ?? '', /sở hữu của mình/);
+  assert.equal(await useOfficeAdminStore.getState().updateOfficeConfiguration(false), true);
+  assert.equal(await useOfficeAdminStore.getState().broadcastAnnouncement('Thông báo kiểm thử Admin'), true);
+  const eventResult = await useOfficeAdminStore.getState().setSeasonalEvent('normal');
+  assert.equal(eventResult.ok, true);
+  const logs = readOfficeSnapshot().world.auditLogs;
+  assert.ok(logs.some((entry) => entry.action === 'admin.office.configure'));
+  assert.ok(logs.some((entry) => entry.action === 'admin.announcement.broadcast'));
+  assert.ok(logs.some((entry) => entry.action === 'admin.event.trigger'));
+  setPersistenceAdapter(originalAdapter);
+});
+
+
+test('Game store logout releases runtime/session state and returns to WelcomeScreen', async () => {
+  const localStorage = new MemoryStorage();
+  const sessionStorage = new MemoryStorage();
+  const auth = new LocalAuthAdapter({ localStorage, sessionStorage });
+  const login = await auth.authenticateEmployee('minh', 'minh123', 'minh', 'sky');
+  assert.equal(login.ok, true);
+  if (!login.ok) return;
+  setAuthAdapter(auth);
+  useIdentityStore.setState({ sessionUser: login.user, nickname: login.user.displayName });
+  useWorldStore.setState({
+    screen: 'playing',
+    sittingChairId: 'chair-p1-n-0',
+  });
+  useOfficeOverlayStore.setState({ activeModal: 'adminConsole' });
+  await networkAdapter.connect({
+    playerId: login.user.id,
+    nickname: login.user.displayName,
+    avatarPresetId: login.user.avatarPresetId,
+    clothingColorId: login.user.clothingColorId,
+    spawnX: OFFICE_MAP_DATA.spawnPoint.x,
+    spawnZ: OFFICE_MAP_DATA.spawnPoint.z,
+    spawnYaw: OFFICE_MAP_DATA.spawnPoint.rotationY,
+  });
+  assert.equal(networkAdapter.localPlayerId, login.user.id);
+
+  await logout();
+  assert.equal(useWorldStore.getState().screen, 'title');
+  assert.equal(useIdentityStore.getState().sessionUser, null);
+  assert.equal(useWorldStore.getState().sittingChairId, null);
+  assert.equal(useOfficeOverlayStore.getState().activeModal, null);
+  assert.equal(networkAdapter.localPlayerId, 'unbound-local-player');
+  assert.equal(await auth.getCurrentSession(), null);
+  assert.equal(readOfficeSnapshot().sessionUser, null);
+  setAuthAdapter(new LocalAuthAdapter());
+});
+
+test('OverlayManager dismisses Admin Console one layer at a time and preserves lower layers', () => {
+  const manager = new OverlayManager();
+  manager.open({
+    id: 'modal:adminConsole',
+    kind: 'modal',
+    dismissPolicy: 'escape-and-backdrop',
+    onClose: () => undefined,
+  });
+  manager.open({
+    id: 'chat',
+    kind: 'chat',
+    dismissPolicy: 'escape',
+    blocksWorldInput: true,
+    onClose: () => undefined,
+  });
+  assert.equal(manager.closeTopmostByEscape(), 'chat');
+  assert.equal(manager.isOpen('modal:adminConsole'), true);
+  assert.equal(manager.closeTopmostByEscape(), 'modal:adminConsole');
+  assert.equal(manager.hasActiveModal(), false);
+});

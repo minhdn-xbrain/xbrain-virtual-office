@@ -1,0 +1,142 @@
+import { useOfficeOverlayStore } from '../overlay/useOfficeOverlayStore';
+import { OfficeInfoModal } from './OfficeInfoModal';
+import { authAdapter } from '../../app/authAdapter';
+import { LazyGameCenterModal } from '../../modules/activities/minigames';
+import { SEASONAL_EVENTS, useQuestsStore } from '../../modules/activities/quests';
+import { useCommerceStore } from '../../modules/commerce';
+import { LazyDeskEditorModal } from '../../modules/customization';
+import { DAILY_GAME_COIN_CAP, getGameCooldownRemainingMs, normalizeDailyCaps, useWalletStore } from '../../modules/economy';
+import { hasPermission, LazyAdminConsoleModal, useIdentityStore } from '../../modules/identity';
+import { getCatalogItemById, useInventoryStore } from '../../modules/inventory';
+import { Suspense, lazy } from 'react';
+
+const LazyShopInventoryModal = lazy(() => import('./ShopInventoryModal'));
+const LazyLivingOfficeModal = lazy(() => import('./LivingOfficeModal'));
+
+function GameCenterRoute() {
+  const nickname = useIdentityStore((s) => s.nickname);
+  const sessionUser = useIdentityStore((s) => s.sessionUser);
+  const walletBalance = useWalletStore((s) => s.walletBalance);
+  const dailyCaps = useWalletStore((s) => s.dailyCaps);
+  return (
+    <LazyGameCenterModal
+      nickname={nickname}
+      canEarnOc={hasPermission(sessionUser, 'economy.earn')}
+      walletBalance={walletBalance}
+      dailyCaps={dailyCaps}
+      dailyGameCoinCap={DAILY_GAME_COIN_CAP}
+      normalizeDailyCaps={normalizeDailyCaps}
+      remainingCooldown={getGameCooldownRemainingMs}
+    />
+  );
+}
+
+function DeskEditorRoute() {
+  const playerId = useIdentityStore((s) => s.sessionUser?.id ?? '');
+  const nickname = useIdentityStore((s) => s.nickname);
+  const inventory = useInventoryStore((s) => s.inventory);
+  const setActiveModal = useOfficeOverlayStore((s) => s.setActiveModal);
+  const setActiveShopTab = useCommerceStore((s) => s.setActiveShopTab);
+  return (
+    <LazyDeskEditorModal
+      playerId={playerId}
+      nickname={nickname}
+      inventory={inventory}
+      getCatalogItemById={getCatalogItemById}
+      openShop={() => { setActiveShopTab('shop'); setActiveModal('shop'); }}
+    />
+  );
+}
+
+const listEmployees = () => authAdapter.listEmployees();
+
+function AdminConsoleRoute() {
+  const activeSeasonalEvent = useQuestsStore((s) => s.activeSeasonalEvent);
+  return <LazyAdminConsoleModal activeSeasonalEvent={activeSeasonalEvent} events={SEASONAL_EVENTS} listEmployees={listEmployees} />;
+}
+
+function ModalLoadingFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4"
+    >
+      <div className="w-full max-w-md rounded-2xl border border-slate-300 bg-[#fbfaf7] p-5 shadow-2xl">
+        <div className="flex items-center gap-3">
+          <span
+            className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-slate-800"
+            aria-hidden="true"
+          />
+          <span className="text-xs font-bold text-slate-800">Đang tải giao diện...</span>
+        </div>
+        <div className="mt-4 space-y-2.5" aria-hidden="true">
+          <div className="h-3 w-3/4 rounded bg-slate-200" />
+          <div className="h-3 w-1/2 rounded bg-slate-200" />
+          <div className="grid grid-cols-3 gap-2 pt-2">
+            <div className="h-14 rounded-xl bg-slate-200/80" />
+            <div className="h-14 rounded-xl bg-slate-200/80" />
+            <div className="h-14 rounded-xl bg-slate-200/80" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Accessible DOM modals for world interactables (zero Drei <Html>).
+ * Supports A01 Company Announcements, A03 Meeting Notes, and A06 9x9 Gomoku.
+ */
+export function WorldModals() {
+  const activeModal = useOfficeOverlayStore((s) => s.activeModal);
+  const closeActiveModal = useOfficeOverlayStore((s) => s.closeActiveModal);
+
+  if (!activeModal) return null;
+
+  if (activeModal === 'shop') {
+    return (
+      <Suspense fallback={<ModalLoadingFallback />}>
+        <LazyShopInventoryModal />
+      </Suspense>
+    );
+  }
+
+  if (activeModal === 'gameCenter' || activeModal === 'gomoku') {
+    return (
+      <Suspense fallback={<ModalLoadingFallback />}>
+        <GameCenterRoute />
+      </Suspense>
+    );
+  }
+
+  if (activeModal === 'deskEditor') {
+    return (
+      <Suspense fallback={<ModalLoadingFallback />}>
+        <DeskEditorRoute />
+      </Suspense>
+    );
+  }
+
+  if (activeModal === 'livingOffice') {
+    return (
+      <Suspense fallback={<ModalLoadingFallback />}>
+        <LazyLivingOfficeModal />
+      </Suspense>
+    );
+  }
+
+  if (activeModal === 'adminConsole') {
+    return (
+      <Suspense fallback={<ModalLoadingFallback />}>
+        <AdminConsoleRoute />
+      </Suspense>
+    );
+  }
+
+  if (activeModal === 'announcements' || activeModal === 'meetingNotes') {
+    return <OfficeInfoModal activeModal={activeModal} closeActiveModal={closeActiveModal} />;
+  }
+
+  return null;
+}
