@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { getLightingPreset } from '../engine/lighting';
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { useGameStore } from '../store/useGameStore';
-import type { ChairData, DeskUnit, PropItem, WallSegment } from '../types/game';
+import type { DeskUnit, PropItem, WallSegment } from '../types/game';
 import { VoxelInstancedGroup, type VoxelBoxSpec } from './VoxelInstancedGroup';
 import {
   createCarpetTileTexture,
@@ -425,58 +426,7 @@ function buildDeskVoxels(desk: DeskUnit, buckets: VoxelBuckets) {
   }
 }
 
-function buildChairVoxels(chair: ChairData, buckets: VoxelBuckets) {
-  if (!chair.renderMesh) return;
-  const { x, z, facingYaw, color, kind } = chair;
-
-  if (kind === 'office' || kind === 'executive') {
-    const isExec = kind === 'executive';
-    const backH = isExec ? 0.68 : 0.54;
-
-    // 5-point swivel base (cross bars)
-    addLocalBox(buckets.metal, x, z, facingYaw, 0, 0.06, 0, 0.52, 0.06, 0.08, OFFICE_PALETTE.metalDark);
-    addLocalBox(buckets.metal, x, z, facingYaw, 0, 0.06, 0, 0.08, 0.06, 0.52, OFFICE_PALETTE.metalDark);
-    // Hydraulic cylinder
-    addLocalBox(buckets.metal, x, z, facingYaw, 0, 0.24, 0, 0.09, 0.34, 0.09, OFFICE_PALETTE.metalDark);
-    // Seat cushion
-    addLocalBox(buckets.matte, x, z, facingYaw, 0, 0.44, 0.02, 0.52, 0.09, 0.5, color);
-    // Backrest (at -Z in local chair space because chair faces +Z at yaw=0)
-    addLocalBox(buckets.matte, x, z, facingYaw, 0, 0.48 + backH / 2, -0.22, 0.48, backH, 0.08, color);
-    if (isExec) {
-      // Headrest block
-      addLocalBox(buckets.matte, x, z, facingYaw, 0, 0.48 + backH + 0.08, -0.22, 0.34, 0.14, 0.09, '#1b1f26');
-    }
-    // Armrests
-    for (const sx of [-0.26, 0.26]) {
-      addLocalBox(buckets.metal, x, z, facingYaw, sx, 0.56, 0, 0.06, 0.22, 0.06, OFFICE_PALETTE.metalDark);
-      addLocalBox(buckets.matte, x, z, facingYaw, sx, 0.66, 0.02, 0.07, 0.05, 0.36, color);
-    }
-    return;
-  }
-
-  if (kind === 'cafe') {
-    // 4 tapered dark legs + soft curved voxel shell
-    for (const sx of [-0.18, 0.18]) {
-      for (const sz of [-0.18, 0.18]) {
-        addLocalBox(buckets.metal, x, z, facingYaw, sx, 0.21, sz, 0.05, 0.42, 0.05, '#3a3f48');
-      }
-    }
-    addLocalBox(buckets.matte, x, z, facingYaw, 0, 0.44, 0, 0.48, 0.08, 0.46, color);
-    addLocalBox(buckets.matte, x, z, facingYaw, 0, 0.68, -0.2, 0.48, 0.42, 0.08, color);
-    return;
-  }
-
-  // Lounge armchair
-  for (const sx of [-0.28, 0.28]) {
-    for (const sz of [-0.28, 0.28]) {
-      addLocalBox(buckets.wood, x, z, facingYaw, sx, 0.1, sz, 0.07, 0.2, 0.07, OFFICE_PALETTE.woodOakDark);
-    }
-  }
-  addLocalBox(buckets.matte, x, z, facingYaw, 0, 0.32, 0, 0.72, 0.24, 0.7, color);
-  addLocalBox(buckets.matte, x, z, facingYaw, 0, 0.64, -0.28, 0.72, 0.46, 0.16, color);
-  addLocalBox(buckets.matte, x, z, facingYaw, -0.32, 0.52, 0.04, 0.12, 0.28, 0.58, color);
-  addLocalBox(buckets.matte, x, z, facingYaw, 0.32, 0.52, 0.04, 0.12, 0.28, 0.58, color);
-}
+// Chairs are rendered as anchored animated meshes in InteractiveWorldObjects.tsx
 
 function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
   const { x, z, width = 1, depth = 1, height = 1, color } = prop;
@@ -846,8 +796,329 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
       break;
     }
 
+    case 'printer': {
+      // Modern standing office multifunction printer / photocopier
+      buckets.matte.push({
+        pos: [x, 0.34, z],
+        scale: [width * 0.9, 0.68, depth * 0.9],
+        color: '#dde2e8',
+      });
+      // Paper trays
+      buckets.matte.push({
+        pos: [x - width * 0.46, 0.26, z],
+        scale: [0.04, 0.16, depth * 0.72],
+        color: '#b8c0ca',
+      });
+      buckets.matte.push({
+        pos: [x - width * 0.46, 0.46, z],
+        scale: [0.04, 0.16, depth * 0.72],
+        color: '#b8c0ca',
+      });
+      // Dark scanner midsection
+      buckets.metal.push({
+        pos: [x, 0.79, z],
+        scale: [width * 0.94, 0.22, depth * 0.92],
+        color: '#2e343e',
+      });
+      // Top flatbed lid + document feeder
+      buckets.matte.push({
+        pos: [x, 0.95, z],
+        scale: [width * 0.92, 0.1, depth * 0.9],
+        color: '#eceff3',
+      });
+      buckets.metal.push({
+        pos: [x, 1.03, z - 0.06],
+        scale: [width * 0.6, 0.06, depth * 0.55],
+        color: '#4b5563',
+      });
+      // Output paper stack + status LED screen
+      buckets.matte.push({
+        pos: [x - width * 0.42, 0.77, z + 0.08],
+        scale: [0.18, 0.03, 0.28],
+        color: '#ffffff',
+      });
+      buckets.screens.push({
+        pos: [x - width * 0.45, 0.89, z - 0.18],
+        scale: [0.04, 0.08, 0.16],
+        color: '#38bdf8',
+      });
+      break;
+    }
+
+    case 'water-dispenser': {
+      // Tall white hot & cold water cooler with blue 19L top jug
+      buckets.matte.push({
+        pos: [x, 0.48, z],
+        scale: [width * 0.88, 0.96, depth * 0.88],
+        color: '#eef1f5',
+      });
+      // Recessed dispensing bay
+      buckets.metal.push({
+        pos: [x, 0.68, z + depth * 0.36],
+        scale: [width * 0.62, 0.26, 0.12],
+        color: '#374151',
+      });
+      // Hot (red) & Cold (blue) tap voxels
+      buckets.matte.push({
+        pos: [x - 0.09, 0.76, z + depth * 0.44],
+        scale: [0.055, 0.06, 0.055],
+        color: '#ef4444',
+      });
+      buckets.matte.push({
+        pos: [x + 0.09, 0.76, z + depth * 0.44],
+        scale: [0.055, 0.06, 0.055],
+        color: '#3b82f6',
+      });
+      // Collar ring
+      buckets.metal.push({
+        pos: [x, 0.99, z],
+        scale: [width * 0.72, 0.06, depth * 0.72],
+        color: '#cbd5e1',
+      });
+      // Translucent blue water jug (voxel stepped bottle)
+      buckets.matte.push({
+        pos: [x, 1.24, z],
+        scale: [width * 0.68, 0.44, depth * 0.68],
+        color: '#7cc4f8',
+      });
+      buckets.matte.push({
+        pos: [x, 1.32, z],
+        scale: [width * 0.54, 0.32, depth * 0.54],
+        color: '#a8d9fc',
+      });
+      break;
+    }
+
+    case 'kanban-board': {
+      // Rolling architectural Kanban whiteboard with colorful instanced sticky notes (facing -X)
+      const boardH = 1.15;
+      const boardCenterY = 1.28;
+      // Legs & feet
+      for (const dz of [-depth / 2 + 0.14, depth / 2 - 0.14]) {
+        buckets.metal.push({
+          pos: [x, 0.06, z + dz],
+          scale: [0.42, 0.06, 0.08],
+          color: OFFICE_PALETTE.metalDark,
+        });
+        buckets.metal.push({
+          pos: [x, 0.92, z + dz],
+          scale: [0.06, 1.72, 0.06],
+          color: OFFICE_PALETTE.metalDark,
+        });
+      }
+      // Aluminum frame & white dry-erase surface
+      buckets.metal.push({
+        pos: [x, boardCenterY, z],
+        scale: [0.08, boardH + 0.08, depth],
+        color: '#9aa4b2',
+      });
+      buckets.matte.push({
+        pos: [x - 0.035, boardCenterY, z],
+        scale: [0.03, boardH, depth - 0.1],
+        color: OFFICE_PALETTE.whiteboard,
+      });
+      // 3 Kanban column divider bars
+      for (const colOff of [-0.55, 0, 0.55]) {
+        buckets.matte.push({
+          pos: [x - 0.055, boardCenterY + boardH / 2 - 0.12, z + colOff],
+          scale: [0.015, 0.06, 0.42],
+          color: colOff < 0 ? '#3b82f6' : colOff === 0 ? '#f59e0b' : '#10b981',
+        });
+      }
+      // Colorful voxel sticky notes (instanced)
+      const stickyPalette = ['#fde047', '#fda4af', '#93c5fd', '#86efac', '#fdba74', '#d8b4fe'];
+      const noteCoords: Array<[number, number]> = [
+        [-0.62, 0.25], [-0.46, 0.22], [-0.58, 0.02], [-0.44, -0.18],
+        [-0.08, 0.24], [0.09, 0.18], [-0.04, -0.02], [0.08, -0.22],
+        [0.48, 0.25], [0.64, 0.20], [0.54, 0.01], [0.62, -0.18],
+      ];
+      noteCoords.forEach(([nz, ny], i) => {
+        buckets.matte.push({
+          pos: [x - 0.058, boardCenterY + ny, z + nz],
+          scale: [0.016, 0.13, 0.13],
+          color: stickyPalette[i % stickyPalette.length],
+        });
+      });
+      break;
+    }
+
+    case 'trash-bin': {
+      // Compact under-desk voxel waste bin
+      buckets.metal.push({
+        pos: [x, 0.17, z],
+        scale: [width, 0.34, depth],
+        color: '#4b5563',
+      });
+      buckets.metal.push({
+        pos: [x, 0.345, z],
+        scale: [width + 0.025, 0.03, depth + 0.025],
+        color: '#2d333c',
+      });
+      break;
+    }
+
+    case 'wall-painting': {
+      const y = prop.y ?? 1.65;
+      const rotY = prop.rotationY ?? 0;
+      const frameW = Math.max(width, depth);
+      const frameH = height;
+      // Oak picture frame
+      addLocalBox(buckets.wood, x, z, rotY, 0, y, 0, frameW, frameH, 0.05, OFFICE_PALETTE.woodOakDark);
+      // Canvas backing
+      addLocalBox(buckets.matte, x, z, rotY, 0, y, 0.025, frameW - 0.1, frameH - 0.1, 0.02, '#f8f5ef');
+
+      if (prop.variant === 'sunset-hills') {
+        addLocalBox(buckets.matte, x, z, rotY, 0, y + 0.12, 0.038, frameW - 0.18, 0.26, 0.015, '#f6b888');
+        addLocalBox(buckets.matte, x, z, rotY, 0.18, y + 0.14, 0.044, 0.16, 0.16, 0.015, '#fde68a');
+        addLocalBox(buckets.matte, x, z, rotY, -0.15, y - 0.1, 0.042, 0.45, 0.22, 0.015, '#4b7a5a');
+        addLocalBox(buckets.matte, x, z, rotY, 0.18, y - 0.14, 0.045, 0.42, 0.18, 0.015, '#2f5646');
+      } else if (prop.variant === 'geometric-blue') {
+        addLocalBox(buckets.matte, x, z, rotY, -0.16, y + 0.06, 0.04, 0.32, 0.34, 0.015, '#3b6ea5');
+        addLocalBox(buckets.matte, x, z, rotY, 0.16, y - 0.08, 0.042, 0.34, 0.28, 0.015, '#6ba4d9');
+        addLocalBox(buckets.matte, x, z, rotY, 0.06, y + 0.1, 0.046, 0.22, 0.22, 0.015, '#e8b058');
+      } else {
+        addLocalBox(buckets.matte, x, z, rotY, -0.22, y + 0.04, 0.04, 0.36, 0.38, 0.015, '#d97757');
+        addLocalBox(buckets.matte, x, z, rotY, 0.18, y + 0.08, 0.042, 0.32, 0.26, 0.015, '#2a4d69');
+        addLocalBox(buckets.matte, x, z, rotY, 0.12, y - 0.14, 0.044, 0.46, 0.16, 0.015, '#e3c08d');
+      }
+      break;
+    }
+
+    case 'announcement-board': {
+      // Freestanding A01 Reception Company Announcement Bulletin Board
+      const boardH = 1.05;
+      const centerY = 1.24;
+      for (const sx of [-width / 2 + 0.1, width / 2 - 0.1]) {
+        buckets.wood.push({
+          pos: [x + sx, 0.9, z],
+          scale: [0.08, 1.8, 0.08],
+          color: OFFICE_PALETTE.woodOakDark,
+        });
+        buckets.metal.push({
+          pos: [x + sx, 0.04, z],
+          scale: [0.14, 0.06, 0.36],
+          color: OFFICE_PALETTE.metalDark,
+        });
+      }
+      // Cork/felt panel inside oak frame
+      buckets.wood.push({
+        pos: [x, centerY, z],
+        scale: [width, boardH + 0.1, 0.09],
+        color: OFFICE_PALETTE.woodOak,
+      });
+      buckets.matte.push({
+        pos: [x, centerY, z],
+        scale: [width - 0.14, boardH - 0.04, 0.11],
+        color: '#c79a6b',
+      });
+      // Pinned paper notices on both front & back faces
+      const cards: Array<[number, number, number, number, string]> = [
+        [-0.36, 0.2, 0.34, 0.32, '#fffdf7'],
+        [0.06, 0.22, 0.32, 0.26, '#fef3c7'],
+        [0.42, 0.16, 0.28, 0.34, '#e0f2fe'],
+        [-0.24, -0.2, 0.4, 0.26, '#dcfce7'],
+        [0.24, -0.22, 0.34, 0.26, '#fffdf7'],
+      ];
+      for (const [cx, cy, cw, ch, col] of cards) {
+        buckets.matte.push({
+          pos: [x + cx, centerY + cy, z + 0.065],
+          scale: [cw, ch, 0.015],
+          color: col,
+        });
+        buckets.matte.push({
+          pos: [x + cx, centerY + cy + ch * 0.38, z + 0.075],
+          scale: [0.035, 0.035, 0.02],
+          color: '#dc2626',
+        });
+      }
+      // Top header bar
+      buckets.metal.push({
+        pos: [x, centerY + boardH / 2 + 0.08, z],
+        scale: [width * 0.72, 0.1, 0.08],
+        color: '#223042',
+      });
+      break;
+    }
+
+    case 'meeting-projector': {
+      // Sleek tabletop presentation projector on A03 Conference Table
+      const py = prop.y ?? 0.76;
+      buckets.matte.push({
+        pos: [x, py + 0.07, z],
+        scale: [width, 0.12, depth],
+        color: '#f1f5f9',
+      });
+      buckets.metal.push({
+        pos: [x - width / 2 - 0.02, py + 0.07, z],
+        scale: [0.06, 0.08, 0.1],
+        color: '#1e293b',
+      });
+      // Glowing projector lens pointing toward West whiteboard
+      buckets.screens.push({
+        pos: [x - width / 2 - 0.055, py + 0.07, z],
+        scale: [0.015, 0.055, 0.055],
+        color: '#7dd3fc',
+      });
+      break;
+    }
+
+    case 'gomoku-table': {
+      // A06 Dedicated Voxel 9x9 Gomoku Game Table with wooden board and black/white stones
+      const topY = height ?? 0.74;
+      // 4 warm oak legs
+      for (const sx of [-width / 2 + 0.1, width / 2 - 0.1]) {
+        for (const sz of [-depth / 2 + 0.1, depth / 2 - 0.1]) {
+          buckets.wood.push({
+            pos: [x + sx, (topY - 0.06) / 2, z + sz],
+            scale: [0.08, topY - 0.06, 0.08],
+            color: OFFICE_PALETTE.woodOakDark,
+          });
+        }
+      }
+      // Tabletop
+      buckets.wood.push({
+        pos: [x, topY - 0.03, z],
+        scale: [width, 0.06, depth],
+        color: OFFICE_PALETTE.woodOak,
+      });
+      // Raised Gomoku bamboo board
+      buckets.wood.push({
+        pos: [x, topY + 0.02, z],
+        scale: [0.64, 0.04, 0.64],
+        color: '#e8c488',
+      });
+      // Board border strips
+      buckets.wood.push({
+        pos: [x, topY + 0.042, z - 0.28],
+        scale: [0.58, 0.008, 0.015],
+        color: '#6b4c2a',
+      });
+      buckets.wood.push({
+        pos: [x, topY + 0.042, z + 0.28],
+        scale: [0.58, 0.008, 0.015],
+        color: '#6b4c2a',
+      });
+      // Decorative voxel black & white Gomoku stones on the board
+      const sampleStones: Array<[number, number, string]> = [
+        [-0.08, -0.08, '#1e242c'],
+        [0, 0, '#1e242c'],
+        [0.08, 0.08, '#1e242c'],
+        [-0.08, 0.08, '#f8fafc'],
+        [0.08, -0.08, '#f8fafc'],
+        [0, -0.08, '#f8fafc'],
+      ];
+      for (const [sx, sz, col] of sampleStones) {
+        buckets.matte.push({
+          pos: [x + sx, topY + 0.052, z + sz],
+          scale: [0.055, 0.022, 0.055],
+          color: col,
+        });
+      }
+      break;
+    }
+
     case 'ceiling-light': {
-      // Subtle translucent ceiling panel strip (only subtle glow, doesn't block view)
+      // Rendered inside OfficeCeiling so visibility follows camera mode cleanly
       break;
     }
 
@@ -910,42 +1181,10 @@ function AnimatedWallFan({ prop }: { prop: PropItem }) {
   );
 }
 
-/**
- * Subtle glowing selection indicator beneath the nearest interactable chair.
- */
-function ChairInteractHighlight() {
-  const nearbyChairId = useGameStore((s) => s.nearbyChairId);
-  const sittingChairId = useGameStore((s) => s.sittingChairId);
-  const ringRef = useRef<THREE.Mesh>(null);
-
-  const targetChair = useMemo(() => {
-    if (sittingChairId || !nearbyChairId) return null;
-    return OFFICE_MAP_DATA.chairs.find((c) => c.id === nearbyChairId) ?? null;
-  }, [nearbyChairId, sittingChairId]);
-
-  useFrame(({ clock }) => {
-    if (ringRef.current) {
-      const s = 1 + Math.sin(clock.getElapsedTime() * 4.2) * 0.06;
-      ringRef.current.scale.set(s, s, 1);
-    }
-  });
-
-  if (!targetChair) return null;
-
-  return (
-    <mesh
-      ref={ringRef}
-      position={[targetChair.x, 0.045, targetChair.z]}
-      rotation={[-Math.PI / 2, 0, 0]}
-    >
-      <ringGeometry args={[0.36, 0.48, 24]} />
-      <meshBasicMaterial color="#3b82f6" transparent opacity={0.78} depthWrite={false} />
-    </mesh>
-  );
-}
-
 export function OfficeEnvironment() {
   const { gl } = useThree();
+  const lightingMode = useGameStore((s) => s.lightingMode);
+  const lightingPreset = getLightingPreset(lightingMode);
   const maxAniso = useMemo(() => Math.min(8, gl.capabilities.getMaxAnisotropy()), [gl]);
 
   const textures = useMemo(() => {
@@ -981,9 +1220,6 @@ export function OfficeEnvironment() {
     }
     for (const desk of OFFICE_MAP_DATA.desks) {
       buildDeskVoxels(desk, b);
-    }
-    for (const chair of OFFICE_MAP_DATA.chairs) {
-      buildChairVoxels(chair, b);
     }
     for (const prop of OFFICE_MAP_DATA.props) {
       buildPropVoxels(prop, b);
@@ -1033,10 +1269,10 @@ export function OfficeEnvironment() {
         <meshStandardMaterial color="#dfd8cc" roughness={0.78} metalness={0.04} />
       </mesh>
 
-      {/* Panoramic City & Park View Backdrop behind North Windows */}
+      {/* Panoramic City & Park View Backdrop behind North Windows (reacts to lighting mode) */}
       <mesh position={[0, 1.68, -9.08]}>
         <planeGeometry args={[22.4, 2.05]} />
-        <meshBasicMaterial map={textures.windowView} />
+        <meshBasicMaterial map={textures.windowView} color={lightingPreset.windowTint} />
       </mesh>
 
       {/* Reception Sign on West Wall behind Reception Desk */}
@@ -1053,8 +1289,8 @@ export function OfficeEnvironment() {
         boxes={buckets.screens}
         roughness={0.2}
         metalness={0.15}
-        emissive="#254d73"
-        emissiveIntensity={0.42}
+        emissive={lightingPreset.screenEmissiveColor}
+        emissiveIntensity={lightingPreset.screenBaseIntensity}
         castShadow={false}
       />
       <VoxelInstancedGroup
@@ -1062,7 +1298,7 @@ export function OfficeEnvironment() {
         roughness={0.3}
         metalness={0}
         emissive="#fff1d6"
-        emissiveIntensity={0.9}
+        emissiveIntensity={lightingMode === 'overtime' ? 1.3 : 0.9}
         castShadow={false}
         receiveShadow={false}
       />
@@ -1091,9 +1327,6 @@ export function OfficeEnvironment() {
       {wallFans.map((fan) => (
         <AnimatedWallFan key={fan.id} prop={fan} />
       ))}
-
-      {/* Nearby Chair Floor Highlight */}
-      <ChairInteractHighlight />
     </group>
   );
 }

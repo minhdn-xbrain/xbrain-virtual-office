@@ -20,9 +20,11 @@ import {
   DEFAULT_FIRST_PERSON_PITCH,
   DEFAULT_THIRD_PERSON_PITCH,
   playerRuntime,
+  remoteScreenAnchors,
 } from '../engine/playerRuntime';
 import { useGameStore } from '../store/useGameStore';
 import type { CameraMode } from '../types/game';
+import { CEILING_BASE_Y } from './OfficeCeiling';
 
 const KEYBOARD_ROTATE_SPEED = 2.0; // rad/s when holding Q or R
 const MOUSE_YAW_SENSITIVITY = 0.0055; // rad per pixel
@@ -30,7 +32,7 @@ const MOUSE_PITCH_SENSITIVITY = 0.0042; // rad per pixel
 
 interface TransitionState {
   active: boolean;
-  elapsed: number;
+  startTimeMs: number;
   duration: number;
   fromMode: CameraMode;
   toMode: CameraMode;
@@ -90,7 +92,7 @@ export function IsometricCameraRig() {
 
   const transitionRef = useRef<TransitionState>({
     active: false,
-    elapsed: 0,
+    startTimeMs: 0,
     duration: CAMERA_TRANSITION_DURATION_S,
     fromMode: 'isometric',
     toMode: 'isometric',
@@ -194,7 +196,7 @@ export function IsometricCameraRig() {
     }
 
     tr.active = true;
-    tr.elapsed = 0;
+    tr.startTimeMs = performance.now();
     tr.duration = CAMERA_TRANSITION_DURATION_S;
     tr.fromMode = prevMode;
     tr.toMode = cameraMode;
@@ -235,7 +237,7 @@ export function IsometricCameraRig() {
     const handlePointerDown = (e: PointerEvent) => {
       if (e.button !== 2) return;
       const store = useGameStore.getState();
-      if (store.screen !== 'playing' || store.chatOpen) return;
+      if (store.screen !== 'playing' || store.chatOpen || store.activeModal !== null) return;
 
       e.preventDefault();
       dragging = true;
@@ -254,7 +256,7 @@ export function IsometricCameraRig() {
       if (activePointerId !== null && e.pointerId !== activePointerId) return;
 
       const store = useGameStore.getState();
-      if (store.screen !== 'playing' || store.chatOpen) {
+      if (store.screen !== 'playing' || store.chatOpen || store.activeModal !== null) {
         releaseDrag();
         return;
       }
@@ -289,7 +291,7 @@ export function IsometricCameraRig() {
 
     const handleWheel = (e: WheelEvent) => {
       const store = useGameStore.getState();
-      if (store.screen !== 'playing') return;
+      if (store.screen !== 'playing' || store.activeModal !== null) return;
       e.preventDefault();
       if (store.cameraMode === 'isometric') {
         const zoomStep = -Math.sign(e.deltaY) * 4.5;
@@ -362,7 +364,7 @@ export function IsometricCameraRig() {
 
     // 2. Apply Q / R keyboard horizontal camera rotation smoothly in all three modes
     const keyRotDir = (cameraRuntime.rotateLeft ? 1 : 0) - (cameraRuntime.rotateRight ? 1 : 0);
-    if (keyRotDir !== 0 && !store.chatOpen) {
+    if (keyRotDir !== 0 && !store.chatOpen && store.activeModal === null) {
       cameraRuntime.targetYaw += keyRotDir * KEYBOARD_ROTATE_SPEED * dt;
     }
 
@@ -448,9 +450,11 @@ export function IsometricCameraRig() {
       const horiz = safeDist * Math.cos(pitch);
       const vert = safeDist * Math.sin(pitch);
 
+      // Keep Third-Person camera cleanly underneath the smart voxel ceiling (zero ceiling clipping)
+      const maxSafeCameraY = CEILING_BASE_Y - 0.22;
       _desiredPos.set(
         _desiredLook.x + Math.sin(cameraRuntime.yaw) * horiz,
-        _desiredLook.y + vert,
+        Math.min(maxSafeCameraY, _desiredLook.y + vert),
         _desiredLook.z + Math.cos(cameraRuntime.yaw) * horiz,
       );
       targetFov = THIRD_PERSON_FOV;
@@ -474,8 +478,8 @@ export function IsometricCameraRig() {
     // 5. Apply active transition or steady-state camera framing
     const tr = transitionRef.current;
     if (tr.active) {
-      tr.elapsed += dt;
-      const rawProgress = Math.min(1, tr.elapsed / tr.duration);
+      const elapsedSec = (performance.now() - tr.startTimeMs) / 1000;
+      const rawProgress = Math.min(1, Math.max(0, elapsedSec / tr.duration));
       const eased = easeInOutCubic(rawProgress);
 
       _interpPos.lerpVectors(tr.startPos, _desiredPos, eased);
@@ -553,6 +557,30 @@ export function IsometricCameraRig() {
     playerRuntime.screenX = (_headProj.x * 0.5 + 0.5) * size.width;
     playerRuntime.screenY = (-_headProj.y * 0.5 + 0.5) * size.height;
     playerRuntime.screenVisible = inFront && store.screen === 'playing' && mode !== 'firstPerson';
+
+    // 8. Project NPC / remote player head anchors for DOM nameplates & speech bubbles
+    const remotes = store.remotePlayers;
+    for (let i = 0; i < remotes.length; i++) {
+      const rp = remotes[i];
+      const rpAnchorY = rp.sittingChairId ? 1.84 : 1.98;
+      _headProj.set(rp.x, rpAnchorY, rp.z).project(liveCam);
+      const rpInFront = _headProj.z >= -1 && _headProj.z <= 1;
+      const sx = (_headProj.x * 0.5 + 0.5) * size.width;
+      const sy = (-_headProj.y * 0.5 + 0.5) * size.height;
+      const onScreen =
+        rpInFront &&
+        store.screen === 'playing' &&
+        sx >= -80 &&
+        sx <= size.width + 80 &&
+        sy >= -60 &&
+        sy <= size.height + 60;
+      remoteScreenAnchors.set(rp.id, {
+        id: rp.id,
+        screenX: sx,
+        screenY: sy,
+        visible: onScreen,
+      });
+    }
 
     document.body.dataset.cameraYaw = cameraRuntime.yaw.toFixed(2);
   });

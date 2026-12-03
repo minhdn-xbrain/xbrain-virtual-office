@@ -1,7 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
-import { findNearestAvailableChair } from '../engine/interaction';
+import { audioManager } from '../engine/audioManager';
+import {
+  findNearestAvailableChair,
+  isWorkstationChair,
+  normalizeKeySafe,
+  resolveContextualInteraction,
+} from '../engine/interaction';
 import {
   computeCameraRelativeMoveVector,
   dampAngle,
@@ -10,7 +16,11 @@ import {
   PLAYER_RADIUS,
   resolveMovementWithCollision,
 } from '../engine/movement';
-import { cameraRuntime, playerRuntime } from '../engine/playerRuntime';
+import {
+  cameraRuntime,
+  clearAutoApproachRuntime,
+  playerRuntime,
+} from '../engine/playerRuntime';
 import { useGameStore } from '../store/useGameStore';
 import type { EmoteType } from '../types/game';
 
@@ -34,9 +44,11 @@ const MOVEMENT_KEYS = new Set([
 
 /**
  * Centralized player input and movement controller:
- * - Single keyboard listener (WASD/Arrows, V camera cycle, Q/R camera orbit, E chair sit/stand, 1-4 emotes, Enter/Esc chat)
+ * - Single keyboard listener (WASD/Arrows, V camera cycle, Q/R camera orbit, centralized E interaction, 1-4 emotes, Enter/Esc chat & modals)
  * - Camera-relative movement in Isometric, Third-Person, and First-Person modes
  * - Smooth responsive velocity + wall sliding collision + shortest-angle turning
+ * - Auto-approach path follower (immediately cancelled on any WASD press)
+ * - Throttled Web Audio footsteps + NPC simulation tick
  */
 export function PlayerController() {
   const keysRef = useRef<Set<string>>(new Set());
@@ -55,16 +67,42 @@ export function PlayerController() {
       return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable;
     };
 
+    const handlePointerGesture = () => {
+      audioManager.unlockFromUserGesture();
+    };
+
     const handleKeyDown = (e: KeyboardEvent) => {
       const store = useGameStore.getState();
       if (store.screen !== 'playing') return;
 
-      const key = e.key;
-      if (typeof key !== 'string') return;
-      const lower = key.toLowerCase();
+      const lower = normalizeKeySafe(e.key);
+      if (!lower) return;
 
-      // Escape always closes chat cleanly
-      if (key === 'Escape') {
+      audioManager.unlockFromUserGesture();
+
+      // Priority 1: Escape closes active modal, popover, character card, or chat in strict ownership order
+      if (e.key === 'Escape') {
+        if (store.activeModal !== null) {
+          e.preventDefault();
+          store.closeActiveModal();
+          clearKeys();
+          return;
+        }
+        if (store.profilePopoverOpen) {
+          e.preventDefault();
+          store.setProfilePopoverOpen(false);
+          return;
+        }
+        if (store.zoneDropdownOpen) {
+          e.preventDefault();
+          store.setZoneDropdownOpen(false);
+          return;
+        }
+        if (store.selectedCharacterId) {
+          e.preventDefault();
+          store.selectCharacter(null);
+          return;
+        }
         if (store.chatOpen) {
           e.preventDefault();
           store.setChatOpen(false);
@@ -76,13 +114,14 @@ export function PlayerController() {
         return;
       }
 
-      // Never intercept keys typed into text inputs, textareas, or editable elements
-      if (isEditableElement(e.target) || store.chatOpen) {
+      // Lock ALL game controls while a modal or text input / chat is active
+      if (store.activeModal !== null || isEditableElement(e.target) || store.chatOpen) {
+        clearKeys();
         return;
       }
 
       // Enter opens chat interface
-      if (key === 'Enter') {
+      if (e.key === 'Enter') {
         e.preventDefault();
         clearKeys();
         store.setChatOpen(true);
@@ -101,9 +140,12 @@ export function PlayerController() {
         return;
       }
 
-      // Movement keys (held)
+      // Movement keys (held) — immediately cancels any active auto-approach!
       if (MOVEMENT_KEYS.has(lower)) {
         e.preventDefault();
+        if (playerRuntime.autoApproachActive) {
+          clearAutoApproachRuntime();
+        }
         keysRef.current.add(lower);
         return;
       }
@@ -118,23 +160,23 @@ export function PlayerController() {
         return;
       }
 
-      // E remains strictly reserved for chair sit / stand interaction
+      // Centralized E-key contextual interaction resolver
       if (lower === 'e') {
         e.preventDefault();
-        store.toggleSitChair();
+        store.executeContextualInteraction();
         return;
       }
 
       // 1-4 triggers emotes
-      if (EMOTE_KEY_MAP[key]) {
+      if (EMOTE_KEY_MAP[e.key]) {
         e.preventDefault();
-        store.triggerEmote(EMOTE_KEY_MAP[key]);
+        store.triggerEmote(EMOTE_KEY_MAP[e.key]);
       }
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
-      if (typeof e.key !== 'string') return;
-      const lower = e.key.toLowerCase();
+      const lower = normalizeKeySafe(e.key);
+      if (!lower) return;
       keysRef.current.delete(lower);
       if (lower === 'q') cameraRuntime.rotateLeft = false;
       if (lower === 'r') cameraRuntime.rotateRight = false;
@@ -144,6 +186,7 @@ export function PlayerController() {
       if (document.hidden) clearKeys();
     };
 
+    window.addEventListener('pointerdown', handlePointerGesture);
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
     window.addEventListener('blur', clearKeys);
@@ -151,6 +194,7 @@ export function PlayerController() {
 
     return () => {
       clearKeys();
+      window.removeEventListener('pointerdown', handlePointerGesture);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', clearKeys);
@@ -164,23 +208,50 @@ export function PlayerController() {
 
     const dt = Math.min(rawDelta, 0.05);
 
-    // Block walking while sitting or typing in chat (camera rotation & switching remain active)
-    if (store.sittingChairId || store.chatOpen) {
+    // Tick demo NPC simulation in adapter
+    store.tickNetworkSimulation(dt);
+
+    // Block walking while sitting, typing in chat, or inside any modal
+    if (store.sittingChairId || store.chatOpen || store.activeModal !== null) {
       playerRuntime.vx = 0;
       playerRuntime.vz = 0;
       playerRuntime.isMoving = false;
       playerRuntime.speed = 0;
       if (store.sittingChairId) {
+        const chair = OFFICE_MAP_DATA.chairs.find((c) => c.id === store.sittingChairId);
+        playerRuntime.isTyping = isWorkstationChair(chair, store.snapSlotStates);
         store.setActivityStatus('sitting');
       } else {
+        playerRuntime.isTyping = false;
         store.setActivityStatus('idle');
       }
+
+      // Keep contextual interaction updated (shows "Nhấn E để đứng dậy" while sitting, null in modal/chat)
+      const occupiedSet = new Set(Object.keys(store.occupiedChairs));
+      const ctxAction = resolveContextualInteraction({
+        playerX: playerRuntime.x,
+        playerZ: playerRuntime.z,
+        sittingChairId: store.sittingChairId,
+        heldItem: store.heldItem,
+        activeModal: store.activeModal,
+        chatOpen: store.chatOpen,
+        lightingMode: store.lightingMode,
+        occupiedChairIds: occupiedSet,
+        chairs: OFFICE_MAP_DATA.chairs,
+        snapSlots: OFFICE_MAP_DATA.snapSlots,
+        snapSlotStates: store.snapSlotStates,
+        deskLamps: OFFICE_MAP_DATA.deskLamps,
+        deskLampStates: store.deskLampStates,
+        interactables: OFFICE_MAP_DATA.interactables,
+      });
+      store.setActiveInteraction(ctxAction);
       document.body.dataset.sitting = store.sittingChairId ? 'true' : 'false';
+      document.body.dataset.heldItem = store.heldItem ?? 'none';
       return;
     }
 
     const keys = keysRef.current;
-    const moveVec = computeCameraRelativeMoveVector(
+    const manualVec = computeCameraRelativeMoveVector(
       {
         forward: keys.has('w') || keys.has('arrowup'),
         backward: keys.has('s') || keys.has('arrowdown'),
@@ -191,16 +262,54 @@ export function PlayerController() {
       cameraRuntime.forwardZ,
     );
 
+    let desiredDx = manualVec.dx;
+    let desiredDz = manualVec.dz;
+    let isIntentMoving = manualVec.moving;
+    let intendedYaw = manualVec.facingYaw;
+
+    // Auto-approach movement if active and no manual WASD pressed
+    if (manualVec.moving && playerRuntime.autoApproachActive) {
+      clearAutoApproachRuntime();
+    } else if (!manualVec.moving && playerRuntime.autoApproachActive) {
+      const path = playerRuntime.autoApproachPath;
+      if (path.length > 0) {
+        const nextWp = path[0];
+        const dx = nextWp.x - playerRuntime.x;
+        const dz = nextWp.z - playerRuntime.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist <= 0.28) {
+          path.shift();
+          if (path.length === 0) {
+            // Arrived: face the target character cleanly
+            const fdx = playerRuntime.autoApproachFaceX - playerRuntime.x;
+            const fdz = playerRuntime.autoApproachFaceZ - playerRuntime.z;
+            if (Math.hypot(fdx, fdz) > 0.05) {
+              playerRuntime.rotationY = Math.atan2(fdx, fdz);
+            }
+            clearAutoApproachRuntime();
+          }
+        } else {
+          desiredDx = dx / dist;
+          desiredDz = dz / dist;
+          isIntentMoving = true;
+          intendedYaw = Math.atan2(desiredDx, desiredDz);
+        }
+      } else {
+        clearAutoApproachRuntime();
+      }
+    }
+
     // Snappy acceleration/deceleration so movement feels responsive without slipperiness
-    const targetVx = moveVec.moving ? moveVec.dx * PLAYER_MOVE_SPEED : 0;
-    const targetVz = moveVec.moving ? moveVec.dz * PLAYER_MOVE_SPEED : 0;
-    const accelLambda = moveVec.moving ? 22 : 28;
+    const moveSpeed = playerRuntime.autoApproachActive ? PLAYER_MOVE_SPEED * 0.85 : PLAYER_MOVE_SPEED;
+    const targetVx = isIntentMoving ? desiredDx * moveSpeed : 0;
+    const targetVz = isIntentMoving ? desiredDz * moveSpeed : 0;
+    const accelLambda = isIntentMoving ? 22 : 28;
     const velFactor = 1 - Math.exp(-accelLambda * dt);
 
     playerRuntime.vx += (targetVx - playerRuntime.vx) * velFactor;
     playerRuntime.vz += (targetVz - playerRuntime.vz) * velFactor;
 
-    if (!moveVec.moving && Math.hypot(playerRuntime.vx, playerRuntime.vz) < 0.05) {
+    if (!isIntentMoving && Math.hypot(playerRuntime.vx, playerRuntime.vz) < 0.05) {
       playerRuntime.vx = 0;
       playerRuntime.vz = 0;
     }
@@ -229,10 +338,9 @@ export function PlayerController() {
       playerRuntime.x = resolved.x;
       playerRuntime.z = resolved.z;
 
-      if (moveVec.moving) {
-        // Face actual slide direction when sliding briskly, otherwise intended movement direction
+      if (isIntentMoving) {
         const targetYaw =
-          movedDist > 0.002 ? Math.atan2(movedX, movedZ) : moveVec.facingYaw;
+          movedDist > 0.002 ? Math.atan2(movedX, movedZ) : intendedYaw;
         playerRuntime.rotationY = dampAngle(playerRuntime.rotationY, targetYaw, 14, dt);
       }
 
@@ -241,6 +349,10 @@ export function PlayerController() {
       // Sync stride cycle to real ground distance traveled (zero foot skating)
       playerRuntime.walkPhase += movedDist * 3.8;
 
+      if (playerRuntime.isMoving && movedDist > 0.008) {
+        audioManager.playFootstep();
+      }
+
       store.setActivityStatus(playerRuntime.isMoving ? 'walking' : 'idle');
     } else {
       playerRuntime.isMoving = false;
@@ -248,18 +360,36 @@ export function PlayerController() {
       store.setActivityStatus('idle');
     }
 
-    // Check chair proximity
+    // Resolve centralized E-key contextual interaction + keep nearbyChairId synced
     const occupiedSet = new Set(Object.keys(store.occupiedChairs));
-    const nearby = findNearestAvailableChair(
+    const nearbyChair = findNearestAvailableChair(
       playerRuntime.x,
       playerRuntime.z,
       OFFICE_MAP_DATA.chairs,
       occupiedSet,
       store.sittingChairId,
     );
-    store.setNearbyChairId(nearby?.id ?? null);
+    store.setNearbyChairId(nearbyChair?.id ?? null);
 
-    // Check current office zone
+    const ctxAction = resolveContextualInteraction({
+      playerX: playerRuntime.x,
+      playerZ: playerRuntime.z,
+      sittingChairId: store.sittingChairId,
+      heldItem: store.heldItem,
+      activeModal: store.activeModal,
+      chatOpen: store.chatOpen,
+      lightingMode: store.lightingMode,
+      occupiedChairIds: occupiedSet,
+      chairs: OFFICE_MAP_DATA.chairs,
+      snapSlots: OFFICE_MAP_DATA.snapSlots,
+      snapSlotStates: store.snapSlotStates,
+      deskLamps: OFFICE_MAP_DATA.deskLamps,
+      deskLampStates: store.deskLampStates,
+      interactables: OFFICE_MAP_DATA.interactables,
+    });
+    store.setActiveInteraction(ctxAction);
+
+    // Check current office zone (automatically updates proximity vs meeting:A03 chat channel)
     const zone = findZoneAtPosition(
       playerRuntime.x,
       playerRuntime.z,
@@ -281,6 +411,8 @@ export function PlayerController() {
       );
       document.body.dataset.playerPos = `${playerRuntime.x.toFixed(2)},${playerRuntime.z.toFixed(2)}`;
       document.body.dataset.sitting = store.sittingChairId ? 'true' : 'false';
+      document.body.dataset.heldItem = store.heldItem ?? 'none';
+      document.body.dataset.zone = zone?.id ?? '';
     }
   });
 

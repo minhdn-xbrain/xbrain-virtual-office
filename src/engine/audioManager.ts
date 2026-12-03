@@ -1,0 +1,209 @@
+/**
+ * Pure Web Audio API procedural sound effects synthesizer.
+ * Zero external MP3/WAV files. Lazily initializes and resumes a single AudioContext
+ * strictly after a valid user gesture, with full error isolation.
+ */
+
+export type SoundEffectKind =
+  | 'footstep'
+  | 'chairSit'
+  | 'chairStand'
+  | 'itemPickup'
+  | 'itemPlace'
+  | 'chatSent'
+  | 'chatReceived'
+  | 'lampToggle'
+  | 'wave';
+
+class OfficeAudioManager {
+  private ctx: AudioContext | null = null;
+  private enabled = true;
+  private unlocked = false;
+  private lastFootstepTime = 0;
+  private footstepToggle = false;
+  private playedChatIds = new Set<string>();
+  private playedEventsLog: SoundEffectKind[] = [];
+
+  public isEnabled(): boolean {
+    return this.enabled;
+  }
+
+  public setEnabled(next: boolean): void {
+    this.enabled = next;
+    if (next && this.ctx && this.ctx.state === 'suspended') {
+      void this.ctx.resume().catch(() => {});
+    }
+  }
+
+  public toggleEnabled(): boolean {
+    this.setEnabled(!this.enabled);
+    return this.enabled;
+  }
+
+  /**
+   * Call from a real user gesture (pointerdown / keydown / button click)
+   * to create or resume the single shared AudioContext.
+   */
+  public unlockFromUserGesture(): void {
+    if (typeof window === 'undefined') return;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+
+    try {
+      if (!this.ctx) {
+        this.ctx = new AudioCtx();
+      }
+      if (this.ctx.state === 'suspended') {
+        void this.ctx.resume().catch(() => {});
+      }
+      this.unlocked = true;
+    } catch {
+      // Never allow audio initialization failures to break gameplay
+    }
+  }
+
+  public getRecentPlayedSounds(): readonly SoundEffectKind[] {
+    return this.playedEventsLog;
+  }
+
+  private recordPlayed(kind: SoundEffectKind): void {
+    this.playedEventsLog.push(kind);
+    if (this.playedEventsLog.length > 40) {
+      this.playedEventsLog.shift();
+    }
+  }
+
+  private getReadyContext(): AudioContext | null {
+    if (!this.enabled || !this.unlocked || !this.ctx) return null;
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume().catch(() => {});
+      return null;
+    }
+    return this.ctx;
+  }
+
+  private playTone(
+    freqStart: number,
+    freqEnd: number,
+    durationSec: number,
+    peakGain: number,
+    wave: OscillatorType = 'sine',
+    delaySec = 0,
+  ): void {
+    const ctx = this.getReadyContext();
+    if (!ctx) return;
+
+    try {
+      const now = ctx.currentTime + delaySec;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc.type = wave;
+      osc.frequency.setValueAtTime(Math.max(40, freqStart), now);
+      if (freqEnd !== freqStart) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + durationSec);
+      }
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(peakGain, now + Math.min(0.012, durationSec * 0.25));
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(now);
+      osc.stop(now + durationSec + 0.015);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          gain.disconnect();
+        } catch {
+          // Ignore cleanup errors
+        }
+      };
+    } catch {
+      // Audio errors must never break game logic
+    }
+  }
+
+  public playFootstep(nowMs = performance.now()): void {
+    if (!this.enabled) return;
+    if (nowMs - this.lastFootstepTime < 310) return;
+    this.lastFootstepTime = nowMs;
+    this.footstepToggle = !this.footstepToggle;
+
+    const baseFreq = this.footstepToggle ? 155 : 138;
+    this.playTone(baseFreq, 68, 0.055, 0.045, 'triangle');
+    this.recordPlayed('footstep');
+  }
+
+  public playChairSit(): void {
+    if (!this.enabled) return;
+    this.playTone(210, 125, 0.09, 0.065, 'triangle');
+    this.playTone(130, 95, 0.07, 0.04, 'sine', 0.055);
+    this.recordPlayed('chairSit');
+  }
+
+  public playChairStand(): void {
+    if (!this.enabled) return;
+    this.playTone(135, 220, 0.095, 0.06, 'triangle');
+    this.playTone(240, 290, 0.06, 0.035, 'sine', 0.05);
+    this.recordPlayed('chairStand');
+  }
+
+  public playItemPickup(): void {
+    if (!this.enabled) return;
+    this.playTone(440, 587, 0.08, 0.07, 'sine');
+    this.playTone(587, 740, 0.09, 0.055, 'sine', 0.06);
+    this.recordPlayed('itemPickup');
+  }
+
+  public playItemPlace(): void {
+    if (!this.enabled) return;
+    this.playTone(340, 210, 0.065, 0.07, 'triangle');
+    this.playTone(260, 190, 0.055, 0.045, 'sine', 0.04);
+    this.recordPlayed('itemPlace');
+  }
+
+  public playLampToggle(isOn: boolean): void {
+    if (!this.enabled) return;
+    this.playTone(isOn ? 520 : 380, isOn ? 640 : 280, 0.05, 0.05, 'triangle');
+    this.recordPlayed('lampToggle');
+  }
+
+  public playWave(): void {
+    if (!this.enabled) return;
+    this.playTone(523, 659, 0.09, 0.06, 'sine');
+    this.playTone(659, 784, 0.11, 0.05, 'sine', 0.07);
+    this.recordPlayed('wave');
+  }
+
+  public playChatSent(messageId: string): boolean {
+    if (!this.enabled || this.playedChatIds.has(messageId)) return false;
+    this.rememberChatId(messageId);
+    this.playTone(587, 740, 0.08, 0.06, 'sine');
+    this.recordPlayed('chatSent');
+    return true;
+  }
+
+  public playChatReceived(messageId: string): boolean {
+    if (!this.enabled || this.playedChatIds.has(messageId)) return false;
+    this.rememberChatId(messageId);
+    this.playTone(494, 659, 0.085, 0.055, 'sine');
+    this.playTone(659, 659, 0.07, 0.04, 'sine', 0.075);
+    this.recordPlayed('chatReceived');
+    return true;
+  }
+
+  private rememberChatId(id: string): void {
+    this.playedChatIds.add(id);
+    if (this.playedChatIds.size > 200) {
+      const oldest = this.playedChatIds.values().next().value;
+      if (oldest) this.playedChatIds.delete(oldest);
+    }
+  }
+}
+
+export const audioManager = new OfficeAudioManager();

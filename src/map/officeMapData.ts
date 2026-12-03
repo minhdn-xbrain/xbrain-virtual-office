@@ -1,11 +1,15 @@
 import type {
   AABB,
   ChairData,
+  DeskLampData,
   DeskUnit,
   OfficeMapData,
   PropItem,
+  SnapSlotData,
   WallSegment,
+  WorldInteractableAnchor,
   ZoneData,
+  ZoneNavAnchor,
 } from '../types/game';
 
 /**
@@ -86,6 +90,18 @@ const ZONES: ZoneData[] = [
     maxZ: 9,
     accentColor: '#0d9488',
   },
+];
+
+/**
+ * Predefined collision-free navigation anchors for Quick Zone Navigation (A01–A06).
+ */
+const ZONE_ANCHORS: ZoneNavAnchor[] = [
+  { zoneId: 'A01', x: -7.2, z: 5.8, rotationY: Math.PI * 0.85 },
+  { zoneId: 'A02', x: -1.1, z: 1.6, rotationY: Math.PI * 0.75 },
+  { zoneId: 'A03', x: -6.1, z: -3.2, rotationY: -Math.PI * 0.75 },
+  { zoneId: 'A04', x: -6.2, z: 0.65, rotationY: -Math.PI * 0.5 },
+  { zoneId: 'A05', x: 6.4, z: 4.6, rotationY: Math.PI * 0.25 },
+  { zoneId: 'A06', x: 0.2, z: 4.35, rotationY: 0 },
 ];
 
 const WALLS: WallSegment[] = [
@@ -273,16 +289,19 @@ const workspaceChairs: ChairData[] = [];
 WORKSPACE_ROW_Z.forEach((rowZ, rIdx) => {
   WORKSPACE_COL_X.forEach((colX, cIdx) => {
     const idSuffix = `r${rIdx + 1}-c${cIdx + 1}`;
+    const deskId = `desk-ws-${idSuffix}`;
+    const isInteractiveLaptopDesk = idSuffix === 'r3-c1';
     workspaceDesks.push({
-      id: `desk-ws-${idSuffix}`,
+      id: deskId,
       zoneId: 'A02',
       x: colX,
       z: rowZ,
       width: 2.0,
       depth: 0.875,
       rotationY: 0,
-      hasLaptop: true,
+      hasLaptop: !isInteractiveLaptopDesk,
       hasEndCap: cIdx === 0,
+      ...(isInteractiveLaptopDesk ? { interactiveLaptopSlotId: 'slot-a02-desk-laptop' } : {}),
     });
 
     workspaceChairs.push({
@@ -297,6 +316,7 @@ WORKSPACE_ROW_Z.forEach((rowZ, rIdx) => {
       interactRadius: 1.35,
       color: '#2c313a',
       renderMesh: true,
+      workstationDeskId: deskId,
     });
   });
 });
@@ -326,10 +346,11 @@ const DESKS: DeskUnit[] = [
     rotationY: 0,
     hasLaptop: true,
     hasMonitor: true,
-    hasLamp: true,
+    hasLamp: false, // Upgraded to interactive DeskLampData ('lamp-manager')
   },
 ];
 
+// PRESERVE ALL 27 EXISTING CHAIRS WITH EXACT ORIGINAL IDs AND POSITIONS
 const CHAIRS: ChairData[] = [
   ...workspaceChairs,
 
@@ -346,6 +367,7 @@ const CHAIRS: ChairData[] = [
     interactRadius: 1.45,
     color: '#2c313a',
     renderMesh: true,
+    workstationDeskId: 'desk-reception',
   },
   {
     id: 'chair-reception-guest-1',
@@ -447,6 +469,7 @@ const CHAIRS: ChairData[] = [
     interactRadius: 1.4,
     color: '#232830',
     renderMesh: true,
+    workstationDeskId: 'desk-manager',
   },
   {
     id: 'chair-manager-guest-1',
@@ -552,8 +575,20 @@ const PROPS: PropItem[] = [
     height: 1.25,
     collidable: false,
   },
+  // A03 Meeting Room Projector unit (on conference table center, zero extra floor collision)
+  {
+    id: 'prop-meeting-projector',
+    kind: 'meeting-projector',
+    x: -8.6,
+    y: 0.76,
+    z: -5.5,
+    width: 0.42,
+    depth: 0.34,
+    height: 0.16,
+    collidable: false,
+  },
 
-  // A04 Coffee Corner pantry, fridge, cafe table
+  // A04 Coffee Corner pantry, fridge, water dispenser, cafe table
   {
     id: 'prop-pantry-counter',
     kind: 'pantry-counter',
@@ -574,6 +609,16 @@ const PROPS: PropItem[] = [
     collidable: true,
   },
   {
+    id: 'prop-water-dispenser',
+    kind: 'water-dispenser',
+    x: -5.55,
+    z: -1.45,
+    width: 0.52,
+    depth: 0.52,
+    height: 1.48,
+    collidable: true,
+  },
+  {
     id: 'prop-cafe-table',
     kind: 'cafe-table',
     x: -8.5,
@@ -583,7 +628,7 @@ const PROPS: PropItem[] = [
     collidable: true,
   },
 
-  // A06 Social Zone lounge sofa, coffee table, rug
+  // A06 Social Zone lounge sofa, coffee table, rug, Gomoku game table
   {
     id: 'prop-social-rug',
     kind: 'rug',
@@ -613,8 +658,18 @@ const PROPS: PropItem[] = [
     depth: 0.875,
     collidable: true,
   },
+  {
+    id: 'prop-gomoku-table',
+    kind: 'gomoku-table',
+    x: 2.85,
+    z: 4.25,
+    width: 0.95,
+    depth: 0.95,
+    height: 0.74,
+    collidable: true,
+  },
 
-  // A01 Reception welcome mat
+  // A01 Reception welcome mat & Company Announcement Board
   {
     id: 'prop-welcome-mat',
     kind: 'welcome-mat',
@@ -624,6 +679,48 @@ const PROPS: PropItem[] = [
     depth: 1.0,
     color: '#3f5973',
     collidable: false,
+  },
+  {
+    id: 'prop-announcement-board',
+    kind: 'announcement-board',
+    x: -5.45,
+    z: 3.85,
+    width: 1.45,
+    depth: 0.28,
+    height: 1.85,
+    collidable: true,
+  },
+
+  // A02 Rich Office Furniture: Printer, Kanban Whiteboard, Bookshelf
+  {
+    id: 'prop-office-printer',
+    kind: 'printer',
+    x: 10.75,
+    z: -3.5,
+    width: 0.85,
+    depth: 0.75,
+    height: 1.12,
+    collidable: true,
+  },
+  {
+    id: 'prop-kanban-board',
+    kind: 'kanban-board',
+    x: 10.85,
+    z: -5.85,
+    width: 0.34,
+    depth: 1.85,
+    height: 1.9,
+    collidable: true,
+  },
+  {
+    id: 'prop-workspace-bookshelf',
+    kind: 'bookshelf',
+    x: 10.95,
+    z: -0.95,
+    width: 0.55,
+    depth: 1.75,
+    height: 1.65,
+    collidable: true,
   },
 
   // A05 Manager bookshelf
@@ -636,6 +733,56 @@ const PROPS: PropItem[] = [
     depth: 2.25,
     height: 2.0,
     collidable: true,
+  },
+
+  // Small under-desk trash bins (tucked neatly underneath desks, non-collidable)
+  { id: 'trash-r1-c1', kind: 'trash-bin', x: 0.28, z: -6.45, width: 0.28, depth: 0.28, collidable: false },
+  { id: 'trash-r1-c3', kind: 'trash-bin', x: 4.78, z: -6.45, width: 0.28, depth: 0.28, collidable: false },
+  { id: 'trash-r2-c2', kind: 'trash-bin', x: 2.53, z: -3.45, width: 0.28, depth: 0.28, collidable: false },
+  { id: 'trash-r2-c4', kind: 'trash-bin', x: 7.03, z: -3.45, width: 0.28, depth: 0.28, collidable: false },
+  { id: 'trash-r3-c1', kind: 'trash-bin', x: 0.28, z: -0.45, width: 0.28, depth: 0.28, collidable: false },
+  { id: 'trash-r3-c4', kind: 'trash-bin', x: 7.03, z: -0.45, width: 0.28, depth: 0.28, collidable: false },
+  { id: 'trash-manager', kind: 'trash-bin', x: 9.05, z: 6.45, width: 0.28, depth: 0.28, collidable: false },
+
+  // Voxel wall paintings on solid architectural walls
+  {
+    id: 'painting-west-coffee',
+    kind: 'wall-painting',
+    x: -11.7,
+    y: 1.65,
+    z: 0.6,
+    width: 0.08,
+    depth: 1.25,
+    height: 0.85,
+    rotationY: Math.PI / 2,
+    variant: 'sunset-hills',
+    collidable: false,
+  },
+  {
+    id: 'painting-west-reception',
+    kind: 'wall-painting',
+    x: -11.7,
+    y: 1.65,
+    z: 3.4,
+    width: 0.08,
+    depth: 1.05,
+    height: 0.78,
+    rotationY: Math.PI / 2,
+    variant: 'geometric-blue',
+    collidable: false,
+  },
+  {
+    id: 'painting-meeting-south',
+    kind: 'wall-painting',
+    x: -8.25,
+    y: 1.65,
+    z: -2.16,
+    width: 1.3,
+    depth: 0.08,
+    height: 0.82,
+    rotationY: Math.PI,
+    variant: 'abstract-warm',
+    collidable: false,
   },
 
   // Signature orange wall-mounted fans (straight from the reference photos!)
@@ -676,7 +823,7 @@ const PROPS: PropItem[] = [
     collidable: false,
   },
 
-  // Lush potted voxel plants across all 6 zones
+  // Lush potted voxel plants across all 6 zones (original 9 + 3 varied additions)
   { id: 'plant-1', kind: 'plant-tall', x: -11.1, z: 2.35, width: 0.625, depth: 0.625, collidable: true },
   { id: 'plant-2', kind: 'plant-tall', x: -11.1, z: 8.0, width: 0.625, depth: 0.625, collidable: true },
   { id: 'plant-3', kind: 'plant-tall', x: -5.3, z: -8.0, width: 0.625, depth: 0.625, collidable: true },
@@ -686,12 +833,173 @@ const PROPS: PropItem[] = [
   { id: 'plant-7', kind: 'plant-tall', x: 3.6, z: 8.0, width: 0.625, depth: 0.625, collidable: true },
   { id: 'plant-8', kind: 'plant-small', x: 5.5, z: 8.0, width: 0.5, depth: 0.5, collidable: true },
   { id: 'plant-9', kind: 'plant-small', x: -11.1, z: -7.9, width: 0.5, depth: 0.5, collidable: true },
+  { id: 'plant-10', kind: 'plant-small', x: -3.55, z: -8.0, width: 0.48, depth: 0.48, collidable: true },
+  { id: 'plant-11', kind: 'plant-small', x: 10.9, z: 4.35, width: 0.48, depth: 0.48, collidable: true },
+  { id: 'plant-12', kind: 'plant-small', x: -3.65, z: 3.75, width: 0.48, depth: 0.48, collidable: true },
 
-  // Overhead subtle floating light strips (high up, purely visual reference cues)
-  { id: 'light-1', kind: 'ceiling-light', x: 2.2, y: 3.15, z: -5.0, width: 2.0, depth: 0.5 },
-  { id: 'light-2', kind: 'ceiling-light', x: 6.8, y: 3.15, z: -5.0, width: 2.0, depth: 0.5 },
-  { id: 'light-3', kind: 'ceiling-light', x: 2.2, y: 3.15, z: -1.8, width: 2.0, depth: 0.5 },
-  { id: 'light-4', kind: 'ceiling-light', x: 6.8, y: 3.15, z: -1.8, width: 2.0, depth: 0.5 },
+  // Overhead light strip reference metadata (rendered by OfficeCeiling when visible)
+  { id: 'light-1', kind: 'ceiling-light', x: 2.2, y: 2.94, z: -5.0, width: 2.0, depth: 0.5 },
+  { id: 'light-2', kind: 'ceiling-light', x: 6.8, y: 2.94, z: -5.0, width: 2.0, depth: 0.5 },
+  { id: 'light-3', kind: 'ceiling-light', x: 2.2, y: 2.94, z: -1.8, width: 2.0, depth: 0.5 },
+  { id: 'light-4', kind: 'ceiling-light', x: 6.8, y: 2.94, z: -1.8, width: 2.0, depth: 0.5 },
+];
+
+/**
+ * Reusable snap-to-slot table positions for pickupable/placeable Laptop & Coffee Cup items.
+ */
+const SNAP_SLOTS: SnapSlotData[] = [
+  {
+    slotId: 'slot-a02-desk-laptop',
+    zoneId: 'A02',
+    labelVi: 'Bàn làm việc A02',
+    position: { x: 1.0, y: 0.75, z: -0.42 },
+    rotationY: 0,
+    acceptedItems: ['laptop', 'coffee'],
+    interactRadius: 1.85,
+    initialItem: 'laptop',
+  },
+  {
+    slotId: 'slot-a03-meeting-laptop',
+    zoneId: 'A03',
+    labelVi: 'Bàn họp A03',
+    position: { x: -7.45, y: 0.76, z: -5.45 },
+    rotationY: Math.PI,
+    acceptedItems: ['laptop'],
+    interactRadius: 2.0,
+    initialItem: null,
+  },
+  {
+    slotId: 'slot-a03-meeting-coffee',
+    zoneId: 'A03',
+    labelVi: 'Bàn họp A03',
+    position: { x: -7.15, y: 0.76, z: -5.1 },
+    rotationY: 0,
+    acceptedItems: ['coffee'],
+    interactRadius: 1.9,
+    initialItem: null,
+  },
+  {
+    slotId: 'slot-a04-cafe-laptop',
+    zoneId: 'A04',
+    labelVi: 'Bàn cà phê A04',
+    position: { x: -8.62, y: 0.765, z: 1.05 },
+    rotationY: 0.45,
+    acceptedItems: ['laptop'],
+    interactRadius: 1.9,
+    initialItem: null,
+  },
+  {
+    slotId: 'slot-a04-cafe-coffee',
+    zoneId: 'A04',
+    labelVi: 'Bàn cà phê A04',
+    position: { x: -8.25, y: 0.765, z: 1.32 },
+    rotationY: 0,
+    acceptedItems: ['coffee'],
+    interactRadius: 1.9,
+    initialItem: null,
+  },
+  {
+    slotId: 'slot-a06-coffee-table',
+    zoneId: 'A06',
+    labelVi: 'Bàn trà khu giao lưu A06',
+    position: { x: 0.42, y: 0.445, z: 5.95 },
+    rotationY: 0,
+    acceptedItems: ['coffee'],
+    interactRadius: 1.85,
+    initialItem: null,
+  },
+];
+
+/**
+ * Interactive desk lamps that can be toggled on/off independently and glow in Overtime mode.
+ */
+const DESK_LAMPS: DeskLampData[] = [
+  {
+    id: 'lamp-ws-r1-c1',
+    deskId: 'desk-ws-r1-c1',
+    zoneId: 'A02',
+    x: 0.24,
+    y: 0.75,
+    z: -6.72,
+    interactRadius: 1.75,
+    defaultOn: false,
+  },
+  {
+    id: 'lamp-ws-r2-c2',
+    deskId: 'desk-ws-r2-c2',
+    zoneId: 'A02',
+    x: 2.48,
+    y: 0.75,
+    z: -3.72,
+    interactRadius: 1.75,
+    defaultOn: false,
+  },
+  {
+    id: 'lamp-ws-r3-c3',
+    deskId: 'desk-ws-r3-c3',
+    zoneId: 'A02',
+    x: 4.74,
+    y: 0.75,
+    z: -0.72,
+    interactRadius: 1.75,
+    defaultOn: true,
+  },
+  {
+    id: 'lamp-manager',
+    deskId: 'desk-manager',
+    zoneId: 'A05',
+    x: 7.4,
+    y: 0.75,
+    z: 6.25,
+    interactRadius: 1.85,
+    defaultOn: true,
+  },
+];
+
+/**
+ * Functional world interactable anchors (coffee machine, announcement board, meeting projector, Gomoku table).
+ */
+const INTERACTABLES: WorldInteractableAnchor[] = [
+  {
+    id: 'interact-coffee-machine',
+    kind: 'coffee-machine',
+    zoneId: 'A04',
+    x: -10.075,
+    y: 0.95,
+    z: -1.1,
+    interactRadius: 1.75,
+    labelVi: 'Máy pha cà phê A04',
+  },
+  {
+    id: 'interact-announcement-board',
+    kind: 'announcement-board',
+    zoneId: 'A01',
+    x: -5.45,
+    y: 1.2,
+    z: 4.05,
+    interactRadius: 1.9,
+    labelVi: 'Bảng thông báo công ty A01',
+  },
+  {
+    id: 'interact-meeting-projector',
+    kind: 'meeting-projector',
+    zoneId: 'A03',
+    x: -10.35,
+    y: 1.2,
+    z: -5.5,
+    interactRadius: 2.35,
+    labelVi: 'Máy chiếu phòng họp A03',
+  },
+  {
+    id: 'interact-gomoku-table',
+    kind: 'gomoku-table',
+    zoneId: 'A06',
+    x: 2.85,
+    y: 0.74,
+    z: 4.25,
+    interactRadius: 1.75,
+    labelVi: 'Bàn Cờ Caro A06',
+  },
 ];
 
 function buildColliders(): AABB[] {
@@ -751,9 +1059,13 @@ export const OFFICE_MAP_DATA: OfficeMapData = {
     rotationY: Math.PI * 0.85,
   },
   zones: ZONES,
+  zoneAnchors: ZONE_ANCHORS,
   walls: WALLS,
   desks: DESKS,
   chairs: CHAIRS,
   props: PROPS,
+  snapSlots: SNAP_SLOTS,
+  deskLamps: DESK_LAMPS,
+  interactables: INTERACTABLES,
   colliders: buildColliders(),
 };

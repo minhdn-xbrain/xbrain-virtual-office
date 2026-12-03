@@ -1,27 +1,331 @@
-import type { ChatMessage, EmoteType, NetworkPlayerSnapshot } from '../types/game';
-import { sanitizeChatMessage } from '../engine/interaction';
+import { OFFICE_MAP_DATA } from '../map/officeMapData';
+import {
+  getChannelForZone,
+  shouldDeliverChatMessage,
+} from '../engine/chatFilter';
+import { computeSafeStandPosition, sanitizeChatMessage } from '../engine/interaction';
+import { findZoneAtPosition } from '../engine/movement';
+import { findWalkablePath, type GridPoint } from '../engine/navigation';
+import type {
+  AvatarCustomization,
+  ChatChannel,
+  ChatMessage,
+  EmoteType,
+  HeldItemType,
+  NetworkPlayerSnapshot,
+  WorkingStatus,
+  ZoneId,
+} from '../types/game';
 import type {
   NetworkAdapter,
   NetworkEvents,
   NetworkJoinPayload,
 } from './NetworkAdapter';
 
+export interface MockNetworkAdapterOptions {
+  supportsDemoNPCs?: boolean;
+}
+
+interface NpcRoutineStop {
+  zoneId: ZoneId;
+  x: number;
+  z: number;
+  chairId?: string;
+  workingStatus: WorkingStatus;
+  actionLabelVi: string;
+  heldItem: HeldItemType;
+  dwellSeconds: number;
+  linesVi: string[];
+}
+
+interface InternalNpcAgent {
+  snapshot: NetworkPlayerSnapshot;
+  stops: NpcRoutineStop[];
+  stopIndex: number;
+  state: 'dwelling' | 'walking';
+  dwellTimer: number;
+  chatTimer: number;
+  lineCursor: number;
+  path: GridPoint[];
+  speed: number;
+}
+
+function createInitialNpcAgents(): InternalNpcAgent[] {
+  return [
+    {
+      snapshot: {
+        id: 'npc-minh',
+        nickname: 'Minh',
+        avatarPresetId: 'minh',
+        clothingColorId: 'sky',
+        x: 3.25,
+        y: 0,
+        z: -2.625,
+        rotationY: Math.PI,
+        sittingChairId: 'chair-ws-r2-c2',
+        emote: null,
+        heldItem: null,
+        workingStatus: 'focus',
+        hasGlasses: true,
+        hasHeadphones: true,
+        isNpc: true,
+        isMoving: false,
+        walkPhase: 0,
+        actionLabelVi: 'Đang tập trung lập trình',
+        zoneId: 'A02',
+        speechBubble: null,
+      },
+      stops: [
+        {
+          zoneId: 'A02',
+          x: 3.25,
+          z: -2.625,
+          chairId: 'chair-ws-r2-c2',
+          workingStatus: 'focus',
+          actionLabelVi: 'Đang tập trung lập trình',
+          heldItem: null,
+          dwellSeconds: 18,
+          linesVi: [
+            'Mình vừa cập nhật xong bản dựng mới rồi nhé!',
+            'Ai cần xem bảng Kanban khu A02 thì ghé qua nhé.',
+          ],
+        },
+        {
+          zoneId: 'A04',
+          x: -9.4,
+          z: -0.35,
+          workingStatus: 'coffee',
+          actionLabelVi: 'Đang pha cà phê',
+          heldItem: 'coffee',
+          dwellSeconds: 11,
+          linesVi: [
+            'Làm một ly cà phê cho tỉnh táo nào!',
+            'Cà phê góc A04 hôm nay thơm quá.',
+          ],
+        },
+      ],
+      stopIndex: 0,
+      state: 'dwelling',
+      dwellTimer: 14,
+      chatTimer: 7,
+      lineCursor: 0,
+      path: [],
+      speed: 2.35,
+    },
+    {
+      snapshot: {
+        id: 'npc-linh',
+        nickname: 'Linh',
+        avatarPresetId: 'linh',
+        clothingColorId: 'sage',
+        x: -9.45,
+        y: 0,
+        z: 1.15,
+        rotationY: Math.PI / 2,
+        sittingChairId: 'chair-cafe-1',
+        emote: null,
+        heldItem: 'coffee',
+        workingStatus: 'coffee',
+        hasGlasses: false,
+        hasHeadphones: false,
+        isNpc: true,
+        isMoving: false,
+        walkPhase: 0,
+        actionLabelVi: 'Đang nghỉ giải lao ở A04',
+        zoneId: 'A04',
+        speechBubble: null,
+      },
+      stops: [
+        {
+          zoneId: 'A04',
+          x: -9.45,
+          z: 1.15,
+          chairId: 'chair-cafe-1',
+          workingStatus: 'coffee',
+          actionLabelVi: 'Đang nghỉ giải lao ở A04',
+          heldItem: 'coffee',
+          dwellSeconds: 15,
+          linesVi: [
+            'Mọi người uống cà phê chưa? Ghé A04 chơi chút nhé!',
+            'Ánh sáng hoàng hôn trong văn phòng nhìn dịu mắt thật.',
+          ],
+        },
+        {
+          zoneId: 'A02',
+          x: 5.5,
+          z: -2.625,
+          chairId: 'chair-ws-r2-c3',
+          workingStatus: 'focus',
+          actionLabelVi: 'Đang hoàn thiện thiết kế',
+          heldItem: null,
+          dwellSeconds: 19,
+          linesVi: [
+            'Mình đang tinh chỉnh bảng màu giao diện mới.',
+            'Đã ghim ghi chú thiết kế lên bảng Kanban rồi đó.',
+          ],
+        },
+      ],
+      stopIndex: 0,
+      state: 'dwelling',
+      dwellTimer: 16,
+      chatTimer: 9,
+      lineCursor: 0,
+      path: [],
+      speed: 2.25,
+    },
+    {
+      snapshot: {
+        id: 'npc-an',
+        nickname: 'An',
+        avatarPresetId: 'thao',
+        clothingColorId: 'coral',
+        x: -6.1,
+        y: 0,
+        z: 5.5,
+        rotationY: -Math.PI * 0.4,
+        sittingChairId: null,
+        emote: null,
+        heldItem: null,
+        workingStatus: 'available',
+        hasGlasses: false,
+        hasHeadphones: false,
+        isNpc: true,
+        isMoving: false,
+        walkPhase: 0,
+        actionLabelVi: 'Đang đón tiếp tại Lễ tân',
+        zoneId: 'A01',
+        speechBubble: null,
+      },
+      stops: [
+        {
+          zoneId: 'A01',
+          x: -6.1,
+          z: 5.5,
+          workingStatus: 'available',
+          actionLabelVi: 'Đang đón tiếp tại Lễ tân',
+          heldItem: null,
+          dwellSeconds: 16,
+          linesVi: [
+            'Chào mừng bạn đến văn phòng! Xem bảng thông báo A01 nhé.',
+            'Chiều thứ Sáu có giao lưu Cờ Caro ở khu A06 đó!',
+          ],
+        },
+        {
+          zoneId: 'A06',
+          x: 1.5,
+          z: 4.35,
+          workingStatus: 'available',
+          actionLabelVi: 'Đang thư giãn tại khu A06',
+          heldItem: null,
+          dwellSeconds: 14,
+          linesVi: [
+            'Có ai muốn thử một ván Cờ Caro 9x9 không?',
+            'Khu giao lưu A06 hôm nay thoáng mát quá.',
+          ],
+        },
+      ],
+      stopIndex: 0,
+      state: 'dwelling',
+      dwellTimer: 18,
+      chatTimer: 5,
+      lineCursor: 0,
+      path: [],
+      speed: 2.2,
+    },
+    {
+      snapshot: {
+        id: 'npc-huy',
+        nickname: 'Huy',
+        avatarPresetId: 'huy',
+        clothingColorId: 'slate',
+        x: -8.2,
+        y: 0,
+        z: -4.25,
+        rotationY: Math.PI,
+        sittingChairId: 'chair-meeting-south-2',
+        emote: null,
+        heldItem: null,
+        workingStatus: 'meeting',
+        hasGlasses: true,
+        hasHeadphones: false,
+        isNpc: true,
+        isMoving: false,
+        walkPhase: 0,
+        actionLabelVi: 'Đang họp tại Phòng họp A03',
+        zoneId: 'A03',
+        speechBubble: null,
+      },
+      stops: [
+        {
+          zoneId: 'A03',
+          x: -8.2,
+          z: -4.25,
+          chairId: 'chair-meeting-south-2',
+          workingStatus: 'meeting',
+          actionLabelVi: 'Đang họp tại Phòng họp A03',
+          heldItem: null,
+          dwellSeconds: 22,
+          linesVi: [
+            'Chào mọi người trong phòng họp A03, mở máy chiếu xem ghi chú nhé!',
+            'Kênh phòng họp A03 riêng tư nên cứ trao đổi thoải mái.',
+          ],
+        },
+        {
+          zoneId: 'A05',
+          x: 7.65,
+          z: 5.45,
+          chairId: 'chair-manager-guest-1',
+          workingStatus: 'focus',
+          actionLabelVi: 'Đang tổng hợp kế hoạch tại A05',
+          heldItem: 'laptop',
+          dwellSeconds: 15,
+          linesVi: [
+            'Mình đang rà soát kế hoạch Sprint 14 ở phòng quản lý.',
+            'Lát nữa quay lại phòng họp A03 tổng kết nhé.',
+          ],
+        },
+      ],
+      stopIndex: 0,
+      state: 'dwelling',
+      dwellTimer: 22,
+      chatTimer: 6,
+      lineCursor: 0,
+      path: [],
+      speed: 2.15,
+    },
+  ];
+}
+
 /**
- * Local demo-only NetworkAdapter implementation for Milestone 1.
- * Tracks local player occupancy, chat echo, and emotes without faking remote multiplayer.
+ * Local demo NetworkAdapter implementation.
+ * - Strictly owns the 4 optional demo NPC colleagues (`supportsDemoNPCs = true` by default).
+ * - Future real multiplayer adapters set `supportsDemoNPCs = false` and never instantiate demo NPCs.
+ * - Enforces chair reservation, proximity (~7m) chat filtering, and private `meeting:A03` channel isolation.
  */
 export class MockNetworkAdapter implements NetworkAdapter {
   public readonly mode = 'local-mock' as const;
   public readonly localPlayerId = 'local-player';
+  public readonly supportsDemoNPCs: boolean;
 
   private events: NetworkEvents = {};
   private localPlayer: NetworkPlayerSnapshot | null = null;
   private occupiedChairs: Record<string, string> = {};
+  private activeChannel: ChatChannel = 'proximity';
+  private npcAgents: InternalNpcAgent[] = [];
   private messageCounter = 0;
+  private emitThrottleAccum = 0;
+
+  constructor(options?: MockNetworkAdapterOptions) {
+    this.supportsDemoNPCs = options?.supportsDemoNPCs ?? true;
+  }
 
   async connect(payload: NetworkJoinPayload, events?: NetworkEvents): Promise<void> {
     this.events = events ?? {};
     this.occupiedChairs = {};
+    this.activeChannel = getChannelForZone(
+      findZoneAtPosition(payload.spawnX, payload.spawnZ, OFFICE_MAP_DATA.zones)?.id ?? null,
+    );
+
     this.localPlayer = {
       id: this.localPlayerId,
       nickname: payload.nickname,
@@ -33,18 +337,42 @@ export class MockNetworkAdapter implements NetworkAdapter {
       rotationY: payload.spawnYaw,
       sittingChairId: null,
       emote: null,
+      heldItem: null,
+      workingStatus: payload.workingStatus ?? 'available',
+      hasGlasses: payload.hasGlasses ?? false,
+      hasHeadphones: payload.hasHeadphones ?? false,
+      isNpc: false,
+      zoneId: findZoneAtPosition(payload.spawnX, payload.spawnZ, OFFICE_MAP_DATA.zones)?.id ?? null,
     };
+
+    if (this.supportsDemoNPCs) {
+      this.npcAgents = createInitialNpcAgents();
+      // Reserve starting chairs for seated NPCs safely
+      for (const npc of this.npcAgents) {
+        const chairId = npc.snapshot.sittingChairId;
+        if (chairId && !this.occupiedChairs[chairId]) {
+          this.occupiedChairs[chairId] = npc.snapshot.id;
+        } else {
+          npc.snapshot.sittingChairId = null;
+        }
+      }
+    } else {
+      this.npcAgents = [];
+    }
 
     this.events.onOnlineCountChange?.(this.getOnlineCount());
     this.events.onChairOccupancyChange?.({ ...this.occupiedChairs });
-    this.events.onRemotePlayersChange?.([]);
+    this.events.onRemotePlayersChange?.(this.getRemotePlayers());
   }
 
   disconnect(): void {
     this.localPlayer = null;
     this.occupiedChairs = {};
+    this.npcAgents = [];
+    this.activeChannel = 'proximity';
     this.events.onOnlineCountChange?.(0);
     this.events.onChairOccupancyChange?.({});
+    this.events.onRemotePlayersChange?.([]);
   }
 
   updateLocalTransform(x: number, y: number, z: number, rotationY: number): void {
@@ -53,6 +381,43 @@ export class MockNetworkAdapter implements NetworkAdapter {
     this.localPlayer.y = y;
     this.localPlayer.z = z;
     this.localPlayer.rotationY = rotationY;
+    const zone = findZoneAtPosition(x, z, OFFICE_MAP_DATA.zones);
+    this.localPlayer.zoneId = zone?.id ?? null;
+  }
+
+  setHeldItem(item: HeldItemType): void {
+    if (!this.localPlayer) return;
+    this.localPlayer.heldItem = item;
+  }
+
+  updateLocalProfile(
+    profile: Partial<AvatarCustomization> & { workingStatus?: WorkingStatus },
+  ): void {
+    if (!this.localPlayer) return;
+    if (profile.avatarPresetId !== undefined) {
+      this.localPlayer.avatarPresetId = profile.avatarPresetId;
+    }
+    if (profile.clothingColorId !== undefined) {
+      this.localPlayer.clothingColorId = profile.clothingColorId;
+    }
+    if (profile.hasGlasses !== undefined) {
+      this.localPlayer.hasGlasses = profile.hasGlasses;
+    }
+    if (profile.hasHeadphones !== undefined) {
+      this.localPlayer.hasHeadphones = profile.hasHeadphones;
+    }
+    if (profile.workingStatus !== undefined) {
+      this.localPlayer.workingStatus = profile.workingStatus;
+    }
+  }
+
+  setChatChannel(channel: ChatChannel): void {
+    if (this.activeChannel === channel) return;
+    this.activeChannel = channel;
+  }
+
+  getActiveChannel(): ChatChannel {
+    return this.activeChannel;
   }
 
   requestSitChair(chairId: string): boolean {
@@ -82,18 +447,22 @@ export class MockNetworkAdapter implements NetworkAdapter {
     this.events.onChairOccupancyChange?.({ ...this.occupiedChairs });
   }
 
-  sendChatMessage(rawText: string): ChatMessage | null {
+  sendChatMessage(rawText: string, channel?: ChatChannel): ChatMessage | null {
     if (!this.localPlayer) return null;
     const text = sanitizeChatMessage(rawText, 140);
     if (!text) return null;
 
     this.messageCounter += 1;
+    const effectiveChannel = channel ?? this.activeChannel;
     const msg: ChatMessage = {
       id: `local-msg-${Date.now()}-${this.messageCounter}`,
       senderId: this.localPlayerId,
       senderName: this.localPlayer.nickname,
       text,
       timestamp: Date.now(),
+      channel: effectiveChannel,
+      senderX: this.localPlayer.x,
+      senderZ: this.localPlayer.z,
     };
 
     this.events.onChatMessage?.(msg);
@@ -111,5 +480,198 @@ export class MockNetworkAdapter implements NetworkAdapter {
 
   getOnlineCount(): number {
     return this.localPlayer ? 1 : 0;
+  }
+
+  getRemotePlayers(): NetworkPlayerSnapshot[] {
+    return this.npcAgents.map((a) => ({
+      ...a.snapshot,
+      speechBubble: a.snapshot.speechBubble ? { ...a.snapshot.speechBubble } : null,
+    }));
+  }
+
+  /**
+   * Advances demo NPC AI (A* pathfinding, chair reservation, coffee visits, and filtered Vietnamese dialogue).
+   * Called from PlayerController's simulation tick; no-op when `supportsDemoNPCs` is false.
+   */
+  tickSimulation(rawDt: number): void {
+    if (!this.supportsDemoNPCs || !this.localPlayer || this.npcAgents.length === 0) {
+      return;
+    }
+
+    const dt = Math.min(Math.max(rawDt, 0), 0.1);
+    const now = Date.now();
+    let occupancyChanged = false;
+    let stateChanged = false;
+
+    for (const npc of this.npcAgents) {
+      const snap = npc.snapshot;
+
+      // Expire speech bubbles cleanly
+      if (snap.speechBubble && now >= snap.speechBubble.expiresAt) {
+        snap.speechBubble = null;
+        stateChanged = true;
+      }
+
+      if (npc.state === 'dwelling') {
+        snap.isMoving = false;
+        npc.dwellTimer -= dt;
+        npc.chatTimer -= dt;
+
+        // Periodic natural Vietnamese dialogue filtered by proximity & A03 channel
+        if (npc.chatTimer <= 0) {
+          const stop = npc.stops[npc.stopIndex];
+          const line = stop.linesVi[npc.lineCursor % stop.linesVi.length];
+          npc.lineCursor += 1;
+          npc.chatTimer = 18 + (npc.lineCursor % 3) * 5;
+          this.emitNpcDialogue(npc, line, now);
+          stateChanged = true;
+        }
+
+        // Move to next routine stop when dwell timer completes
+        if (npc.dwellTimer <= 0 && npc.stops.length > 1) {
+          // Release current chair cleanly before walking
+          if (snap.sittingChairId) {
+            const chair = OFFICE_MAP_DATA.chairs.find((c) => c.id === snap.sittingChairId);
+            if (this.occupiedChairs[snap.sittingChairId] === snap.id) {
+              delete this.occupiedChairs[snap.sittingChairId];
+              occupancyChanged = true;
+            }
+            if (chair) {
+              const stand = computeSafeStandPosition(chair, OFFICE_MAP_DATA);
+              snap.x = stand.x;
+              snap.z = stand.z;
+            }
+            snap.sittingChairId = null;
+          }
+
+          const nextIndex = (npc.stopIndex + 1) % npc.stops.length;
+          const nextStop = npc.stops[nextIndex];
+
+          // Compute destination point (if chair stop, approach safe stand spot first)
+          let destX = nextStop.x;
+          let destZ = nextStop.z;
+          if (nextStop.chairId) {
+            const nextChair = OFFICE_MAP_DATA.chairs.find((c) => c.id === nextStop.chairId);
+            if (nextChair) {
+              const stand = computeSafeStandPosition(nextChair, OFFICE_MAP_DATA);
+              destX = stand.x;
+              destZ = stand.z;
+            }
+          }
+
+          const path = findWalkablePath(snap.x, snap.z, destX, destZ, OFFICE_MAP_DATA);
+          if (path.length > 0) {
+            npc.stopIndex = nextIndex;
+            npc.path = path;
+            npc.state = 'walking';
+            snap.isMoving = true;
+            snap.actionLabelVi = `Đang đi tới ${nextStop.zoneId}`;
+            stateChanged = true;
+          } else {
+            npc.dwellTimer = 8;
+          }
+        }
+      } else if (npc.state === 'walking') {
+        const waypoint = npc.path[0];
+        if (!waypoint) {
+          // Arrived at routine stop
+          const stop = npc.stops[npc.stopIndex];
+          snap.isMoving = false;
+          snap.workingStatus = stop.workingStatus;
+          snap.actionLabelVi = stop.actionLabelVi;
+          snap.heldItem = stop.heldItem;
+          npc.state = 'dwelling';
+          npc.dwellTimer = stop.dwellSeconds;
+
+          if (stop.chairId) {
+            const holder = this.occupiedChairs[stop.chairId];
+            const chair = OFFICE_MAP_DATA.chairs.find((c) => c.id === stop.chairId);
+            if (chair && (!holder || holder === snap.id)) {
+              this.occupiedChairs[stop.chairId] = snap.id;
+              snap.sittingChairId = stop.chairId;
+              snap.x = chair.x;
+              snap.z = chair.z;
+              snap.rotationY = chair.facingYaw;
+              occupancyChanged = true;
+            } else {
+              // Chair is occupied by local player or another NPC — stand respectfully nearby
+              snap.sittingChairId = null;
+              snap.actionLabelVi = 'Đang chờ gần bàn';
+            }
+          }
+
+          snap.zoneId = findZoneAtPosition(snap.x, snap.z, OFFICE_MAP_DATA.zones)?.id ?? stop.zoneId;
+          stateChanged = true;
+        } else {
+          const dx = waypoint.x - snap.x;
+          const dz = waypoint.z - snap.z;
+          const dist = Math.hypot(dx, dz);
+          const step = npc.speed * dt;
+
+          if (dist <= step + 0.06) {
+            snap.x = waypoint.x;
+            snap.z = waypoint.z;
+            npc.path.shift();
+          } else {
+            snap.x += (dx / dist) * step;
+            snap.z += (dz / dist) * step;
+            snap.rotationY = Math.atan2(dx, dz);
+          }
+
+          snap.isMoving = true;
+          snap.walkPhase = (snap.walkPhase ?? 0) + dt * 9.5;
+          snap.zoneId = findZoneAtPosition(snap.x, snap.z, OFFICE_MAP_DATA.zones)?.id ?? snap.zoneId;
+          stateChanged = true;
+        }
+      }
+    }
+
+    if (occupancyChanged) {
+      this.events.onChairOccupancyChange?.({ ...this.occupiedChairs });
+    }
+
+    this.emitThrottleAccum += dt;
+    if (stateChanged && (this.emitThrottleAccum >= 0.08 || occupancyChanged)) {
+      this.emitThrottleAccum = 0;
+      this.events.onRemotePlayersChange?.(this.getRemotePlayers());
+    }
+  }
+
+  private emitNpcDialogue(npc: InternalNpcAgent, text: string, now: number): void {
+    if (!this.localPlayer) return;
+    const snap = npc.snapshot;
+    const npcZone = findZoneAtPosition(snap.x, snap.z, OFFICE_MAP_DATA.zones)?.id ?? snap.zoneId ?? null;
+    const npcChannel = getChannelForZone(npcZone);
+
+    this.messageCounter += 1;
+    const msgId = `npc-msg-${snap.id}-${now}-${this.messageCounter}`;
+    const msg: ChatMessage = {
+      id: msgId,
+      senderId: snap.id,
+      senderName: snap.nickname,
+      text,
+      timestamp: now,
+      channel: npcChannel,
+      senderX: snap.x,
+      senderZ: snap.z,
+    };
+
+    // Always display bubble above NPC's head in-world if visible to local player's channel/proximity
+    const canDeliver = shouldDeliverChatMessage(msg, {
+      playerId: this.localPlayerId,
+      x: this.localPlayer.x,
+      z: this.localPlayer.z,
+      zoneId: this.localPlayer.zoneId ?? null,
+      activeChannel: this.activeChannel,
+    });
+
+    if (canDeliver) {
+      snap.speechBubble = {
+        id: msgId,
+        text,
+        expiresAt: now + 5200,
+      };
+      this.events.onChatMessage?.(msg);
+    }
   }
 }

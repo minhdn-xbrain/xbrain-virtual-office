@@ -26,6 +26,13 @@ export interface ZoneData {
   accentColor: string;
 }
 
+export interface ZoneNavAnchor {
+  zoneId: ZoneId;
+  x: number;
+  z: number;
+  rotationY: number;
+}
+
 export type ChairKind = 'office' | 'cafe' | 'sofa' | 'armchair' | 'executive' | 'bench';
 
 export interface ChairData {
@@ -46,6 +53,8 @@ export interface ChairData {
   color: string;
   /** Whether to render a chair mesh (false for sofa seat slots where sofa mesh is rendered separately) */
   renderMesh: boolean;
+  /** Optional linked workstation desk id for typing animation & active monitor glow */
+  workstationDeskId?: string;
 }
 
 export interface WallSegment {
@@ -73,6 +82,8 @@ export interface DeskUnit {
   hasLamp?: boolean;
   isReception?: boolean;
   hasEndCap?: boolean;
+  /** When true, laptop is managed by the interactive snap-slot system instead of static voxels */
+  interactiveLaptopSlotId?: string;
 }
 
 export interface PropItem {
@@ -91,7 +102,15 @@ export interface PropItem {
     | 'wall-fan'
     | 'rug'
     | 'welcome-mat'
-    | 'ceiling-light';
+    | 'ceiling-light'
+    | 'printer'
+    | 'water-dispenser'
+    | 'kanban-board'
+    | 'trash-bin'
+    | 'wall-painting'
+    | 'announcement-board'
+    | 'meeting-projector'
+    | 'gomoku-table';
   x: number;
   y?: number;
   z: number;
@@ -101,6 +120,56 @@ export interface PropItem {
   rotationY?: number;
   color?: string;
   collidable?: boolean;
+  variant?: string;
+}
+
+export type LightingMode = 'day' | 'sunset' | 'overtime';
+export type HeldItemType = 'laptop' | 'coffee' | null;
+export type PlaceableItemKind = 'laptop' | 'coffee';
+
+export interface SnapSlotData {
+  slotId: string;
+  zoneId: ZoneId;
+  labelVi: string;
+  position: Vec3;
+  rotationY: number;
+  acceptedItems: PlaceableItemKind[];
+  interactRadius: number;
+  initialItem: PlaceableItemKind | null;
+}
+
+export interface SnapSlotState {
+  slotId: string;
+  currentItem: PlaceableItemKind | null;
+  occupiedBy: string | null;
+}
+
+export interface DeskLampData {
+  id: string;
+  deskId: string;
+  zoneId: ZoneId;
+  x: number;
+  y: number;
+  z: number;
+  interactRadius: number;
+  defaultOn: boolean;
+}
+
+export type WorldInteractableKind =
+  | 'coffee-machine'
+  | 'announcement-board'
+  | 'meeting-projector'
+  | 'gomoku-table';
+
+export interface WorldInteractableAnchor {
+  id: string;
+  kind: WorldInteractableKind;
+  zoneId: ZoneId;
+  x: number;
+  y: number;
+  z: number;
+  interactRadius: number;
+  labelVi: string;
 }
 
 export interface OfficeMapData {
@@ -112,10 +181,14 @@ export interface OfficeMapData {
   detailVoxelSize: number;
   spawnPoint: { x: number; z: number; rotationY: number };
   zones: ZoneData[];
+  zoneAnchors: ZoneNavAnchor[];
   walls: WallSegment[];
   desks: DeskUnit[];
   chairs: ChairData[];
   props: PropItem[];
+  snapSlots: SnapSlotData[];
+  deskLamps: DeskLampData[];
+  interactables: WorldInteractableAnchor[];
   colliders: AABB[];
 }
 
@@ -142,6 +215,22 @@ export interface ClothingColorOption {
   accent: string;
 }
 
+export type WorkingStatus = 'available' | 'focus' | 'meeting' | 'coffee';
+
+export interface WorkingStatusDefinition {
+  id: WorkingStatus;
+  labelVi: string;
+  color: string;
+  bgTint: string;
+}
+
+export interface AvatarCustomization {
+  avatarPresetId: string;
+  clothingColorId: string;
+  hasGlasses: boolean;
+  hasHeadphones: boolean;
+}
+
 export type EmoteType = 'wave' | 'happy' | 'clap' | 'thumbsup';
 
 export interface EmoteDefinition {
@@ -152,6 +241,8 @@ export interface EmoteDefinition {
   accentColor: string;
 }
 
+export type ChatChannel = 'proximity' | 'meeting:A03';
+
 export interface ChatMessage {
   id: string;
   senderId: string;
@@ -159,6 +250,9 @@ export interface ChatMessage {
   text: string;
   timestamp: number;
   isSystem?: boolean;
+  channel?: ChatChannel;
+  senderX?: number;
+  senderZ?: number;
 }
 
 export interface ActiveSpeechBubble {
@@ -176,6 +270,28 @@ export interface ActiveEmote {
 export type GameScreen = 'title' | 'playing';
 export type PlayerActivityStatus = 'idle' | 'walking' | 'sitting';
 export type CameraMode = 'isometric' | 'thirdPerson' | 'firstPerson';
+export type ActiveModalType = 'announcements' | 'meetingNotes' | 'gomoku' | null;
+
+export type InteractionActionType =
+  | 'SitOnChair'
+  | 'StandFromChair'
+  | 'PickUpLaptop'
+  | 'PlaceLaptop'
+  | 'PickUpCoffee'
+  | 'PlaceCoffee'
+  | 'ToggleDeskLamp'
+  | 'OpenAnnouncementBoard'
+  | 'OpenMeetingProjector'
+  | 'UseCoffeeMachine'
+  | 'OpenGomokuGame';
+
+export interface ContextualInteractionTarget {
+  type: InteractionActionType;
+  targetId: string;
+  hintVi: string;
+  worldX?: number;
+  worldZ?: number;
+}
 
 export interface NetworkPlayerSnapshot {
   id: string;
@@ -188,4 +304,14 @@ export interface NetworkPlayerSnapshot {
   rotationY: number;
   sittingChairId: string | null;
   emote: EmoteType | null;
+  heldItem?: HeldItemType;
+  workingStatus?: WorkingStatus;
+  hasGlasses?: boolean;
+  hasHeadphones?: boolean;
+  isNpc?: boolean;
+  isMoving?: boolean;
+  walkPhase?: number;
+  actionLabelVi?: string;
+  zoneId?: ZoneId | null;
+  speechBubble?: ActiveSpeechBubble | null;
 }

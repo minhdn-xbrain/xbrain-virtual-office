@@ -1,6 +1,18 @@
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import type { CameraMode } from '../types/game';
 
+export interface Waypoint2D {
+  x: number;
+  z: number;
+}
+
+export interface RemoteScreenAnchor {
+  id: string;
+  screenX: number;
+  screenY: number;
+  visible: boolean;
+}
+
 /**
  * Mutable 60Hz runtime state for the local player.
  * Kept outside React/Zustand to guarantee zero per-frame React re-renders.
@@ -17,6 +29,13 @@ export interface PlayerRuntimeState {
   walkPhase: number;
   sitting: boolean;
   seatY: number;
+  isTyping: boolean;
+  pickupAnimStartedAt: number;
+  autoApproachActive: boolean;
+  autoApproachTargetId: string | null;
+  autoApproachFaceX: number;
+  autoApproachFaceZ: number;
+  autoApproachPath: Waypoint2D[];
   screenX: number;
   screenY: number;
   screenVisible: boolean;
@@ -64,6 +83,13 @@ export const playerRuntime: PlayerRuntimeState = {
   walkPhase: 0,
   sitting: false,
   seatY: 0,
+  isTyping: false,
+  pickupAnimStartedAt: 0,
+  autoApproachActive: false,
+  autoApproachTargetId: null,
+  autoApproachFaceX: 0,
+  autoApproachFaceZ: 0,
+  autoApproachPath: [],
   screenX: 0,
   screenY: 0,
   screenVisible: false,
@@ -84,6 +110,17 @@ export const cameraRuntime: CameraRuntimeState = {
   transitioning: false,
 };
 
+/**
+ * High-frequency 2D projected screen coordinates for NPC / remote player DOM nameplates.
+ */
+export const remoteScreenAnchors = new Map<string, RemoteScreenAnchor>();
+
+export function clearAutoApproachRuntime(): void {
+  playerRuntime.autoApproachActive = false;
+  playerRuntime.autoApproachTargetId = null;
+  playerRuntime.autoApproachPath = [];
+}
+
 export function resetPlayerRuntime(): void {
   playerRuntime.x = OFFICE_MAP_DATA.spawnPoint.x;
   playerRuntime.y = 0;
@@ -96,6 +133,9 @@ export function resetPlayerRuntime(): void {
   playerRuntime.walkPhase = 0;
   playerRuntime.sitting = false;
   playerRuntime.seatY = 0;
+  playerRuntime.isTyping = false;
+  playerRuntime.pickupAnimStartedAt = 0;
+  clearAutoApproachRuntime();
   playerRuntime.screenX = 0;
   playerRuntime.screenY = 0;
   playerRuntime.screenVisible = false;
@@ -112,6 +152,8 @@ export function resetPlayerRuntime(): void {
   cameraRuntime.rotateRight = false;
   cameraRuntime.activeMode = 'isometric';
   cameraRuntime.transitioning = false;
+
+  remoteScreenAnchors.clear();
 }
 
 /**

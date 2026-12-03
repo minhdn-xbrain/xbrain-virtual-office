@@ -2,8 +2,13 @@ import { useEffect, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { getLightingPreset } from '../engine/lighting';
 import { isSoftwareGl } from '../engine/playerRuntime';
+import { useGameStore } from '../store/useGameStore';
+import { InteractiveWorldObjects } from './InteractiveWorldObjects';
 import { IsometricCameraRig } from './IsometricCameraRig';
+import { NpcAvatars } from './NpcAvatars';
+import { OfficeCeiling } from './OfficeCeiling';
 import { OfficeEnvironment } from './OfficeEnvironment';
 import { PlayerController } from './PlayerController';
 import { VoxelAvatar } from './VoxelAvatar';
@@ -30,6 +35,72 @@ function StudioEnvironmentRig() {
   }, [gl, scene]);
 
   return null;
+}
+
+/**
+ * Centralized dynamic lighting rig supporting Ban ngày, Hoàng hôn, and Tăng ca tối
+ * without ever recreating the scene or exceeding light budgets.
+ */
+function OfficeLightingRig() {
+  const lightingMode = useGameStore((s) => s.lightingMode);
+  const { gl, scene } = useThree();
+  const preset = getLightingPreset(lightingMode);
+
+  useEffect(() => {
+    gl.toneMappingExposure = preset.exposure;
+    scene.background = new THREE.Color(preset.backgroundColor);
+    if (typeof document !== 'undefined') {
+      document.body.dataset.lightingMode = lightingMode;
+    }
+  }, [gl, scene, preset, lightingMode]);
+
+  return (
+    <>
+      <hemisphereLight
+        args={[preset.hemiSkyColor, preset.hemiGroundColor, preset.hemiIntensity]}
+      />
+      <directionalLight
+        position={preset.keyPosition}
+        intensity={preset.keyIntensity}
+        color={preset.keyColor}
+        castShadow={!isSoftwareGl}
+        shadow-mapSize-width={1024}
+        shadow-mapSize-height={1024}
+        shadow-camera-left={-18}
+        shadow-camera-right={18}
+        shadow-camera-top={16}
+        shadow-camera-bottom={-16}
+        shadow-camera-near={2}
+        shadow-camera-far={60}
+        shadow-bias={-0.0005}
+        shadow-normalBias={0.02}
+      />
+      <directionalLight
+        position={[-12, 10, -14]}
+        intensity={preset.fillIntensity}
+        color={preset.fillColor}
+      />
+      {/* Efficient interior overhead fill lights active in Sunset / Overtime so all desks stay crisp & readable */}
+      {preset.ceilingFillIntensity > 0 && (
+        <>
+          <pointLight
+            position={[3.5, 2.75, -3.2]}
+            intensity={preset.ceilingFillIntensity * 14}
+            distance={18}
+            decay={2}
+            color="#e9f2ff"
+          />
+          <pointLight
+            position={[-7.5, 2.75, 1.5]}
+            intensity={preset.ceilingFillIntensity * 12}
+            distance={16}
+            decay={2}
+            color="#ffebd2"
+          />
+        </>
+      )}
+    </>
+  );
 }
 
 /**
@@ -92,11 +163,14 @@ function SoftwareGlPacer() {
 
 export function OfficeScene() {
   const [contextLost, setContextLost] = useState(false);
+  const lightingMode = useGameStore((s) => s.lightingMode);
+  const bgHex = getLightingPreset(lightingMode).backgroundColor;
 
   return (
     <div
       data-testid="office-canvas-container"
-      className="fixed inset-0 h-full w-full bg-[#dce4ec]"
+      className="fixed inset-0 h-full w-full transition-colors duration-300"
+      style={{ backgroundColor: bgHex }}
     >
       {contextLost ? (
         <div className="flex h-full w-full items-center justify-center p-6 text-center">
@@ -137,38 +211,21 @@ export function OfficeScene() {
             });
           }}
         >
-          {/* Clean Architectural Daylight Backdrop */}
-          <color attach="background" args={['#dce4ec']} />
-
           {/* Studio Environment Reflections */}
           <StudioEnvironmentRig />
           {isSoftwareGl && <SoftwareGlPacer />}
 
-          {/* Warm/Cool Balanced Three-Point Daylight Rig (1 shadow caster max) */}
-          <hemisphereLight args={['#dceeff', '#a3988a', 0.85]} />
-          <directionalLight
-            position={[14, 24, 10]}
-            intensity={1.35}
-            color="#fff6e6"
-            castShadow={!isSoftwareGl}
-            shadow-mapSize-width={1024}
-            shadow-mapSize-height={1024}
-            shadow-camera-left={-18}
-            shadow-camera-right={18}
-            shadow-camera-top={16}
-            shadow-camera-bottom={-16}
-            shadow-camera-near={2}
-            shadow-camera-far={60}
-            shadow-bias={-0.0005}
-            shadow-normalBias={0.02}
-          />
-          <directionalLight position={[-12, 10, -14]} intensity={0.42} color="#cbe2fa" />
+          {/* Three-Mode Office Lighting Rig */}
+          <OfficeLightingRig />
 
-          {/* 3D Voxel World, Avatar, Camera & Controls */}
+          {/* 3D Voxel World, Interactive Objects, Avatars, Camera, Controls & Smart Ceiling */}
           <OfficeEnvironment />
+          <InteractiveWorldObjects />
           <VoxelAvatar />
+          <NpcAvatars />
           <PlayerController />
           <IsometricCameraRig />
+          <OfficeCeiling />
         </Canvas>
       )}
     </div>

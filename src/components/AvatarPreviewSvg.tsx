@@ -3,21 +3,26 @@ import { getAvatarPresetById, getClothingColorById } from '../config/avatars';
 interface AvatarPreviewSvgProps {
   presetId: string;
   clothingColorId: string;
+  hasGlasses?: boolean;
+  hasHeadphones?: boolean;
   size?: number;
   className?: string;
 }
 
 /**
- * Crisp geometric voxel avatar portrait matching the 3D character's hair, glasses, skin, and outfit.
+ * Crisp geometric voxel avatar portrait matching the 3D character's hair, glasses, headphones, skin, and outfit.
  */
 export function AvatarPreviewSvg({
   presetId,
   clothingColorId,
+  hasGlasses,
+  hasHeadphones = false,
   size = 48,
   className = '',
 }: AvatarPreviewSvgProps) {
   const preset = getAvatarPresetById(presetId);
   const clothing = getClothingColorById(clothingColorId);
+  const showGlasses = hasGlasses ?? preset.hasGlasses;
 
   return (
     <svg
@@ -31,6 +36,21 @@ export function AvatarPreviewSvg({
     >
       {/* Clean soft backdrop */}
       <rect width="64" height="64" rx="12" fill="#eef2f6" />
+
+      {/* Optional Headphones behind/around head */}
+      {hasHeadphones && (
+        <g>
+          <path
+            d="M15 27 C15 11, 49 11, 49 27"
+            stroke="#222730"
+            strokeWidth="3.5"
+            strokeLinecap="round"
+            fill="none"
+          />
+          <rect x="11" y="23" width="6" height="12" rx="2" fill="#3b82f6" />
+          <rect x="47" y="23" width="6" height="12" rx="2" fill="#3b82f6" />
+        </g>
+      )}
 
       {/* Hair back volume for bob / bun */}
       {preset.hairStyle === 'bob' && (
@@ -86,7 +106,7 @@ export function AvatarPreviewSvg({
       <rect x="36.5" y="25" width="3.5" height="4" rx="0.8" fill="#1e2229" />
 
       {/* Optional Glasses */}
-      {preset.hasGlasses && (
+      {showGlasses && (
         <g stroke="#242933" strokeWidth="2">
           <rect x="21.5" y="23.5" width="8.5" height="7" rx="1" fill="rgba(255,255,255,0.22)" />
           <rect x="34" y="23.5" width="8.5" height="7" rx="1" fill="rgba(255,255,255,0.22)" />
