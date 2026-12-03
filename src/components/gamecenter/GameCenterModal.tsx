@@ -95,14 +95,14 @@ export const GameCenterModal: React.FC = () => {
       aria-modal="true"
       aria-labelledby="gamecenter-modal-title"
       data-testid="game-center-modal"
-      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4"
+      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3"
       onClick={(e) => {
         if (e.target === e.currentTarget) closeActiveModal();
       }}
     >
-      <div className="flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-300 bg-[#fbfaf7] shadow-2xl">
+      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-300 bg-[#fbfaf7] shadow-2xl">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-100 text-teal-800">
               <Grid3X3 className="h-4.5 w-4.5" />
@@ -210,7 +210,7 @@ export const GameCenterModal: React.FC = () => {
         )}
 
         {/* Active Game or Leaderboard */}
-        <div className="flex-1 overflow-y-auto px-5 py-4">
+        <div className="flex-1 overflow-y-auto px-5 py-3">
           {activeGameTab === 'gomoku' && <GomokuPanel onSubmitProof={handleSubmitProof} />}
           {activeGameTab === 'snake' && <SnakePanel onSubmitProof={handleSubmitProof} />}
           {activeGameTab === 'tetris' && <TetrisPanel onSubmitProof={handleSubmitProof} />}

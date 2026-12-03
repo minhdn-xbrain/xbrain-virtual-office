@@ -123,7 +123,7 @@ export function GomokuPanel({
         : 'Đồng nghiệp AI đang tính nước (O)...';
 
   return (
-    <div className="flex flex-col items-center gap-3">
+    <div className="flex flex-col items-center gap-2.5">
       <div
         data-testid="gomoku-status"
         className={`flex w-full max-w-[420px] items-center justify-between rounded-xl border px-3.5 py-2 text-xs font-semibold ${
@@ -156,7 +156,7 @@ export function GomokuPanel({
                 aria-label={`Ô hàng ${r + 1} cột ${c + 1}${cell === 1 ? ' đã đánh X' : cell === 2 ? ' đã đánh O' : ' trống'}`}
                 disabled={isFinished || turn !== 1 || cell !== 0}
                 onClick={() => handleCellClick(r, c)}
-                className={`flex h-9 w-9 items-center justify-center rounded-md border text-sm font-extrabold transition-colors ${FOCUS_RING} ${
+                className={`flex h-[30px] w-[30px] [@media(min-height:820px)]:h-9 [@media(min-height:820px)]:w-9 items-center justify-center rounded-md border text-sm font-extrabold transition-colors ${FOCUS_RING} ${
                   isWinCell
                     ? 'border-amber-500 bg-amber-100 ring-2 ring-amber-400'
                     : isLast
