@@ -2,6 +2,67 @@ import * as THREE from 'three';
 
 export const UNIT_BOX_GEO = new THREE.BoxGeometry(1, 1, 1);
 export const UNIT_PLANE_GEO = new THREE.PlaneGeometry(1, 1);
+export const UNIT_CIRCLE_GEO = new THREE.CircleGeometry(1, 20);
+export const UNIT_RING_GEO = new THREE.RingGeometry(0.75, 1, 24);
+export const UNIT_RING_THIN_GEO = new THREE.RingGeometry(0.66, 1, 20);
+
+const _standardMatCache = new Map<string, THREE.MeshStandardMaterial>();
+export function getSharedStandardMaterial(
+  color: string,
+  roughness = 0.78,
+  metalness = 0.05,
+): THREE.MeshStandardMaterial {
+  const key = `${color}|${roughness}|${metalness}`;
+  let mat = _standardMatCache.get(key);
+  if (!mat) {
+    mat = new THREE.MeshStandardMaterial({ color, roughness, metalness });
+    _standardMatCache.set(key, mat);
+  }
+  return mat;
+}
+
+const _basicMatCache = new Map<string, THREE.MeshBasicMaterial>();
+export function getSharedBasicMaterial(
+  color: string,
+  opacity = 1,
+  transparent = false,
+  depthWrite = true,
+): THREE.MeshBasicMaterial {
+  const key = `${color}|${opacity}|${transparent}|${depthWrite}`;
+  let mat = _basicMatCache.get(key);
+  if (!mat) {
+    mat = new THREE.MeshBasicMaterial({ color, opacity, transparent, depthWrite });
+    _basicMatCache.set(key, mat);
+  }
+  return mat;
+}
+
+export const INVISIBLE_HITBOX_MAT = new THREE.MeshBasicMaterial({
+  transparent: true,
+  opacity: 0,
+  depthWrite: false,
+});
+
+let _sharedContactShadowTex: THREE.CanvasTexture | null = null;
+let _sharedContactShadowMat: THREE.MeshBasicMaterial | null = null;
+
+export function getSharedContactShadowTexture(): THREE.CanvasTexture {
+  if (!_sharedContactShadowTex) {
+    _sharedContactShadowTex = createContactShadowTexture();
+  }
+  return _sharedContactShadowTex;
+}
+
+export function getSharedContactShadowMaterial(): THREE.MeshBasicMaterial {
+  if (!_sharedContactShadowMat) {
+    _sharedContactShadowMat = new THREE.MeshBasicMaterial({
+      map: getSharedContactShadowTexture(),
+      transparent: true,
+      depthWrite: false,
+    });
+  }
+  return _sharedContactShadowMat;
+}
 
 /**
  * Generates a tileable architectural grey carpet tile texture matching the reference office.

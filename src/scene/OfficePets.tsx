@@ -144,6 +144,24 @@ function LocalOfficePet({ loadout }: { loadout: EquippedPetLoadout }) {
   );
 }
 
+interface RemoteOfficePetProps {
+  petId: string;
+  accessoryId: string | null | undefined;
+  px: number;
+  pz: number;
+  yaw: number;
+}
+
+function RemoteOfficePet({ petId, accessoryId, px, pz, yaw }: RemoteOfficePetProps) {
+  const boxes = useMemo(() => buildPetCompositeBoxes(petId, accessoryId), [petId, accessoryId]);
+  if (boxes.length === 0) return null;
+  return (
+    <group position={[px, 0, pz]} rotation={[0, yaw, 0]}>
+      <VoxelInstancedGroup boxes={boxes} roughness={0.78} metalness={0.05} />
+    </group>
+  );
+}
+
 /**
  * Renders the local player's active Office Pet plus any remote players' equipped pets
  * synced through NetworkAdapter snapshots.
@@ -153,7 +171,11 @@ export function OfficePets() {
   const remotePlayers = useGameStore((s) => s.remotePlayers);
 
   const remotePets = useMemo(
-    () => remotePlayers.filter((p) => p.equippedPet != null),
+    () =>
+      remotePlayers.flatMap((rp) => {
+        if (!rp.equippedPet) return [];
+        return [{ rp, pet: rp.equippedPet }];
+      }),
     [remotePlayers],
   );
 
@@ -161,17 +183,19 @@ export function OfficePets() {
     <group name="v2-office-pets">
       {equippedPet && <LocalOfficePet key={equippedPet.petId} loadout={equippedPet} />}
 
-      {remotePets.map((rp) => {
-        const pet = rp.equippedPet!;
-        const boxes = buildPetCompositeBoxes(pet.petId, pet.accessoryId);
-        if (boxes.length === 0) return null;
+      {remotePets.map(({ rp, pet }) => {
         const px = pet.position ? pet.position[0] : rp.x - 1.0;
         const pz = pet.position ? pet.position[2] : rp.z - 1.0;
         const yaw = pet.yaw ?? rp.rotationY;
         return (
-          <group key={`remote-pet-${rp.id}`} position={[px, 0, pz]} rotation={[0, yaw, 0]}>
-            <VoxelInstancedGroup boxes={boxes} roughness={0.78} metalness={0.05} />
-          </group>
+          <RemoteOfficePet
+            key={`remote-pet-${rp.id}`}
+            petId={pet.petId}
+            accessoryId={pet.accessoryId}
+            px={px}
+            pz={pz}
+            yaw={yaw}
+          />
         );
       })}
     </group>

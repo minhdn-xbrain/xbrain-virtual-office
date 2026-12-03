@@ -55,6 +55,12 @@ const MOVEMENT_KEYS = new Set([
 export function PlayerController() {
   const keysRef = useRef<Set<string>>(new Set());
   const netSyncAccumRef = useRef(0);
+  const occupiedObjRef = useRef<Record<string, string> | null>(null);
+  const occupiedSetRef = useRef<Set<string>>(new Set());
+  const lastSittingDsRef = useRef('');
+  const lastHeldDsRef = useRef('');
+  const lastZoneDsRef = useRef('');
+  const lastPosDsRef = useRef('');
 
   useEffect(() => {
     const clearKeys = () => {
@@ -228,8 +234,17 @@ export function PlayerController() {
         store.setActivityStatus('idle');
       }
 
-      // Keep contextual interaction updated (shows "Nhấn E để đứng dậy" while sitting, null in modal/chat)
-      const occupiedSet = new Set(Object.keys(store.occupiedChairs));
+      // Reuse cached occupiedChairIds Set unless occupiedChairs reference changed
+      if (occupiedObjRef.current !== store.occupiedChairs) {
+        occupiedObjRef.current = store.occupiedChairs;
+        const s = occupiedSetRef.current;
+        s.clear();
+        for (const k in store.occupiedChairs) {
+          if (Object.prototype.hasOwnProperty.call(store.occupiedChairs, k)) {
+            s.add(k);
+          }
+        }
+      }
       const ctxAction = resolveContextualInteraction({
         playerX: playerRuntime.x,
         playerZ: playerRuntime.z,
@@ -238,7 +253,7 @@ export function PlayerController() {
         activeModal: store.activeModal,
         chatOpen: store.chatOpen,
         lightingMode: store.lightingMode,
-        occupiedChairIds: occupiedSet,
+        occupiedChairIds: occupiedSetRef.current,
         chairs: OFFICE_MAP_DATA.chairs,
         snapSlots: OFFICE_MAP_DATA.snapSlots,
         snapSlotStates: store.snapSlotStates,
@@ -247,8 +262,16 @@ export function PlayerController() {
         interactables: OFFICE_MAP_DATA.interactables,
       });
       store.setActiveInteraction(ctxAction);
-      document.body.dataset.sitting = store.sittingChairId ? 'true' : 'false';
-      document.body.dataset.heldItem = store.heldItem ?? 'none';
+      const nextSitting = store.sittingChairId ? 'true' : 'false';
+      const nextHeld = store.heldItem ?? 'none';
+      if (lastSittingDsRef.current !== nextSitting) {
+        lastSittingDsRef.current = nextSitting;
+        document.body.dataset.sitting = nextSitting;
+      }
+      if (lastHeldDsRef.current !== nextHeld) {
+        lastHeldDsRef.current = nextHeld;
+        document.body.dataset.heldItem = nextHeld;
+      }
       return;
     }
 
@@ -362,8 +385,18 @@ export function PlayerController() {
       store.setActivityStatus('idle');
     }
 
-    // Resolve centralized E-key contextual interaction + keep nearbyChairId synced
-    const occupiedSet = new Set(Object.keys(store.occupiedChairs));
+    // Resolve centralized E-key contextual interaction + keep nearbyChairId synced (zero-alloc Set reuse)
+    if (occupiedObjRef.current !== store.occupiedChairs) {
+      occupiedObjRef.current = store.occupiedChairs;
+      const s = occupiedSetRef.current;
+      s.clear();
+      for (const k in store.occupiedChairs) {
+        if (Object.prototype.hasOwnProperty.call(store.occupiedChairs, k)) {
+          s.add(k);
+        }
+      }
+    }
+    const occupiedSet = occupiedSetRef.current;
     const nearbyChair = findNearestAvailableChair(
       playerRuntime.x,
       playerRuntime.z,
@@ -403,7 +436,7 @@ export function PlayerController() {
       store.setCurrentZone(zone);
     }
 
-    // Sync transform to NetworkAdapter at ~10Hz
+    // Sync transform to NetworkAdapter at ~10Hz and only write changed dataset keys
     netSyncAccumRef.current += dt;
     if (netSyncAccumRef.current >= 0.1) {
       netSyncAccumRef.current = 0;
@@ -413,10 +446,26 @@ export function PlayerController() {
         playerRuntime.z,
         playerRuntime.rotationY,
       );
-      document.body.dataset.playerPos = `${playerRuntime.x.toFixed(2)},${playerRuntime.z.toFixed(2)}`;
-      document.body.dataset.sitting = store.sittingChairId ? 'true' : 'false';
-      document.body.dataset.heldItem = store.heldItem ?? 'none';
-      document.body.dataset.zone = zone?.id ?? '';
+      const nextPos = `${playerRuntime.x.toFixed(2)},${playerRuntime.z.toFixed(2)}`;
+      const nextSitting = store.sittingChairId ? 'true' : 'false';
+      const nextHeld = store.heldItem ?? 'none';
+      const nextZone = zone?.id ?? '';
+      if (lastPosDsRef.current !== nextPos) {
+        lastPosDsRef.current = nextPos;
+        document.body.dataset.playerPos = nextPos;
+      }
+      if (lastSittingDsRef.current !== nextSitting) {
+        lastSittingDsRef.current = nextSitting;
+        document.body.dataset.sitting = nextSitting;
+      }
+      if (lastHeldDsRef.current !== nextHeld) {
+        lastHeldDsRef.current = nextHeld;
+        document.body.dataset.heldItem = nextHeld;
+      }
+      if (lastZoneDsRef.current !== nextZone) {
+        lastZoneDsRef.current = nextZone;
+        document.body.dataset.zone = nextZone;
+      }
     }
   });
 

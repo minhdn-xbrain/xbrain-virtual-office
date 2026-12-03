@@ -1,11 +1,18 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { useGameStore } from '../store/useGameStore';
 import type { NetworkPlayerSnapshot } from '../types/game';
 import { VoxelCharacterRig } from './VoxelAvatar';
-import { createContactShadowTexture } from './voxelMaterials';
+import {
+  getSharedBasicMaterial,
+  getSharedContactShadowMaterial,
+  INVISIBLE_HITBOX_MAT,
+  UNIT_BOX_GEO,
+  UNIT_CIRCLE_GEO,
+  UNIT_RING_GEO,
+} from './voxelMaterials';
 
 const _npcQuat = new THREE.Quaternion();
 const _yAxis = new THREE.Vector3(0, 1, 0);
@@ -13,10 +20,9 @@ const _yAxis = new THREE.Vector3(0, 1, 0);
 interface RemoteCharacterProps {
   player: NetworkPlayerSnapshot;
   isSelected: boolean;
-  shadowTex: THREE.CanvasTexture;
 }
 
-function RemoteCharacterInstance({ player, isSelected, shadowTex }: RemoteCharacterProps) {
+function RemoteCharacterInstance({ player, isSelected }: RemoteCharacterProps) {
   const rootRef = useRef<THREE.Group>(null);
   const bodyRigRef = useRef<THREE.Group>(null);
   const headGroupRef = useRef<THREE.Group>(null);
@@ -162,24 +168,34 @@ function RemoteCharacterInstance({ player, isSelected, shadowTex }: RemoteCharac
       }}
     >
       {/* Grounding Contact Shadow */}
-      <mesh ref={shadowRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.024, 0]}>
-        <circleGeometry args={[0.42, 20]} />
-        <meshBasicMaterial map={shadowTex} transparent depthWrite={false} />
-      </mesh>
+      <mesh
+        ref={shadowRef}
+        geometry={UNIT_CIRCLE_GEO}
+        material={getSharedContactShadowMaterial()}
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, 0.024, 0]}
+        scale={[0.42, 0.42, 1]}
+      />
 
       {/* Subtle Selection Ring when clicked */}
       {isSelected && (
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.032, 0]}>
-          <ringGeometry args={[0.42, 0.54, 24]} />
-          <meshBasicMaterial color="#2563eb" transparent opacity={0.85} depthWrite={false} />
-        </mesh>
+        <mesh
+          geometry={UNIT_RING_GEO}
+          material={getSharedBasicMaterial('#2563eb', 0.85, true, false)}
+          rotation={[-Math.PI / 2, 0, 0]}
+          position={[0, 0.032, 0]}
+          scale={[0.54, 0.54, 1]}
+        />
       )}
 
       {/* Generous invisible click hitbox so clicking NPCs is responsive across all camera modes */}
-      <mesh position={[0, 0.9, 0]} visible={false}>
-        <boxGeometry args={[0.85, 1.85, 0.85]} />
-        <meshBasicMaterial transparent opacity={0} />
-      </mesh>
+      <mesh
+        geometry={UNIT_BOX_GEO}
+        material={INVISIBLE_HITBOX_MAT}
+        position={[0, 0.9, 0]}
+        scale={[0.85, 1.85, 0.85]}
+        visible={false}
+      />
 
       <VoxelCharacterRig
         avatarPresetId={player.avatarPresetId}
@@ -208,9 +224,6 @@ export function NpcAvatars() {
   const remotePlayers = useGameStore((s) => s.remotePlayers);
   const selectedCharacterId = useGameStore((s) => s.selectedCharacterId);
 
-  const shadowTex = useMemo(() => createContactShadowTexture(), []);
-  useEffect(() => () => shadowTex.dispose(), [shadowTex]);
-
   if (remotePlayers.length === 0) return null;
 
   return (
@@ -220,7 +233,6 @@ export function NpcAvatars() {
           key={player.id}
           player={player}
           isSelected={selectedCharacterId === player.id}
-          shadowTex={shadowTex}
         />
       ))}
     </group>

@@ -7,10 +7,11 @@ import { getVoxelAssetBoxes, transformVoxelBoxesToWorld } from '../engine/voxelA
 import { useEconomyStore } from '../store/useEconomyStore';
 import type { HiddenObjectSpawn } from '../types/v2';
 import { VoxelInstancedGroup, type VoxelBoxSpec } from './VoxelInstancedGroup';
-import { UNIT_BOX_GEO } from './voxelMaterials';
+import { getSharedBasicMaterial, UNIT_BOX_GEO, UNIT_RING_THIN_GEO } from './voxelMaterials';
 
 function FloatingHiddenObject({ item, index }: { item: HiddenObjectSpawn; index: number }) {
   const groupRef = useRef<THREE.Group>(null);
+  const ringMat = useMemo(() => getSharedBasicMaterial(item.color, 0.75, true, false), [item.color]);
 
   useFrame(({ clock }) => {
     const g = groupRef.current;
@@ -23,10 +24,13 @@ function FloatingHiddenObject({ item, index }: { item: HiddenObjectSpawn; index:
   return (
     <group name={`hidden-object-${item.id}`} position={[item.x, 0, item.z]}>
       {/* Ground sparkle ring */}
-      <mesh position={[0, 0.025, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[0.2, 0.3, 18]} />
-        <meshBasicMaterial color={item.color} transparent opacity={0.75} depthWrite={false} />
-      </mesh>
+      <mesh
+        geometry={UNIT_RING_THIN_GEO}
+        material={ringMat}
+        position={[0, 0.025, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        scale={[0.3, 0.3, 1]}
+      />
 
       {/* Spinning glowing voxel crystal / parcel */}
       <group ref={groupRef} position={[0, 0.28, 0]}>

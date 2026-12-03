@@ -35,7 +35,9 @@ class OfficeAudioManager {
   public setEnabled(next: boolean): void {
     this.enabled = next;
     if (next && this.ctx && this.ctx.state === 'suspended') {
-      void this.ctx.resume().catch(() => {});
+      void this.ctx.resume().catch(() => {
+        this.unlocked = false;
+      });
     }
   }
 
@@ -46,25 +48,38 @@ class OfficeAudioManager {
 
   /**
    * Call from a real user gesture (pointerdown / keydown / button click)
-   * to create or resume the single shared AudioContext.
+   * to create or resume the single shared AudioContext without triggering autoplay warnings.
    */
-  public unlockFromUserGesture(): void {
-    if (typeof window === 'undefined') return;
+  public unlockFromUserGesture(): boolean {
+    if (typeof window === 'undefined') return false;
+    const nav =
+      typeof navigator !== 'undefined'
+        ? (navigator as Navigator & {
+            userActivation?: { hasBeenActive: boolean; isActive: boolean };
+          })
+        : null;
+    if (nav?.userActivation && !nav.userActivation.hasBeenActive && !nav.userActivation.isActive) {
+      return false;
+    }
+
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
+    if (!AudioCtx) return false;
 
     try {
       if (!this.ctx) {
         this.ctx = new AudioCtx();
       }
       if (this.ctx.state === 'suspended') {
-        void this.ctx.resume().catch(() => {});
+        void this.ctx.resume().catch(() => {
+          // Suspended until next active user interaction
+        });
       }
       this.unlocked = true;
+      return true;
     } catch {
-      // Never allow audio initialization failures to break gameplay
+      return false;
     }
   }
 

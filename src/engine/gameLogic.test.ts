@@ -20,9 +20,11 @@ import {
   computeMatchedOrthoZoom,
   computeMatchedPerspectiveDistance,
   getNextCameraMode,
+  intersectRayAabb,
   projectCameraBasisToXZ,
   resolveThirdPersonCameraDistance,
 } from './cameraMath';
+import { audioManager } from './audioManager';
 import {
   applySnapSlotPickup,
   applySnapSlotPlacement,
@@ -1554,4 +1556,85 @@ test('V2.4 Living Office daily hidden objects are 100% collision-free, quests/ac
   const thanks = getNpcGiftThankYouLine('An', 'gift-iced-milk-coffee');
   assert.ok(thanks.includes('Cà phê') || thanks.includes('cảm ơn') || thanks.includes('Cảm ơn'));
 });
+
+// =============================================================================
+// 5. AUDIT REGRESSION TESTS — PURE ENGINE MATH, AUDIO GUARD & CLOUDFLARE PURITY
+// =============================================================================
+
+test('AUDIT.1 Pure zero-Three.js intersectRayAabb handles hits, misses, parallel rays, and behind-origin boxes accurately', () => {
+  const wallBox = {
+    min: { x: 4, y: 0, z: -2 },
+    max: { x: 5, y: 3, z: 2 },
+  };
+
+  // Direct hit along +X from origin at y=1.5
+  const hit = intersectRayAabb(0, 1.5, 0, 1, 0, 0, wallBox);
+  assert.equal(hit, 4);
+
+  // Miss pointing away along -X
+  const behind = intersectRayAabb(0, 1.5, 0, -1, 0, 0, wallBox);
+  assert.equal(behind, null);
+
+  // Parallel ray outside Y bounds (y = 5 > 3)
+  const missAbove = intersectRayAabb(0, 5, 0, 1, 0, 0, wallBox);
+  assert.equal(missAbove, null);
+
+  // Parallel ray aligned with Z axis inside X/Y slab
+  const hitZ = intersectRayAabb(4.5, 1.0, -5, 0, 0, 1, wallBox);
+  assert.equal(hitZ, 3);
+});
+
+test('AUDIT.2 Pure resolveThirdPersonCameraDistance pulls camera cleanly in front of obstacles and guards zero-length rays', () => {
+  const obstacles = [
+    {
+      id: 'test-wall',
+      box: {
+        min: { x: 2.5, y: 0, z: -2 },
+        max: { x: 3.0, y: 3, z: 2 },
+      },
+    },
+  ];
+
+  // Unobstructed ray along -X returns full desired distance (5m)
+  const clear = resolveThirdPersonCameraDistance(0, 1.5, 0, -5, 1.5, 0, obstacles);
+  assert.equal(clear.obstructed, false);
+  assert.ok(Math.abs(clear.distance - 5) < 1e-6);
+
+  // Obstructed ray along +X hits wall at 2.5m and pulls in by padding
+  const blocked = resolveThirdPersonCameraDistance(0, 1.5, 0, 5, 1.5, 0, obstacles, 0.3, 0.75, 0.15);
+  assert.equal(blocked.obstructed, true);
+  assert.ok(blocked.distance <= 2.5 - 0.3 + 1e-6);
+  assert.ok(blocked.distance >= 0.75);
+
+  // Degenerate zero-length ray returns safe minimum distance without NaN
+  const degenerate = resolveThirdPersonCameraDistance(1, 1.5, 1, 1, 1.5, 1, obstacles);
+  assert.equal(degenerate.obstructed, false);
+  assert.ok(Number.isFinite(degenerate.distance) && degenerate.distance > 0);
+});
+
+test('AUDIT.3 audioManager.unlockFromUserGesture stays silent without AudioContext when no active browser gesture exists', () => {
+  // In headless Node (no window) it safely returns false without throwing
+  assert.equal(audioManager.unlockFromUserGesture(), false);
+  assert.equal(audioManager.isUnlocked(), false);
+});
+
+test('AUDIT.4 buildCameraObstacleBoxes produces finite non-degenerate Aabb3 boxes for full 32m x 24m office without Three.js', () => {
+  const boxes = buildCameraObstacleBoxes(OFFICE_MAP_DATA);
+  assert.ok(boxes.length > 10, 'Office must build wall, curved facade, and tall furniture obstacle boxes');
+  for (const obs of boxes) {
+    assert.ok(obs.box.min.x <= obs.box.max.x, `Invalid X range for ${obs.id}`);
+    assert.ok(obs.box.min.y <= obs.box.max.y, `Invalid Y range for ${obs.id}`);
+    assert.ok(obs.box.min.z <= obs.box.max.z, `Invalid Z range for ${obs.id}`);
+    assert.ok(
+      Number.isFinite(obs.box.min.x) &&
+        Number.isFinite(obs.box.max.x) &&
+        Number.isFinite(obs.box.min.y) &&
+        Number.isFinite(obs.box.max.y) &&
+        Number.isFinite(obs.box.min.z) &&
+        Number.isFinite(obs.box.max.z),
+      `Non-finite obstacle coordinates in ${obs.id}`,
+    );
+  }
+});
+
 

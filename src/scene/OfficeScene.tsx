@@ -183,6 +183,69 @@ function SoftwareGlPacer() {
   return null;
 }
 
+interface VoxelQaStats {
+  calls: number;
+  triangles: number;
+  points: number;
+  lines: number;
+  geometries: number;
+  textures: number;
+  programs: number;
+}
+
+declare global {
+  interface Window {
+    __VOXEL_QA_STATS__?: () => VoxelQaStats;
+  }
+}
+
+/**
+ * Monitors WebGL context loss/restoration with guaranteed listener cleanup on unmount,
+ * and exposes read-only renderer telemetry for automated QA without polluting the UI.
+ */
+function SceneLifecycleAndTelemetry({
+  onContextLostChange,
+}: {
+  onContextLostChange: (lost: boolean) => void;
+}) {
+  const { gl } = useThree();
+
+  useEffect(() => {
+    const canvas = gl.domElement;
+    const handleLost = (ev: Event) => {
+      ev.preventDefault();
+      onContextLostChange(true);
+    };
+    const handleRestored = () => {
+      onContextLostChange(false);
+    };
+    canvas.addEventListener('webglcontextlost', handleLost);
+    canvas.addEventListener('webglcontextrestored', handleRestored);
+
+    if (typeof window !== 'undefined') {
+      window.__VOXEL_QA_STATS__ = () => ({
+        calls: gl.info.render.calls,
+        triangles: gl.info.render.triangles,
+        points: gl.info.render.points,
+        lines: gl.info.render.lines,
+        geometries: gl.info.memory.geometries,
+        textures: gl.info.memory.textures,
+        programs: gl.info.programs?.length ?? 0,
+      });
+    }
+
+    return () => {
+      canvas.removeEventListener('webglcontextlost', handleLost);
+      canvas.removeEventListener('webglcontextrestored', handleRestored);
+      if (typeof window !== 'undefined') {
+        delete window.__VOXEL_QA_STATS__;
+      }
+    };
+  }, [gl, onContextLostChange]);
+
+  return null;
+}
+
 export function OfficeScene() {
   const [contextLost, setContextLost] = useState(false);
   const lightingMode = useGameStore((s) => s.lightingMode);
@@ -225,18 +288,11 @@ export function OfficeScene() {
           }}
           onCreated={({ gl }) => {
             gl.outputColorSpace = THREE.SRGBColorSpace;
-            const canvas = gl.domElement;
-            canvas.addEventListener('webglcontextlost', (ev) => {
-              ev.preventDefault();
-              setContextLost(true);
-            });
-            canvas.addEventListener('webglcontextrestored', () => {
-              setContextLost(false);
-            });
           }}
         >
-          {/* Studio Environment Reflections */}
+          {/* Studio Environment Reflections & Lifecycle */}
           <StudioEnvironmentRig />
+          <SceneLifecycleAndTelemetry onContextLostChange={setContextLost} />
           {isSoftwareGl && <SoftwareGlPacer />}
 
           {/* Three-Mode Office Lighting Rig */}

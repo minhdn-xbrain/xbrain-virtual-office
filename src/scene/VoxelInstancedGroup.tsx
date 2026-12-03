@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { UNIT_BOX_GEO } from './voxelMaterials';
 
@@ -17,6 +17,10 @@ interface VoxelInstancedGroupProps {
   receiveShadow?: boolean;
   emissive?: string;
   emissiveIntensity?: number;
+  transparent?: boolean;
+  opacity?: number;
+  depthWrite?: boolean;
+  renderOrder?: number;
 }
 
 const _dummy = new THREE.Object3D();
@@ -24,6 +28,7 @@ const _color = new THREE.Color();
 
 /**
  * Renders hundreds of static voxel blocks in a single InstancedMesh draw call.
+ * Explicitly disposes instance GPU buffers when unmounted or resized.
  */
 export function VoxelInstancedGroup({
   boxes,
@@ -33,6 +38,10 @@ export function VoxelInstancedGroup({
   receiveShadow = true,
   emissive = '#000000',
   emissiveIntensity = 0,
+  transparent = false,
+  opacity = 1,
+  depthWrite = true,
+  renderOrder = 0,
 }: VoxelInstancedGroupProps) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
 
@@ -59,6 +68,15 @@ export function VoxelInstancedGroup({
     mesh.computeBoundingSphere();
   }, [boxes]);
 
+  useEffect(() => {
+    const mesh = meshRef.current;
+    return () => {
+      if (mesh) {
+        mesh.dispose();
+      }
+    };
+  }, [boxes.length]);
+
   if (boxes.length === 0) return null;
 
   return (
@@ -68,6 +86,7 @@ export function VoxelInstancedGroup({
       castShadow={castShadow}
       receiveShadow={receiveShadow}
       frustumCulled={false}
+      renderOrder={renderOrder}
     >
       <meshStandardMaterial
         color="#ffffff"
@@ -75,6 +94,9 @@ export function VoxelInstancedGroup({
         metalness={metalness}
         emissive={emissive}
         emissiveIntensity={emissiveIntensity}
+        transparent={transparent}
+        opacity={opacity}
+        depthWrite={depthWrite}
       />
     </instancedMesh>
   );

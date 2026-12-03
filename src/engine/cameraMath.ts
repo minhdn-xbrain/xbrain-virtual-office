@@ -1,5 +1,6 @@
-import * as THREE from 'three';
 import type { CameraMode, OfficeMapData } from '../types/game';
+
+const DEG_TO_RAD = Math.PI / 180;
 
 export const CAMERA_MODE_ORDER: readonly CameraMode[] = [
   'isometric',
@@ -31,6 +32,22 @@ export const CAMERA_TRANSITION_DURATION_S = 0.38; // 380ms (within 300-450ms spe
 export const CAMERA_COLLISION_PADDING = 0.28;
 export const CAMERA_COLLISION_MIN_DIST = 0.75;
 export const CAMERA_PROBE_RADIUS = 0.2;
+
+export interface Vec3Like {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface Aabb3 {
+  min: Vec3Like;
+  max: Vec3Like;
+}
+
+export interface CameraObstacleBox {
+  id: string;
+  box: Aabb3;
+}
 
 export function getNextCameraMode(current: CameraMode): CameraMode {
   const idx = CAMERA_MODE_ORDER.indexOf(current);
@@ -67,7 +84,7 @@ export function computeMatchedPerspectiveDistance(
 ): number {
   const safeZoom = Math.max(1, orthoZoom);
   const viewHeight = viewportHeight / safeZoom;
-  const halfFovRad = THREE.MathUtils.degToRad(fovDeg * 0.5);
+  const halfFovRad = fovDeg * 0.5 * DEG_TO_RAD;
   return viewHeight / (2 * Math.tan(halfFovRad));
 }
 
@@ -81,7 +98,7 @@ export function computeMatchedOrthoZoom(
   fovDeg: number,
 ): number {
   const safeDist = Math.max(0.5, perspectiveDistance);
-  const halfFovRad = THREE.MathUtils.degToRad(fovDeg * 0.5);
+  const halfFovRad = fovDeg * 0.5 * DEG_TO_RAD;
   const viewHeight = 2 * safeDist * Math.tan(halfFovRad);
   return viewportHeight / Math.max(0.1, viewHeight);
 }
@@ -103,15 +120,67 @@ export function projectCameraBasisToXZ(
   return { forwardX, forwardZ, rightX, rightZ };
 }
 
-export interface CameraObstacleBox {
-  id: string;
-  box: THREE.Box3;
+/**
+ * Pure zero-dependency slab-method ray vs AABB intersection.
+ * Returns the nearest non-negative distance along the unit ray, or null if no hit.
+ */
+export function intersectRayAabb(
+  ox: number,
+  oy: number,
+  oz: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  box: Aabb3,
+): number | null {
+  const invX = dx !== 0 ? 1 / dx : Infinity;
+  let tmin: number;
+  let tmax: number;
+  if (invX >= 0) {
+    tmin = (box.min.x - ox) * invX;
+    tmax = (box.max.x - ox) * invX;
+  } else {
+    tmin = (box.max.x - ox) * invX;
+    tmax = (box.min.x - ox) * invX;
+  }
+
+  const invY = dy !== 0 ? 1 / dy : Infinity;
+  let tymin: number;
+  let tymax: number;
+  if (invY >= 0) {
+    tymin = (box.min.y - oy) * invY;
+    tymax = (box.max.y - oy) * invY;
+  } else {
+    tymin = (box.max.y - oy) * invY;
+    tymax = (box.min.y - oy) * invY;
+  }
+
+  if (tmin > tymax || tymin > tmax) return null;
+  if (tymin > tmin || Number.isNaN(tmin)) tmin = tymin;
+  if (tymax < tmax || Number.isNaN(tmax)) tmax = tymax;
+
+  const invZ = dz !== 0 ? 1 / dz : Infinity;
+  let tzmin: number;
+  let tzmax: number;
+  if (invZ >= 0) {
+    tzmin = (box.min.z - oz) * invZ;
+    tzmax = (box.max.z - oz) * invZ;
+  } else {
+    tzmin = (box.max.z - oz) * invZ;
+    tzmax = (box.min.z - oz) * invZ;
+  }
+
+  if (tmin > tzmax || tzmin > tmax) return null;
+  if (tzmin > tmin || Number.isNaN(tmin)) tmin = tzmin;
+  if (tzmax < tmax || Number.isNaN(tmax)) tmax = tzmax;
+
+  if (tmax < 0) return null;
+  return tmin >= 0 ? tmin : tmax;
 }
 
 /**
  * Builds 3D solid obstacle bounding boxes from OfficeMapData for camera obstruction tests.
- * Automatically ignores the local player, remote players, floor rugs, mats, ceiling lights,
- * wall fans, and chairs so only real architectural walls and large solid furniture block the camera.
+ * Pure framework-free TypeScript (Cloudflare Worker / Durable Object compatible).
  */
 export function buildCameraObstacleBoxes(map: OfficeMapData): CameraObstacleBox[] {
   const obstacles: CameraObstacleBox[] = [];
@@ -121,10 +190,10 @@ export function buildCameraObstacleBoxes(map: OfficeMapData): CameraObstacleBox[
     const hd = wall.depth / 2;
     obstacles.push({
       id: wall.id,
-      box: new THREE.Box3(
-        new THREE.Vector3(wall.x - hw, 0, wall.z - hd),
-        new THREE.Vector3(wall.x + hw, wall.height, wall.z + hd),
-      ),
+      box: {
+        min: { x: wall.x - hw, y: 0, z: wall.z - hd },
+        max: { x: wall.x + hw, y: wall.height, z: wall.z + hd },
+      },
     });
   }
 
@@ -140,10 +209,10 @@ export function buildCameraObstacleBoxes(map: OfficeMapData): CameraObstacleBox[
       const pad = wallThickness * 0.5;
       obstacles.push({
         id: `curved-nw-${i}`,
-        box: new THREE.Box3(
-          new THREE.Vector3(Math.min(x0, x1) - pad, 0, Math.min(z0, z1) - pad),
-          new THREE.Vector3(Math.max(x0, x1) + pad, 3.0, Math.max(z0, z1) + pad),
-        ),
+        box: {
+          min: { x: Math.min(x0, x1) - pad, y: 0, z: Math.min(z0, z1) - pad },
+          max: { x: Math.max(x0, x1) + pad, y: 3.0, z: Math.max(z0, z1) + pad },
+        },
       });
     }
   }
@@ -162,10 +231,10 @@ export function buildCameraObstacleBoxes(map: OfficeMapData): CameraObstacleBox[
       const h = prop.height ?? (prop.kind === 'pantry-counter' ? 1.0 : 2.1);
       obstacles.push({
         id: prop.id,
-        box: new THREE.Box3(
-          new THREE.Vector3(prop.x - hw, 0, prop.z - hd),
-          new THREE.Vector3(prop.x + hw, h, prop.z + hd),
-        ),
+        box: {
+          min: { x: prop.x - hw, y: 0, z: prop.z - hd },
+          max: { x: prop.x + hw, y: h, z: prop.z + hd },
+        },
       });
     }
   }
@@ -173,18 +242,12 @@ export function buildCameraObstacleBoxes(map: OfficeMapData): CameraObstacleBox[
   return obstacles;
 }
 
-const _ray = new THREE.Ray();
-const _hitPoint = new THREE.Vector3();
-const _origin = new THREE.Vector3();
-const _dir = new THREE.Vector3();
-const _right = new THREE.Vector3();
-const _up = new THREE.Vector3();
-const _worldUp = new THREE.Vector3(0, 1, 0);
+const PROBE_OFFSETS_X = [0, 1, -1, 0, 0] as const;
+const PROBE_OFFSETS_Y = [0, 0, 0, 1, -1] as const;
 
 /**
  * Multi-ray camera collision resolver (center ray + 4 sphere-offset rays).
- * Casts rays from the player target toward the desired camera position against
- * solid 3D environment boxes, returning a safe distance that prevents wall clipping.
+ * Pure zero-allocation math safe to run at 60Hz and inside Cloudflare Workers.
  */
 export function resolveThirdPersonCameraDistance(
   targetX: number,
@@ -198,50 +261,58 @@ export function resolveThirdPersonCameraDistance(
   minDistance = CAMERA_COLLISION_MIN_DIST,
   probeRadius = CAMERA_PROBE_RADIUS,
 ): { distance: number; obstructed: boolean } {
-  _dir.set(desiredX - targetX, desiredY - targetY, desiredZ - targetZ);
-  const fullDistance = _dir.length();
+  const rawDx = desiredX - targetX;
+  const rawDy = desiredY - targetY;
+  const rawDz = desiredZ - targetZ;
+  const fullDistance = Math.hypot(rawDx, rawDy, rawDz);
   if (fullDistance <= 1e-4) {
     return { distance: minDistance, obstructed: false };
   }
-  _dir.divideScalar(fullDistance);
+  const dx = rawDx / fullDistance;
+  const dy = rawDy / fullDistance;
+  const dz = rawDz / fullDistance;
 
-  // Build orthogonal probe offsets around the camera ray to mimic a small sphere cast
-  _right.crossVectors(_dir, _worldUp);
-  if (_right.lengthSq() < 1e-6) {
-    _right.set(1, 0, 0);
+  // right = normalize(dir x worldUp(0,1,0)) = normalize(-dz, 0, dx)
+  let rx = -dz;
+  let ry = 0;
+  let rz = dx;
+  const rLenSq = rx * rx + rz * rz;
+  if (rLenSq < 1e-6) {
+    rx = 1;
+    ry = 0;
+    rz = 0;
   } else {
-    _right.normalize();
+    const invR = 1 / Math.sqrt(rLenSq);
+    rx *= invR;
+    rz *= invR;
   }
-  _up.crossVectors(_right, _dir).normalize();
 
-  const offsets: ReadonlyArray<[number, number]> = [
-    [0, 0],
-    [probeRadius, 0],
-    [-probeRadius, 0],
-    [0, probeRadius],
-    [0, -probeRadius],
-  ];
+  // up = normalize(right x dir)
+  let ux = ry * dz - rz * dy;
+  let uy = rz * dx - rx * dz;
+  let uz = rx * dy - ry * dx;
+  const uLen = Math.hypot(ux, uy, uz);
+  if (uLen > 1e-6) {
+    ux /= uLen;
+    uy /= uLen;
+    uz /= uLen;
+  }
 
   let closestHitDist = fullDistance;
   let obstructed = false;
 
-  for (let o = 0; o < offsets.length; o++) {
-    const [ox, oy] = offsets[o];
-    _origin.set(
-      targetX + _right.x * ox + _up.x * oy,
-      targetY + _right.y * ox + _up.y * oy,
-      targetZ + _right.z * ox + _up.z * oy,
-    );
-    _ray.set(_origin, _dir);
+  for (let o = 0; o < 5; o++) {
+    const ox = PROBE_OFFSETS_X[o] * probeRadius;
+    const oy = PROBE_OFFSETS_Y[o] * probeRadius;
+    const rayOx = targetX + rx * ox + ux * oy;
+    const rayOy = targetY + ry * ox + uy * oy;
+    const rayOz = targetZ + rz * ox + uz * oy;
 
     for (let i = 0; i < obstacles.length; i++) {
-      const hit = _ray.intersectBox(obstacles[i].box, _hitPoint);
-      if (hit) {
-        const hitDist = _origin.distanceTo(_hitPoint);
-        if (hitDist > 0.05 && hitDist < closestHitDist) {
-          closestHitDist = hitDist;
-          obstructed = true;
-        }
+      const hitDist = intersectRayAabb(rayOx, rayOy, rayOz, dx, dy, dz, obstacles[i].box);
+      if (hitDist !== null && hitDist > 0.05 && hitDist < closestHitDist) {
+        closestHitDist = hitDist;
+        obstructed = true;
       }
     }
   }

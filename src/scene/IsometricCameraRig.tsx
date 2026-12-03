@@ -89,6 +89,7 @@ export function IsometricCameraRig() {
   const smoothTpDistRef = useRef(useGameStore.getState().thirdPersonDistance);
   const prevModeRef = useRef<CameraMode>(cameraMode);
   const initializedRef = useRef(false);
+  const lastYawDsRef = useRef('');
 
   const transitionRef = useRef<TransitionState>({
     active: false,
@@ -575,15 +576,26 @@ export function IsometricCameraRig() {
         sx <= size.width + 80 &&
         sy >= -60 &&
         sy <= size.height + 60;
-      remoteScreenAnchors.set(rp.id, {
-        id: rp.id,
-        screenX: sx,
-        screenY: sy,
-        visible: onScreen,
-      });
+      const existingAnchor = remoteScreenAnchors.get(rp.id);
+      if (existingAnchor) {
+        existingAnchor.screenX = sx;
+        existingAnchor.screenY = sy;
+        existingAnchor.visible = onScreen;
+      } else {
+        remoteScreenAnchors.set(rp.id, {
+          id: rp.id,
+          screenX: sx,
+          screenY: sy,
+          visible: onScreen,
+        });
+      }
     }
 
-    document.body.dataset.cameraYaw = cameraRuntime.yaw.toFixed(2);
+    const nextYawStr = cameraRuntime.yaw.toFixed(2);
+    if (lastYawDsRef.current !== nextYawStr) {
+      lastYawDsRef.current = nextYawStr;
+      document.body.dataset.cameraYaw = nextYawStr;
+    }
   });
 
   return null;

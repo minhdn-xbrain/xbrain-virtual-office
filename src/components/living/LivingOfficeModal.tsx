@@ -10,13 +10,15 @@ import {
 } from '../../engine/livingOfficeEngine';
 import { useEconomyStore } from '../../store/useEconomyStore';
 import { networkAdapter, useGameStore } from '../../store/useGameStore';
+import { FOCUS_RING } from '../hud/hudTheme';
 
 export const LivingOfficeModal: React.FC = () => {
   const closeActiveModal = useGameStore((s) => s.closeActiveModal);
   const teleportToZone = useGameStore((s) => s.teleportToZone);
 
   const profile = useEconomyStore((s) => s.profile);
-  const world = useEconomyStore((s) => s.world);
+  const activeSeasonalEvent = useEconomyStore((s) => s.world.activeSeasonalEvent);
+  const communityGoal = useEconomyStore((s) => s.world.communityGoal);
   const activeLivingTab = useEconomyStore((s) => s.activeLivingTab);
   const setActiveLivingTab = useEconomyStore((s) => s.setActiveLivingTab);
   const claimQuest = useEconomyStore((s) => s.claimQuest);
@@ -35,7 +37,7 @@ export const LivingOfficeModal: React.FC = () => {
 
   const communityPct = Math.min(
     100,
-    Math.round((world.communityGoal.currentCount / Math.max(1, world.communityGoal.targetCount)) * 100),
+    Math.round((communityGoal.currentCount / Math.max(1, communityGoal.targetCount)) * 100),
   );
 
   const handleEquipBadge = async (achievementId: typeof profile.activeBadgeId) => {
@@ -49,34 +51,36 @@ export const LivingOfficeModal: React.FC = () => {
     <div
       role="dialog"
       aria-modal="true"
+      aria-labelledby="living-office-modal-title"
       data-testid="living-office-modal"
-      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4"
+      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) closeActiveModal();
       }}
     >
-      <div className="flex max-h-[82vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-300 bg-[#fbfaf7] shadow-2xl">
+      <div className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-300 bg-[#fbfaf7] shadow-2xl">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3.5">
           <div>
-            <h2 className="text-base font-bold text-slate-900">
+            <h2 id="living-office-modal-title" className="text-base font-bold text-slate-900">
               Nhiệm vụ &amp; Sự kiện Văn phòng
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               Hoàn thành nhiệm vụ ngày, săn vật phẩm ẩn, mở huy hiệu và hòa mình vào sự kiện theo mùa
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <div className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800">
+            <div className="flex min-h-[36px] items-center rounded-lg border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-bold text-amber-900">
               {profile.walletBalance.toLocaleString('vi-VN')} OC
             </div>
             <button
               type="button"
               data-testid="close-living-modal-btn"
+              aria-label="Đóng Nhiệm vụ và Sự kiện"
               onClick={closeActiveModal}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+              className={`flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 ${FOCUS_RING}`}
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -98,13 +102,13 @@ export const LivingOfficeModal: React.FC = () => {
                 type="button"
                 data-testid={`living-tab-${tab.id}`}
                 onClick={() => setActiveLivingTab(tab.id)}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${FOCUS_RING} ${
                   activeLivingTab === tab.id
                     ? 'bg-[#223042] text-white'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{tab.label}</span>
               </button>
             );
@@ -117,7 +121,7 @@ export const LivingOfficeModal: React.FC = () => {
             <div className="space-y-5" data-testid="daily-quests-panel">
               {/* 5 Daily Quests */}
               <div className="space-y-2.5">
-                <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                <h3 className="text-xs font-bold uppercase tracking-wide text-slate-600">
                   5 Nhiệm vụ ngày hôm nay ({profile.questsDateKey})
                 </h3>
                 {DAILY_QUEST_DEFINITIONS.map((q) => {
@@ -138,21 +142,21 @@ export const LivingOfficeModal: React.FC = () => {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
                           <span className="text-sm font-bold text-slate-900">{q.titleVi}</span>
-                          <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-800">
+                          <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-900">
                             +{q.rewardOc} OC
                           </span>
                         </div>
-                        <p className="mt-0.5 text-xs text-slate-500">{q.descriptionVi}</p>
+                        <p className="mt-0.5 text-xs text-slate-600">{q.descriptionVi}</p>
                         <div className="mt-2 flex items-center gap-2">
                           <div className="h-2 w-40 overflow-hidden rounded-full bg-slate-200">
                             <div
                               className={`h-full rounded-full transition-all ${
-                                prog.claimed ? 'bg-emerald-500' : 'bg-blue-600'
+                                prog.claimed ? 'bg-emerald-600' : 'bg-blue-600'
                               }`}
                               style={{ width: `${pct}%` }}
                             />
                           </div>
-                          <span className="text-[11px] font-semibold text-slate-600">
+                          <span className="text-[11px] font-semibold text-slate-700">
                             {prog.progress}/{q.target}
                           </span>
                         </div>
@@ -162,13 +166,20 @@ export const LivingOfficeModal: React.FC = () => {
                         type="button"
                         disabled={!ready}
                         data-testid={`claim-quest-${q.id}`}
-                        onClick={() => void claimQuest(q.id)}
-                        className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                        title={
                           prog.claimed
-                            ? 'bg-emerald-50 text-emerald-700'
+                            ? 'Bạn đã nhận thưởng nhiệm vụ này hôm nay'
                             : ready
-                              ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                              : 'bg-slate-100 text-slate-400'
+                              ? `Nhận thưởng +${q.rewardOc} OC`
+                              : `Hoàn thành tiến độ (${prog.progress}/${q.target}) để nhận thưởng`
+                        }
+                        onClick={() => void claimQuest(q.id)}
+                        className={`min-h-[36px] rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${FOCUS_RING} ${
+                          prog.claimed
+                            ? 'border border-emerald-200 bg-emerald-50 text-emerald-800'
+                            : ready
+                              ? 'bg-emerald-700 text-white hover:bg-emerald-800'
+                              : 'cursor-not-allowed border border-slate-200 bg-slate-100 text-slate-600'
                         }`}
                       >
                         {prog.claimed ? 'Đã nhận' : ready ? 'Nhận thưởng' : 'Chưa xong'}
@@ -179,13 +190,13 @@ export const LivingOfficeModal: React.FC = () => {
               </div>
 
               {/* 5 Daily Hidden Objects Radar */}
-              <div className="rounded-xl border border-teal-200 bg-teal-50/50 p-4">
+              <div className="rounded-xl border border-teal-200 bg-teal-50/60 p-4">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h3 className="text-xs font-bold uppercase tracking-wide text-teal-800">
+                    <h3 className="text-xs font-bold uppercase tracking-wide text-teal-900">
                       Vật phẩm ẩn trong ngày ({collectedSet.size}/{todayHidden.length})
                     </h3>
-                    <p className="text-[11px] text-teal-700">
+                    <p className="text-[11px] text-teal-800">
                       Đi đến khu vực gợi ý và nhấn phím E để thu thập (+25 OC mỗi vật phẩm)
                     </p>
                   </div>
@@ -199,16 +210,16 @@ export const LivingOfficeModal: React.FC = () => {
                         key={obj.id}
                         className={`flex items-center justify-between rounded-lg border px-3 py-2 text-xs ${
                           found
-                            ? 'border-emerald-200 bg-emerald-50/80 text-emerald-800'
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
                             : 'border-teal-200 bg-white text-slate-800'
                         }`}
                       >
                         <div className="min-w-0">
                           <div className="truncate font-bold">{obj.nameVi}</div>
-                          <div className="text-[10px] text-slate-500">Khu vực {obj.zoneId}</div>
+                          <div className="text-[11px] text-slate-600">Khu vực {obj.zoneId}</div>
                         </div>
                         {found ? (
-                          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" aria-label="Đã thu thập" />
                         ) : (
                           <button
                             type="button"
@@ -216,7 +227,7 @@ export const LivingOfficeModal: React.FC = () => {
                               teleportToZone(obj.zoneId);
                               closeActiveModal();
                             }}
-                            className="rounded bg-teal-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-teal-700"
+                            className={`min-h-[30px] rounded bg-teal-700 px-2.5 py-1 text-[11px] font-semibold text-white transition-colors hover:bg-teal-800 ${FOCUS_RING}`}
                           >
                             Tới {obj.zoneId}
                           </button>
@@ -242,7 +253,7 @@ export const LivingOfficeModal: React.FC = () => {
                     key={ach.id}
                     data-testid={`achievement-${ach.id}`}
                     className={`flex flex-col justify-between rounded-xl border p-3.5 ${
-                      unlocked ? 'border-slate-200 bg-white' : 'border-slate-200 bg-slate-50/70'
+                      unlocked ? 'border-slate-200 bg-white' : 'border-slate-200 bg-slate-50/80'
                     }`}
                   >
                     <div>
@@ -253,13 +264,13 @@ export const LivingOfficeModal: React.FC = () => {
                         >
                           {ach.badgeLabelVi}
                         </span>
-                        <span className="text-[11px] font-bold text-amber-700">
+                        <span className="text-[11px] font-bold text-amber-800">
                           +{ach.rewardOc} OC
                         </span>
                       </div>
                       <h3 className="mt-2 text-sm font-bold text-slate-900">{ach.titleVi}</h3>
-                      <p className="mt-0.5 text-xs text-slate-500">{ach.descriptionVi}</p>
-                      <div className="mt-2 text-[11px] font-semibold text-slate-600">
+                      <p className="mt-0.5 text-xs text-slate-600">{ach.descriptionVi}</p>
+                      <div className="mt-2 text-[11px] font-semibold text-slate-700">
                         Tiến độ: {Math.min(currentVal, ach.target)}/{ach.target}
                       </div>
                     </div>
@@ -270,7 +281,7 @@ export const LivingOfficeModal: React.FC = () => {
                           type="button"
                           data-testid={`claim-ach-${ach.id}`}
                           onClick={() => void claimAchievement(ach.id)}
-                          className="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+                          className={`min-h-[34px] rounded-lg bg-emerald-700 px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-emerald-800 ${FOCUS_RING}`}
                         >
                           Nhận +{ach.rewardOc} OC
                         </button>
@@ -280,17 +291,17 @@ export const LivingOfficeModal: React.FC = () => {
                           type="button"
                           data-testid={`equip-badge-${ach.id}`}
                           onClick={() => void handleEquipBadge(isEquipped ? null : ach.id)}
-                          className={`rounded-lg px-3 py-1 text-xs font-semibold ${
+                          className={`min-h-[34px] rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${FOCUS_RING} ${
                             isEquipped
-                              ? 'bg-slate-900 text-white'
-                              : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                              ? 'bg-[#223042] text-white'
+                              : 'border border-slate-300 bg-white text-slate-800 hover:bg-slate-100'
                           }`}
                         >
                           {isEquipped ? 'Đang gắn huy hiệu' : 'Gắn huy hiệu'}
                         </button>
                       )}
                       {!unlocked && (
-                        <span className="text-[11px] font-medium text-slate-400">Chưa mở khóa</span>
+                        <span className="py-1 text-[11px] font-medium text-slate-600">Chưa mở khóa</span>
                       )}
                     </div>
                   </div>
@@ -301,18 +312,18 @@ export const LivingOfficeModal: React.FC = () => {
 
           {activeLivingTab === 'events' && (
             <div className="space-y-3" data-testid="seasonal-events-panel">
-              <p className="text-xs text-slate-600">
+              <p className="text-xs text-slate-700">
                 Chọn chủ đề sự kiện để thay đổi trang trí 3D theo mùa trong văn phòng và làm nổi bật vật phẩm lễ hội tại Cửa hàng.
               </p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {SEASONAL_EVENTS.map((ev) => {
-                  const active = world.activeSeasonalEvent === ev.id;
+                  const active = activeSeasonalEvent === ev.id;
                   return (
                     <div
                       key={ev.id}
                       data-testid={`seasonal-event-card-${ev.id}`}
                       className={`flex flex-col justify-between rounded-xl border-2 p-4 transition-all ${
-                        active ? 'bg-white shadow-sm' : 'border-slate-200 bg-white/80'
+                        active ? 'bg-white shadow-sm' : 'border-slate-200 bg-white/90'
                       }`}
                       style={active ? { borderColor: ev.accentColor } : undefined}
                     >
@@ -334,7 +345,7 @@ export const LivingOfficeModal: React.FC = () => {
                           type="button"
                           data-testid={`activate-event-${ev.id}`}
                           onClick={() => void setSeasonalEvent(ev.id)}
-                          className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold text-white transition-opacity ${
+                          className={`min-h-[36px] rounded-lg px-3.5 py-1.5 text-xs font-semibold text-white transition-opacity ${FOCUS_RING} ${
                             active ? 'opacity-90' : 'hover:opacity-95'
                           }`}
                           style={{ backgroundColor: ev.accentColor }}
@@ -354,23 +365,23 @@ export const LivingOfficeModal: React.FC = () => {
               <div className="rounded-2xl border border-indigo-200 bg-white p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <div className="text-[11px] font-bold uppercase tracking-wide text-indigo-600">
-                      Mục tiêu tuần {world.communityGoal.weekKey}
+                    <div className="text-[11px] font-bold uppercase tracking-wide text-indigo-700">
+                      Mục tiêu tuần {communityGoal.weekKey}
                     </div>
                     <h3 className="mt-0.5 text-base font-bold text-slate-900">
-                      {world.communityGoal.titleVi}
+                      {communityGoal.titleVi}
                     </h3>
                   </div>
-                  <div className="rounded-lg bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">
-                    Thưởng chung: +{world.communityGoal.bonusOc} OC
+                  <div className="rounded-lg bg-amber-50 px-3 py-1 text-xs font-bold text-amber-900">
+                    Thưởng chung: +{communityGoal.bonusOc} OC
                   </div>
                 </div>
 
                 <div className="mt-4">
-                  <div className="mb-1.5 flex items-center justify-between text-xs font-bold text-slate-700">
+                  <div className="mb-1.5 flex items-center justify-between text-xs font-bold text-slate-800">
                     <span>
-                      Tiến độ toàn văn phòng: {world.communityGoal.currentCount} /{' '}
-                      {world.communityGoal.targetCount} hoạt động
+                      Tiến độ toàn văn phòng: {communityGoal.currentCount} /{' '}
+                      {communityGoal.targetCount} hoạt động
                     </span>
                     <span>{communityPct}%</span>
                   </div>
@@ -382,7 +393,7 @@ export const LivingOfficeModal: React.FC = () => {
                   </div>
                 </div>
 
-                <p className="mt-3 text-xs text-slate-500">
+                <p className="mt-3 text-xs text-slate-600">
                   Mọi hoạt động chơi mini-game A06, trang trí bàn làm việc, tìm vật phẩm ẩn, hoàn thành nhiệm vụ và tặng quà cho đồng nghiệp đều đóng góp vào mục tiêu chung của văn phòng!
                 </p>
 
@@ -390,29 +401,48 @@ export const LivingOfficeModal: React.FC = () => {
                   <button
                     type="button"
                     disabled={
-                      world.communityGoal.claimedByPlayer ||
-                      world.communityGoal.currentCount < world.communityGoal.targetCount
+                      communityGoal.claimedByPlayer ||
+                      communityGoal.currentCount < communityGoal.targetCount
                     }
                     data-testid="claim-community-goal-btn"
+                    title={
+                      communityGoal.claimedByPlayer
+                        ? 'Bạn đã nhận thưởng mục tiêu cộng đồng tuần này'
+                        : communityGoal.currentCount < communityGoal.targetCount
+                          ? `Cần thêm ${communityGoal.targetCount - communityGoal.currentCount} hoạt động để mở thưởng`
+                          : `Nhận thưởng +${communityGoal.bonusOc} OC`
+                    }
                     onClick={() => void claimCommunityGoal()}
-                    className={`rounded-lg px-4 py-2 text-xs font-semibold ${
-                      world.communityGoal.claimedByPlayer
-                        ? 'bg-emerald-50 text-emerald-700'
-                        : world.communityGoal.currentCount >= world.communityGoal.targetCount
+                    className={`min-h-[36px] rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${FOCUS_RING} ${
+                      communityGoal.claimedByPlayer
+                        ? 'border border-emerald-200 bg-emerald-50 text-emerald-800'
+                        : communityGoal.currentCount >= communityGoal.targetCount
                           ? 'bg-indigo-600 text-white hover:bg-indigo-700'
-                          : 'bg-slate-100 text-slate-400'
+                          : 'cursor-not-allowed border border-slate-200 bg-slate-100 text-slate-600'
                     }`}
                   >
-                    {world.communityGoal.claimedByPlayer
+                    {communityGoal.claimedByPlayer
                       ? 'Đã nhận thưởng tuần này'
-                      : world.communityGoal.currentCount >= world.communityGoal.targetCount
-                        ? `Nhận thưởng +${world.communityGoal.bonusOc} OC`
+                      : communityGoal.currentCount >= communityGoal.targetCount
+                        ? `Nhận thưởng +${communityGoal.bonusOc} OC`
                         : 'Đang tích lũy tiến độ...'}
                   </button>
                 </div>
               </div>
             </div>
           )}
+        </div>
+
+        {/* Consistent Footer */}
+        <div className="flex items-center justify-between border-t border-slate-200 bg-white px-5 py-2.5 text-xs text-slate-600">
+          <span>Nhấn Esc để đóng Nhiệm vụ &amp; Sự kiện</span>
+          <button
+            type="button"
+            onClick={closeActiveModal}
+            className={`min-h-[34px] rounded-lg bg-[#223042] px-3.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#192433] ${FOCUS_RING}`}
+          >
+            Đóng
+          </button>
         </div>
       </div>
     </div>

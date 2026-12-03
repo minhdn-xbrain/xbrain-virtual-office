@@ -14,6 +14,7 @@ import { OFFICE_MAP_DATA } from '../../map/officeMapData';
 import { useEconomyStore } from '../../store/useEconomyStore';
 import { networkAdapter, useGameStore } from '../../store/useGameStore';
 import type { CatalogItem, DeskSlotId } from '../../types/v2';
+import { FOCUS_RING } from '../hud/hudTheme';
 
 export const DeskEditorModal: React.FC = () => {
   const closeActiveModal = useGameStore((s) => s.closeActiveModal);
@@ -21,8 +22,10 @@ export const DeskEditorModal: React.FC = () => {
   const teleportToZone = useGameStore((s) => s.teleportToZone);
   const nickname = useGameStore((s) => s.nickname);
 
-  const profile = useEconomyStore((s) => s.profile);
-  const world = useEconomyStore((s) => s.world);
+  const playerId = useEconomyStore((s) => s.profile.playerId);
+  const claimedDeskId = useEconomyStore((s) => s.profile.claimedDeskId);
+  const inventory = useEconomyStore((s) => s.profile.inventory);
+  const deskLayouts = useEconomyStore((s) => s.world.deskLayouts);
   const claimDesk = useEconomyStore((s) => s.claimDesk);
   const releaseDesk = useEconomyStore((s) => s.releaseDesk);
   const saveDeskLayout = useEconomyStore((s) => s.saveDeskLayout);
@@ -36,17 +39,15 @@ export const DeskEditorModal: React.FC = () => {
   );
 
   const [selectedDeskToClaim, setSelectedDeskToClaim] = useState<string>(
-    profile.claimedDeskId ?? nearestDesk?.id ?? claimableDesks[0]?.id ?? 'desk-p1-n-0',
+    claimedDeskId ?? nearestDesk?.id ?? claimableDesks[0]?.id ?? 'desk-p1-n-0',
   );
   const [selectedSlotId, setSelectedSlotId] = useState<DeskSlotId>('slot_01');
   const [draftSlots, setDraftSlots] = useState<Record<DeskSlotId, string | null>>(() => {
-    const existing = profile.claimedDeskId ? world.deskLayouts[profile.claimedDeskId] : null;
+    const existing = claimedDeskId ? deskLayouts[claimedDeskId] : null;
     return existing ? { ...existing.slots } : createEmptyDeskSlots();
   });
 
-  const activeClaimedLayout = profile.claimedDeskId
-    ? world.deskLayouts[profile.claimedDeskId] ?? null
-    : null;
+  const activeClaimedLayout = claimedDeskId ? deskLayouts[claimedDeskId] ?? null : null;
 
   useEffect(() => {
     if (activeClaimedLayout) {
@@ -58,14 +59,14 @@ export const DeskEditorModal: React.FC = () => {
 
   const ownedDecorItems = useMemo(() => {
     const list: CatalogItem[] = [];
-    for (const entry of profile.inventory) {
+    for (const entry of inventory) {
       if (entry.quantity <= 0) continue;
       if (!isItemDeskPlaceable(entry.itemId)) continue;
       const item = getCatalogItemById(entry.itemId);
       if (item) list.push(item);
     }
     return list;
-  }, [profile.inventory]);
+  }, [inventory]);
 
   const handleClaimDesk = async (deskId: string) => {
     const res = await claimDesk(deskId, nickname || 'Bạn');
@@ -77,7 +78,7 @@ export const DeskEditorModal: React.FC = () => {
   };
 
   const handleReleaseDesk = async () => {
-    const prevDesk = profile.claimedDeskId;
+    const prevDesk = claimedDeskId;
     const res = await releaseDesk();
     if (res.ok && prevDesk) {
       networkAdapter.updateLocalV2Meta?.({ claimedDeskId: null });
@@ -86,40 +87,38 @@ export const DeskEditorModal: React.FC = () => {
   };
 
   const handleAssignItem = async (itemId: string | null) => {
-    if (!profile.claimedDeskId) return;
+    if (!claimedDeskId) return;
     const nextSlots: Record<DeskSlotId, string | null> = {
       ...draftSlots,
       [selectedSlotId]: itemId,
     };
     setDraftSlots(nextSlots);
-    const res = await saveDeskLayout(profile.claimedDeskId, nextSlots);
+    const res = await saveDeskLayout(claimedDeskId, nextSlots);
     if (res.ok) {
-      const updated = res.world.deskLayouts[profile.claimedDeskId] ?? null;
-      networkAdapter.broadcastDeskLayout?.(updated, profile.claimedDeskId);
+      const updated = res.world.deskLayouts[claimedDeskId] ?? null;
+      networkAdapter.broadcastDeskLayout?.(updated, claimedDeskId);
     }
   };
 
   const handleClearAll = async () => {
-    if (!profile.claimedDeskId) return;
+    if (!claimedDeskId) return;
     const empty = createEmptyDeskSlots();
     setDraftSlots(empty);
-    const res = await saveDeskLayout(profile.claimedDeskId, empty);
+    const res = await saveDeskLayout(claimedDeskId, empty);
     if (res.ok) {
-      const updated = res.world.deskLayouts[profile.claimedDeskId] ?? null;
-      networkAdapter.broadcastDeskLayout?.(updated, profile.claimedDeskId);
+      const updated = res.world.deskLayouts[claimedDeskId] ?? null;
+      networkAdapter.broadcastDeskLayout?.(updated, claimedDeskId);
     }
   };
 
   const handleTeleportToMyDesk = () => {
-    const deskId = profile.claimedDeskId;
-    if (!deskId) {
+    if (!claimedDeskId) {
       teleportToZone('A02');
       closeActiveModal();
       return;
     }
-    const desk = OFFICE_MAP_DATA.desks.find((d) => d.id === deskId);
+    const desk = OFFICE_MAP_DATA.desks.find((d) => d.id === claimedDeskId);
     if (desk) {
-      // Stand safely in front of claimed desk (+Z in local desk space)
       const cos = Math.cos(desk.rotationY);
       const sin = Math.sin(desk.rotationY);
       playerRuntime.x = desk.x + 1.15 * sin;
@@ -136,42 +135,44 @@ export const DeskEditorModal: React.FC = () => {
     <div
       role="dialog"
       aria-modal="true"
+      aria-labelledby="desk-editor-modal-title"
       data-testid="desk-editor-modal"
-      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4"
+      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) closeActiveModal();
       }}
     >
-      <div className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-300 bg-[#fbfaf7] shadow-2xl">
+      <div className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-300 bg-[#fbfaf7] shadow-2xl">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3.5">
           <div>
-            <h2 className="text-base font-bold text-slate-900">
+            <h2 id="desk-editor-modal-title" className="text-base font-bold text-slate-900">
               Bàn làm việc của tôi (My Desk A02)
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-600">
               Nhận 1 bàn riêng trong 50 bàn A02 và trang trí 8 ô mặt bàn với vật phẩm Voxel 3D
             </p>
           </div>
           <div className="flex items-center gap-2">
-            {profile.claimedDeskId && (
+            {claimedDeskId && (
               <button
                 type="button"
                 data-testid="teleport-mydesk-btn"
                 onClick={handleTeleportToMyDesk}
-                className="flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+                className={`flex min-h-[36px] items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-700 ${FOCUS_RING}`}
               >
-                <MapPin className="h-3.5 w-3.5" />
+                <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                 Tới bàn của tôi
               </button>
             )}
             <button
               type="button"
               data-testid="close-desk-editor-btn"
+              aria-label="Đóng trình trang trí bàn"
               onClick={closeActiveModal}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+              className={`flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 ${FOCUS_RING}`}
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -184,21 +185,21 @@ export const DeskEditorModal: React.FC = () => {
             <div className="rounded-xl border border-slate-200 bg-white p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <div className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
+                  <div className="text-[11px] font-bold uppercase tracking-wide text-slate-600">
                     Trạng thái sở hữu
                   </div>
                   <div className="text-sm font-bold text-slate-900" data-testid="claimed-desk-status">
-                    {profile.claimedDeskId
-                      ? `Đang sở hữu: ${getDeskDisplayLabelVi(profile.claimedDeskId)}`
+                    {claimedDeskId
+                      ? `Đang sở hữu: ${getDeskDisplayLabelVi(claimedDeskId)}`
                       : 'Chưa nhận bàn làm việc A02'}
                   </div>
                 </div>
-                {profile.claimedDeskId && (
+                {claimedDeskId && (
                   <button
                     type="button"
                     data-testid="release-desk-btn"
                     onClick={() => void handleReleaseDesk()}
-                    className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                    className={`min-h-[34px] rounded-lg border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 ${FOCUS_RING}`}
                   >
                     Trả bàn
                   </button>
@@ -206,16 +207,20 @@ export const DeskEditorModal: React.FC = () => {
               </div>
 
               <div className="mt-3 flex flex-wrap items-center gap-2">
+                <label htmlFor="desk-select-field" className="sr-only">
+                  Chọn bàn A02
+                </label>
                 <select
+                  id="desk-select-field"
                   value={selectedDeskToClaim}
                   onChange={(e) => setSelectedDeskToClaim(e.target.value)}
                   data-testid="desk-select-dropdown"
-                  className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-800"
+                  className={`min-h-[36px] min-w-0 flex-1 rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-800 ${FOCUS_RING}`}
                 >
                   {claimableDesks.map((d) => {
-                    const holder = world.deskLayouts[d.id];
+                    const holder = deskLayouts[d.id];
                     const suffix = holder
-                      ? holder.ownerId === profile.playerId
+                      ? holder.ownerId === playerId
                         ? ' (Của bạn)'
                         : ` (Đã có chủ: ${holder.ownerName})`
                       : ' (Trống)';
@@ -231,9 +236,9 @@ export const DeskEditorModal: React.FC = () => {
                   type="button"
                   data-testid="claim-desk-btn"
                   onClick={() => void handleClaimDesk(selectedDeskToClaim)}
-                  className="rounded-lg bg-[#223042] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#192433]"
+                  className={`min-h-[36px] rounded-lg bg-[#223042] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#192433] ${FOCUS_RING}`}
                 >
-                  {profile.claimedDeskId ? 'Đổi sang bàn này' : 'Nhận bàn này'}
+                  {claimedDeskId ? 'Đổi sang bàn này' : 'Nhận bàn này'}
                 </button>
               </div>
             </div>
@@ -244,13 +249,13 @@ export const DeskEditorModal: React.FC = () => {
                 <span className="text-xs font-bold text-slate-800">
                   Sơ đồ 8 ô trang trí mặt bàn (1.25m × 0.75m)
                 </span>
-                {profile.claimedDeskId && (
+                {claimedDeskId && (
                   <button
                     type="button"
                     onClick={() => void handleClearAll()}
-                    className="flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-rose-600"
+                    className={`flex min-h-[30px] items-center gap-1 rounded px-1.5 text-[11px] font-semibold text-slate-600 transition-colors hover:text-rose-700 ${FOCUS_RING}`}
                   >
-                    <Trash2 className="h-3 w-3" />
+                    <Trash2 className="h-3 w-3" aria-hidden="true" />
                     Dọn trống tất cả
                   </button>
                 )}
@@ -258,9 +263,9 @@ export const DeskEditorModal: React.FC = () => {
 
               <div className="relative h-56 w-full rounded-xl border-2 border-[#b8956a] bg-[#e9d5b8] shadow-inner">
                 {/* Center reserved monitor/keyboard zone */}
-                <div className="pointer-events-none absolute left-1/2 top-1/2 flex h-20 w-36 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-lg border border-dashed border-slate-500/50 bg-slate-800/10 text-[10px] font-semibold text-slate-600">
+                <div className="pointer-events-none absolute left-1/2 top-1/2 flex h-20 w-36 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-lg border border-dashed border-slate-600/60 bg-slate-900/10 text-[10px] font-semibold text-slate-700">
                   <span>Màn hình &amp; Bàn phím</span>
-                  <span className="text-[9px] opacity-75">(Vùng cố định)</span>
+                  <span className="text-[9px] text-slate-600">(Vùng cố định)</span>
                 </div>
 
                 {DESK_SLOT_DEFINITIONS.map((slot) => {
@@ -271,20 +276,21 @@ export const DeskEditorModal: React.FC = () => {
                     <button
                       key={slot.id}
                       type="button"
-                      disabled={!profile.claimedDeskId}
+                      disabled={!claimedDeskId}
                       data-testid={`desk-slot-${slot.id}`}
+                      title={!claimedDeskId ? 'Hãy nhận bàn A02 trước khi chọn ô' : slot.labelVi}
                       onClick={() => setSelectedSlotId(slot.id)}
                       style={{
                         left: `${slot.uiX}%`,
                         top: `${slot.uiY}%`,
                       }}
-                      className={`absolute flex h-11 w-20 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-lg border-2 px-1 text-center transition-all ${
+                      className={`absolute flex h-11 w-20 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-lg border-2 px-1 text-center transition-all ${FOCUS_RING} ${
                         isSelected
                           ? 'z-10 border-blue-600 bg-blue-50 shadow-md ring-2 ring-blue-300'
                           : placedItem
-                            ? 'border-emerald-500 bg-white/95 text-slate-800'
-                            : 'border-dashed border-slate-500/60 bg-white/65 text-slate-500 hover:bg-white'
-                      } disabled:opacity-50`}
+                            ? 'border-emerald-600 bg-white/95 text-slate-900'
+                            : 'border-dashed border-slate-600/60 bg-white/75 text-slate-700 hover:bg-white'
+                      } disabled:opacity-55`}
                     >
                       {placedItem ? (
                         <>
@@ -292,7 +298,7 @@ export const DeskEditorModal: React.FC = () => {
                             className="h-2.5 w-2.5 rounded-full"
                             style={{ backgroundColor: placedItem.palette.primary }}
                           />
-                          <span className="mt-0.5 w-full truncate text-[9px] font-bold text-slate-800">
+                          <span className="mt-0.5 w-full truncate text-[9px] font-bold text-slate-900">
                             {placedItem.nameVi}
                           </span>
                         </>
@@ -306,10 +312,10 @@ export const DeskEditorModal: React.FC = () => {
                 })}
               </div>
 
-              <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
+              <div className="mt-2 flex items-center justify-between text-[11px] text-slate-600">
                 <span>
                   Đang chọn:{' '}
-                  <strong className="text-slate-800">
+                  <strong className="text-slate-900">
                     {DESK_SLOT_DEFINITIONS.find((s) => s.id === selectedSlotId)?.labelVi}
                   </strong>
                 </span>
@@ -330,15 +336,22 @@ export const DeskEditorModal: React.FC = () => {
                   setActiveShopTab('shop');
                   setActiveModal('shop');
                 }}
-                className="text-xs font-semibold text-blue-600 hover:underline"
+                className={`rounded px-1.5 py-0.5 text-xs font-semibold text-blue-700 hover:underline ${FOCUS_RING}`}
               >
                 + Mua thêm ở Cửa hàng
               </button>
             </div>
 
-            {!profile.claimedDeskId ? (
-              <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500">
-                Hãy nhấn &ldquo;Nhận bàn này&rdquo; bên trái trước khi đặt đồ trang trí lên 8 ô mặt bàn.
+            {!claimedDeskId ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-6 text-center text-xs text-slate-600">
+                <p>Hãy nhấn &ldquo;Nhận bàn này&rdquo; bên trái trước khi đặt đồ trang trí lên 8 ô mặt bàn.</p>
+                <button
+                  type="button"
+                  onClick={() => void handleClaimDesk(selectedDeskToClaim)}
+                  className={`min-h-[36px] rounded-lg bg-[#223042] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#192433] ${FOCUS_RING}`}
+                >
+                  Nhận nhanh bàn gợi ý
+                </button>
               </div>
             ) : (
               <div className="flex-1 space-y-2 overflow-y-auto pr-1">
@@ -346,47 +359,77 @@ export const DeskEditorModal: React.FC = () => {
                   type="button"
                   data-testid="desk-slot-clear-btn"
                   onClick={() => void handleAssignItem(null)}
-                  className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-xs font-semibold ${
+                  className={`flex min-h-[38px] w-full items-center justify-between rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${FOCUS_RING} ${
                     draftSlots[selectedSlotId] === null
-                      ? 'border-blue-500 bg-blue-50 text-blue-800'
-                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                      ? 'border-blue-500 bg-blue-50 text-blue-900'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
                   }`}
                 >
                   <span>Để trống ô này</span>
-                  {draftSlots[selectedSlotId] === null && <Check className="h-3.5 w-3.5" />}
+                  {draftSlots[selectedSlotId] === null && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
                 </button>
 
-                {ownedDecorItems.map((item) => {
-                  const isPlacedHere = draftSlots[selectedSlotId] === item.id;
-                  return (
+                {ownedDecorItems.length === 0 ? (
+                  <div className="flex flex-col items-center gap-2.5 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-5 text-center">
+                    <p className="text-xs text-slate-600">
+                      Kho chưa có đồ trang trí bàn nào. Ghé Cửa hàng để mua cây xanh, đèn bàn, mô hình Voxel!
+                    </p>
                     <button
-                      key={item.id}
                       type="button"
-                      data-testid={`assign-decor-${item.id}`}
-                      onClick={() => void handleAssignItem(item.id)}
-                      className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors ${
-                        isPlacedHere
-                          ? 'border-emerald-500 bg-emerald-50'
-                          : 'border-slate-200 bg-white hover:bg-slate-50'
-                      }`}
+                      onClick={() => {
+                        setActiveShopTab('shop');
+                        setActiveModal('shop');
+                      }}
+                      className={`min-h-[34px] rounded-lg bg-blue-600 px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-blue-700 ${FOCUS_RING}`}
                     >
-                      <div className="flex items-center gap-2.5">
-                        <span
-                          className="h-5 w-5 shrink-0 rounded-md border border-slate-200"
-                          style={{ backgroundColor: item.palette.primary }}
-                        />
-                        <div>
-                          <div className="text-xs font-bold text-slate-900">{item.nameVi}</div>
-                          <div className="text-[10px] text-slate-500">{item.descriptionVi}</div>
-                        </div>
-                      </div>
-                      {isPlacedHere && <Check className="h-4 w-4 shrink-0 text-emerald-600" />}
+                      Mở Cửa hàng đồ trang trí
                     </button>
-                  );
-                })}
+                  </div>
+                ) : (
+                  ownedDecorItems.map((item) => {
+                    const isPlacedHere = draftSlots[selectedSlotId] === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        data-testid={`assign-decor-${item.id}`}
+                        onClick={() => void handleAssignItem(item.id)}
+                        className={`flex min-h-[44px] w-full items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors ${FOCUS_RING} ${
+                          isPlacedHere
+                            ? 'border-emerald-600 bg-emerald-50'
+                            : 'border-slate-200 bg-white hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            className="h-5 w-5 shrink-0 rounded-md border border-slate-200"
+                            style={{ backgroundColor: item.palette.primary }}
+                          />
+                          <div>
+                            <div className="text-xs font-bold text-slate-900">{item.nameVi}</div>
+                            <div className="text-[11px] text-slate-600">{item.descriptionVi}</div>
+                          </div>
+                        </div>
+                        {isPlacedHere && <Check className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />}
+                      </button>
+                    );
+                  })
+                )}
               </div>
             )}
           </div>
+        </div>
+
+        {/* Consistent Footer */}
+        <div className="flex items-center justify-between border-t border-slate-200 bg-white px-5 py-2.5 text-xs text-slate-600">
+          <span>Nhấn Esc để đóng trình trang trí bàn</span>
+          <button
+            type="button"
+            onClick={closeActiveModal}
+            className={`min-h-[34px] rounded-lg bg-[#223042] px-3.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#192433] ${FOCUS_RING}`}
+          >
+            Đóng
+          </button>
         </div>
       </div>
     </div>

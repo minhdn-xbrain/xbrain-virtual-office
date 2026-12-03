@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getAvatarPresetById, getClothingColorById } from '../config/avatars';
@@ -6,7 +6,13 @@ import { playerRuntime } from '../engine/playerRuntime';
 import { useGameStore } from '../store/useGameStore';
 import type { HeldItemType } from '../types/game';
 import { VoxelCoffeeSteam } from './InteractiveWorldObjects';
-import { createContactShadowTexture, OFFICE_PALETTE, UNIT_BOX_GEO } from './voxelMaterials';
+import {
+  getSharedContactShadowMaterial,
+  getSharedStandardMaterial,
+  OFFICE_PALETTE,
+  UNIT_BOX_GEO,
+  UNIT_CIRCLE_GEO,
+} from './voxelMaterials';
 
 const _targetQuat = new THREE.Quaternion();
 const _yAxis = new THREE.Vector3(0, 1, 0);
@@ -28,7 +34,7 @@ export interface VoxelCharacterMeshProps {
 
 /**
  * Reusable 1.75m composite voxel character mesh shared by local player and NPC/remote players.
- * Supports glasses, headphones, folded held laptop, and steaming held coffee cup.
+ * Reuses cached MeshStandardMaterials across avatars to minimize GPU material & program churn.
  */
 export function VoxelCharacterRig({
   avatarPresetId,
@@ -48,221 +54,151 @@ export function VoxelCharacterRig({
   const clothing = useMemo(() => getClothingColorById(clothingColorId), [clothingColorId]);
   const showGlasses = hasGlasses ?? preset.hasGlasses;
 
+  const mats = useMemo(
+    () => ({
+      pants: getSharedStandardMaterial(preset.pantsColor, 0.82, 0.04),
+      shoe: getSharedStandardMaterial(preset.shoeColor, 0.55, 0.05),
+      shirt: getSharedStandardMaterial(clothing.primary, 0.76, 0.04),
+      tie: getSharedStandardMaterial(clothing.accent, 0.5, 0.05),
+      belt: getSharedStandardMaterial('#27272a', 0.5, 0.05),
+      collar: getSharedStandardMaterial('#f5f3ee', 0.7, 0.04),
+      skin: getSharedStandardMaterial(preset.skinColor, 0.72, 0.04),
+      eye: getSharedStandardMaterial('#1e2229', 0.3, 0.05),
+      mouth: getSharedStandardMaterial('#a66855', 0.8, 0.04),
+      glasses: getSharedStandardMaterial('#272c36', 0.35, 0.4),
+      hpBand: getSharedStandardMaterial('#222730', 0.4, 0.5),
+      hpCup: getSharedStandardMaterial('#3b82f6', 0.35, 0.3),
+      hair: getSharedStandardMaterial(preset.hairColor, 0.82, 0.04),
+      hairCurly: getSharedStandardMaterial(preset.hairColor, 0.86, 0.04),
+      laptopBody: getSharedStandardMaterial(OFFICE_PALETTE.laptopBody, 0.34, 0.6),
+      laptopLogo: getSharedStandardMaterial('#cfd7e0', 0.25, 0.75),
+      cup: getSharedStandardMaterial('#f7f3eb', 0.45, 0.05),
+      sleeve: getSharedStandardMaterial('#c87941', 0.78, 0.02),
+      coffee: getSharedStandardMaterial('#4a2c18', 0.3, 0.05),
+    }),
+    [preset, clothing],
+  );
+
   return (
     <group ref={bodyRigRef} visible={visible}>
       {/* LEFT LEG (hip at y = 0.625m) */}
       <group ref={leftLegRef} position={[-0.125, 0.625, 0]}>
-        <mesh geometry={UNIT_BOX_GEO} position={[0, -0.25, 0]} scale={[0.1875, 0.5, 0.1875]} castShadow>
-          <meshStandardMaterial color={preset.pantsColor} roughness={0.82} />
-        </mesh>
-        <mesh geometry={UNIT_BOX_GEO} position={[0, -0.5625, 0.03]} scale={[0.195, 0.125, 0.25]} castShadow>
-          <meshStandardMaterial color={preset.shoeColor} roughness={0.55} />
-        </mesh>
+        <mesh geometry={UNIT_BOX_GEO} material={mats.pants} position={[0, -0.25, 0]} scale={[0.1875, 0.5, 0.1875]} castShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={mats.shoe} position={[0, -0.5625, 0.03]} scale={[0.195, 0.125, 0.25]} castShadow />
       </group>
 
       {/* RIGHT LEG (hip at y = 0.625m) */}
       <group ref={rightLegRef} position={[0.125, 0.625, 0]}>
-        <mesh geometry={UNIT_BOX_GEO} position={[0, -0.25, 0]} scale={[0.1875, 0.5, 0.1875]} castShadow>
-          <meshStandardMaterial color={preset.pantsColor} roughness={0.82} />
-        </mesh>
-        <mesh geometry={UNIT_BOX_GEO} position={[0, -0.5625, 0.03]} scale={[0.195, 0.125, 0.25]} castShadow>
-          <meshStandardMaterial color={preset.shoeColor} roughness={0.55} />
-        </mesh>
+        <mesh geometry={UNIT_BOX_GEO} material={mats.pants} position={[0, -0.25, 0]} scale={[0.1875, 0.5, 0.1875]} castShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={mats.shoe} position={[0, -0.5625, 0.03]} scale={[0.195, 0.125, 0.25]} castShadow />
       </group>
 
       {/* TORSO (y = 0.625m to 1.1875m, height = 0.5625m) */}
-      <mesh geometry={UNIT_BOX_GEO} position={[0, 0.90625, 0]} scale={[0.46, 0.5625, 0.26]} castShadow>
-        <meshStandardMaterial color={clothing.primary} roughness={0.76} />
-      </mesh>
-      {/* Belt detail */}
-      <mesh geometry={UNIT_BOX_GEO} position={[0, 0.65, 0]} scale={[0.47, 0.0625, 0.27]}>
-        <meshStandardMaterial color="#27272a" roughness={0.5} />
-      </mesh>
-      {/* Collar & optional necktie */}
-      <mesh geometry={UNIT_BOX_GEO} position={[0, 1.16, 0.06]} scale={[0.24, 0.0625, 0.18]}>
-        <meshStandardMaterial color="#f5f3ee" roughness={0.7} />
-      </mesh>
+      <mesh geometry={UNIT_BOX_GEO} material={mats.shirt} position={[0, 0.90625, 0]} scale={[0.46, 0.5625, 0.26]} castShadow />
+      <mesh geometry={UNIT_BOX_GEO} material={mats.belt} position={[0, 0.65, 0]} scale={[0.47, 0.0625, 0.27]} />
+      <mesh geometry={UNIT_BOX_GEO} material={mats.collar} position={[0, 1.16, 0.06]} scale={[0.24, 0.0625, 0.18]} />
       {preset.hasTie && (
-        <mesh geometry={UNIT_BOX_GEO} position={[0, 0.96, 0.135]} scale={[0.075, 0.34, 0.03]}>
-          <meshStandardMaterial color={clothing.accent} roughness={0.5} />
-        </mesh>
+        <mesh geometry={UNIT_BOX_GEO} material={mats.tie} position={[0, 0.96, 0.135]} scale={[0.075, 0.34, 0.03]} />
       )}
 
       {/* LEFT ARM (shoulder at y = 1.125m) */}
       <group ref={leftArmRef} position={[-0.31, 1.125, 0]}>
-        <mesh geometry={UNIT_BOX_GEO} position={[0, -0.19, 0]} scale={[0.15, 0.38, 0.16]} castShadow>
-          <meshStandardMaterial color={clothing.primary} roughness={0.76} />
-        </mesh>
-        <mesh geometry={UNIT_BOX_GEO} position={[0, -0.44, 0]} scale={[0.135, 0.14, 0.14]} castShadow>
-          <meshStandardMaterial color={preset.skinColor} roughness={0.72} />
-        </mesh>
+        <mesh geometry={UNIT_BOX_GEO} material={mats.shirt} position={[0, -0.19, 0]} scale={[0.15, 0.38, 0.16]} castShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={mats.skin} position={[0, -0.44, 0]} scale={[0.135, 0.14, 0.14]} castShadow />
       </group>
 
       {/* RIGHT ARM (shoulder at y = 1.125m) + Attached Held Item */}
       <group ref={rightArmRef} position={[0.31, 1.125, 0]}>
-        <mesh geometry={UNIT_BOX_GEO} position={[0, -0.19, 0]} scale={[0.15, 0.38, 0.16]} castShadow>
-          <meshStandardMaterial color={clothing.primary} roughness={0.76} />
-        </mesh>
-        <mesh geometry={UNIT_BOX_GEO} position={[0, -0.44, 0]} scale={[0.135, 0.14, 0.14]} castShadow>
-          <meshStandardMaterial color={preset.skinColor} roughness={0.72} />
-        </mesh>
+        <mesh geometry={UNIT_BOX_GEO} material={mats.shirt} position={[0, -0.19, 0]} scale={[0.15, 0.38, 0.16]} castShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={mats.skin} position={[0, -0.44, 0]} scale={[0.135, 0.14, 0.14]} castShadow />
 
         {/* Folded Laptop attached to right hand */}
         {heldItem === 'laptop' && (
           <group position={[0.04, -0.46, 0.12]} rotation={[0.25, 0.15, 0.1]}>
-            <mesh geometry={UNIT_BOX_GEO} scale={[0.055, 0.28, 0.36]} castShadow>
-              <meshStandardMaterial color={OFFICE_PALETTE.laptopBody} roughness={0.34} metalness={0.6} />
-            </mesh>
-            <mesh geometry={UNIT_BOX_GEO} position={[0.03, 0, 0]} scale={[0.008, 0.06, 0.08]}>
-              <meshStandardMaterial color="#cfd7e0" roughness={0.25} metalness={0.75} />
-            </mesh>
+            <mesh geometry={UNIT_BOX_GEO} material={mats.laptopBody} scale={[0.055, 0.28, 0.36]} castShadow />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.laptopLogo} position={[0.03, 0, 0]} scale={[0.008, 0.06, 0.08]} />
           </group>
         )}
 
         {/* Steaming Coffee Cup attached to right hand */}
         {heldItem === 'coffee' && (
           <group position={[0, -0.47, 0.11]} rotation={[0.85, 0, 0]}>
-            <mesh geometry={UNIT_BOX_GEO} scale={[0.095, 0.125, 0.095]} castShadow>
-              <meshStandardMaterial color="#f7f3eb" roughness={0.45} />
-            </mesh>
-            <mesh geometry={UNIT_BOX_GEO} position={[0, -0.005, 0]} scale={[0.102, 0.046, 0.102]}>
-              <meshStandardMaterial color="#c87941" roughness={0.78} />
-            </mesh>
-            <mesh geometry={UNIT_BOX_GEO} position={[0, 0.064, 0]} scale={[0.078, 0.01, 0.078]}>
-              <meshStandardMaterial color="#4a2c18" roughness={0.3} />
-            </mesh>
+            <mesh geometry={UNIT_BOX_GEO} material={mats.cup} scale={[0.095, 0.125, 0.095]} castShadow />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.sleeve} position={[0, -0.005, 0]} scale={[0.102, 0.046, 0.102]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.coffee} position={[0, 0.064, 0]} scale={[0.078, 0.01, 0.078]} />
             <VoxelCoffeeSteam baseY={0.08} />
           </group>
         )}
       </group>
 
-      {/* NECK (y = 1.1875..1.25m) */}
-      <mesh geometry={UNIT_BOX_GEO} position={[0, 1.21875, 0]} scale={[0.16, 0.0625, 0.16]}>
-        <meshStandardMaterial color={preset.skinColor} roughness={0.72} />
-      </mesh>
+      {/* NECK */}
+      <mesh geometry={UNIT_BOX_GEO} material={mats.skin} position={[0, 1.21875, 0]} scale={[0.16, 0.0625, 0.16]} />
 
-      {/* HEAD GROUP (y = 1.25m..1.75m -> total character height 1.75m!) */}
+      {/* HEAD GROUP (y = 1.25m..1.75m -> total character height 1.75m) */}
       <group ref={headGroupRef} position={[0, 1.46875, 0]}>
-        {/* Head block */}
-        <mesh geometry={UNIT_BOX_GEO} scale={[0.4375, 0.4375, 0.4375]} castShadow>
-          <meshStandardMaterial color={preset.skinColor} roughness={0.7} />
-        </mesh>
+        <mesh geometry={UNIT_BOX_GEO} material={mats.skin} scale={[0.4375, 0.4375, 0.4375]} castShadow />
 
-        {/* Eyes (facing +Z local forward) */}
-        <mesh geometry={UNIT_BOX_GEO} position={[-0.095, 0.02, 0.222]} scale={[0.055, 0.065, 0.02]}>
-          <meshStandardMaterial color="#1e2229" roughness={0.3} />
-        </mesh>
-        <mesh geometry={UNIT_BOX_GEO} position={[0.095, 0.02, 0.222]} scale={[0.055, 0.065, 0.02]}>
-          <meshStandardMaterial color="#1e2229" roughness={0.3} />
-        </mesh>
-        {/* Subtle friendly smile */}
-        <mesh geometry={UNIT_BOX_GEO} position={[0, -0.09, 0.222]} scale={[0.12, 0.028, 0.015]}>
-          <meshStandardMaterial color="#a66855" roughness={0.8} />
-        </mesh>
+        {/* Eyes & Smile */}
+        <mesh geometry={UNIT_BOX_GEO} material={mats.eye} position={[-0.095, 0.02, 0.222]} scale={[0.055, 0.065, 0.02]} />
+        <mesh geometry={UNIT_BOX_GEO} material={mats.eye} position={[0.095, 0.02, 0.222]} scale={[0.055, 0.065, 0.02]} />
+        <mesh geometry={UNIT_BOX_GEO} material={mats.mouth} position={[0, -0.09, 0.222]} scale={[0.12, 0.028, 0.015]} />
 
         {/* Customizable Glasses */}
         {showGlasses && (
           <group position={[0, 0.025, 0.232]}>
-            <mesh geometry={UNIT_BOX_GEO} position={[-0.095, 0, 0]} scale={[0.125, 0.09, 0.02]}>
-              <meshStandardMaterial color="#272c36" roughness={0.35} metalness={0.4} />
-            </mesh>
-            <mesh geometry={UNIT_BOX_GEO} position={[0.095, 0, 0]} scale={[0.125, 0.09, 0.02]}>
-              <meshStandardMaterial color="#272c36" roughness={0.35} metalness={0.4} />
-            </mesh>
-            <mesh geometry={UNIT_BOX_GEO} position={[0, 0.01, 0]} scale={[0.07, 0.025, 0.02]}>
-              <meshStandardMaterial color="#272c36" roughness={0.35} metalness={0.4} />
-            </mesh>
+            <mesh geometry={UNIT_BOX_GEO} material={mats.glasses} position={[-0.095, 0, 0]} scale={[0.125, 0.09, 0.02]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.glasses} position={[0.095, 0, 0]} scale={[0.125, 0.09, 0.02]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.glasses} position={[0, 0.01, 0]} scale={[0.07, 0.025, 0.02]} />
           </group>
         )}
 
         {/* Customizable Over-Ear Voxel Headphones */}
         {hasHeadphones && (
           <group name="avatar-headphones">
-            {/* Top headband */}
-            <mesh geometry={UNIT_BOX_GEO} position={[0, 0.29, 0]} scale={[0.52, 0.05, 0.09]}>
-              <meshStandardMaterial color="#222730" roughness={0.4} metalness={0.5} />
-            </mesh>
-            {/* Side arms */}
-            <mesh geometry={UNIT_BOX_GEO} position={[-0.255, 0.14, 0]} scale={[0.045, 0.28, 0.07]}>
-              <meshStandardMaterial color="#222730" roughness={0.4} metalness={0.5} />
-            </mesh>
-            <mesh geometry={UNIT_BOX_GEO} position={[0.255, 0.14, 0]} scale={[0.045, 0.28, 0.07]}>
-              <meshStandardMaterial color="#222730" roughness={0.4} metalness={0.5} />
-            </mesh>
-            {/* Ear cups */}
-            <mesh geometry={UNIT_BOX_GEO} position={[-0.265, 0.01, 0]} scale={[0.075, 0.17, 0.17]}>
-              <meshStandardMaterial color="#3b82f6" roughness={0.35} metalness={0.3} />
-            </mesh>
-            <mesh geometry={UNIT_BOX_GEO} position={[0.265, 0.01, 0]} scale={[0.075, 0.17, 0.17]}>
-              <meshStandardMaterial color="#3b82f6" roughness={0.35} metalness={0.3} />
-            </mesh>
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hpBand} position={[0, 0.29, 0]} scale={[0.52, 0.05, 0.09]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hpBand} position={[-0.255, 0.14, 0]} scale={[0.045, 0.28, 0.07]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hpBand} position={[0.255, 0.14, 0]} scale={[0.045, 0.28, 0.07]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hpCup} position={[-0.265, 0.01, 0]} scale={[0.075, 0.17, 0.17]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hpCup} position={[0.265, 0.01, 0]} scale={[0.075, 0.17, 0.17]} />
           </group>
         )}
 
-        {/* Hair Variations (top reaches y = +0.28125 => 1.75m total height) */}
-        <mesh geometry={UNIT_BOX_GEO} position={[0, 0.23, -0.01]} scale={[0.47, 0.1, 0.47]} castShadow>
-          <meshStandardMaterial color={preset.hairColor} roughness={0.82} />
-        </mesh>
-        <mesh geometry={UNIT_BOX_GEO} position={[0, 0.06, -0.225]} scale={[0.46, 0.36, 0.07]} castShadow>
-          <meshStandardMaterial color={preset.hairColor} roughness={0.82} />
-        </mesh>
+        {/* Hair Variations */}
+        <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0, 0.23, -0.01]} scale={[0.47, 0.1, 0.47]} castShadow />
+        <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0, 0.06, -0.225]} scale={[0.46, 0.36, 0.07]} castShadow />
 
         {preset.hairStyle === 'short' && (
-          <mesh geometry={UNIT_BOX_GEO} position={[0, 0.16, 0.21]} scale={[0.45, 0.09, 0.06]}>
-            <meshStandardMaterial color={preset.hairColor} roughness={0.82} />
-          </mesh>
+          <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0, 0.16, 0.21]} scale={[0.45, 0.09, 0.06]} />
         )}
 
         {preset.hairStyle === 'parted' && (
           <>
-            <mesh geometry={UNIT_BOX_GEO} position={[-0.08, 0.17, 0.215]} scale={[0.28, 0.11, 0.06]}>
-              <meshStandardMaterial color={preset.hairColor} roughness={0.82} />
-            </mesh>
-            <mesh geometry={UNIT_BOX_GEO} position={[0.16, 0.18, 0.215]} scale={[0.12, 0.08, 0.06]}>
-              <meshStandardMaterial color={preset.hairColor} roughness={0.82} />
-            </mesh>
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[-0.08, 0.17, 0.215]} scale={[0.28, 0.11, 0.06]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0.16, 0.18, 0.215]} scale={[0.12, 0.08, 0.06]} />
           </>
         )}
 
         {preset.hairStyle === 'bob' && (
           <>
-            <mesh geometry={UNIT_BOX_GEO} position={[-0.235, -0.03, -0.02]} scale={[0.065, 0.44, 0.42]}>
-              <meshStandardMaterial color={preset.hairColor} roughness={0.82} />
-            </mesh>
-            <mesh geometry={UNIT_BOX_GEO} position={[0.235, -0.03, -0.02]} scale={[0.065, 0.44, 0.42]}>
-              <meshStandardMaterial color={preset.hairColor} roughness={0.82} />
-            </mesh>
-            <mesh geometry={UNIT_BOX_GEO} position={[0, 0.16, 0.215]} scale={[0.44, 0.09, 0.055]}>
-              <meshStandardMaterial color={preset.hairColor} roughness={0.82} />
-            </mesh>
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[-0.235, -0.03, -0.02]} scale={[0.065, 0.44, 0.42]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0.235, -0.03, -0.02]} scale={[0.065, 0.44, 0.42]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0, 0.16, 0.215]} scale={[0.44, 0.09, 0.055]} />
           </>
         )}
 
         {preset.hairStyle === 'bun' && (
           <>
-            <mesh geometry={UNIT_BOX_GEO} position={[0, 0.25, -0.26]} scale={[0.18, 0.18, 0.16]} castShadow>
-              <meshStandardMaterial color={preset.hairColor} roughness={0.82} />
-            </mesh>
-            <mesh geometry={UNIT_BOX_GEO} position={[0, 0.17, 0.215]} scale={[0.44, 0.08, 0.05]}>
-              <meshStandardMaterial color={preset.hairColor} roughness={0.82} />
-            </mesh>
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0, 0.25, -0.26]} scale={[0.18, 0.18, 0.16]} castShadow />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hair} position={[0, 0.17, 0.215]} scale={[0.44, 0.08, 0.05]} />
           </>
         )}
 
         {preset.hairStyle === 'curly' && (
           <>
-            <mesh geometry={UNIT_BOX_GEO} position={[-0.12, 0.27, 0.08]} scale={[0.2, 0.11, 0.2]}>
-              <meshStandardMaterial color={preset.hairColor} roughness={0.86} />
-            </mesh>
-            <mesh geometry={UNIT_BOX_GEO} position={[0.11, 0.28, -0.04]} scale={[0.22, 0.12, 0.22]}>
-              <meshStandardMaterial color={preset.hairColor} roughness={0.86} />
-            </mesh>
-            <mesh geometry={UNIT_BOX_GEO} position={[-0.22, 0.12, 0]} scale={[0.08, 0.2, 0.36]}>
-              <meshStandardMaterial color={preset.hairColor} roughness={0.86} />
-            </mesh>
-            <mesh geometry={UNIT_BOX_GEO} position={[0.22, 0.12, 0]} scale={[0.08, 0.2, 0.36]}>
-              <meshStandardMaterial color={preset.hairColor} roughness={0.86} />
-            </mesh>
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hairCurly} position={[-0.12, 0.27, 0.08]} scale={[0.2, 0.11, 0.2]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hairCurly} position={[0.11, 0.28, -0.04]} scale={[0.22, 0.12, 0.22]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hairCurly} position={[-0.22, 0.12, 0]} scale={[0.08, 0.2, 0.36]} />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hairCurly} position={[0.22, 0.12, 0]} scale={[0.08, 0.2, 0.36]} />
           </>
         )}
       </group>
@@ -286,9 +222,7 @@ export function VoxelAvatar() {
   const cameraMode = useGameStore((s) => s.cameraMode);
 
   const isFirstPerson = screen === 'playing' && cameraMode === 'firstPerson';
-
-  const shadowTex = useMemo(() => createContactShadowTexture(), []);
-  useEffect(() => () => shadowTex.dispose(), [shadowTex]);
+  const shadowMat = useMemo(() => getSharedContactShadowMaterial(), []);
 
   const rootRef = useRef<THREE.Group>(null);
   const bodyRigRef = useRef<THREE.Group>(null);
@@ -327,7 +261,6 @@ export function VoxelAvatar() {
 
     const damp = 1 - Math.exp(-12 * dt);
 
-    // Default target pose (standing idle)
     let rigY = 0;
     let rigZ = 0;
     let headRotZ = 0;
@@ -340,14 +273,12 @@ export function VoxelAvatar() {
     let rLegX = 0;
 
     if (playerRuntime.sitting) {
-      // Lower pelvis onto chair cushion & bend hips 90 degrees forward
       rigY = playerRuntime.seatY - 0.62;
       rigZ = 0.08;
       lLegX = -Math.PI * 0.46;
       rLegX = -Math.PI * 0.46;
 
       if (playerRuntime.isTyping) {
-        // Active typing animation strictly at computer/laptop workstations
         const typeLeft = Math.sin(t * 14.0) * 0.14;
         const typeRight = Math.sin(t * 14.0 + Math.PI * 0.85) * 0.14;
         lArmX = -1.05 + typeLeft;
@@ -369,13 +300,11 @@ export function VoxelAvatar() {
       rArmX = swing * 0.58;
       headRotZ = swing * 0.03;
     } else {
-      // Subtle alive idle breathing
       rigY = Math.sin(t * 2.3) * 0.014;
       lArmZ = 0.06 + Math.sin(t * 2.3) * 0.025;
       rArmZ = -0.06 - Math.sin(t * 2.3) * 0.025;
     }
 
-    // Held item arm pose (right hand holds folded laptop or coffee cup steadily)
     const held = heldItemRef.current;
     if (held === 'coffee') {
       rArmX = -0.88 + Math.sin(t * 2.4) * 0.03;
@@ -385,7 +314,6 @@ export function VoxelAvatar() {
       rArmZ = -0.14;
     }
 
-    // Subtle pickup pop animation (~280ms)
     const pickupElapsed = Date.now() - playerRuntime.pickupAnimStartedAt;
     if (pickupElapsed >= 0 && pickupElapsed < 280) {
       const p = Math.sin((pickupElapsed / 280) * Math.PI);
@@ -393,7 +321,6 @@ export function VoxelAvatar() {
       rigY += p * 0.035;
     }
 
-    // Layer emote animation on top
     const emote = activeEmoteRef.current;
     if (emote && Date.now() < emote.expiresAt) {
       const et = (Date.now() - emote.startedAt) / 1000;
@@ -441,10 +368,14 @@ export function VoxelAvatar() {
   return (
     <group ref={rootRef} name="local-player-avatar">
       {/* Grounding Contact Shadow Disc */}
-      <mesh ref={shadowRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.024, 0]}>
-        <circleGeometry args={[0.42, 20]} />
-        <meshBasicMaterial map={shadowTex} transparent depthWrite={false} />
-      </mesh>
+      <mesh
+        ref={shadowRef}
+        geometry={UNIT_CIRCLE_GEO}
+        material={shadowMat}
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, 0.024, 0]}
+        scale={[0.42, 0.42, 1]}
+      />
 
       <VoxelCharacterRig
         avatarPresetId={avatarPresetId}

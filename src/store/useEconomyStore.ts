@@ -48,6 +48,12 @@ function makeIdempotencyKey(prefix: string): string {
   return `${prefix}-${Date.now()}-${commandSeq}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+let giftBurstTimeoutId: number | null = null;
+let cachedHiddenDateKey = '';
+let cachedCollectedDateKey = '';
+let cachedCollectedIdsRef: readonly string[] | null = null;
+let cachedRemainingHidden: HiddenObjectSpawn[] = [];
+
 const defaultAdapter = new LocalPersistenceAdapter({ supportsDemoNPCs: true });
 
 interface EconomyStoreState {
@@ -416,6 +422,15 @@ export const useEconomyStore = create<EconomyStoreState>((set, get) => ({
         expiresAt: now + 4500,
       };
       set({ recentGiftBurst: burst });
+      if (typeof window !== 'undefined') {
+        if (giftBurstTimeoutId !== null) {
+          window.clearTimeout(giftBurstTimeoutId);
+        }
+        giftBurstTimeoutId = window.setTimeout(() => {
+          set((s) => (s.recentGiftBurst?.id === burst.id ? { recentGiftBurst: null } : s));
+          giftBurstTimeoutId = null;
+        }, 4500);
+      }
       get().pushToast(`Đã tặng ${itemNameVi} cho ${toPlayerName} (+${res.coinsDelta ?? 10} OC)!`, 'success');
       return { result: res, giftPayload };
     }
@@ -481,11 +496,27 @@ export const useEconomyStore = create<EconomyStoreState>((set, get) => ({
   getRemainingDailyHiddenObjects: () => {
     const { profile } = get();
     const todayKey = getLocalDateKey();
-    const all = getDailyHiddenObjects(todayKey);
-    if (profile.collectedHiddenIdsDateKey !== todayKey) {
-      return all;
+    if (
+      cachedHiddenDateKey === todayKey &&
+      cachedCollectedDateKey === profile.collectedHiddenIdsDateKey &&
+      cachedCollectedIdsRef === profile.collectedHiddenIds
+    ) {
+      return cachedRemainingHidden;
     }
-    const collected = new Set(profile.collectedHiddenIds);
-    return all.filter((o) => !collected.has(o.id));
+
+    const all = getDailyHiddenObjects(todayKey);
+    const remaining =
+      profile.collectedHiddenIdsDateKey !== todayKey || profile.collectedHiddenIds.length === 0
+        ? all
+        : (() => {
+            const collected = new Set(profile.collectedHiddenIds);
+            return all.filter((o) => !collected.has(o.id));
+          })();
+
+    cachedHiddenDateKey = todayKey;
+    cachedCollectedDateKey = profile.collectedHiddenIdsDateKey;
+    cachedCollectedIdsRef = profile.collectedHiddenIds;
+    cachedRemainingHidden = remaining;
+    return remaining;
   },
 }));

@@ -1439,6 +1439,11 @@ export function OfficeEnvironment() {
     return b;
   }, []);
 
+  const glassBoxes = useMemo<VoxelBoxSpec[]>(
+    () => buckets.glass.map((g) => ({ ...g, color: '#cde3f5' })),
+    [buckets],
+  );
+
   const wallFans = useMemo(
     () => OFFICE_MAP_DATA.props.filter((p) => p.kind === 'wall-fan'),
     [],
@@ -1484,7 +1489,7 @@ export function OfficeEnvironment() {
         return (
           <mesh
             rotation={[-Math.PI / 2, 0, 0]}
-            position={[(zA04.minX + zA04.maxX) / 2 + 0.08, 0.012, (zA04.minZ + zA04.maxZ) / 2]}
+            position={[(zA04.minX + zA04.maxX) / 2 + 0.08, 0.018, (zA04.minZ + zA04.maxZ) / 2]}
             receiveShadow
           >
             <planeGeometry args={[w, d]} />
@@ -1493,6 +1498,9 @@ export function OfficeEnvironment() {
               color="#ffffff"
               roughness={0.76}
               metalness={0.04}
+              polygonOffset
+              polygonOffsetFactor={-1}
+              polygonOffsetUnits={-1}
             />
           </mesh>
         );
@@ -1507,7 +1515,7 @@ export function OfficeEnvironment() {
         return (
           <mesh
             rotation={[-Math.PI / 2, 0, 0]}
-            position={[(zA01.minX + zA01.maxX) / 2 - 0.08, 0.012, (zA01.minZ + zA01.maxZ) / 2 - 0.08]}
+            position={[(zA01.minX + zA01.maxX) / 2 - 0.08, 0.018, (zA01.minZ + zA01.maxZ) / 2 - 0.08]}
             receiveShadow
           >
             <planeGeometry args={[w, d]} />
@@ -1516,6 +1524,9 @@ export function OfficeEnvironment() {
               color="#ffffff"
               roughness={0.76}
               metalness={0.04}
+              polygonOffset
+              polygonOffsetFactor={-1}
+              polygonOffsetUnits={-1}
             />
           </mesh>
         );
@@ -1550,26 +1561,18 @@ export function OfficeEnvironment() {
         receiveShadow={false}
       />
 
-      {/* Architectural Glazing & Curved NW Curtain Wall Glass Panes */}
-      {buckets.glass.map((pane, idx) => (
-        <mesh
-          key={`glass-${idx}`}
-          geometry={UNIT_BOX_GEO}
-          position={pane.pos}
-          scale={pane.scale}
-          rotation={[0, pane.rotY ?? 0, 0]}
-          renderOrder={2}
-        >
-          <meshStandardMaterial
-            color="#b7d4e8"
-            transparent
-            opacity={0.24}
-            roughness={0.1}
-            metalness={0.18}
-            depthWrite={false}
-          />
-        </mesh>
-      ))}
+      {/* Architectural Glazing & Curved NW Curtain Wall Glass Panes (Single Instanced Draw Call) */}
+      <VoxelInstancedGroup
+        boxes={glassBoxes}
+        roughness={0.1}
+        metalness={0.18}
+        transparent
+        opacity={0.24}
+        depthWrite={false}
+        castShadow={false}
+        receiveShadow={false}
+        renderOrder={2}
+      />
 
       {/* Wall-Mounted Orange Ventilation Fans (A15) */}
       {wallFans.map((fan) => (

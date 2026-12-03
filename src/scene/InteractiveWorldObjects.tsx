@@ -9,18 +9,15 @@ import { useEconomyStore } from '../store/useEconomyStore';
 import { useGameStore } from '../store/useGameStore';
 import type { ChairData, DeskLampData, SnapSlotData } from '../types/game';
 import { VoxelInstancedGroup, type VoxelBoxSpec } from './VoxelInstancedGroup';
-import { OFFICE_PALETTE, UNIT_BOX_GEO } from './voxelMaterials';
-
-const _matCache = new Map<string, THREE.MeshStandardMaterial>();
-function getSharedMat(color: string, roughness = 0.78, metalness = 0.05): THREE.MeshStandardMaterial {
-  const key = `${color}|${roughness}|${metalness}`;
-  let m = _matCache.get(key);
-  if (!m) {
-    m = new THREE.MeshStandardMaterial({ color, roughness, metalness });
-    _matCache.set(key, m);
-  }
-  return m;
-}
+import {
+  getSharedBasicMaterial,
+  getSharedStandardMaterial,
+  OFFICE_PALETTE,
+  UNIT_BOX_GEO,
+  UNIT_CIRCLE_GEO,
+  UNIT_RING_GEO,
+  UNIT_RING_THIN_GEO,
+} from './voxelMaterials';
 
 function pushLocalChairBox(
   target: VoxelBoxSpec[],
@@ -109,14 +106,12 @@ function appendStaticChairBoxes(
 export function VoxelCoffeeSteam({ baseY = 0.13 }: { baseY?: number }) {
   const graphicsQuality = useEconomyStore((s) => s.graphicsQuality);
   const density = getGraphicsPreset(graphicsQuality).particleDensity;
-  const p0 = useRef<THREE.Mesh>(null);
-  const p1 = useRef<THREE.Mesh>(null);
-  const p2 = useRef<THREE.Mesh>(null);
+  const particlesRef = useRef<Array<THREE.Mesh | null>>([null, null, null]);
 
   useFrame(({ clock }) => {
     if (density <= 0) return;
     const t = clock.getElapsedTime();
-    const refs = [p0.current, p1.current, p2.current];
+    const refs = particlesRef.current;
     const activeCount = density >= 0.9 ? 3 : 1;
     for (let i = 0; i < 3; i++) {
       const m = refs[i];
@@ -143,8 +138,15 @@ export function VoxelCoffeeSteam({ baseY = 0.13 }: { baseY?: number }) {
 
   return (
     <group>
-      {[p0, p1, p2].map((ref, idx) => (
-        <mesh key={idx} ref={ref} geometry={UNIT_BOX_GEO} position={[0, baseY + idx * 0.05, 0]}>
+      {[0, 1, 2].map((idx) => (
+        <mesh
+          key={idx}
+          ref={(el) => {
+            particlesRef.current[idx] = el;
+          }}
+          geometry={UNIT_BOX_GEO}
+          position={[0, baseY + idx * 0.05, 0]}
+        >
           <meshBasicMaterial color="#ffffff" transparent opacity={0.45} depthWrite={false} />
         </mesh>
       ))}
@@ -174,18 +176,18 @@ function AnimatedChair({
   const isPaleChair = chair.color.toLowerCase() === '#c9c7c1';
   const metalMat = useMemo(
     () =>
-      getSharedMat(
+      getSharedStandardMaterial(
         isPaleChair ? OFFICE_PALETTE.metalWhite : OFFICE_PALETTE.metalDark,
         0.36,
         isPaleChair ? 0.25 : 0.65,
       ),
     [isPaleChair],
   );
-  const cushionMat = useMemo(() => getSharedMat(chair.color, 0.84, 0.04), [chair.color]);
-  const woodMat = useMemo(() => getSharedMat(OFFICE_PALETTE.woodOakDark, 0.65, 0.05), []);
-  const legMat = useMemo(() => getSharedMat('#3a3f48', 0.42, 0.55), []);
+  const cushionMat = useMemo(() => getSharedStandardMaterial(chair.color, 0.84, 0.04), [chair.color]);
+  const woodMat = useMemo(() => getSharedStandardMaterial(OFFICE_PALETTE.woodOakDark, 0.65, 0.05), []);
+  const legMat = useMemo(() => getSharedStandardMaterial('#3a3f48', 0.42, 0.55), []);
   const headrestMat = useMemo(
-    () => getSharedMat(isPaleChair ? '#dad8d2' : '#1b1f26', 0.78, 0.05),
+    () => getSharedStandardMaterial(isPaleChair ? '#dad8d2' : '#1b1f26', 0.78, 0.05),
     [isPaleChair],
   );
 
@@ -277,7 +279,8 @@ function InteractiveDeskLamp({ lamp }: { lamp: DeskLampData }) {
     lampEntry ? lampEntry.manuallyToggled : false,
   );
 
-  const brassMat = useMemo(() => getSharedMat('#b58d52', 0.35, 0.68), []);
+  const brassMat = useMemo(() => getSharedStandardMaterial('#b58d52', 0.35, 0.68), []);
+  const glowPoolMat = useMemo(() => getSharedBasicMaterial('#ffdca0', 0.22, true, false), []);
 
   return (
     <group position={[lamp.x, lamp.y, lamp.z]}>
@@ -293,10 +296,13 @@ function InteractiveDeskLamp({ lamp }: { lamp: DeskLampData }) {
         />
       </mesh>
       {isOn && lightingMode === 'overtime' && (
-        <mesh position={[0.06, 0.008, 0.06]} rotation={[-Math.PI / 2, 0, 0]}>
-          <circleGeometry args={[0.42, 16]} />
-          <meshBasicMaterial color="#ffdca0" transparent opacity={0.22} depthWrite={false} />
-        </mesh>
+        <mesh
+          geometry={UNIT_CIRCLE_GEO}
+          material={glowPoolMat}
+          position={[0.06, 0.008, 0.06]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          scale={[0.42, 0.42, 1]}
+        />
       )}
     </group>
   );
@@ -307,22 +313,27 @@ function InteractiveDeskLamp({ lamp }: { lamp: DeskLampData }) {
  * plus a subtle placement indicator when player is carrying a compatible item nearby.
  */
 function SnapSlotItemMesh({ slot }: { slot: SnapSlotData }) {
-  const slotState = useGameStore((s) => s.snapSlotStates[slot.slotId]);
-  const heldItem = useGameStore((s) => s.heldItem);
+  const currentItem = useGameStore((s) => s.snapSlotStates[slot.slotId]?.currentItem ?? null);
   const lightingMode = useGameStore((s) => s.lightingMode);
-  const activeInteraction = useGameStore((s) => s.activeInteraction);
+  const isTargetedForPlace = useGameStore(
+    (s) =>
+      s.heldItem !== null &&
+      (s.activeInteraction?.type === 'PlaceLaptop' ||
+        s.activeInteraction?.type === 'PlaceCoffee') &&
+      s.activeInteraction.targetId === slot.slotId,
+  );
 
   const preset = getLightingPreset(lightingMode);
-  const currentItem = slotState?.currentItem ?? null;
-  const isTargetedForPlace =
-    heldItem !== null &&
-    (activeInteraction?.type === 'PlaceLaptop' || activeInteraction?.type === 'PlaceCoffee') &&
-    activeInteraction.targetId === slot.slotId;
 
-  const laptopBodyMat = useMemo(() => getSharedMat(OFFICE_PALETTE.laptopBody, 0.34, 0.6), []);
-  const cupMat = useMemo(() => getSharedMat('#f7f3eb', 0.45, 0.05), []);
-  const coffeeMat = useMemo(() => getSharedMat('#4a2c18', 0.3, 0.05), []);
-  const sleeveMat = useMemo(() => getSharedMat('#c87941', 0.78, 0.02), []);
+  const laptopBodyMat = useMemo(
+    () => getSharedStandardMaterial(OFFICE_PALETTE.laptopBody, 0.34, 0.6),
+    [],
+  );
+  const keyboardMat = useMemo(() => getSharedStandardMaterial('#1d2229', 0.6, 0.05), []);
+  const cupMat = useMemo(() => getSharedStandardMaterial('#f7f3eb', 0.45, 0.05), []);
+  const coffeeMat = useMemo(() => getSharedStandardMaterial('#4a2c18', 0.3, 0.05), []);
+  const sleeveMat = useMemo(() => getSharedStandardMaterial('#c87941', 0.78, 0.02), []);
+  const placeRingMat = useMemo(() => getSharedBasicMaterial('#10b981', 0.85, true, false), []);
 
   return (
     <group
@@ -332,9 +343,7 @@ function SnapSlotItemMesh({ slot }: { slot: SnapSlotData }) {
       {currentItem === 'laptop' && (
         <group name={`placed-laptop-${slot.slotId}`}>
           <mesh geometry={UNIT_BOX_GEO} material={laptopBodyMat} position={[0, 0.02, 0]} scale={[0.44, 0.035, 0.31]} castShadow />
-          <mesh geometry={UNIT_BOX_GEO} position={[0, 0.039, 0.015]} scale={[0.36, 0.008, 0.19]}>
-            <meshStandardMaterial color="#1d2229" roughness={0.6} />
-          </mesh>
+          <mesh geometry={UNIT_BOX_GEO} material={keyboardMat} position={[0, 0.039, 0.015]} scale={[0.36, 0.008, 0.19]} />
           <mesh geometry={UNIT_BOX_GEO} material={laptopBodyMat} position={[0, 0.16, -0.14]} scale={[0.44, 0.26, 0.035]} castShadow />
           <mesh geometry={UNIT_BOX_GEO} position={[0, 0.16, -0.118]} scale={[0.38, 0.21, 0.015]}>
             <meshStandardMaterial
@@ -358,10 +367,13 @@ function SnapSlotItemMesh({ slot }: { slot: SnapSlotData }) {
       )}
 
       {isTargetedForPlace && (
-        <mesh position={[0, 0.014, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[0.16, 0.24, 20]} />
-          <meshBasicMaterial color="#10b981" transparent opacity={0.85} depthWrite={false} />
-        </mesh>
+        <mesh
+          geometry={UNIT_RING_THIN_GEO}
+          material={placeRingMat}
+          position={[0, 0.014, 0]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          scale={[0.24, 0.24, 1]}
+        />
       )}
     </group>
   );
@@ -538,7 +550,7 @@ function ContextualTargetHighlight() {
 
   useFrame(({ clock }) => {
     if (ringRef.current) {
-      const s = 1 + Math.sin(clock.getElapsedTime() * 4.2) * 0.06;
+      const s = 0.48 * (1 + Math.sin(clock.getElapsedTime() * 4.2) * 0.06);
       ringRef.current.scale.set(s, s, 1);
     }
   });
@@ -558,16 +570,17 @@ function ContextualTargetHighlight() {
       : activeInteraction.type === 'PlaceLaptop' || activeInteraction.type === 'PlaceCoffee'
         ? '#10b981'
         : '#f59e0b';
+  const ringMat = getSharedBasicMaterial(ringColor, 0.78, true, false);
 
   return (
     <mesh
       ref={ringRef}
+      geometry={UNIT_RING_GEO}
+      material={ringMat}
       position={[activeInteraction.worldX, 0.045, activeInteraction.worldZ]}
       rotation={[-Math.PI / 2, 0, 0]}
-    >
-      <ringGeometry args={[0.36, 0.48, 24]} />
-      <meshBasicMaterial color={ringColor} transparent opacity={0.78} depthWrite={false} />
-    </mesh>
+      scale={[0.48, 0.48, 1]}
+    />
   );
 }
 
@@ -600,10 +613,24 @@ export function InteractiveWorldObjects() {
   const occupiedChairs = useGameStore((s) => s.occupiedChairs);
   const [returningChairIds, setReturningChairIds] = useState<string[]>([]);
   const prevOccupiedRef = useRef<Set<string>>(new Set());
+  const returnTimersRef = useRef<Map<string, number>>(new Map());
 
-  // Track recently vacated chairs for 550ms so their smooth return-to-anchor animation finishes before re-batching
+  // Track each vacated chair with its own independent 550ms timeout so concurrent
+  // occupancy changes never cancel an in-flight timer and strand returning chairs.
   useEffect(() => {
     const currentSet = new Set(Object.keys(occupiedChairs));
+    const timers = returnTimersRef.current;
+
+    // If a returning chair gets re-occupied, cancel its return timeout immediately
+    for (const id of currentSet) {
+      const existing = timers.get(id);
+      if (existing !== undefined) {
+        window.clearTimeout(existing);
+        timers.delete(id);
+        setReturningChairIds((prev) => prev.filter((item) => item !== id));
+      }
+    }
+
     const newlyVacated: string[] = [];
     for (const prevId of prevOccupiedRef.current) {
       if (!currentSet.has(prevId)) {
@@ -615,11 +642,28 @@ export function InteractiveWorldObjects() {
     if (newlyVacated.length === 0) return;
 
     setReturningChairIds((prev) => Array.from(new Set([...prev, ...newlyVacated])));
-    const timer = window.setTimeout(() => {
-      setReturningChairIds((prev) => prev.filter((id) => !newlyVacated.includes(id)));
-    }, 550);
-    return () => window.clearTimeout(timer);
+    for (const chairId of newlyVacated) {
+      const oldTimer = timers.get(chairId);
+      if (oldTimer !== undefined) {
+        window.clearTimeout(oldTimer);
+      }
+      const timerId = window.setTimeout(() => {
+        timers.delete(chairId);
+        setReturningChairIds((prev) => prev.filter((id) => id !== chairId));
+      }, 550);
+      timers.set(chairId, timerId);
+    }
   }, [occupiedChairs]);
+
+  useEffect(() => {
+    const timers = returnTimersRef.current;
+    return () => {
+      for (const timerId of timers.values()) {
+        window.clearTimeout(timerId);
+      }
+      timers.clear();
+    };
+  }, []);
 
   // Active chairs (typically 1-5) use AnimatedChair; all other 70+ chairs render in 2 InstancedMesh batches!
   const activeChairIdSet = useMemo(() => {

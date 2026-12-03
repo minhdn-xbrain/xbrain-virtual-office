@@ -26,6 +26,7 @@ export function OfficeCeiling() {
 
   const visibleByModeRef = useRef(isCeilingVisibleForCameraMode(cameraMode));
   visibleByModeRef.current = isCeilingVisibleForCameraMode(cameraMode);
+  const lastCeilingVisibleRef = useRef<boolean | null>(null);
 
   const preset = getLightingPreset(lightingMode);
 
@@ -36,8 +37,11 @@ export function OfficeCeiling() {
       visibleByModeRef.current &&
       (!cameraRuntime.transitioning || camera.position.y < CEILING_BASE_Y + 0.12);
     group.visible = isVisible;
-    if (typeof document !== 'undefined') {
-      document.body.dataset.ceilingVisible = String(isVisible);
+    if (lastCeilingVisibleRef.current !== isVisible) {
+      lastCeilingVisibleRef.current = isVisible;
+      if (typeof document !== 'undefined') {
+        document.body.dataset.ceilingVisible = String(isVisible);
+      }
     }
   });
 
