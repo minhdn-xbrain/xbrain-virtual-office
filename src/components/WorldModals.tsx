@@ -9,12 +9,14 @@ import {
 } from 'lucide-react';
 import { COMPANY_ANNOUNCEMENTS, MEETING_NOTES_A03 } from '../config/officeContent';
 import { useGameStore } from '../store/useGameStore';
+import { useEconomyStore } from '../store/useEconomyStore';
 import { FOCUS_RING } from './hud/hudTheme';
 
 const LazyShopInventoryModal = lazy(() => import('./shop/ShopInventoryModal'));
 const LazyGameCenterModal = lazy(() => import('./gamecenter/GameCenterModal'));
 const LazyDeskEditorModal = lazy(() => import('./desk/DeskEditorModal'));
 const LazyLivingOfficeModal = lazy(() => import('./living/LivingOfficeModal'));
+const LazyAdminConsoleModal = lazy(() => import('./admin/AdminConsoleModal'));
 
 function ModalLoadingFallback() {
   return (
@@ -52,6 +54,7 @@ function ModalLoadingFallback() {
 export function WorldModals() {
   const activeModal = useGameStore((s) => s.activeModal);
   const closeActiveModal = useGameStore((s) => s.closeActiveModal);
+  const announcementMessage = useEconomyStore((s) => s.world.announcementMessage);
 
   if (!activeModal) return null;
 
@@ -83,6 +86,14 @@ export function WorldModals() {
     return (
       <Suspense fallback={<ModalLoadingFallback />}>
         <LazyLivingOfficeModal />
+      </Suspense>
+    );
+  }
+
+  if (activeModal === 'adminConsole') {
+    return (
+      <Suspense fallback={<ModalLoadingFallback />}>
+        <LazyAdminConsoleModal />
       </Suspense>
     );
   }
@@ -127,6 +138,10 @@ export function WorldModals() {
           </div>
 
           <div className="flex-1 divide-y divide-slate-200/80 overflow-y-auto px-5 py-2">
+            <article className="my-3 rounded-xl border border-[#D8BB8E] bg-[#fff8ee] p-3.5" data-testid="shared-office-announcement">
+              <div className="text-[11px] font-bold uppercase tracking-wide text-[#a94f25]">Thông báo mới nhất từ văn phòng</div>
+              <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-slate-800">{announcementMessage}</p>
+            </article>
             {COMPANY_ANNOUNCEMENTS.map((item) => (
               <article key={item.id} className="py-3.5">
                 <div className="flex items-center gap-2 text-xs text-slate-600">

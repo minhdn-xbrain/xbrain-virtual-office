@@ -6,28 +6,30 @@ import { useGameStore } from './store/useGameStore';
 import { UiInputBridge } from './ui/uiInputBridge';
 
 export default function App() {
-  const screen = useGameStore((s) => s.screen);
-  const enterOffice = useGameStore((s) => s.enterOffice);
+  const screen = useGameStore((state) => state.screen);
+  const restoreSession = useGameStore((state) => state.restoreSession);
+  const loginGuest = useGameStore((state) => state.loginGuest);
 
-  // Support ?autostart=1 for instant direct entry into gameplay
   useEffect(() => {
+    let active = true;
     const params = new URLSearchParams(window.location.search);
-    if (params.get('autostart') === '1' && useGameStore.getState().screen === 'title') {
-      enterOffice('Minh Tuấn');
-    } else {
-      document.body.dataset.state = useGameStore.getState().screen;
-    }
-  }, [enterOffice]);
+    void (async () => {
+      const restored = await restoreSession();
+      if (!active) return;
+      if (!restored && params.get('autostart') === '1') {
+        await loginGuest('Minh Tuấn');
+      }
+      if (useGameStore.getState().screen === 'title') {
+        document.body.dataset.state = 'title';
+      }
+    })();
+    return () => { active = false; };
+  }, [loginGuest, restoreSession]);
 
   return (
     <div className="relative h-screen w-screen overflow-hidden">
-      {/* Centralized V1 Input & Overlay Bridge */}
       <UiInputBridge />
-
-      {/* Persistent 3D Voxel Office Viewport */}
       <OfficeScene />
-
-      {/* Screen-specific Overlay */}
       {screen === 'title' ? <WelcomeScreen /> : <GameHud />}
     </div>
   );

@@ -8,18 +8,20 @@ import {
   X,
 } from 'lucide-react';
 import { DAILY_QUEST_DEFINITIONS } from '../../engine/livingOfficeEngine';
+import { getPermissionDeniedReason, hasPermission } from '../../engine/auth/permissionPolicy';
 import { useEconomyStore } from '../../store/useEconomyStore';
 import { useGameStore } from '../../store/useGameStore';
 import { FOCUS_RING, getHudTheme } from './hudTheme';
 
 /**
- * Bottom-Center Workspace Dock replacing the floating top V2HudToolbar.
+ * Bottom-Center workspace dock for navigation and quick actions.
  * Fixes Shop vs Pets active tab highlighting and wires dismissible toast notices.
  */
 export function WorkspaceDock() {
   const activeModal = useGameStore((s) => s.activeModal);
   const setActiveModal = useGameStore((s) => s.setActiveModal);
   const lightingMode = useGameStore((s) => s.lightingMode);
+  const sessionUser = useGameStore((s) => s.sessionUser);
 
   const activeShopTab = useEconomyStore((s) => s.activeShopTab);
   const setActiveShopTab = useEconomyStore((s) => s.setActiveShopTab);
@@ -31,6 +33,12 @@ export function WorkspaceDock() {
   const toasts = useEconomyStore((s) => s.toasts);
   const dismissToast = useEconomyStore((s) => s.dismissToast);
   const recentGiftBurst = useEconomyStore((s) => s.recentGiftBurst);
+  const pushToast = useEconomyStore((s) => s.pushToast);
+
+  const canOpenShop = hasPermission(sessionUser, 'shop.purchase');
+  const canOpenDesk = hasPermission(sessionUser, 'desk.claim');
+  const canManagePets = hasPermission(sessionUser, 'pet.manage');
+  const canOpenQuests = hasPermission(sessionUser, 'quest.claim');
 
   const theme = getHudTheme(lightingMode);
 
@@ -110,7 +118,13 @@ export function WorkspaceDock() {
           type="button"
           data-testid="hud-open-shop-btn"
           aria-pressed={isShopActive}
+          aria-disabled={!canOpenShop}
+          title={canOpenShop ? 'Mở Cửa hàng' : getPermissionDeniedReason('shop.purchase')}
           onClick={(e) => {
+            if (!canOpenShop) {
+              pushToast(getPermissionDeniedReason('shop.purchase'), 'info');
+              return;
+            }
             setActiveShopTab('shop');
             setActiveModal('shop');
             e.currentTarget.blur();
@@ -144,7 +158,13 @@ export function WorkspaceDock() {
           type="button"
           data-testid="hud-open-mydesk-btn"
           aria-pressed={isDeskActive}
+          aria-disabled={!canOpenDesk}
+          title={canOpenDesk ? 'Mở Bàn của tôi' : getPermissionDeniedReason('desk.claim')}
           onClick={(e) => {
+            if (!canOpenDesk) {
+              pushToast(getPermissionDeniedReason('desk.claim'), 'info');
+              return;
+            }
             setActiveModal('deskEditor');
             e.currentTarget.blur();
           }}
@@ -160,7 +180,13 @@ export function WorkspaceDock() {
           type="button"
           data-testid="hud-open-pets-btn"
           aria-pressed={isPetsActive}
+          aria-disabled={!canManagePets}
+          title={canManagePets ? 'Quản lý thú cưng' : getPermissionDeniedReason('pet.manage')}
           onClick={(e) => {
+            if (!canManagePets) {
+              pushToast(getPermissionDeniedReason('pet.manage'), 'info');
+              return;
+            }
             setActiveShopTab('pets');
             setActiveModal('shop');
             e.currentTarget.blur();
@@ -177,7 +203,13 @@ export function WorkspaceDock() {
           type="button"
           data-testid="hud-open-living-btn"
           aria-pressed={isLivingActive}
+          aria-disabled={!canOpenQuests}
+          title={canOpenQuests ? 'Mở Nhiệm vụ' : getPermissionDeniedReason('quest.claim')}
           onClick={(e) => {
+            if (!canOpenQuests) {
+              pushToast(getPermissionDeniedReason('quest.claim'), 'info');
+              return;
+            }
             setActiveLivingTab('quests');
             setActiveModal('livingOffice');
             e.currentTarget.blur();

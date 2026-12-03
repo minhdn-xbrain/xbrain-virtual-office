@@ -2,6 +2,7 @@ import { Glasses, Headphones, UserRoundCog, X } from 'lucide-react';
 import { AVATAR_PRESETS, CLOTHING_COLORS } from '../../config/avatars';
 import { getWorkingStatusDefinition, WORKING_STATUSES } from '../../config/officeContent';
 import { getAchievementDefinition } from '../../engine/livingOfficeEngine';
+import { getRoleDisplayLabel } from '../../engine/auth/permissionPolicy';
 import { useEconomyStore } from '../../store/useEconomyStore';
 import { useGameStore } from '../../store/useGameStore';
 import { AvatarPreviewSvg } from '../AvatarPreviewSvg';
@@ -13,6 +14,7 @@ import { FOCUS_RING, getHudTheme } from '../hud/hudTheme';
  */
 export function ProfilePopover() {
   const nickname = useGameStore((s) => s.nickname);
+  const sessionUser = useGameStore((s) => s.sessionUser);
   const avatarPresetId = useGameStore((s) => s.avatarPresetId);
   const clothingColorId = useGameStore((s) => s.clothingColorId);
   const hasGlasses = useGameStore((s) => s.hasGlasses);
@@ -27,7 +29,7 @@ export function ProfilePopover() {
   const setClothingColorId = useGameStore((s) => s.setClothingColorId);
   const setHasGlasses = useGameStore((s) => s.setHasGlasses);
   const setHasHeadphones = useGameStore((s) => s.setHasHeadphones);
-  const returnToWelcome = useGameStore((s) => s.returnToWelcome);
+  const logout = useGameStore((s) => s.logout);
 
   const activeBadgeId = useEconomyStore((s) => s.profile.activeBadgeId);
   const activeBadge = getAchievementDefinition(activeBadgeId);
@@ -59,6 +61,9 @@ export function ProfilePopover() {
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className={`truncate text-sm font-bold ${theme.textPrimary}`}>{nickname}</span>
+              <span className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold text-[#8a482a] bg-[#f8e7dc]">
+                {getRoleDisplayLabel(sessionUser)}
+              </span>
               {activeBadge && (
                 <span
                   data-testid="profile-active-badge"
@@ -251,11 +256,11 @@ export function ProfilePopover() {
       <div className={`mt-3.5 border-t pt-2.5 ${theme.borderDivider}`}>
         <button
           type="button"
-          onClick={returnToWelcome}
+          onClick={() => { void logout(); }}
           className={`flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${FOCUS_RING} ${theme.subSurface}`}
         >
           <UserRoundCog className="h-3.5 w-3.5" />
-          <span>Về màn hình chào mừng</span>
+          <span>Đăng xuất / Đổi tài khoản</span>
         </button>
       </div>
     </div>

@@ -1,7 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type KeyboardEvent } from 'react';
 import { AVATAR_PRESETS, CLOTHING_COLORS } from '../config/avatars';
 import { useGameStore } from '../store/useGameStore';
 import { AvatarPreviewSvg } from './AvatarPreviewSvg';
+
+type LoginTab = 'guest' | 'employee';
 
 export function WelcomeScreen() {
   const nickname = useGameStore((s) => s.nickname);
@@ -10,97 +12,162 @@ export function WelcomeScreen() {
   const setNickname = useGameStore((s) => s.setNickname);
   const setAvatarPresetId = useGameStore((s) => s.setAvatarPresetId);
   const setClothingColorId = useGameStore((s) => s.setClothingColorId);
-  const enterOffice = useGameStore((s) => s.enterOffice);
+  const loginGuest = useGameStore((s) => s.loginGuest);
+  const loginEmployee = useGameStore((s) => s.loginEmployee);
 
+  const [activeTab, setActiveTab] = useState<LoginTab>('guest');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [showDevAccounts, setShowDevAccounts] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const showLocalDevHelper = import.meta.env?.DEV !== false;
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    const ok = enterOffice();
-    if (!ok) {
-      setErrorText('Vui lòng nhập tên hiển thị trước khi vào văn phòng.');
-    } else {
-      setErrorText(null);
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    setErrorText(null);
+    try {
+      const result = activeTab === 'guest'
+        ? await loginGuest(nickname)
+        : await loginEmployee(username, password);
+      if (result.ok === false) setErrorText(result.errorVi);
+    } catch {
+      setErrorText('Không thể đăng nhập lúc này. Vui lòng thử lại.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleFormKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
+    if (event.key === 'Enter') {
+      if (event.nativeEvent.isComposing) return;
+      event.stopPropagation();
     }
   };
 
   return (
     <main
       aria-label="Màn hình chào mừng Virtual Office"
-      className="fixed inset-0 z-20 flex items-center justify-center p-4 sm:justify-start sm:p-8 lg:p-12"
+      className="fixed inset-0 z-20 flex items-center justify-center overflow-y-auto p-4 sm:justify-start sm:p-8 lg:p-12"
       style={{
         background:
-          'linear-gradient(105deg, rgba(244, 241, 235, 0.94) 0%, rgba(244, 241, 235, 0.84) 44%, rgba(244, 241, 235, 0.14) 76%, rgba(244, 241, 235, 0) 100%)',
+          'linear-gradient(105deg, rgba(244, 241, 235, 0.96) 0%, rgba(244, 241, 235, 0.88) 48%, rgba(244, 241, 235, 0.16) 80%, rgba(244, 241, 235, 0) 100%)',
       }}
     >
-      <section className="w-full max-w-[440px] rounded-2xl border border-stone-300/90 bg-[#fbfaf7] p-6 shadow-xl sm:p-7">
-        {/* Custom Voxel Architectural Emblem & Brand Title */}
+      <section className="my-auto w-full max-w-[460px] rounded-2xl border border-[#D8BB8E]/80 bg-[#fbfaf7] p-5 shadow-xl sm:p-7">
         <div className="flex items-center gap-3.5">
-          <svg
-            width="44"
-            height="44"
-            viewBox="0 0 44 44"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            aria-hidden="true"
-            className="shrink-0"
-          >
-            <rect width="44" height="44" rx="10" fill="#223042" />
-            {/* Isometric Voxel Cube Office Mark */}
-            <polygon points="22,8 34,15 22,22 10,15" fill="#e5c79e" />
-            <polygon points="10,15 22,22 22,36 10,29" fill="#5e8cb8" />
-            <polygon points="34,15 22,22 22,36 34,29" fill="#3a648c" />
-            <polygon points="22,13 27,16 22,19 17,16" fill="#223042" />
+          <svg width="44" height="44" viewBox="0 0 44 44" fill="none" aria-hidden="true" className="shrink-0">
+            <rect width="44" height="44" rx="10" fill="#626568" />
+            <polygon points="22,8 34,15 22,22 10,15" fill="#D8BB8E" />
+            <polygon points="10,15 22,22 22,36 10,29" fill="#DF7138" />
+            <polygon points="34,15 22,22 22,36 34,29" fill="#8B9898" />
           </svg>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 leading-tight">
-              Virtual Office
-            </h1>
-            <p className="text-xs font-medium text-slate-500">
-              Văn phòng ảo Voxel 3D · Phiên bản trải nghiệm nội bộ
-            </p>
+            <h1 className="text-2xl font-bold leading-tight tracking-tight text-slate-900">XBrain Virtual Office</h1>
+            <p className="text-xs font-medium text-slate-500">Văn phòng ảo Voxel 3D · Interaction Framework V1</p>
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-5">
-          {/* Nickname Input */}
-          <div>
-            <label
-              htmlFor="nickname-input"
-              className="block text-sm font-semibold text-slate-800"
-            >
-              Tên hiển thị của bạn
-            </label>
-            <input
-              id="nickname-input"
-              name="nickname"
-              type="text"
-              autoFocus
-              maxLength={24}
-              value={nickname}
-              onChange={(e) => {
-                setNickname(e.target.value);
-                if (errorText) setErrorText(null);
-              }}
-              placeholder="Ví dụ: Minh Tuấn, Thảo Linh..."
-              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-            />
-            {errorText && (
-              <p role="alert" className="mt-1.5 text-xs font-medium text-red-600">
-                {errorText}
-              </p>
-            )}
-          </div>
+        <div className="mt-5 grid grid-cols-2 rounded-xl bg-[#eee9e1] p-1" role="tablist" aria-label="Chọn loại tài khoản">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'guest'}
+            onClick={() => { setActiveTab('guest'); setErrorText(null); }}
+            className={`min-h-10 rounded-lg px-3 py-2 text-sm font-bold transition-colors ${activeTab === 'guest' ? 'bg-white text-[#DF7138] shadow-sm' : 'text-[#626568] hover:text-slate-900'}`}
+          >
+            Khách (Guest)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'employee'}
+            onClick={() => { setActiveTab('employee'); setErrorText(null); }}
+            className={`min-h-10 rounded-lg px-3 py-2 text-sm font-bold transition-colors ${activeTab === 'employee' ? 'bg-white text-[#DF7138] shadow-sm' : 'text-[#626568] hover:text-slate-900'}`}
+          >
+            Nhân viên (Employee)
+          </button>
+        </div>
 
-          {/* 5 Preset Voxel Avatars */}
+        <form onSubmit={handleSubmit} onKeyDown={handleFormKeyDown} className="mt-4 space-y-4">
+          {activeTab === 'guest' ? (
+            <div>
+              <label htmlFor="guest-display-name" className="block text-sm font-semibold text-slate-800">Tên hiển thị</label>
+              <input
+                id="guest-display-name"
+                name="displayName"
+                type="text"
+                autoFocus
+                maxLength={24}
+                autoComplete="nickname"
+                value={nickname}
+                onChange={(event) => { setNickname(event.target.value); setErrorText(null); }}
+                placeholder="Ví dụ: Minh Tuấn, Thảo Linh..."
+                className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#DF7138] focus:outline-none focus:ring-2 focus:ring-[#DF7138]/20"
+              />
+              <p className="mt-2 rounded-lg border border-[#D8BB8E]/70 bg-[#f6f0e6] px-3 py-2 text-[11px] leading-relaxed text-[#626568]">
+                Khách có thể di chuyển, trò chuyện khu vực, xem văn phòng và chơi thử mini-game. Ví OC, Cửa hàng, My Desk, thú cưng, quà tặng và nhiệm vụ thưởng cần tài khoản Nhân viên.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div>
+                <label htmlFor="employee-username" className="block text-sm font-semibold text-slate-800">Tên đăng nhập</label>
+                <input
+                  id="employee-username"
+                  name="username"
+                  type="text"
+                  autoComplete="username"
+                  value={username}
+                  onChange={(event) => { setUsername(event.target.value); setErrorText(null); }}
+                  placeholder="Nhập username nhân viên"
+                  className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#DF7138] focus:outline-none focus:ring-2 focus:ring-[#DF7138]/20"
+                />
+              </div>
+              <div>
+                <label htmlFor="employee-password" className="block text-sm font-semibold text-slate-800">Mật khẩu</label>
+                <input
+                  id="employee-password"
+                  name="password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(event) => { setPassword(event.target.value); setErrorText(null); }}
+                  placeholder="Nhập mật khẩu"
+                  className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#DF7138] focus:outline-none focus:ring-2 focus:ring-[#DF7138]/20"
+                />
+              </div>
+              {showLocalDevHelper && (
+                <>
+                  <button
+                    type="button"
+                    aria-expanded={showDevAccounts}
+                    onClick={() => setShowDevAccounts((value) => !value)}
+                    className="text-xs font-semibold text-[#a94f25] underline decoration-dotted underline-offset-4"
+                  >
+                    {showDevAccounts ? 'Ẩn tài khoản thử nghiệm' : 'Hiện tài khoản thử nghiệm local'}
+                  </button>
+                      {showDevAccounts && (
+                    <div className="rounded-lg border border-slate-200 bg-white p-3 text-[11px] text-slate-600">
+                      <p className="mb-2 font-semibold text-slate-800">Tài khoản local-dev (chỉ dùng trong môi trường phát triển)</p>
+                      <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
+                        <span>Nhân viên 01</span><code>minh / minh123</code>
+                        <span>Nhân viên 02</span><code>linh / linh123</code>
+                        <span>Admin</span><code>admin / admin123</code>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
           <div>
             <div className="flex items-baseline justify-between">
-              <span className="text-sm font-semibold text-slate-800">
-                Chọn nhân vật
-              </span>
-              <span className="text-xs text-slate-500">
-                {AVATAR_PRESETS.find((p) => p.id === avatarPresetId)?.roleVi}
-              </span>
+              <span className="text-sm font-semibold text-slate-800">Chọn nhân vật</span>
+              <span className="text-xs text-slate-500">{AVATAR_PRESETS.find((preset) => preset.id === avatarPresetId)?.roleVi}</span>
             </div>
             <div className="mt-2 grid grid-cols-5 gap-2">
               {AVATAR_PRESETS.map((preset) => {
@@ -112,35 +179,20 @@ export function WelcomeScreen() {
                     aria-label={`Chọn ${preset.nameVi} - ${preset.roleVi}`}
                     aria-pressed={selected}
                     onClick={() => setAvatarPresetId(preset.id)}
-                    className={`flex flex-col items-center rounded-xl border p-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                      selected
-                        ? 'border-blue-600 bg-blue-50/90'
-                        : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
-                    }`}
+                    className={`flex flex-col items-center rounded-xl border p-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DF7138] ${selected ? 'border-[#DF7138] bg-[#fff2eb]' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'}`}
                   >
-                    <AvatarPreviewSvg
-                      presetId={preset.id}
-                      clothingColorId={selected ? clothingColorId : preset.defaultShirtId}
-                      size={46}
-                    />
-                    <span className="mt-1 text-[11px] font-medium text-slate-700 whitespace-nowrap">
-                      {preset.nameVi.replace('Nhân viên ', 'Mẫu ')}
-                    </span>
+                    <AvatarPreviewSvg presetId={preset.id} clothingColorId={selected ? clothingColorId : preset.defaultShirtId} size={42} />
+                    <span className="mt-1 whitespace-nowrap text-[10px] font-medium text-slate-700">{preset.nameVi.replace('Nhân viên ', 'Mẫu ')}</span>
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Business Casual Clothing Color Selector */}
           <div>
             <div className="flex items-baseline justify-between">
-              <span className="text-sm font-semibold text-slate-800">
-                Màu trang phục
-              </span>
-              <span className="text-xs text-slate-500">
-                {CLOTHING_COLORS.find((c) => c.id === clothingColorId)?.nameVi}
-              </span>
+              <span className="text-sm font-semibold text-slate-800">Màu trang phục</span>
+              <span className="text-xs text-slate-500">{CLOTHING_COLORS.find((color) => color.id === clothingColorId)?.nameVi}</span>
             </div>
             <div className="mt-2 flex items-center gap-2.5">
               {CLOTHING_COLORS.map((color) => {
@@ -152,36 +204,29 @@ export function WelcomeScreen() {
                     aria-label={`Chọn màu áo ${color.nameVi}`}
                     aria-pressed={selected}
                     onClick={() => setClothingColorId(color.id)}
-                    className={`flex h-9 w-9 items-center justify-center rounded-lg border-2 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                      selected
-                        ? 'scale-105 border-slate-900'
-                        : 'border-transparent hover:scale-105'
-                    }`}
+                    className={`flex h-9 w-9 items-center justify-center rounded-lg border-2 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DF7138] ${selected ? 'scale-105 border-slate-900' : 'border-transparent hover:scale-105'}`}
                     style={{ backgroundColor: color.primary }}
                   >
-                    {selected && (
-                      <span className="h-2.5 w-2.5 rounded-sm bg-white" aria-hidden="true" />
-                    )}
+                    {selected && <span className="h-2.5 w-2.5 rounded-sm bg-white" aria-hidden="true" />}
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Primary Enter CTA */}
+          {errorText && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{errorText}</p>}
+
           <button
             type="submit"
             data-start="true"
-            className="w-full rounded-xl bg-[#223042] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#192433] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+            disabled={isSubmitting}
+            className="w-full rounded-xl bg-[#DF7138] px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-[#c65f2d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DF7138] focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-70"
           >
-            Vào Văn Phòng
+            {isSubmitting ? 'Đang đăng nhập...' : activeTab === 'guest' ? 'Vào văn phòng với tư cách Khách' : 'Đăng nhập Nhân viên'}
           </button>
         </form>
 
-        {/* Quiet Single-Line Control Hint */}
-        <p className="mt-4 text-center text-[11px] text-slate-500 whitespace-nowrap">
-          WASD Di chuyển · E Ngồi/Đứng · Enter Chat · 1–4 Biểu cảm
-        </p>
+        <p className="mt-4 text-center text-[11px] text-slate-500">WASD Di chuyển · E Ngồi/Tương tác · Enter Chat · 1–4 Biểu cảm</p>
       </section>
     </main>
   );

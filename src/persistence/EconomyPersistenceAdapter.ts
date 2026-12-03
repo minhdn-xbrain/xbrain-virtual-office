@@ -17,6 +17,7 @@ export interface EconomyPersistenceAdapter {
 
   loadPlayerProfile(playerId: string): Promise<PlayerProfileState>;
   loadOfficeWorldState(): Promise<OfficeWorldState>;
+  saveOfficeWorldState(world: OfficeWorldState): Promise<void>;
   submitCommand<P = unknown>(command: EconomyCommandEnvelope<EconomyCommandEnvelope['type'], P>): Promise<EconomyCommandResult>;
 
   loadGraphicsQuality(): GraphicsQuality;

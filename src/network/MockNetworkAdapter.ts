@@ -330,7 +330,11 @@ function createInitialNpcAgents(): InternalNpcAgent[] {
  */
 export class MockNetworkAdapter implements NetworkAdapter {
   public readonly mode = 'local-mock' as const;
-  public readonly localPlayerId = 'local-player';
+  private currentLocalPlayerId = 'unbound-local-player';
+
+  public get localPlayerId(): string {
+    return this.currentLocalPlayerId;
+  }
   public readonly supportsDemoNPCs: boolean;
 
   private events: NetworkEvents = {};
@@ -346,6 +350,7 @@ export class MockNetworkAdapter implements NetworkAdapter {
   }
 
   async connect(payload: NetworkJoinPayload, events?: NetworkEvents): Promise<void> {
+    this.currentLocalPlayerId = payload.playerId;
     this.events = events ?? {};
     this.occupiedChairs = {};
     this.activeChannel = getChannelForZone(
@@ -393,6 +398,7 @@ export class MockNetworkAdapter implements NetworkAdapter {
 
   disconnect(): void {
     this.localPlayer = null;
+    this.currentLocalPlayerId = 'unbound-local-player';
     this.occupiedChairs = {};
     this.npcAgents = [];
     this.activeChannel = 'proximity';

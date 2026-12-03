@@ -1,4 +1,6 @@
 import type { MiniGameId } from '../../types/v2';
+import { getPermissionDeniedReason, getWorldActionPermission, permissionEvaluator } from '../auth/permissionPolicy';
+import type { OwnershipContext } from '../auth/authTypes';
 import type { InteractionRegistry } from './InteractionRegistry';
 
 /**
@@ -19,6 +21,7 @@ export interface InteractionDomainServices {
   openArcadeGame: (gameId: MiniGameId) => void;
   collectHiddenObject: (hiddenObjectId: string) => void;
   openDeskEditor: (deskId?: string) => void;
+  inspectDesk: (deskId: string) => void;
   selectCharacter: (npcId: string) => void;
   approachCharacter: (npcId: string) => boolean;
   interactWithPet: (petId: string, petNameVi: string) => void;
@@ -31,91 +34,119 @@ export function registerDefaultActionHandlers(
   registry: InteractionRegistry,
   services: InteractionDomainServices,
 ): void {
-  registry.registerActionHandler('StandFromChair', () => {
+  const register = (
+    actionId: Parameters<InteractionRegistry['registerActionHandler']>[0],
+    handler: Parameters<InteractionRegistry['registerActionHandler']>[1],
+  ) => {
+    registry.registerActionHandler(actionId, (resolution, snapshot) => {
+      const ownership: OwnershipContext | undefined = resolution.targetType === 'desk'
+        ? {
+            resourceType: 'desk',
+            ownerId: snapshot.deskLayouts[resolution.targetId]?.ownerId ?? null,
+          }
+        : undefined;
+      if (!permissionEvaluator.canPerformWorldAction(snapshot.sessionUser, resolution.actionId, ownership)) {
+        const permission = getWorldActionPermission(resolution.actionId, ownership);
+        return {
+          ok: false,
+          reasonVi: permission
+            ? getPermissionDeniedReason(permission)
+            : 'Bạn chưa được cấp quyền thực hiện hành động này.',
+        };
+      }
+      return handler(resolution, snapshot);
+    });
+  };
+  register('StandFromChair', () => {
     const ok = services.standFromChair();
     return ok ? { ok: true } : { ok: false, reasonVi: 'Không thể đứng dậy lúc này' };
   });
 
-  registry.registerActionHandler('SitOnChair', (res) => {
+  register('SitOnChair', (res) => {
     const chairId = res.metadata?.chairId ?? res.targetId;
     const ok = services.sitOnChair(chairId);
     return ok ? { ok: true } : { ok: false, reasonVi: 'Ghế đã có người' };
   });
 
-  registry.registerActionHandler('PlaceLaptop', (res) => {
+  register('PlaceLaptop', (res) => {
     const ok = services.placeHeldItemInSlot(res.metadata?.slotId ?? res.targetId);
     return ok ? { ok: true } : { ok: false, reasonVi: 'Không có ô trống tương thích' };
   });
 
-  registry.registerActionHandler('PlaceCoffee', (res) => {
+  register('PlaceCoffee', (res) => {
     const ok = services.placeHeldItemInSlot(res.metadata?.slotId ?? res.targetId);
     return ok ? { ok: true } : { ok: false, reasonVi: 'Không có ô trống tương thích' };
   });
 
-  registry.registerActionHandler('PickUpLaptop', (res) => {
+  register('PickUpLaptop', (res) => {
     const ok = services.pickUpFromSlot(res.metadata?.slotId ?? res.targetId);
     return ok ? { ok: true } : { ok: false, reasonVi: 'Bạn đang cầm vật phẩm khác' };
   });
 
-  registry.registerActionHandler('PickUpCoffee', (res) => {
+  register('PickUpCoffee', (res) => {
     const ok = services.pickUpFromSlot(res.metadata?.slotId ?? res.targetId);
     return ok ? { ok: true } : { ok: false, reasonVi: 'Bạn đang cầm vật phẩm khác' };
   });
 
-  registry.registerActionHandler('UseCoffeeMachine', () => {
+  register('UseCoffeeMachine', () => {
     const ok = services.useCoffeeMachine();
     return ok ? { ok: true } : { ok: false, reasonVi: 'Bạn đang cầm vật phẩm khác' };
   });
 
-  registry.registerActionHandler('ToggleDeskLamp', (res) => {
+  register('ToggleDeskLamp', (res) => {
     services.toggleDeskLamp(res.metadata?.lampId ?? res.targetId);
     return { ok: true };
   });
 
-  registry.registerActionHandler('OpenAnnouncementBoard', () => {
+  register('OpenAnnouncementBoard', () => {
     services.openAnnouncements();
     return { ok: true };
   });
 
-  registry.registerActionHandler('OpenMeetingProjector', () => {
+  register('OpenMeetingProjector', () => {
     services.openMeetingProjector();
     return { ok: true };
   });
 
-  registry.registerActionHandler('OpenGomokuGame', () => {
+  register('OpenGomokuGame', () => {
     services.openGomoku();
     return { ok: true };
   });
 
-  registry.registerActionHandler('OpenArcadeStation', (res) => {
+  register('OpenArcadeStation', (res) => {
     const gameId = res.metadata?.gameId ?? 'snake';
     services.openArcadeGame(gameId);
     return { ok: true };
   });
 
-  registry.registerActionHandler('CollectHiddenObject', (res) => {
+  register('CollectHiddenObject', (res) => {
     services.collectHiddenObject(res.targetId);
     return { ok: true };
   });
 
-  registry.registerActionHandler('OpenDeskEditor', (res) => {
+  register('OpenDeskEditor', (res) => {
     services.openDeskEditor(res.metadata?.deskId ?? res.targetId);
     return { ok: true };
   });
 
-  registry.registerActionHandler('SelectCharacter', (res) => {
+  register('InspectDesk', (res) => {
+    services.inspectDesk(res.metadata?.deskId ?? res.targetId);
+    return { ok: true };
+  });
+
+  register('SelectCharacter', (res) => {
     const npcId = res.metadata?.npcId ?? res.targetId.replace(/^npc:/, '');
     services.selectCharacter(npcId);
     return { ok: true };
   });
 
-  registry.registerActionHandler('ApproachCharacter', (res) => {
+  register('ApproachCharacter', (res) => {
     const npcId = res.metadata?.npcId ?? res.targetId.replace(/^npc:/, '');
     const ok = services.approachCharacter(npcId);
     return ok ? { ok: true } : { ok: false, reasonVi: 'Không thể tới gần đồng nghiệp này' };
   });
 
-  registry.registerActionHandler('PetInteract', (res) => {
+  register('PetInteract', (res) => {
     const petId = res.metadata?.petId ?? res.targetId.replace(/^pet:/, '');
     services.interactWithPet(petId, res.targetLabelVi);
     return { ok: true };

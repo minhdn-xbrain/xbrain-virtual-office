@@ -6,6 +6,7 @@ import type {
   ZoneId,
 } from '../../types/game';
 import type { DeskLayout, MiniGameId } from '../../types/v2';
+import type { SessionUser } from '../auth/authTypes';
 
 export type InteractionTargetType =
   | 'chair'
@@ -35,6 +36,7 @@ export type InteractionActionId =
   | 'OpenArcadeStation'
   | 'CollectHiddenObject'
   | 'OpenDeskEditor'
+  | 'InspectDesk'
   | 'SitOnChair'
   | 'SelectCharacter'
   | 'ApproachCharacter'
@@ -71,6 +73,7 @@ export interface InteractionTarget {
 
 export interface InteractionWorldSnapshot {
   playerId: string;
+  sessionUser: SessionUser | null;
   playerX: number;
   playerZ: number;
   sittingChairId: string | null;

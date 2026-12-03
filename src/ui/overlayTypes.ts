@@ -22,6 +22,7 @@ export type OverlayId =
   | 'modal:gameCenter'
   | 'modal:deskEditor'
   | 'modal:livingOffice'
+  | 'modal:adminConsole'
   | 'modal:controlsHelp'
   | 'chat'
   | 'popover:profile'

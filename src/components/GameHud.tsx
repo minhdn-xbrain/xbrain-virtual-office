@@ -5,8 +5,10 @@ import {
   RotateCcw,
   RotateCw,
   Settings,
+  ShieldCheck,
 } from 'lucide-react';
 import { getWorkingStatusDefinition } from '../config/officeContent';
+import { hasPermission } from '../engine/auth/permissionPolicy';
 import { CAMERA_MODE_LABELS_VI } from '../engine/cameraMath';
 import { getSeasonalEventDefinition } from '../engine/livingOfficeEngine';
 import { nudgeCameraYaw } from '../scene/IsometricCameraRig';
@@ -43,6 +45,7 @@ const HUD_CAMERA_ROTATE_STEP = Math.PI / 6; // 30 degrees per click
  */
 export function GameHud() {
   const nickname = useGameStore((s) => s.nickname);
+  const sessionUser = useGameStore((s) => s.sessionUser);
   const avatarPresetId = useGameStore((s) => s.avatarPresetId);
   const clothingColorId = useGameStore((s) => s.clothingColorId);
   const hasGlasses = useGameStore((s) => s.hasGlasses);
@@ -138,7 +141,7 @@ export function GameHud() {
           {/* ZONE 2 — TOP RIGHT: OC Balance + Camera Controls + Settings + Profile */}
           <div className="pointer-events-auto relative flex min-w-0 shrink-0 items-center justify-end gap-1.5 sm:gap-2">
             {/* OC Balance Pill */}
-            <button
+            {hasPermission(sessionUser, 'economy.earn') && <button
               type="button"
               data-testid="hud-coin-pill"
               title="Ví Office Coins (OC) — Xem lịch sử giao dịch"
@@ -155,7 +158,7 @@ export function GameHud() {
             >
               <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-[#DF7138]" />
               <span className="font-mono-num">{walletBalance.toLocaleString('vi-VN')} OC</span>
-            </button>
+            </button>}
 
             {/* Camera Control Cluster: Rotate Left | Mode [V] | Rotate Right */}
             <div
@@ -233,6 +236,22 @@ export function GameHud() {
             >
               <Settings className="h-4 w-4" />
             </button>
+
+            {hasPermission(sessionUser, 'admin.console.access') && (
+              <button
+                type="button"
+                data-testid="hud-open-admin-console-btn"
+                title="Mở Bảng điều khiển Quản trị"
+                onClick={(event) => {
+                  setActiveModal('adminConsole');
+                  event.currentTarget.blur();
+                }}
+                className={`flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors ${FOCUS_RING} ${theme.panel} ${theme.buttonIdle}`}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Quản trị</span>
+              </button>
+            )}
 
             {/* Clickable Player Profile Trigger */}
             <button

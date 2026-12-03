@@ -20,6 +20,16 @@ function makeBaseSnapshot(
 ): InteractionWorldSnapshot {
   return {
     playerId: 'local-player',
+    sessionUser: {
+      id: 'local-player',
+      username: 'test-employee',
+      displayName: 'Test Employee',
+      accountType: 'employee',
+      roles: ['employee'],
+      avatarPresetId: 'minh',
+      clothingColorId: 'sky',
+      createdAt: 0,
+    },
     playerX: 0,
     playerZ: 0,
     sittingChairId: null,

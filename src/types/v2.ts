@@ -299,12 +299,29 @@ export interface PlayerProfileState {
   processedIdempotencyKeys: string[];
 }
 
+export interface OfficeAuditLogEntry {
+  id: string;
+  timestamp: number;
+  actorId: string;
+  action: string;
+  detail: string;
+}
+
+export interface DeskOwnerRecord {
+  ownerId: string;
+  ownerName: string;
+}
+
 export interface OfficeWorldState {
   version: number;
   deskLayouts: Record<string, DeskLayout>;
+  deskOwners: Record<string, DeskOwnerRecord>;
   leaderboards: Record<MiniGameId, LeaderboardEntry[]>;
   activeSeasonalEvent: SeasonalEventId;
   communityGoal: CommunityGoalState;
+  guestAccessEnabled: boolean;
+  announcementMessage: string;
+  auditLogs: OfficeAuditLogEntry[];
 }
 
 export type EconomyCommandType =

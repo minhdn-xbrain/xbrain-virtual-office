@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { MessageSquare, Send } from 'lucide-react';
 import { getChannelLabelVi } from '../../engine/chatFilter';
+import { canAccessChatChannel } from '../../engine/auth/permissionPolicy';
 import { useGameStore } from '../../store/useGameStore';
 import { EmotePicker } from './EmotePicker';
 import { FOCUS_RING, getHudTheme } from './hudTheme';
@@ -11,6 +12,7 @@ import { FOCUS_RING, getHudTheme } from './hudTheme';
  */
 export function OfficeChatPanel() {
   const lightingMode = useGameStore((s) => s.lightingMode);
+  const sessionUser = useGameStore((s) => s.sessionUser);
   const chatOpen = useGameStore((s) => s.chatOpen);
   const activeChatChannel = useGameStore((s) => s.activeChatChannel);
   const chatMessages = useGameStore((s) => s.chatMessages);
@@ -45,6 +47,7 @@ export function OfficeChatPanel() {
   };
 
   const isMeetingChannel = activeChatChannel === 'meeting:A03';
+  const canJoinMeeting = canAccessChatChannel(sessionUser, 'meeting:A03');
 
   return (
     <section
@@ -53,6 +56,11 @@ export function OfficeChatPanel() {
       data-testid="office-chat-panel"
       className={`pointer-events-auto w-full max-w-[284px] rounded-xl border xl:max-w-[332px] ${theme.panel}`}
     >
+      {!canJoinMeeting && (
+        <p className={`px-2.5 pt-2 text-[10px] leading-relaxed ${theme.textMuted}`}>
+          Kênh họp A03 dành cho Nhân viên; Khách vẫn có thể trò chuyện khu vực trong phạm vi gần.
+        </p>
+      )}
       {/* Header: Title + Active Channel Indicator + Compact EmotePicker */}
       <div className={`flex items-center justify-between gap-2 border-b px-2.5 py-2 ${theme.borderDivider}`}>
         <div className="flex min-w-0 items-center gap-1.5">

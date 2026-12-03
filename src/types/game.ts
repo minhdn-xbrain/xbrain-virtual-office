@@ -299,6 +299,7 @@ export type ActiveModalType =
   | 'gameCenter'
   | 'deskEditor'
   | 'livingOffice'
+  | 'adminConsole'
   | null;
 
 export type InteractionActionType =
@@ -315,7 +316,8 @@ export type InteractionActionType =
   | 'OpenGomokuGame'
   | 'OpenArcadeStation'
   | 'CollectHiddenObject'
-  | 'OpenDeskEditor';
+  | 'OpenDeskEditor'
+  | 'InspectDesk';
 
 export interface ContextualInteractionTarget {
   type: InteractionActionType;

@@ -15,6 +15,7 @@ import type {
 } from '../types/v2';
 
 export interface NetworkJoinPayload {
+  playerId: string;
   nickname: string;
   avatarPresetId: string;
   clothingColorId: string;

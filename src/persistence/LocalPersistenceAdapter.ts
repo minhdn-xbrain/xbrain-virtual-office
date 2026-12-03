@@ -6,10 +6,8 @@ import {
   updateDeskSlotsInWorld,
 } from '../engine/deskSystem';
 import {
-  INITIAL_WALLET_COINS,
   applyPurchaseToProfile,
   consumeInventoryItem,
-  createSeededNpcLeaderboards,
   evaluateGameReward,
   getInventoryQuantity,
   getLocalDateKey,
@@ -24,8 +22,6 @@ import { DEFAULT_GRAPHICS_QUALITY, isValidGraphicsQuality } from '../engine/grap
 import {
   ACHIEVEMENT_DEFINITIONS,
   DAILY_QUEST_DEFINITIONS,
-  createInitialCommunityGoal,
-  createInitialDailyQuests,
   evaluateUnlockedAchievements,
   getDailyHiddenObjects,
   incrementDailyQuestProgress,
@@ -45,8 +41,15 @@ import type {
   SeasonalEventId,
 } from '../types/v2';
 import type { EconomyPersistenceAdapter } from './EconomyPersistenceAdapter';
+import {
+  PERSISTENCE_SCHEMA_VERSION,
+  createDefaultOfficeWorldState,
+  createDefaultPlayerProfile,
+  createEphemeralGuestProfile,
+} from './persistenceDefaults';
+export { createDefaultOfficeWorldState, createDefaultPlayerProfile, createEphemeralGuestProfile } from './persistenceDefaults';
 
-const STORAGE_VERSION = 2;
+const STORAGE_VERSION = PERSISTENCE_SCHEMA_VERSION;
 const PROFILE_STORAGE_PREFIX = `virtual_office_v2_profile_v${STORAGE_VERSION}_`;
 const WORLD_STORAGE_KEY = `virtual_office_v2_world_v${STORAGE_VERSION}`;
 const GRAPHICS_STORAGE_KEY = `virtual_office_v2_graphics_v${STORAGE_VERSION}`;
@@ -69,70 +72,28 @@ function getSafeStorage(
   }
 }
 
-export function createDefaultPlayerProfile(
-  playerId: string,
-  nowMs = Date.now(),
-): PlayerProfileState {
-  const todayKey = getLocalDateKey(nowMs);
+function createAuditEntry(
+  actorId: string,
+  action: string,
+  detail: string,
+  timestamp = Date.now(),
+) {
   return {
-    version: STORAGE_VERSION,
-    playerId,
-    walletBalance: INITIAL_WALLET_COINS,
-    transactions: [
-      {
-        id: `tx-init-${nowMs}`,
-        idempotencyKey: `init-${playerId}`,
-        type: 'earn',
-        amount: INITIAL_WALLET_COINS,
-        source: 'initial_grant',
-        labelVi: 'Quỹ khởi đầu nhân viên mới',
-        createdAt: nowMs,
-      },
-    ],
-    inventory: [
-      // Gift starter so players can test Desk Editor / Gifts immediately or buy more with 500 OC
-      { itemId: 'decor-cactus-mini', quantity: 1, acquiredAt: nowMs },
-      { itemId: 'gift-iced-milk-coffee', quantity: 1, acquiredAt: nowMs },
-    ],
-    equippedPet: null,
-    activeBadgeId: 'ach_newcomer',
-    claimedDeskId: null,
-    dailyCaps: {
-      dateKey: todayKey,
-      gameCoinsEarned: 0,
-      lastRewardAtByGame: {},
-    },
-    questsDateKey: todayKey,
-    quests: createInitialDailyQuests(),
-    collectedHiddenIdsDateKey: todayKey,
-    collectedHiddenIds: [],
-    unlockedAchievements: ['ach_newcomer'],
-    claimedAchievements: [],
-    stats: {
-      gamesPlayed: 0,
-      gamesWon: 0,
-      itemsPurchased: 0,
-      decorPlacedCount: 0,
-      hiddenObjectsFound: 0,
-      giftsSent: 0,
-      wavesSent: 0,
-      overtimeMinutes: 0,
-    },
-    processedIdempotencyKeys: [],
+    id: `audit-${timestamp}-${Math.random().toString(36).slice(2, 8)}`,
+    timestamp,
+    actorId,
+    action,
+    detail,
   };
 }
 
-export function createDefaultOfficeWorldState(
-  supportsDemoNPCs: boolean,
-  nowMs = Date.now(),
-): OfficeWorldState {
-  return {
-    version: STORAGE_VERSION,
-    deskLayouts: {},
-    leaderboards: createSeededNpcLeaderboards(supportsDemoNPCs, nowMs),
-    activeSeasonalEvent: 'normal',
-    communityGoal: createInitialCommunityGoal(supportsDemoNPCs, nowMs),
-  };
+function buildDeskOwnerRegistry(deskLayouts: OfficeWorldState['deskLayouts']): OfficeWorldState['deskOwners'] {
+  return Object.fromEntries(
+    Object.entries(deskLayouts).map(([deskId, layout]) => [
+      deskId,
+      { ownerId: layout.ownerId, ownerName: layout.ownerName },
+    ]),
+  );
 }
 
 export class LocalPersistenceAdapter implements EconomyPersistenceAdapter {
@@ -169,6 +130,9 @@ export class LocalPersistenceAdapter implements EconomyPersistenceAdapter {
   }
 
   async loadPlayerProfile(playerId: string): Promise<PlayerProfileState> {
+    if (playerId.startsWith('guest:')) {
+      return createEphemeralGuestProfile(playerId);
+    }
     const key = `${PROFILE_STORAGE_PREFIX}${playerId}`;
     const raw = this.readRaw(key);
     const now = Date.now();
@@ -234,6 +198,10 @@ export class LocalPersistenceAdapter implements EconomyPersistenceAdapter {
         ...base,
         ...parsed,
         deskLayouts: parsed.deskLayouts ?? {},
+        deskOwners: parsed.deskOwners ?? buildDeskOwnerRegistry(parsed.deskLayouts ?? {}),
+        guestAccessEnabled: parsed.guestAccessEnabled ?? base.guestAccessEnabled,
+        announcementMessage: parsed.announcementMessage ?? base.announcementMessage,
+        auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
         leaderboards: {
           ...base.leaderboards,
           ...(parsed.leaderboards ?? {}),
@@ -250,6 +218,15 @@ export class LocalPersistenceAdapter implements EconomyPersistenceAdapter {
     }
   }
 
+  async saveOfficeWorldState(world: OfficeWorldState): Promise<void> {
+    const normalized: OfficeWorldState = {
+      ...world,
+      deskOwners: buildDeskOwnerRegistry(world.deskLayouts),
+      auditLogs: world.auditLogs.slice(-250),
+    };
+    this.writeRaw(WORLD_STORAGE_KEY, JSON.stringify(normalized));
+  }
+
   loadGraphicsQuality(): GraphicsQuality {
     const raw = this.readRaw(GRAPHICS_STORAGE_KEY);
     return isValidGraphicsQuality(raw) ? raw : DEFAULT_GRAPHICS_QUALITY;
@@ -264,14 +241,31 @@ export class LocalPersistenceAdapter implements EconomyPersistenceAdapter {
       ...profile,
       unlockedAchievements: evaluateUnlockedAchievements(profile),
     };
-    this.writeRaw(`${PROFILE_STORAGE_PREFIX}${finalized.playerId}`, JSON.stringify(finalized));
-    this.writeRaw(WORLD_STORAGE_KEY, JSON.stringify(world));
+    if (!finalized.playerId.startsWith('guest:')) {
+      this.writeRaw(`${PROFILE_STORAGE_PREFIX}${finalized.playerId}`, JSON.stringify(finalized));
+    }
+    const normalizedWorld: OfficeWorldState = {
+      ...world,
+      deskOwners: buildDeskOwnerRegistry(world.deskLayouts),
+      auditLogs: world.auditLogs.slice(-250),
+    };
+    this.writeRaw(WORLD_STORAGE_KEY, JSON.stringify(normalizedWorld));
   }
 
   async submitCommand<P = unknown>(
     command: EconomyCommandEnvelope<EconomyCommandEnvelope['type'], P>,
   ): Promise<EconomyCommandResult> {
     const now = command.clientTimestamp || Date.now();
+    if (command.playerId.startsWith('guest:')) {
+      const profile = createEphemeralGuestProfile(command.playerId, now);
+      const world = await this.loadOfficeWorldState();
+      return {
+        ok: false,
+        errorVi: 'Chế độ Khách không lưu ví, kho đồ, bàn làm việc hoặc phần thưởng OC.',
+        profile,
+        world,
+      };
+    }
     let profile = normalizeDailyQuestsAndHidden(
       await this.loadPlayerProfile(command.playerId),
       now,
@@ -388,7 +382,15 @@ export class LocalPersistenceAdapter implements EconomyPersistenceAdapter {
         if (!claim.ok || !claim.claimedDeskId) {
           return { ok: false, errorVi: claim.errorVi, profile, world };
         }
-        world = { ...world, deskLayouts: claim.deskLayouts };
+        world = {
+          ...world,
+          deskLayouts: claim.deskLayouts,
+          deskOwners: buildDeskOwnerRegistry(claim.deskLayouts),
+          auditLogs: [
+            ...world.auditLogs,
+            createAuditEntry(command.playerId, 'desk.claim', `Nhận bàn ${deskId} (${playerName})`, now),
+          ].slice(-250),
+        };
         profile = {
           ...profile,
           claimedDeskId: claim.claimedDeskId,
@@ -406,7 +408,11 @@ export class LocalPersistenceAdapter implements EconomyPersistenceAdapter {
       case 'RELEASE_DESK': {
         const { deskId } = (command.payload ?? {}) as { deskId?: string | null };
         const rel = releaseDeskInWorld(world.deskLayouts, command.playerId, deskId);
-        world = { ...world, deskLayouts: rel.deskLayouts };
+        world = {
+          ...world,
+          deskLayouts: rel.deskLayouts,
+          deskOwners: buildDeskOwnerRegistry(rel.deskLayouts),
+        };
         profile = {
           ...profile,
           claimedDeskId: null,

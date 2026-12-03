@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { audioManager } from '../engine/audioManager';
+import { getPermissionDeniedReason, hasPermission } from '../engine/auth/permissionPolicy';
 import { isEditableEventTarget } from '../engine/input/InputContextManager';
 import { inputManager } from '../engine/input/InputManager';
 import { movementCoordinator } from '../engine/movement/MovementCoordinator';
@@ -18,6 +19,7 @@ const MODAL_TO_OVERLAY_ID: Record<Exclude<ActiveModalType, null>, OverlayId> = {
   gameCenter: 'modal:gameCenter',
   deskEditor: 'modal:deskEditor',
   livingOffice: 'modal:livingOffice',
+  adminConsole: 'modal:adminConsole',
 };
 
 const EMOTE_COMMANDS: ReadonlyArray<{ command: 'emote-1' | 'emote-2' | 'emote-3' | 'emote-4'; emote: EmoteType }> = [
@@ -338,10 +340,15 @@ export function UiInputBridge() {
       }),
     );
 
-    // I opens Inventory tab directly inside ShopInventoryModal
+    // I opens Inventory for employees; Guests receive a polite capability notice.
     unsubs.push(
       inputManager.onCommand('open-inventory', () => {
         inputManager.clearHeldKeys();
+        const user = useGameStore.getState().sessionUser;
+        if (!hasPermission(user, 'inventory.manage')) {
+          useEconomyStore.getState().pushToast(getPermissionDeniedReason('inventory.manage'), 'info');
+          return true;
+        }
         useEconomyStore.getState().setActiveShopTab('inventory');
         useGameStore.getState().setActiveModal('shop');
         return true;

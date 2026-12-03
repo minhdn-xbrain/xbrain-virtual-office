@@ -8,6 +8,7 @@ import {
 } from '../../engine/economyEngine';
 import { useEconomyStore } from '../../store/useEconomyStore';
 import { useGameStore } from '../../store/useGameStore';
+import { hasPermission } from '../../engine/auth/permissionPolicy';
 import type { DailyCapsState, GameResultProof, MiniGameId } from '../../types/v2';
 import { FOCUS_RING } from '../hud/hudTheme';
 import { GomokuPanel } from './GomokuPanel';
@@ -57,6 +58,8 @@ function GameCooldownBadge({
 export const GameCenterModal: React.FC = () => {
   const closeActiveModal = useGameStore((s) => s.closeActiveModal);
   const nickname = useGameStore((s) => s.nickname);
+  const sessionUser = useGameStore((s) => s.sessionUser);
+  const canEarnOc = hasPermission(sessionUser, 'economy.earn');
 
   const walletBalance = useEconomyStore((s) => s.profile.walletBalance);
   const dailyCaps = useEconomyStore((s) => s.profile.dailyCaps);
@@ -112,15 +115,17 @@ export const GameCenterModal: React.FC = () => {
                 Trung tâm Game A06 Arcade
               </h2>
               <p className="text-xs text-slate-600">
-                Giải trí giờ nghỉ &amp; nhận thưởng Office Coins (OC) mỗi ngày
+                {canEarnOc ? 'Giải trí giờ nghỉ & nhận thưởng Office Coins (OC) mỗi ngày' : 'Chế độ Khách: chơi thử không lưu điểm OC'}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="font-mono-num rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-900">
-              {walletBalance.toLocaleString('vi-VN')} OC
-            </div>
+            {canEarnOc && (
+              <div className="font-mono-num rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-900">
+                {walletBalance.toLocaleString('vi-VN')} OC
+              </div>
+            )}
             <button
               type="button"
               data-testid="close-gamecenter-btn"
@@ -135,6 +140,7 @@ export const GameCenterModal: React.FC = () => {
         </div>
 
         {/* Daily Cap Bar & Isolated Cooldown Badge */}
+        {canEarnOc ? (
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-2 text-xs">
           <div className="flex flex-1 items-center gap-2.5">
             <span className="font-semibold text-slate-800 whitespace-nowrap" data-testid="daily-cap-label">
@@ -157,6 +163,11 @@ export const GameCenterModal: React.FC = () => {
           </div>
           <GameCooldownBadge dailyCaps={dailyCaps} activeGameTab={activeGameTab} />
         </div>
+        ) : (
+          <div className="border-b border-slate-200 bg-[#fff8ee] px-5 py-2 text-xs text-[#8a482a]">
+            Bạn có thể chơi toàn bộ mini-game ở chế độ luyện tập; kết quả và OC không được lưu vào tài khoản.
+          </div>
+        )}
 
         {/* Tabs */}
         <div

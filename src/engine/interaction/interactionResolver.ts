@@ -1,4 +1,6 @@
 import { canPlaceItemInSlot } from '../interaction';
+import { getPermissionDeniedReason, getWorldActionPermission, permissionEvaluator } from '../auth/permissionPolicy';
+import type { OwnershipContext } from '../auth/authTypes';
 import { isDeskLampIlluminated } from '../lighting';
 import type {
   InteractionResolution,
@@ -37,7 +39,7 @@ function computeDist2D(ax: number, az: number, bx: number, bz: number): number {
  * - Arrival revalidation after A* auto-approach completes
  * - Candidate generation for proximity contextual resolution
  */
-export function evaluateInteractionTarget(
+function evaluateInteractionTargetWithoutAuthorization(
   target: InteractionTarget,
   snapshot: InteractionWorldSnapshot,
 ): InteractionResolution | null {
@@ -333,21 +335,25 @@ export function evaluateInteractionTarget(
     case 'desk': {
       const claimable = Boolean(target.metadata?.isClaimableDesk);
       const layout = snapshot.deskLayouts[target.id];
-      const ownedByOther = Boolean(layout && layout.ownerId !== snapshot.playerId);
-      const ownedByMe = Boolean(
-        (layout && layout.ownerId === snapshot.playerId) ||
-          snapshot.claimedDeskId === target.id,
-      );
-      const available = claimable && !ownedByOther;
+      const ownership: OwnershipContext = {
+        resourceType: 'desk',
+        ownerId: layout?.ownerId ?? null,
+      };
+      const ownedByMe = ownership.ownerId === snapshot.playerId || snapshot.claimedDeskId === target.id;
+      const canEdit = permissionEvaluator.canPerformWorldAction(snapshot.sessionUser, 'OpenDeskEditor', ownership);
+      const canInspect = permissionEvaluator.hasPermission(snapshot.sessionUser, 'npc.view');
+      const actionId = canEdit ? 'OpenDeskEditor' : 'InspectDesk';
       return {
         targetId: target.id,
         targetType: 'desk',
         targetLabelVi: target.labelVi,
-        actionId: 'OpenDeskEditor',
-        labelVi: ownedByMe ? 'Trang trí Bàn của tôi' : 'Mở chỉnh sửa bàn A02',
-        hintVi: ownedByMe
-          ? 'Nhấn E để trang trí Bàn của tôi'
-          : 'Nhấn E để mở chỉnh sửa bàn làm việc',
+        actionId,
+        labelVi: canEdit
+          ? ownedByMe ? 'Trang trí Bàn của tôi' : 'Nhận bàn làm việc'
+          : 'Xem thông tin bàn',
+        hintVi: canEdit
+          ? ownedByMe ? 'Nhấn E để trang trí Bàn của tôi' : 'Nhấn E để nhận bàn làm việc'
+          : 'Nhấn để xem thông tin và chủ sở hữu bàn',
         priority: INTERACTION_PRIORITY.DESK_OR_PET,
         distance,
         worldX: target.worldX,
@@ -355,12 +361,10 @@ export function evaluateInteractionTarget(
         worldZ: target.worldZ,
         interactRadius: target.interactRadius,
         clickPolicy: target.clickPolicy,
-        available,
-        unavailableReasonVi: !claimable
-          ? 'Bạn không có quyền thực hiện hành động này'
-          : ownedByOther
-            ? `Bàn thuộc sở hữu của ${layout?.ownerName ?? 'đồng nghiệp'}`
-            : undefined,
+        available: canEdit ? claimable || ownedByMe : canInspect,
+        unavailableReasonVi: canEdit || canInspect
+          ? undefined
+          : getPermissionDeniedReason('npc.view'),
         metadata: target.metadata,
       };
     }
@@ -403,6 +407,34 @@ export function evaluateInteractionTarget(
         metadata: target.metadata,
       };
   }
+}
+
+/** Permission-aware wrapper shared by hover, click, E-key, and post-approach revalidation. */
+export function evaluateInteractionTarget(
+  target: InteractionTarget,
+  snapshot: InteractionWorldSnapshot,
+): InteractionResolution | null {
+  const resolution = evaluateInteractionTargetWithoutAuthorization(target, snapshot);
+  if (!resolution) return null;
+
+  const ownership: OwnershipContext | undefined = target.type === 'desk'
+    ? {
+        resourceType: 'desk',
+        ownerId: snapshot.deskLayouts[target.id]?.ownerId ?? null,
+      }
+    : undefined;
+  if (permissionEvaluator.canPerformWorldAction(snapshot.sessionUser, resolution.actionId, ownership)) {
+    return resolution;
+  }
+
+  const permission = getWorldActionPermission(resolution.actionId, ownership);
+  return {
+    ...resolution,
+    available: false,
+    unavailableReasonVi: permission
+      ? getPermissionDeniedReason(permission)
+      : 'Bạn chưa được cấp quyền thực hiện hành động này.',
+  };
 }
 
 /**

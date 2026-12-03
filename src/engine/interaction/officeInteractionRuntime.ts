@@ -155,6 +155,13 @@ export function ensureOfficeInteractionRuntimeInitialized(): void {
       movementCoordinator.cancel('modal-open');
       useGameStore.getState().setActiveModal('deskEditor');
     },
+    inspectDesk: (deskId) => {
+      const layout = useEconomyStore.getState().world.deskLayouts[deskId];
+      const message = layout
+        ? `Bàn ${deskId} thuộc sở hữu của ${layout.ownerName}.`
+        : `Bàn ${deskId} hiện chưa có chủ.`;
+      useEconomyStore.getState().pushToast(message, 'info');
+    },
     selectCharacter: (npcId) => {
       useGameStore.getState().selectCharacter(npcId);
     },
@@ -255,6 +262,7 @@ export function createLiveInteractionSnapshot(
 
   return {
     playerId: networkAdapter.localPlayerId,
+    sessionUser: game.sessionUser,
     playerX: playerRuntime.x,
     playerZ: playerRuntime.z,
     sittingChairId: game.sittingChairId,

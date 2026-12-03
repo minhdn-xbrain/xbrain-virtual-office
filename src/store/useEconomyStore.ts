@@ -4,12 +4,11 @@ import { audioManager } from '../engine/audioManager';
 import { getLocalDateKey } from '../engine/economyEngine';
 import { DEFAULT_GRAPHICS_QUALITY } from '../engine/graphicsSettings';
 import { getDailyHiddenObjects } from '../engine/livingOfficeEngine';
+import { canEditDesk, getPermissionDeniedReason, permissionEvaluator } from '../engine/auth/permissionPolicy';
+import type { OwnershipContext, SessionUser } from '../engine/auth/authTypes';
 import type { EconomyPersistenceAdapter } from '../persistence/EconomyPersistenceAdapter';
-import {
-  LocalPersistenceAdapter,
-  createDefaultOfficeWorldState,
-  createDefaultPlayerProfile,
-} from '../persistence/LocalPersistenceAdapter';
+import { persistenceAdapter } from '../persistence/persistenceService';
+import { createDefaultOfficeWorldState, createEphemeralGuestProfile } from '../persistence/persistenceDefaults';
 import type {
   AchievementId,
   DailyQuestId,
@@ -54,11 +53,12 @@ let cachedCollectedDateKey = '';
 let cachedCollectedIdsRef: readonly string[] | null = null;
 let cachedRemainingHidden: HiddenObjectSpawn[] = [];
 
-const defaultAdapter = new LocalPersistenceAdapter({ supportsDemoNPCs: true });
+const defaultAdapter = persistenceAdapter;
 
 interface EconomyStoreState {
   adapter: EconomyPersistenceAdapter;
   hydrated: boolean;
+  sessionUser: SessionUser | null;
   playerId: string;
   profile: PlayerProfileState;
   world: OfficeWorldState;
@@ -69,7 +69,10 @@ interface EconomyStoreState {
   toasts: V2ToastNotice[];
   recentGiftBurst: GiftBurstNotice | null;
 
-  hydrate: (playerId: string) => Promise<void>;
+  hydrate: (sessionUser: SessionUser) => Promise<void>;
+  clearSession: () => void;
+  updateOfficeConfiguration: (guestAccessEnabled: boolean) => Promise<boolean>;
+  broadcastAnnouncement: (message: string) => Promise<boolean>;
   setGraphicsQuality: (quality: GraphicsQuality) => void;
   setActiveGameTab: (tab: MiniGameId | 'leaderboard') => void;
   setActiveShopTab: (tab: 'shop' | 'inventory' | 'pets' | 'history') => void;
@@ -110,8 +113,9 @@ interface EconomyStoreState {
 export const useEconomyStore = create<EconomyStoreState>((set, get) => ({
   adapter: defaultAdapter,
   hydrated: false,
-  playerId: 'local-player',
-  profile: createDefaultPlayerProfile('local-player'),
+  sessionUser: null,
+  playerId: 'guest:uninitialized',
+  profile: createEphemeralGuestProfile('guest:uninitialized'),
   world: createDefaultOfficeWorldState(true),
   graphicsQuality: defaultAdapter.loadGraphicsQuality() ?? DEFAULT_GRAPHICS_QUALITY,
   activeGameTab: 'gomoku',
@@ -120,20 +124,96 @@ export const useEconomyStore = create<EconomyStoreState>((set, get) => ({
   toasts: [],
   recentGiftBurst: null,
 
-  hydrate: async (playerId: string) => {
+  hydrate: async (sessionUser: SessionUser) => {
     const adapter = get().adapter;
     const [profile, world] = await Promise.all([
-      adapter.loadPlayerProfile(playerId),
+      sessionUser.accountType === 'guest'
+        ? Promise.resolve(createEphemeralGuestProfile(sessionUser.id))
+        : adapter.loadPlayerProfile(sessionUser.id),
       adapter.loadOfficeWorldState(),
     ]);
     const graphicsQuality = adapter.loadGraphicsQuality();
     set({
       hydrated: true,
-      playerId,
+      sessionUser,
+      playerId: sessionUser.id,
       profile,
       world,
       graphicsQuality,
     });
+  },
+
+  clearSession: () => {
+    const playerId = 'guest:logged-out';
+    set({
+      hydrated: false,
+      sessionUser: null,
+      playerId,
+      profile: createEphemeralGuestProfile(playerId),
+      toasts: [],
+      recentGiftBurst: null,
+    });
+  },
+
+  updateOfficeConfiguration: async (guestAccessEnabled: boolean) => {
+    const { adapter, sessionUser, world } = get();
+    if (!permissionEvaluator.hasPermission(sessionUser, 'admin.office.configure')) {
+      const errorVi = getPermissionDeniedReason('admin.office.configure');
+      get().pushToast(errorVi, 'warning');
+      return false;
+    }
+    const now = Date.now();
+    const nextWorld: OfficeWorldState = {
+      ...world,
+      guestAccessEnabled,
+      auditLogs: [
+        ...world.auditLogs,
+        {
+          id: `audit-${now}-${Math.random().toString(36).slice(2, 8)}`,
+          timestamp: now,
+          actorId: sessionUser?.id ?? 'unknown',
+          action: 'admin.office.configure',
+          detail: `Cập nhật quyền truy cập Khách: ${guestAccessEnabled ? 'bật' : 'tắt'}`,
+        },
+      ].slice(-250),
+    };
+    await adapter.saveOfficeWorldState(nextWorld);
+    set({ world: nextWorld });
+    get().pushToast('Đã lưu cấu hình văn phòng.', 'success');
+    return true;
+  },
+
+  broadcastAnnouncement: async (message: string) => {
+    const { adapter, sessionUser, world } = get();
+    if (!permissionEvaluator.hasPermission(sessionUser, 'admin.announcement.broadcast')) {
+      const errorVi = getPermissionDeniedReason('admin.announcement.broadcast');
+      get().pushToast(errorVi, 'warning');
+      return false;
+    }
+    const cleanMessage = message.trim().slice(0, 500);
+    if (!cleanMessage) {
+      get().pushToast('Vui lòng nhập nội dung thông báo.', 'warning');
+      return false;
+    }
+    const now = Date.now();
+    const nextWorld: OfficeWorldState = {
+      ...world,
+      announcementMessage: cleanMessage,
+      auditLogs: [
+        ...world.auditLogs,
+        {
+          id: `audit-${now}-${Math.random().toString(36).slice(2, 8)}`,
+          timestamp: now,
+          actorId: sessionUser?.id ?? 'unknown',
+          action: 'admin.announcement.broadcast',
+          detail: cleanMessage,
+        },
+      ].slice(-250),
+    };
+    await adapter.saveOfficeWorldState(nextWorld);
+    set({ world: nextWorld });
+    get().pushToast('Thông báo đã được phát tới toàn văn phòng.', 'success');
+    return true;
   },
 
   setGraphicsQuality: (quality: GraphicsQuality) => {
@@ -167,6 +247,11 @@ export const useEconomyStore = create<EconomyStoreState>((set, get) => ({
   },
 
   purchaseItem: async (itemId: string) => {
+    if (!permissionEvaluator.hasPermission(get().sessionUser, 'shop.purchase')) {
+      const errorVi = getPermissionDeniedReason('shop.purchase');
+      get().pushToast(errorVi, 'warning');
+      return { ok: false, errorVi, profile: get().profile, world: get().world };
+    }
     const { adapter, playerId } = get();
     const cmd: EconomyCommandEnvelope<'PURCHASE_ITEM', { itemId: string }> = {
       idempotencyKey: makeIdempotencyKey('buy'),
@@ -188,6 +273,22 @@ export const useEconomyStore = create<EconomyStoreState>((set, get) => ({
   },
 
   submitGameResult: async (proof: GameResultProof, playerName: string) => {
+    const user = get().sessionUser;
+    if (!permissionEvaluator.hasPermission(user, 'minigame.play')) {
+      const errorVi = getPermissionDeniedReason('minigame.play');
+      get().pushToast(errorVi, 'warning');
+      return { ok: false, errorVi, profile: get().profile, world: get().world };
+    }
+    if (!permissionEvaluator.hasPermission(user, 'economy.earn')) {
+      get().pushToast('Chế độ Khách: chơi thử không lưu điểm OC', 'info');
+      return {
+        ok: true,
+        coinsDelta: 0,
+        profile: get().profile,
+        world: get().world,
+        meta: { guestPractice: true },
+      };
+    }
     const { adapter, playerId } = get();
     const cmd: EconomyCommandEnvelope<'SUBMIT_GAME_SCORE', { proof: GameResultProof; playerName: string }> = {
       idempotencyKey: makeIdempotencyKey(`game-${proof.gameId}`),
@@ -206,6 +307,11 @@ export const useEconomyStore = create<EconomyStoreState>((set, get) => ({
   },
 
   claimDesk: async (deskId: string, playerName: string) => {
+    if (!permissionEvaluator.hasPermission(get().sessionUser, 'desk.claim')) {
+      const errorVi = getPermissionDeniedReason('desk.claim');
+      get().pushToast(errorVi, 'warning');
+      return { ok: false, errorVi, profile: get().profile, world: get().world };
+    }
     const { adapter, playerId } = get();
     const cmd: EconomyCommandEnvelope<'CLAIM_DESK', { deskId: string; playerName: string }> = {
       idempotencyKey: makeIdempotencyKey('claim-desk'),
@@ -226,6 +332,11 @@ export const useEconomyStore = create<EconomyStoreState>((set, get) => ({
   },
 
   releaseDesk: async () => {
+    if (!permissionEvaluator.hasPermission(get().sessionUser, 'desk.claim')) {
+      const errorVi = getPermissionDeniedReason('desk.claim');
+      get().pushToast(errorVi, 'warning');
+      return { ok: false, errorVi, profile: get().profile, world: get().world };
+    }
     const { adapter, playerId, profile } = get();
     const cmd: EconomyCommandEnvelope<'RELEASE_DESK', { deskId?: string | null }> = {
       idempotencyKey: makeIdempotencyKey('release-desk'),
@@ -243,7 +354,16 @@ export const useEconomyStore = create<EconomyStoreState>((set, get) => ({
   },
 
   saveDeskLayout: async (deskId: string, slots: Record<DeskSlotId, string | null>) => {
-    const { adapter, playerId } = get();
+    const { sessionUser, world, adapter, playerId } = get();
+    const ownership: OwnershipContext = {
+      resourceType: 'desk',
+      ownerId: world.deskLayouts[deskId]?.ownerId ?? null,
+    };
+    if (!canEditDesk(sessionUser, ownership.ownerId)) {
+      const errorVi = getPermissionDeniedReason('desk.edit.own');
+      get().pushToast(errorVi, 'warning');
+      return { ok: false, errorVi, profile: get().profile, world: get().world };
+    }
     const cmd: EconomyCommandEnvelope<
       'SAVE_DESK_LAYOUT',
       { deskId: string; slots: Record<DeskSlotId, string | null> }
@@ -266,6 +386,11 @@ export const useEconomyStore = create<EconomyStoreState>((set, get) => ({
   },
 
   equipPet: async (loadout: EquippedPetLoadout | null) => {
+    if (!permissionEvaluator.hasPermission(get().sessionUser, 'pet.manage')) {
+      const errorVi = getPermissionDeniedReason('pet.manage');
+      get().pushToast(errorVi, 'warning');
+      return { ok: false, errorVi, profile: get().profile, world: get().world };
+    }
     const { adapter, playerId, profile: prevProfile } = get();
     const prevPet = prevProfile.equippedPet;
     const cmd: EconomyCommandEnvelope<'EQUIP_PET', EquippedPetLoadout | null> = {
@@ -297,6 +422,11 @@ export const useEconomyStore = create<EconomyStoreState>((set, get) => ({
   },
 
   collectHiddenObject: async (hiddenId: string) => {
+    if (!permissionEvaluator.hasPermission(get().sessionUser, 'quest.claim')) {
+      const errorVi = getPermissionDeniedReason('quest.claim');
+      get().pushToast(errorVi, 'warning');
+      return { ok: false, errorVi, profile: get().profile, world: get().world };
+    }
     const { adapter, playerId } = get();
     const cmd: EconomyCommandEnvelope<'COLLECT_HIDDEN_OBJECT', { hiddenId: string }> = {
       idempotencyKey: makeIdempotencyKey(`hidden-${hiddenId}`),
@@ -321,6 +451,11 @@ export const useEconomyStore = create<EconomyStoreState>((set, get) => ({
   },
 
   claimQuest: async (questId: DailyQuestId) => {
+    if (!permissionEvaluator.hasPermission(get().sessionUser, 'quest.claim')) {
+      const errorVi = getPermissionDeniedReason('quest.claim');
+      get().pushToast(errorVi, 'warning');
+      return { ok: false, errorVi, profile: get().profile, world: get().world };
+    }
     const { adapter, playerId } = get();
     const cmd: EconomyCommandEnvelope<'CLAIM_QUEST', { questId: DailyQuestId }> = {
       idempotencyKey: makeIdempotencyKey(`quest-${questId}`),
@@ -341,6 +476,11 @@ export const useEconomyStore = create<EconomyStoreState>((set, get) => ({
   },
 
   claimAchievement: async (achievementId: AchievementId) => {
+    if (!permissionEvaluator.hasPermission(get().sessionUser, 'quest.claim')) {
+      const errorVi = getPermissionDeniedReason('quest.claim');
+      get().pushToast(errorVi, 'warning');
+      return { ok: false, errorVi, profile: get().profile, world: get().world };
+    }
     const { adapter, playerId } = get();
     const cmd: EconomyCommandEnvelope<'CLAIM_ACHIEVEMENT', { achievementId: AchievementId }> = {
       idempotencyKey: makeIdempotencyKey(`ach-${achievementId}`),
@@ -361,6 +501,11 @@ export const useEconomyStore = create<EconomyStoreState>((set, get) => ({
   },
 
   equipBadge: async (achievementId: AchievementId | null) => {
+    if (!permissionEvaluator.hasPermission(get().sessionUser, 'inventory.manage')) {
+      const errorVi = getPermissionDeniedReason('inventory.manage');
+      get().pushToast(errorVi, 'warning');
+      return { ok: false, errorVi, profile: get().profile, world: get().world };
+    }
     const { adapter, playerId } = get();
     const cmd: EconomyCommandEnvelope<'EQUIP_BADGE', { achievementId: AchievementId | null }> = {
       idempotencyKey: makeIdempotencyKey('badge'),
@@ -386,6 +531,11 @@ export const useEconomyStore = create<EconomyStoreState>((set, get) => ({
     toPlayerId: string,
     toPlayerName: string,
   ) => {
+    if (!permissionEvaluator.hasPermission(get().sessionUser, 'gift.send')) {
+      const errorVi = getPermissionDeniedReason('gift.send');
+      get().pushToast(errorVi, 'warning');
+      return { result: { ok: false, errorVi, profile: get().profile, world: get().world } };
+    }
     const { adapter, playerId } = get();
     const now = Date.now();
     const cmd: EconomyCommandEnvelope<
@@ -441,6 +591,11 @@ export const useEconomyStore = create<EconomyStoreState>((set, get) => ({
   },
 
   setSeasonalEvent: async (eventId: SeasonalEventId) => {
+    if (!permissionEvaluator.hasPermission(get().sessionUser, 'admin.event.trigger')) {
+      const errorVi = getPermissionDeniedReason('admin.event.trigger');
+      get().pushToast(errorVi, 'warning');
+      return { ok: false, errorVi, profile: get().profile, world: get().world };
+    }
     const { adapter, playerId } = get();
     const cmd: EconomyCommandEnvelope<'SET_SEASONAL_EVENT', { eventId: SeasonalEventId }> = {
       idempotencyKey: makeIdempotencyKey(`season-${eventId}`),
@@ -450,15 +605,38 @@ export const useEconomyStore = create<EconomyStoreState>((set, get) => ({
       payload: { eventId },
     };
     const res = await adapter.submitCommand(cmd);
-    set({ profile: res.profile, world: res.world });
     if (res.ok) {
+      const user = get().sessionUser;
+      const now = Date.now();
+      const nextWorld: OfficeWorldState = {
+        ...res.world,
+        auditLogs: [
+          ...res.world.auditLogs,
+          {
+            id: `audit-${now}-${Math.random().toString(36).slice(2, 8)}`,
+            timestamp: now,
+            actorId: user?.id ?? playerId,
+            action: 'admin.event.trigger',
+            detail: `Sự kiện được chuyển thành ${eventId}`,
+          },
+        ].slice(-250),
+      };
+      await adapter.saveOfficeWorldState(nextWorld);
+      set({ profile: res.profile, world: nextWorld });
       audioManager.playWave();
       get().pushToast('Đã thay đổi không khí sự kiện văn phòng!', 'success');
+    } else {
+      set({ profile: res.profile, world: res.world });
     }
-    return res;
+    return res.ok ? { ...res, world: get().world } : res;
   },
 
   claimCommunityGoal: async () => {
+    if (!permissionEvaluator.hasPermission(get().sessionUser, 'quest.claim')) {
+      const errorVi = getPermissionDeniedReason('quest.claim');
+      get().pushToast(errorVi, 'warning');
+      return { ok: false, errorVi, profile: get().profile, world: get().world };
+    }
     const { adapter, playerId } = get();
     const cmd: EconomyCommandEnvelope<'CLAIM_COMMUNITY_GOAL', Record<string, never>> = {
       idempotencyKey: makeIdempotencyKey('community-goal'),
@@ -479,6 +657,7 @@ export const useEconomyStore = create<EconomyStoreState>((set, get) => ({
   },
 
   recordActivityEvent: async (kind) => {
+    if (!permissionEvaluator.hasPermission(get().sessionUser, 'economy.earn')) return;
     const { adapter, playerId } = get();
     const cmd: EconomyCommandEnvelope<'RECORD_ACTIVITY_EVENT', { kind: typeof kind }> = {
       idempotencyKey: makeIdempotencyKey(`act-${kind}`),

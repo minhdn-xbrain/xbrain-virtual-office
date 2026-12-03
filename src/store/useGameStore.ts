@@ -3,6 +3,9 @@ import { ARCADE_STATIONS } from '../config/arcadeStations';
 import { AVATAR_PRESETS, getAvatarPresetById } from '../config/avatars';
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { audioManager } from '../engine/audioManager';
+import { getPermissionDeniedReason, permissionEvaluator } from '../engine/auth/permissionPolicy';
+import type { SessionUser } from '../engine/auth/authTypes';
+import { authAdapter } from '../auth/authService';
 import {
   getNextCameraMode,
   THIRD_PERSON_DEFAULT_DIST,
@@ -24,6 +27,7 @@ import {
   resetPlayerRuntime,
 } from '../engine/playerRuntime';
 import { movementCoordinator } from '../engine/movement/MovementCoordinator';
+import { inputManager } from '../engine/input/InputManager';
 import {
   interactionCoordinator,
   triggerUnifiedContextualInteraction,
@@ -31,6 +35,7 @@ import {
 import { MockNetworkAdapter } from '../network/MockNetworkAdapter';
 import type { NetworkAdapter } from '../network/NetworkAdapter';
 import { useEconomyStore } from './useEconomyStore';
+import { overlayManager, useOverlayUiStore } from '../ui/OverlayManager';
 import type {
   ActiveEmote,
   ActiveModalType,
@@ -87,6 +92,7 @@ function createInitialDeskLampStates(): Record<
 
 interface GameStoreState {
   screen: GameScreen;
+  sessionUser: SessionUser | null;
   nickname: string;
   avatarPresetId: string;
   clothingColorId: string;
@@ -139,6 +145,10 @@ interface GameStoreState {
   setHasHeadphones: (enabled: boolean) => void;
   setWorkingStatus: (status: WorkingStatus) => void;
   enterOffice: (overrideNickname?: string) => boolean;
+  loginGuest: (displayName: string) => Promise<{ ok: true } | { ok: false; errorVi: string }>;
+  loginEmployee: (username: string, password: string) => Promise<{ ok: true } | { ok: false; errorVi: string }>;
+  restoreSession: () => Promise<boolean>;
+  logout: () => Promise<void>;
   returnToWelcome: () => void;
   setActivityStatus: (status: PlayerActivityStatus) => void;
   setCurrentZone: (zone: ZoneData | null) => void;
@@ -180,6 +190,7 @@ const initialSpawnZone = findZoneAtPosition(
 
 export const useGameStore = create<GameStoreState>((set, get) => ({
   screen: 'title',
+  sessionUser: null,
   nickname: '',
   avatarPresetId: AVATAR_PRESETS[0].id,
   clothingColorId: AVATAR_PRESETS[0].defaultShirtId,
@@ -266,16 +277,16 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
   enterOffice: (overrideNickname) => {
     const state = get();
-    const trimmed = (overrideNickname ?? state.nickname).trim().slice(0, 24);
-    if (!trimmed) {
-      return false;
-    }
+    const sessionUser = state.sessionUser;
+    const trimmed = (overrideNickname ?? sessionUser?.displayName ?? state.nickname).trim().slice(0, 24);
+    if (!trimmed || !sessionUser) return false;
 
     audioManager.unlockFromUserGesture();
     resetPlayerRuntime();
 
     void networkAdapter.connect(
       {
+        playerId: sessionUser.id,
         nickname: trimmed,
         avatarPresetId: state.avatarPresetId,
         clothingColorId: state.clothingColorId,
@@ -301,7 +312,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       },
     );
 
-    void useEconomyStore.getState().hydrate(networkAdapter.localPlayerId);
+    void useEconomyStore.getState().hydrate(sessionUser);
 
     if (typeof document !== 'undefined') {
       document.body.dataset.state = 'playing';
@@ -314,6 +325,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
     set({
       nickname: trimmed,
+      sessionUser: { ...sessionUser, displayName: trimmed },
       screen: 'playing',
       activityStatus: 'idle',
       sittingChairId: null,
@@ -334,17 +346,78 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     return true;
   },
 
-  returnToWelcome: () => {
+  loginGuest: async (displayName) => {
+    const world = await useEconomyStore.getState().adapter.loadOfficeWorldState();
+    if (!world.guestAccessEnabled) {
+      return { ok: false, errorVi: 'Quyền truy cập Khách hiện đang tạm tắt. Vui lòng đăng nhập bằng tài khoản Nhân viên.' };
+    }
+    const state = get();
+    const result = await authAdapter.createGuestSession(
+      displayName,
+      state.avatarPresetId,
+      state.clothingColorId,
+    );
+    if (!result.ok) return result;
+    set({
+      sessionUser: result.user,
+      nickname: result.user.displayName,
+      avatarPresetId: result.user.avatarPresetId,
+      clothingColorId: result.user.clothingColorId,
+    });
+    return get().enterOffice() ? { ok: true } : { ok: false, errorVi: 'Không thể vào văn phòng. Vui lòng thử lại.' };
+  },
+
+  loginEmployee: async (username, password) => {
+    const state = get();
+    const result = await authAdapter.authenticateEmployee(
+      username,
+      password,
+      state.avatarPresetId,
+      state.clothingColorId,
+    );
+    if (!result.ok) return result;
+    set({
+      sessionUser: result.user,
+      nickname: result.user.displayName,
+      avatarPresetId: result.user.avatarPresetId,
+      clothingColorId: result.user.clothingColorId,
+    });
+    return get().enterOffice() ? { ok: true } : { ok: false, errorVi: 'Không thể vào văn phòng. Vui lòng thử lại.' };
+  },
+
+  restoreSession: async () => {
+    const user = await authAdapter.getCurrentSession();
+    if (!user) return false;
+    set({
+      sessionUser: user,
+      nickname: user.displayName,
+      avatarPresetId: user.avatarPresetId,
+      clothingColorId: user.clothingColorId,
+    });
+    return get().enterOffice();
+  },
+
+  logout: async () => {
+    const state = get();
+    if (state.sittingChairId) networkAdapter.releaseChair(state.sittingChairId);
+    inputManager.clearHeldKeys();
+    overlayManager.clearAll();
+    useOverlayUiStore.getState().closeAllUiPopovers();
     networkAdapter.disconnect();
     clearAutoApproachRuntime();
     movementCoordinator.cancel('explicit');
     interactionCoordinator.cancel();
+    resetPlayerRuntime();
+    await authAdapter.logout();
+    useEconomyStore.getState().clearSession();
     if (typeof document !== 'undefined') {
       document.body.dataset.state = 'title';
       document.body.dataset.cameraMode = 'isometric';
     }
     set({
       screen: 'title',
+      sessionUser: null,
+      nickname: '',
       sittingChairId: null,
       nearbyChairId: null,
       heldItem: null,
@@ -355,10 +428,32 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       selectedCharacterId: null,
       remotePlayers: [],
       chatOpen: false,
+      chatMessages: [
+        {
+          id: `welcome-sys-${Date.now()}`,
+          senderId: 'system',
+          senderName: 'Hệ thống',
+          text: 'Đã đăng xuất. Chọn tài khoản để tiếp tục.',
+          timestamp: Date.now(),
+          isSystem: true,
+          channel: 'proximity',
+        },
+      ],
       speechBubble: null,
       activeEmote: null,
       cameraMode: 'isometric',
+      occupiedChairs: {},
+      activeChatChannel: 'proximity',
+      onlineCount: 1,
+      activityStatus: 'idle',
+      currentZone: initialSpawnZone,
+      snapSlotStates: createInitialSnapSlotStates(),
+      deskLampStates: createInitialDeskLampStates(),
     });
+  },
+
+  returnToWelcome: () => {
+    void get().logout();
   },
 
   setActivityStatus: (status) => {
@@ -370,7 +465,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   setCurrentZone: (zone) => {
     const prev = get().currentZone;
     if (prev?.id !== zone?.id) {
-      const nextChannel: ChatChannel = getChannelForZone(zone?.id ?? null);
+      const requestedChannel: ChatChannel = getChannelForZone(zone?.id ?? null);
+      const nextChannel: ChatChannel = permissionEvaluator.canAccessChatChannel(get().sessionUser, requestedChannel)
+        ? requestedChannel
+        : 'proximity';
       const channelChanged = get().activeChatChannel !== nextChannel;
       set({
         currentZone: zone,
@@ -523,6 +621,22 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   setActiveModal: (modal) => {
+    const user = get().sessionUser;
+    const requiredPermission = modal === 'shop'
+      ? 'shop.purchase'
+      : modal === 'deskEditor'
+        ? 'desk.claim'
+        : modal === 'livingOffice'
+          ? 'quest.claim'
+          : modal === 'gameCenter' || modal === 'gomoku'
+            ? 'minigame.play'
+            : modal === 'adminConsole'
+              ? 'admin.console.access'
+              : null;
+    if (requiredPermission && !permissionEvaluator.hasPermission(user, requiredPermission)) {
+      useEconomyStore.getState().pushToast(getPermissionDeniedReason(requiredPermission), 'warning');
+      return;
+    }
     if (modal !== null) {
       clearAutoApproachRuntime();
       movementCoordinator.cancel('modal-open');
@@ -618,7 +732,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
   teleportToZone: (zoneId) => {
     const state = get();
-    if (state.screen !== 'playing') return false;
+    if (state.screen !== 'playing' || !permissionEvaluator.hasPermission(state.sessionUser, 'world.move')) return false;
     const anchor = OFFICE_MAP_DATA.zoneAnchors.find((a) => a.zoneId === zoneId);
     const zone = OFFICE_MAP_DATA.zones.find((z) => z.id === zoneId) ?? null;
     if (!anchor || !zone) return false;
@@ -647,7 +761,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     playerRuntime.rotationY = anchor.rotationY;
 
     networkAdapter.updateLocalTransform(anchor.x, 0, anchor.z, anchor.rotationY);
-    const nextChannel: ChatChannel = zoneId === 'A03' ? 'meeting:A03' : 'proximity';
+    const requestedChannel: ChatChannel = zoneId === 'A03' ? 'meeting:A03' : 'proximity';
+    const nextChannel: ChatChannel = permissionEvaluator.canAccessChatChannel(state.sessionUser, requestedChannel)
+      ? requestedChannel
+      : 'proximity';
     networkAdapter.setChatChannel?.(nextChannel);
 
     const nextOccupied = { ...state.occupiedChairs };
@@ -697,6 +814,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   setActiveChatChannel: (channel) => {
+    if (!permissionEvaluator.canAccessChatChannel(get().sessionUser, channel)) {
+      const permission = channel === 'meeting:A03' ? 'chat.meeting' : 'chat.public';
+      useEconomyStore.getState().pushToast(getPermissionDeniedReason(permission), 'warning');
+      return;
+    }
     if (get().activeChatChannel === channel) return;
     networkAdapter.setChatChannel?.(channel);
     set({ activeChatChannel: channel });
@@ -708,6 +830,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
     audioManager.unlockFromUserGesture();
     const channel = get().activeChatChannel;
+    if (!permissionEvaluator.canAccessChatChannel(get().sessionUser, channel)) {
+      const permission = channel === 'meeting:A03' ? 'chat.meeting' : 'chat.public';
+      useEconomyStore.getState().pushToast(getPermissionDeniedReason(permission), 'warning');
+      return false;
+    }
     const msg = networkAdapter.sendChatMessage(clean, channel);
     if (!msg) return false;
 
@@ -736,7 +863,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   triggerEmote: (emote) => {
-    if (get().screen !== 'playing') return;
+    if (get().screen !== 'playing' || !permissionEvaluator.hasPermission(get().sessionUser, 'emote.use')) return;
     audioManager.unlockFromUserGesture();
     networkAdapter.triggerEmote(emote);
 

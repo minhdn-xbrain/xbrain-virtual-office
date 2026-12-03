@@ -308,6 +308,7 @@ test('MockNetworkAdapter manages local session, chair occupancy, and chat', asyn
 
   await adapter.connect(
     {
+      playerId: 'local-player',
       nickname: 'Minh Tuấn',
       avatarPresetId: 'minh',
       clothingColorId: 'sky',
@@ -813,6 +814,7 @@ test('E.1 All 4 working statuses have distinct colors and adapter syncs profile 
 
   const adapter = new MockNetworkAdapter({ supportsDemoNPCs: false });
   await adapter.connect({
+    playerId: 'test-lan',
     nickname: 'Lan',
     avatarPresetId: 'designer',
     clothingColorId: 'sage',
@@ -854,6 +856,7 @@ test('F.1 All 6 zone anchors are collision-free inside their zones and scaled of
 test('G.1 Demo NPCs spawn only when supportsDemoNPCs=true, respect chair reservations, and stay in bounds', async () => {
   const realLikeAdapter = new MockNetworkAdapter({ supportsDemoNPCs: false });
   await realLikeAdapter.connect({
+    playerId: 'test-real',
     nickname: 'Tester',
     avatarPresetId: 'coder',
     clothingColorId: 'navy',
@@ -866,6 +869,7 @@ test('G.1 Demo NPCs spawn only when supportsDemoNPCs=true, respect chair reserva
 
   const demoAdapter = new MockNetworkAdapter({ supportsDemoNPCs: true });
   await demoAdapter.connect({
+    playerId: 'test-demo',
     nickname: 'Tester',
     avatarPresetId: 'coder',
     clothingColorId: 'navy',

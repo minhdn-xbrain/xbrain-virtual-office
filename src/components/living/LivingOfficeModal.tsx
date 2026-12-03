@@ -1,10 +1,9 @@
 import React, { useMemo } from 'react';
-import { Award, CalendarHeart, CheckCircle2, Sparkles, Target, X } from 'lucide-react';
+import { Award, CheckCircle2, Sparkles, Target, X } from 'lucide-react';
 import { getLocalDateKey } from '../../engine/economyEngine';
 import {
   ACHIEVEMENT_DEFINITIONS,
   DAILY_QUEST_DEFINITIONS,
-  SEASONAL_EVENTS,
   getAchievementProgress,
   getDailyHiddenObjects,
 } from '../../engine/livingOfficeEngine';
@@ -17,14 +16,12 @@ export const LivingOfficeModal: React.FC = () => {
   const teleportToZone = useGameStore((s) => s.teleportToZone);
 
   const profile = useEconomyStore((s) => s.profile);
-  const activeSeasonalEvent = useEconomyStore((s) => s.world.activeSeasonalEvent);
   const communityGoal = useEconomyStore((s) => s.world.communityGoal);
   const activeLivingTab = useEconomyStore((s) => s.activeLivingTab);
   const setActiveLivingTab = useEconomyStore((s) => s.setActiveLivingTab);
   const claimQuest = useEconomyStore((s) => s.claimQuest);
   const claimAchievement = useEconomyStore((s) => s.claimAchievement);
   const equipBadge = useEconomyStore((s) => s.equipBadge);
-  const setSeasonalEvent = useEconomyStore((s) => s.setSeasonalEvent);
   const claimCommunityGoal = useEconomyStore((s) => s.claimCommunityGoal);
 
   const todayHidden = useMemo(() => getDailyHiddenObjects(getLocalDateKey()), []);
@@ -66,7 +63,7 @@ export const LivingOfficeModal: React.FC = () => {
               Nhiệm vụ &amp; Sự kiện Văn phòng
             </h2>
             <p className="text-xs text-slate-600">
-              Hoàn thành nhiệm vụ ngày, săn vật phẩm ẩn, mở huy hiệu và hòa mình vào sự kiện theo mùa
+              Hoàn thành nhiệm vụ ngày, săn vật phẩm ẩn và mở huy hiệu cá nhân
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -91,7 +88,6 @@ export const LivingOfficeModal: React.FC = () => {
             [
               { id: 'quests', label: 'Nhiệm vụ ngày', icon: Sparkles },
               { id: 'achievements', label: 'Thành tích & Huy hiệu', icon: Award },
-              { id: 'events', label: 'Sự kiện theo mùa', icon: CalendarHeart },
               { id: 'community', label: 'Mục tiêu cộng đồng', icon: Target },
             ] as const
           ).map((tab) => {
@@ -307,56 +303,6 @@ export const LivingOfficeModal: React.FC = () => {
                   </div>
                 );
               })}
-            </div>
-          )}
-
-          {activeLivingTab === 'events' && (
-            <div className="space-y-3" data-testid="seasonal-events-panel">
-              <p className="text-xs text-slate-700">
-                Chọn chủ đề sự kiện để thay đổi trang trí 3D theo mùa trong văn phòng và làm nổi bật vật phẩm lễ hội tại Cửa hàng.
-              </p>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {SEASONAL_EVENTS.map((ev) => {
-                  const active = activeSeasonalEvent === ev.id;
-                  return (
-                    <div
-                      key={ev.id}
-                      data-testid={`seasonal-event-card-${ev.id}`}
-                      className={`flex flex-col justify-between rounded-xl border-2 p-4 transition-all ${
-                        active ? 'bg-white shadow-sm' : 'border-slate-200 bg-white/90'
-                      }`}
-                      style={active ? { borderColor: ev.accentColor } : undefined}
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <h3 className="text-sm font-bold text-slate-900">{ev.nameVi}</h3>
-                          <span
-                            className="h-3 w-3 rounded-full"
-                            style={{ backgroundColor: ev.accentColor }}
-                          />
-                        </div>
-                        <p className="mt-1 text-xs text-slate-600">{ev.descriptionVi}</p>
-                        <div className="mt-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px] font-medium text-slate-700">
-                          {ev.bannerTextVi}
-                        </div>
-                      </div>
-                      <div className="mt-3 flex justify-end">
-                        <button
-                          type="button"
-                          data-testid={`activate-event-${ev.id}`}
-                          onClick={() => void setSeasonalEvent(ev.id)}
-                          className={`min-h-[36px] rounded-lg px-3.5 py-1.5 text-xs font-semibold text-white transition-opacity ${FOCUS_RING} ${
-                            active ? 'opacity-90' : 'hover:opacity-95'
-                          }`}
-                          style={{ backgroundColor: ev.accentColor }}
-                        >
-                          {active ? 'Đang kích hoạt' : 'Kích hoạt sự kiện'}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
             </div>
           )}
 
