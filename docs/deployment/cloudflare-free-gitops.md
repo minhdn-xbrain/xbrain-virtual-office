@@ -73,7 +73,9 @@ JS
 unset XBRAIN_ORIGIN XBRAIN_ADMIN_USERNAME XBRAIN_ADMIN_NAME XBRAIN_ADMIN_PASSWORD XBRAIN_BOOTSTRAP_SECRET
 ```
 
-After a successful `201`, remove the production bootstrap secret using `bunx wrangler secret delete FIRST_ADMIN_SECRET`. The D1 flag continues to prevent reuse. Password hashing uses native PBKDF2-HMAC-SHA-256 with 600,000 iterations and a random 16-byte salt. Private Durable Object RPC executes the password KDF within the object's separate CPU budget. [Cloudflare Node crypto](https://developers.cloudflare.com/workers/runtime-apis/nodejs/crypto/) · [Durable Object limits](https://developers.cloudflare.com/durable-objects/platform/limits/) · [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+After a successful `201`, remove the production bootstrap secret using `bunx wrangler secret delete FIRST_ADMIN_SECRET`. The D1 flag continues to prevent reuse. Password hashing uses Web Crypto PBKDF2-HMAC-SHA-256 with 100,000 iterations and a random 16-byte salt. Private Durable Object RPC executes the password KDF within the object's separate CPU budget. [Cloudflare Web Crypto](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/) · [Durable Object limits](https://developers.cloudflare.com/durable-objects/platform/limits/) · [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+
+Accounts with a `pbkdf2-sha256:600000:` hash require a password reset that replaces the hash in the existing D1 account row.
 
 ## Connect Workers Builds
 

@@ -1,31 +1,32 @@
-import { pbkdf2, randomBytes, timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
 import { Buffer } from 'node:buffer';
 
-const SCHEME = 'pbkdf2-sha256:600000';
-const ITERATIONS = 600_000;
+const ITERATIONS = 100_000; // Maximum supported by Workers Web Crypto.
+const SCHEME = `pbkdf2-sha256:${ITERATIONS}`;
+const SALT_BYTES = 16;
 const KEY_BYTES = 32;
+const HASH_FORMAT = new RegExp(`^${SCHEME}:[a-f0-9]{${SALT_BYTES * 2}}:[a-f0-9]{${KEY_BYTES * 2}}$`);
+const DUMMY_HASH = `${SCHEME}:${'00'.repeat(SALT_BYTES)}:${'00'.repeat(KEY_BYTES)}`;
 
-function derive(password: string, salt: Uint8Array): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    pbkdf2(password, salt, ITERATIONS, KEY_BYTES, 'sha256', (error, key) => {
-      if (error) reject(error);
-      else resolve(key);
-    });
-  });
+async function derive(password: string, salt: Uint8Array<ArrayBuffer>): Promise<Buffer> {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', iterations: ITERATIONS, salt }, key, KEY_BYTES * 8,
+  );
+  return Buffer.from(bits);
 }
 
 // Called via internal RPC on the SQLite Durable Object, which has its own CPU budget.
 export async function hashPassword(password: string): Promise<string> {
-  const salt = randomBytes(16);
+  const salt = crypto.getRandomValues(Buffer.alloc(SALT_BYTES));
   const hash = await derive(password, salt);
   return `${SCHEME}:${salt.toString('hex')}:${hash.toString('hex')}`;
 }
 
 export async function verifyPassword(password: string, encoded: string | null): Promise<boolean> {
-  const [algorithm, iterations, salt = '', hash = ''] = encoded?.split(':') ?? [];
-  const valid = `${algorithm}:${iterations}` === SCHEME &&
-    /^[a-f0-9]{32}$/.test(salt) && /^[a-f0-9]{64}$/.test(hash);
-  const actual = await derive(password, valid ? Buffer.from(salt, 'hex') : new Uint8Array(16));
-  const matches = timingSafeEqual(actual, valid ? Buffer.from(hash, 'hex') : new Uint8Array(KEY_BYTES));
+  const valid = encoded !== null && HASH_FORMAT.test(encoded);
+  const [, , salt, hash] = (valid ? encoded : DUMMY_HASH).split(':');
+  const actual = await derive(password, Buffer.from(salt, 'hex'));
+  const matches = timingSafeEqual(actual, Buffer.from(hash, 'hex'));
   return valid && matches;
 }

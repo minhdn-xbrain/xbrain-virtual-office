@@ -170,10 +170,28 @@ test('Local Wrangler serves static assets and runs D1, authentication, and real 
   const provisioned = await api('/api/auth/bootstrap-admin', bootstrapOptions);
   assert.equal(provisioned.status, 201, log);
   assert.equal((await api('/api/auth/bootstrap-admin', bootstrapOptions)).status, 409);
+
+  const storedPassword = spawnSync(wrangler, [
+    'd1', 'execute', 'DB', '--local', '--persist-to', state, '--json',
+    '--command', 'SELECT password_hash FROM employee_accounts',
+  ], { env: bindings, encoding: 'utf8' });
+  assert.equal(storedPassword.status, 0, storedPassword.stderr || storedPassword.stdout);
+  const [{ results: [account] }] = JSON.parse(storedPassword.stdout);
+  assert.match(account.password_hash, /^pbkdf2-sha256:100000:[a-f0-9]{32}:[a-f0-9]{64}$/);
+
+  const unknownLogin = await api('/api/auth/login', {
+    method: 'POST', body: { ...admin, username: 'unknown-integration' },
+  });
+  assert.equal(unknownLogin.status, 401, log);
+  assert.equal(unknownLogin.data.error.code, 'INVALID_CREDENTIALS');
+  assert.equal(unknownLogin.headers.get('Set-Cookie'), null);
+
   const invalidLogin = await api('/api/auth/login', { method: 'POST', body: { ...admin, password: 'invalid' } });
   assert.equal(invalidLogin.status, 401, log);
+  assert.deepEqual(invalidLogin.data, unknownLogin.data);
   const employee = await api('/api/auth/login', { method: 'POST', body: admin });
   assert.equal(employee.status, 200, log);
+  assert.equal(employee.data.user.username, admin.username);
   assert.deepEqual(employee.data.user.roles, ['employee', 'admin']);
   const adminCookie = cookie(employee);
   assert.equal((await api('/api/admin/employees', { cookie: adminCookie })).data.employees.length, 1);
