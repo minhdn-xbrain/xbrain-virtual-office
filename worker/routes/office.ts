@@ -62,7 +62,13 @@ export async function executeCommand(request: Request, env: Env, ctx: ExecutionC
       const outcome = await submitCommand(env.DB, {
         user, authorityId: auth.tokenHash, timeZone, log,
         provider: {
-          position: () => resolveOffice(env).readInteractionPose(user.id, auth.tokenHash),
+          position: async () => {
+            const room = resolveOffice(env);
+            const pose = await room.readInteractionPose(user.id, auth.tokenHash);
+            if (!pose?.isMoving || pose.sittingChairId) return pose;
+            await new Promise((resolve) => setTimeout(resolve, pose.settleInMs));
+            return room.readInteractionPose(user.id, auth.tokenHash);
+          },
           completedGame: (id) => games.completedGame(id),
         },
       }, intent);

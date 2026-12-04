@@ -37,8 +37,9 @@ test('local Worker verifies a room interaction and commits one hidden-object led
   assert.ok(address && typeof address !== 'string');
   await new Promise<void>((done) => server.close(() => done()));
   const origin = `http://127.0.0.1:${address.port}`;
-  const worker = spawn(wrangler, ['dev', '--local', '--ip', '127.0.0.1', '--port', String(address.port), '--persist-to', state],
-    { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const worker = spawn(wrangler, [
+    'dev', '--local', '--ip', '127.0.0.1', '--port', String(address.port), '--inspector-port', '0', '--persist-to', state,
+  ], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   worker.stdout.on('data', (value) => { log += value; });
   worker.stderr.on('data', (value) => { log += value; });

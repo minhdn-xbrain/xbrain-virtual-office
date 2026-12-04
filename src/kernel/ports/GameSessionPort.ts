@@ -1,5 +1,5 @@
 import type { MiniGameId } from '../types/activity';
-import type { GameInput, GameSessionView } from '../../modules/activities/minigames/domain/gameSession';
+import type { GameInput, GameSessionView } from '../types/gameSession';
 
 export interface GameSessionPort {
   startGame(actorId: string, gameId: MiniGameId, operationId: string): Promise<GameSessionView>;

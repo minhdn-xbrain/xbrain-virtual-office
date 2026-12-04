@@ -1,6 +1,6 @@
 import type { GameSessionPort } from '../../../kernel/ports/GameSessionPort';
 import type { MiniGameId } from '../../../kernel/types/activity';
-import type { GameInput, GameSessionView } from '../../../modules/activities/minigames/domain/gameSession';
+import type { GameInput, GameSessionView } from '../../../kernel/types/gameSession';
 import type { PersistencePort } from '../../../kernel/ports/PersistencePort';
 import { SCHEMA_VERSION, type OfficeCommandRequest, type OfficeWorldPatch, type OfficeWorldState } from '../../../kernel/ports/officeSave';
 import type { GraphicsQuality } from '../../../kernel/types/world';

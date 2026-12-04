@@ -1,6 +1,7 @@
 import { gameEntropy } from '../../src/app/gameEntropy';
 import type { MiniGameId } from '../../src/kernel/types/activity';
-import { advanceGame, createGameSession, projectGame, type GameInput, type GameSession } from '../../src/modules/activities/minigames/domain/gameSession';
+import type { GameInput } from '../../src/kernel/types/gameSession';
+import { advanceGame, createGameSession, projectGame, type GameSession } from '../../src/modules/activities/minigames';
 import { ApiError } from '../middleware/http';
 import type { AuthenticatedSession } from './auth';
 

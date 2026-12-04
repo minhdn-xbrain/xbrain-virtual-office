@@ -1,22 +1,4 @@
-export type SnakeDirection = 'up' | 'down' | 'left' | 'right';
-
-export interface SnakePoint {
-  x: number;
-  y: number;
-}
-
-export interface SnakeState {
-  width: number;
-  height: number;
-  snake: SnakePoint[];
-  direction: SnakeDirection;
-  queuedDirection: SnakeDirection | null;
-  food: SnakePoint;
-  score: number;
-  movesCount: number;
-  gameOver: boolean;
-  won: boolean;
-}
+import type { SnakeDirection, SnakePoint, SnakeState } from '../../../../kernel/types/gameSession';
 
 export const SNAKE_GRID_SIZE = 16;
 

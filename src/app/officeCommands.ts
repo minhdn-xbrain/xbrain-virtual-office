@@ -5,7 +5,7 @@ import type {
 } from '../kernel/ports/officeSave';
 import { achievementsCommands } from '../modules/activities/achievements';
 import { minigamesCommands } from '../modules/activities/minigames';
-import { questsCommands, seasonalCommands } from '../modules/activities/quests';
+import { normalizeCommunityGoal, normalizeDailyQuestsAndHidden, questsCommands, seasonalCommands } from '../modules/activities/quests';
 import { commerceCommands } from '../modules/commerce';
 import { customizationCommands } from '../modules/customization';
 import { createEconomyPort, evaluateGameReward, normalizeDailyCaps } from '../modules/economy';
@@ -13,8 +13,6 @@ import { buildDeskOwnerRegistry, createInventoryPort, inventoryCommands } from '
 import { createRewardPort, hasIdempotencyKey, recordIdempotencyKey, rewardsCommands } from '../modules/rewards';
 import { socialCommands } from '../modules/social';
 import { OFFICE_MAP_DATA } from '../world/map/officeMapData';
-import { normalizeCommunityGoal } from '../modules/activities/quests/domain/communityGoal';
-import { normalizeDailyQuestsAndHidden } from '../modules/activities/quests/domain/dailyQuests';
 import { createOfficeEventBus } from './eventWiring';
 
 const handlers: OfficeCommandHandlers<EconomyCommandType> = {

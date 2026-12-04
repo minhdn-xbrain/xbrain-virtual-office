@@ -129,7 +129,7 @@ test('Local Wrangler serves static assets and runs D1, authentication, and real 
   }
   const origin = `http://127.0.0.1:${await nextPort()}`;
   const worker = spawn(wrangler, [
-    'dev', '--local', '--ip', '127.0.0.1', '--port', new URL(origin).port,
+    'dev', '--local', '--ip', '127.0.0.1', '--port', new URL(origin).port, '--inspector-port', '0',
     '--persist-to', state, '--var', `FIRST_ADMIN_SECRET:${bootstrapSecret}`, '--log-level', 'debug',
   ], { env: bindings, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';

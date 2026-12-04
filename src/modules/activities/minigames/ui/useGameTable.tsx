@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { EconomyCommandResult } from '../../../../kernel/ports/officeSave';
 import type { MiniGameId } from '../../../../kernel/types/activity';
-import type { GameInput, GameSessionView } from '../domain/gameSession';
+import type { GameInput, GameSessionView } from '../../../../kernel/types/gameSession';
 import { useMinigamesStore } from '../store/useMinigamesStore';
 
 export type CompleteGame = (id: string) => Promise<EconomyCommandResult>;

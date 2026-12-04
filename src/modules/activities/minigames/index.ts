@@ -5,6 +5,7 @@ export { mergeLeaderboardScore, createSeededNpcLeaderboards } from './domain/lea
 export { createInitialMemoryState, flipMemoryCard, resolveMemoryMismatch } from './domain/memoryEngine';
 export { createInitialSnakeState, queueSnakeDirection, stepSnakeState } from './domain/snakeEngine';
 export { createInitialTetrisState, moveTetrisPiece, rotateTetrisPiece, tickTetrisGravity, hardDropTetrisPiece } from './domain/tetrisEngine';
+export { advanceGame, createGameSession, projectGame, type GameSession } from './domain/gameSession';
 export { minigamesCommands } from './services/commands';
 export { connectMinigamesClient, useMinigamesStore } from './store/useMinigamesStore';
 

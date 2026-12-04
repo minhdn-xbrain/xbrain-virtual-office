@@ -1,35 +1,10 @@
+import type { GameInput, GameSessionView } from '../../../../kernel/types/gameSession';
 import type { GameResultProof, MiniGameId } from '../../../../kernel/types/activity';
-import { applyGomokuMove, checkGomokuWinner, createGomokuBoard, isGomokuDraw, selectBotGomokuMove, type GomokuBoard, type GomokuMove } from './gomoku';
-import { createInitialMemoryState, flipMemoryCard, resolveMemoryMismatch, type MemoryGameState } from './memoryEngine';
-import { createInitialSnakeState, queueSnakeDirection, stepSnakeState, SNAKE_GRID_SIZE, type SnakeState } from './snakeEngine';
-import { createInitialTetrisState, hardDropTetrisPiece, moveTetrisPiece, rotateTetrisPiece, tickTetrisGravity, type TetrisState } from './tetrisEngine';
+import { applyGomokuMove, checkGomokuWinner, createGomokuBoard, isGomokuDraw, selectBotGomokuMove } from './gomoku';
+import { createInitialMemoryState, flipMemoryCard, resolveMemoryMismatch } from './memoryEngine';
+import { createInitialSnakeState, queueSnakeDirection, stepSnakeState, SNAKE_GRID_SIZE } from './snakeEngine';
+import { createInitialTetrisState, hardDropTetrisPiece, moveTetrisPiece, rotateTetrisPiece, tickTetrisGravity } from './tetrisEngine';
 
-export type GameInput =
-  | { type: 'poll' | 'toggle' }
-  | { type: 'cell'; row: number; col: number }
-  | { type: 'card'; index: number }
-  | { type: 'up' | 'down' | 'left' | 'right' | 'drop' };
-
-interface GomokuState {
-  board: GomokuBoard;
-  lastMove: GomokuMove | null;
-  movesCount: number;
-}
-
-type GameBoard =
-  | { gameId: 'gomoku'; state: GomokuState }
-  | { gameId: 'memory'; state: MemoryGameState }
-  | { gameId: 'snake'; state: SnakeState }
-  | { gameId: 'tetris'; state: TetrisState };
-
-type GameFields = {
-  id: string;
-  sequence: number;
-  running: boolean;
-  result: GameResultProof | null;
-};
-
-export type GameSessionView = GameFields & GameBoard;
 export type GameSession = GameSessionView & {
   startedAt: number;
   expiresAt: number;

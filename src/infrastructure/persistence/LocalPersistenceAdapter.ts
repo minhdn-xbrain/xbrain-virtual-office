@@ -1,11 +1,11 @@
 import { canonicalFingerprint, businessKeyForClaim, validateEvidence, verifyActivity, verifyCommunityGoal, verifyGame, verifyHiddenObject, type CommandContext, type CommandEvidence, type InteractionPose } from '../../app/commandEvidence';
 import { canRunOfficeCommand, isOfficeCommand, runtimeCommandPolicies } from '../../app/runtimeCommandPolicy';
-import { normalizeCommunityGoal } from '../../modules/activities/quests/domain/communityGoal';
+import { normalizeCommunityGoal } from '../../modules/activities/quests';
 import { getIsoWeekKey } from '../../kernel/types/dateKeys';
 import type { ActivityKind } from '../../kernel/types/activity';
 import type { SessionUser } from '../../kernel/types/identity';
 import type { GameSessionPort } from '../../kernel/ports/GameSessionPort';
-import type { GameInput } from '../../modules/activities/minigames/domain/gameSession';
+import type { GameInput } from '../../kernel/types/gameSession';
 import type { MiniGameId } from '../../kernel/types/activity';
 import { LocalGameSessions } from './LocalGameSessions';
 import type { ClockPort } from '../../kernel/ports/ClockPort';

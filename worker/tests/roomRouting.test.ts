@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { NetworkPlayerSnapshot } from '../../src/kernel/types/world';
+import { OFFICE_MAP_DATA } from '../../src/world/map/officeMapData';
 import type { Env } from '../env';
 import { routeRequest } from '../router';
+import { acceptMovement } from '../realtime/MovementAuthority';
 import { resolveRoom } from '../realtime/roomRegistry';
 import { TRUSTED_ROOM_IDENTITY } from '../realtime/roomValidation';
 
@@ -9,6 +12,20 @@ const origin = 'https://office.example.test';
 const context = { waitUntil: () => undefined } as unknown as ExecutionContext;
 const token = 'e'.repeat(64);
 const handshake = { Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==' };
+
+test('an idle animation does not conceal accepted displacement from room evidence', () => {
+  const player: NetworkPlayerSnapshot = {
+    ...OFFICE_MAP_DATA.spawnPoint,
+    y: 0, id: 'employee:real', nickname: 'Test', avatarPresetId: 'minh', clothingColorId: 'sky',
+    sittingChairId: null, emote: null, animation: 'walk', isMoving: true,
+  };
+  const stopped = acceptMovement(player, { ...player, x: player.x - 0.125, animation: 'idle' }, 175);
+  assert.equal(stopped.player.x, player.x - 0.125);
+  assert.equal(stopped.player.animation, 'idle');
+  assert.equal(stopped.player.isMoving, false);
+  assert.equal(stopped.moved, true);
+  assert.equal(acceptMovement(stopped.player, stopped.player, 175).moved, false);
+});
 
 function instrument() {
   const lookups: string[] = [];

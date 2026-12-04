@@ -69,9 +69,10 @@ export class OfficeRoomDurableObject extends Server<Env> {
     const player = member?.player;
     if (!member || !player || this.writer.state.players.get(playerId)?.epoch !== member.epoch ||
         this.isRecentlyRevoked(tokenHash)) return null;
+    const settleInMs = Math.max(0, (member.lastDisplacementAt ?? -Infinity) + MOVEMENT_IDLE_MS - now);
     return {
       x: player.x, y: player.y, z: player.z, sittingChairId: player.sittingChairId,
-      isMoving: player.isMoving && now - member.lastMoveAt < MOVEMENT_IDLE_MS,
+      isMoving: settleInMs > 0, settleInMs,
     };
   }
 
@@ -296,7 +297,11 @@ export class OfficeRoomDurableObject extends Server<Env> {
         claimedDeskId: profile?.claimedDeskId, activeBadgeId: profile?.activeBadgeId,
         equippedPet: profile?.equippedPet ? { ...profile.equippedPet, behavior: previous?.equippedPet?.behavior ?? 'follow' } : null,
       };
-      const next = { ...state, player, joinedAt: Date.now(), lastMoveAt: Date.now() - MIN_TRANSFORM_INTERVAL_MS };
+      const now = Date.now();
+      const next = {
+        ...state, player, joinedAt: now, lastMoveAt: now - MIN_TRANSFORM_INTERVAL_MS,
+        lastDisplacementAt: previous ? now : undefined,
+      };
       socket.setState(next);
       this.writeMember(next);
       this.flush(socket);
@@ -347,7 +352,10 @@ export class OfficeRoomDurableObject extends Server<Env> {
         const door = this.writer.state.entities.get(OFFICE_MEETING_DOOR.id);
         const movement = acceptMovement(player, message.transform, now - state.lastMoveAt, door?.active === false);
         if (movement.invalid) this.fail(socket, 'INVALID_TRANSFORM', 'The position is outside the office bounds.');
-        this.setPlayer(socket, movement.player, { lastMoveAt: now, sequence: message.sequence }, true);
+        this.setPlayer(socket, movement.player, {
+          lastMoveAt: now, sequence: message.sequence,
+          lastDisplacementAt: movement.moved ? now : state.lastDisplacementAt,
+        }, true);
         if (movement.player.isMoving) this.scheduleMovementIdle(now, now);
         this.send(socket, { type: 'MOVEMENT_ACK', sequence: message.sequence, transform: movementAck(movement.player), corrected: movement.corrected });
         break;
@@ -370,7 +378,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
           animation: 'idle', isMoving: false, sittingChairId: null, zoneId: anchor.zoneId,
           equippedPet: player.equippedPet ? { ...player.equippedPet, position: undefined, yaw: undefined } : null,
         };
-        this.setPlayer(socket, next, { lastTravelAt: now, lastMoveAt: now });
+        this.setPlayer(socket, next, { lastTravelAt: now, lastMoveAt: now, lastDisplacementAt: undefined });
         this.send(socket, { type: 'TRAVEL_RESULT', accepted: true, transform: movementAck(next) });
         break;
       }

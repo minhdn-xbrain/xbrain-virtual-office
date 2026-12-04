@@ -1,24 +1,4 @@
-export type TetrominoKind = 'I' | 'O' | 'T' | 'S' | 'Z' | 'J' | 'L';
-
-export interface ActiveTetromino {
-  kind: TetrominoKind;
-  x: number;
-  y: number;
-  matrix: number[][];
-}
-
-export interface TetrisState {
-  width: number;
-  height: number;
-  board: (TetrominoKind | null)[][];
-  current: ActiveTetromino;
-  nextKind: TetrominoKind;
-  score: number;
-  linesCleared: number;
-  level: number;
-  movesCount: number;
-  gameOver: boolean;
-}
+import type { ActiveTetromino, TetrisState, TetrominoKind } from '../../../../kernel/types/gameSession';
 
 export const TETRIS_WIDTH = 10;
 export const TETRIS_HEIGHT = 20;

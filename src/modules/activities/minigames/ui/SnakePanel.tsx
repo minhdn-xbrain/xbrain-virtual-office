@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
+import type { SnakeDirection } from '../../../../kernel/types/gameSession';
 import { inputManager } from '../../../../world/engine/input/InputManager';
-import { createInitialSnakeState, SNAKE_GRID_SIZE, type SnakeDirection } from '../domain/snakeEngine';
+import { createInitialSnakeState, SNAKE_GRID_SIZE } from '../domain/snakeEngine';
 import { FOCUS_RING } from '../../../../ui/hud/hudTheme';
 import { GameTableStatus, useGameTable, type CompleteGame } from './useGameTable';
 

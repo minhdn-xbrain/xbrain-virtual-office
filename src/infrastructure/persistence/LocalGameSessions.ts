@@ -4,8 +4,9 @@ import type { MiniGameId } from '../../kernel/types/activity';
 import type { ClockPort } from '../../kernel/ports/ClockPort';
 import type { GameSessionPort } from '../../kernel/ports/GameSessionPort';
 import {
-  advanceGame, createGameSession, projectGame, type GameInput, type GameSession,
-} from '../../modules/activities/minigames/domain/gameSession';
+  advanceGame, createGameSession, projectGame, type GameSession,
+} from '../../modules/activities/minigames';
+import type { GameInput } from '../../kernel/types/gameSession';
 
 type SavedGame = { startKey: string; game: GameSession };
 const keyFor = (actorId: string) => `${WORLD_STORAGE_KEY}.games.${actorId}`;

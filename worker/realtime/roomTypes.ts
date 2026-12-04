@@ -19,6 +19,7 @@ export interface RoomConnection {
   lastOvertimeMinute?: number;
   lastSeenAt: number;
   lastMoveAt: number;
+  lastDisplacementAt?: number;
   lastChatAt: number;
   lastTravelAt: number;
   lastSfuAt: number;

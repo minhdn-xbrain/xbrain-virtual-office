@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { inputManager } from '../../../../world/engine/input/InputManager';
 import { createInitialTetrisState, TETRIS_HEIGHT, TETRIS_WIDTH, TETROMINO_COLORS } from '../domain/tetrisEngine';
-import type { GameInput } from '../domain/gameSession';
+import type { GameInput } from '../../../../kernel/types/gameSession';
 import { FOCUS_RING } from '../../../../ui/hud/hudTheme';
 import { GameTableStatus, useGameTable, type CompleteGame } from './useGameTable';
 
