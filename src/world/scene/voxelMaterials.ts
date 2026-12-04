@@ -92,10 +92,10 @@ export function createFurnitureContactShadowTexture(): THREE.CanvasTexture {
       size / 2,
       size * 0.49,
     );
-    grad.addColorStop(0, 'rgba(20, 24, 30, 0.34)');
-    grad.addColorStop(0.58, 'rgba(20, 24, 30, 0.18)');
-    grad.addColorStop(0.84, 'rgba(20, 24, 30, 0.05)');
-    grad.addColorStop(1, 'rgba(20, 24, 30, 0)');
+    grad.addColorStop(0, 'rgba(39, 31, 27, 0.31)');
+    grad.addColorStop(0.58, 'rgba(39, 31, 27, 0.15)');
+    grad.addColorStop(0.84, 'rgba(39, 31, 27, 0.04)');
+    grad.addColorStop(1, 'rgba(39, 31, 27, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
   }
@@ -150,7 +150,9 @@ export function createCarpetTileTexture(maxAnisotropy = 4): THREE.CanvasTexture 
         const oy = gy * tile;
         const alt = (gx + gy) % 2 === 0;
         ctx.fillStyle = tonePattern[gy][gx];
+        ctx.globalAlpha = 0.47;
         ctx.fillRect(ox + 1, oy + 1, tile - 2, tile - 2);
+        ctx.globalAlpha = 1;
 
         // Restrained woven carpet striations alternating direction per tile
         ctx.fillStyle = alt ? 'rgba(255,255,255,0.028)' : 'rgba(0,0,0,0.036)';

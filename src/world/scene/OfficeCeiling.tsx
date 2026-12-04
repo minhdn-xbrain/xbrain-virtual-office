@@ -20,7 +20,7 @@ export const CEILING_BASE_Y = 3.0;
  * - Matte black ceiling panels (#252525 / #1A1C1E), structural beams (#33363A),
  *   exposed red overhead pipes (#C83E37 / #A8302A) with dark pipe hangers & elbows,
  *   and suspended rectangular LED light trays that respond warmly to Tăng ca tối.
- * - Batched via VoxelInstancedGroup (5 draw calls total when visible).
+ * Ductwork, pipes, housings and diffusers use shared instance batches.
  */
 export function OfficeCeiling() {
   const cameraMode = useWorldStore((s) => s.cameraMode);
@@ -136,7 +136,8 @@ export function OfficeCeiling() {
     for (const rx of mainRiserXs) {
       redPipes.push({
         pos: [rx, CEILING_BASE_Y - 0.165, 0],
-        scale: [0.072, 0.072, OFFICE_MAP_DATA.depth - 0.8],
+        scale: [0.072, OFFICE_MAP_DATA.depth - 0.8, 0.072],
+        rotX: Math.PI / 2, primitive: 'cylinder',
         color: mainRed,
       });
       // Dark pipe hangers clamping main red riser to ceiling slab
@@ -158,7 +159,8 @@ export function OfficeCeiling() {
       // Cross branch pipe
       redPipes.push({
         pos: [0, CEILING_BASE_Y - 0.165, rz],
-        scale: [OFFICE_MAP_DATA.width - 1.0, 0.052, 0.052],
+        scale: [0.052, OFFICE_MAP_DATA.width - 1.0, 0.052],
+        rotZ: Math.PI / 2, primitive: 'cylinder',
         color: mainRed,
       });
       // Dark-red T-connection joints at main riser intersections
@@ -180,7 +182,7 @@ export function OfficeCeiling() {
         });
         redPipes.push({
           pos: [sx, CEILING_BASE_Y - 0.215, rz],
-          scale: [0.036, 0.075, 0.036],
+          scale: [0.036, 0.075, 0.036], primitive: 'cylinder',
           color: darkRed,
         });
         // Dark ceiling strap hanger nearby
@@ -305,8 +307,8 @@ export function OfficeCeiling() {
       {/* Dark HVAC Ductwork, Structural Beams, Pipe Hangers & LED Tray Housings */}
       <VoxelInstancedGroup
         boxes={ceilingBuckets.ducts}
-        roughness={0.68}
-        metalness={0.3}
+        primitive="chamfer"
+        material="powderCoat"
         emissive="#181a1e"
         emissiveIntensity={0.32}
         castShadow={false}
@@ -316,8 +318,8 @@ export function OfficeCeiling() {
       {/* Exposed Red Overhead Fire-Service / Sprinkler Piping (#C83E37 / #A8302A) */}
       <VoxelInstancedGroup
         boxes={ceilingBuckets.redPipes}
-        roughness={0.4}
-        metalness={0.34}
+        primitive="chamfer"
+        material="powderCoat"
         emissive="#4a1412"
         emissiveIntensity={0.36}
         castShadow={false}
@@ -327,8 +329,8 @@ export function OfficeCeiling() {
       {/* Square Cassette AC Units */}
       <VoxelInstancedGroup
         boxes={ceilingBuckets.cassettes}
-        roughness={0.58}
-        metalness={0.08}
+        primitive="panel"
+        material="mattePlastic"
         emissive="#25272b"
         emissiveIntensity={0.22}
         castShadow={false}
@@ -338,8 +340,8 @@ export function OfficeCeiling() {
       {/* Suspended Rectangular LED Light Tray Diffusers (warm cozy response in Tăng ca tối) */}
       <VoxelInstancedGroup
         boxes={ceilingBuckets.lights}
-        roughness={0.18}
-        metalness={0.0}
+        primitive="panel"
+        material="frostedGlass"
         emissive={preset.ceilingLightEmissive}
         emissiveIntensity={Math.max(0.85, preset.ceilingLightEmissiveIntensity)}
         castShadow={false}

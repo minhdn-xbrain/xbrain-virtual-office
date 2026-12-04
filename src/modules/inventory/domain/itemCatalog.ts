@@ -1,12 +1,25 @@
+import type { CatalogRevision } from '../../../kernel/types/catalogManagement';
+import type { ItemDefinition } from '../../../kernel/types/inventoryAsset';
 import type { CatalogCategory, CatalogItem } from '../../../kernel/types/inventory';
 
 export const CATALOG_CATEGORY_LABELS_VI: Record<CatalogCategory, string> = {
+  furniture: 'Nội thất',
+  electronics: 'Thiết bị điện tử',
+  avatar_accessory: 'Phụ kiện nhân vật',
+  pet_supplies: 'Đồ dùng thú cưng',
+  emote: 'Biểu cảm',
+  profile_cosmetic: 'Trang trí hồ sơ',
+  visual_effect: 'Hiệu ứng',
+  consumable: 'Vật phẩm tiêu hao',
+  collectible: 'Sưu tầm',
+  blueprint: 'Bản vẽ',
   desk_decor: 'Trang trí bàn',
   pets: 'Thú cưng',
   pet_accessory: 'Phụ kiện thú cưng',
   avatar_style: 'Trang phục',
   gift: 'Quà tặng',
   seasonal: 'Sự kiện',
+  material: 'Nguyên liệu',
 };
 
 export const CATALOG_CATEGORY_ORDER: readonly CatalogCategory[] = [
@@ -16,12 +29,13 @@ export const CATALOG_CATEGORY_ORDER: readonly CatalogCategory[] = [
   'avatar_style',
   'gift',
   'seasonal',
+  'material',
 ];
 
 /**
  * 50 distinct Vietnamese-named items powered by VoxelAssetFactory recipes.
  * Covers all 6 categories: desk_decor (20), pets (5), pet_accessory (5),
- * avatar_style (7), gift (6), seasonal (7).
+ * avatar_style (7), gift (6), seasonal (7). The material below is not a store offer.
  */
 export const ITEM_CATALOG: readonly CatalogItem[] = [
   // =========================================================================
@@ -29,6 +43,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   // =========================================================================
   {
     id: 'decor-cactus-mini',
+    rank: 'D',
     nameVi: 'Xương rồng mini sa mạc',
     descriptionVi: 'Chậu xương rồng nhỏ xinh hút năng lượng tích cực cho góc làm việc.',
     category: 'desk_decor',
@@ -41,6 +56,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'decor-cactus-pink',
+    rank: 'C',
     nameVi: 'Xương rồng hoa anh đào',
     descriptionVi: 'Phiên bản xương rồng nở hoa hồng nhạt trong chậu gốm trắng.',
     category: 'desk_decor',
@@ -53,6 +69,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'decor-bonsai-zen',
+    rank: 'B',
     nameVi: 'Bonsai để bàn Thiền định',
     descriptionVi: 'Cây bonsai tán xanh uốn lượn tinh tế giúp thư giãn mắt.',
     category: 'desk_decor',
@@ -65,6 +82,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'decor-bonsai-maple',
+    rank: 'A',
     nameVi: 'Bonsai lá phong đỏ',
     descriptionVi: 'Tán lá phong thu rực rỡ nổi bật giữa bàn làm việc A02.',
     category: 'desk_decor',
@@ -77,6 +95,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'decor-monstera-mini',
+    rank: 'C',
     nameVi: 'Chậu Monstera để bàn',
     descriptionVi: 'Lá xẻ xanh mướt phong cách nhiệt đới hiện đại.',
     category: 'desk_decor',
@@ -89,6 +108,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'decor-lamp-warm-led',
+    rank: 'C',
     nameVi: 'Đèn LED ấm tối giản',
     descriptionVi: 'Đèn bàn thân đen nhám ánh sáng vàng dịu bảo vệ mắt.',
     category: 'desk_decor',
@@ -101,6 +121,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'decor-lamp-nordic-white',
+    rank: 'C',
     nameVi: 'Đèn bàn Bắc Âu trắng',
     descriptionVi: 'Thiết kế thanh lịch tông trắng kem và ánh sáng trung tính.',
     category: 'desk_decor',
@@ -113,6 +134,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'decor-lamp-retro-amber',
+    rank: 'B',
     nameVi: 'Đèn ngủ Retro hổ phách',
     descriptionVi: 'Chao đèn vải ấm áp gợi cảm hứng sáng tạo buổi tối.',
     category: 'desk_decor',
@@ -125,6 +147,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'decor-lamp-retro-sage',
+    rank: 'B',
     nameVi: 'Đèn cổ điển xanh ngọc',
     descriptionVi: 'Chao đèn xanh ngọc cổ điển phối chân đồng sang trọng.',
     category: 'desk_decor',
@@ -137,6 +160,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'decor-robot-blue',
+    rank: 'B',
     nameVi: 'Mô hình Robot X-Bot',
     descriptionVi: 'Chú robot voxel mini canh gác bug và deadline trên bàn.',
     category: 'desk_decor',
@@ -149,6 +173,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'decor-robot-gold',
+    rank: 'S',
     nameVi: 'Mô hình Robot Vàng giới hạn',
     descriptionVi: 'Phiên bản sưu tầm sơn vàng kim loại cho tín đồ công nghệ.',
     category: 'desk_decor',
@@ -161,6 +186,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'decor-lucky-cat',
+    rank: 'B',
     nameVi: 'Mèo Thần Tài vẫy tay',
     descriptionVi: 'Mèo sứ trắng mang lại may mắn và dự án suôn sẻ.',
     category: 'desk_decor',
@@ -173,6 +199,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'decor-cat-calico',
+    rank: 'C',
     nameVi: 'Tượng Mèo Tam Thể ngủ',
     descriptionVi: 'Mô hình mèo gốm thủ công phong cách Nhật Bản.',
     category: 'desk_decor',
@@ -185,6 +212,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'decor-mug-terracotta',
+    rank: 'D',
     nameVi: 'Ly gốm đất nung thủ công',
     descriptionVi: 'Chiếc ly gốm mộc kèm đế lót gỗ sồi đặt cạnh bàn phím.',
     category: 'desk_decor',
@@ -197,6 +225,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'decor-mug-matcha',
+    rank: 'D',
     nameVi: 'Ly gốm men xanh Matcha',
     descriptionVi: 'Ly trà chiều men gốm xanh dịu mát mắt.',
     category: 'desk_decor',
@@ -209,6 +238,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'decor-books-dev',
+    rank: 'D',
     nameVi: 'Chồng sách Clean Code',
     descriptionVi: 'Ba cuốn sách kỹ thuật kinh điển xếp gọn gàng trên bàn.',
     category: 'desk_decor',
@@ -221,6 +251,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'decor-books-design',
+    rank: 'D',
     nameVi: 'Chồng sách Thiết kế sáng tạo',
     descriptionVi: 'Bộ sách mỹ thuật bìa màu pastel tinh tế.',
     category: 'desk_decor',
@@ -233,6 +264,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'decor-photo-sunset',
+    rank: 'C',
     nameVi: 'Khung ảnh Hoàng hôn biển',
     descriptionVi: 'Khung gỗ sồi lưu giữ kỷ niệm chuyến du lịch công ty.',
     category: 'desk_decor',
@@ -245,6 +277,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'decor-mini-speaker',
+    rank: 'B',
     nameVi: 'Loa Bluetooth để bàn',
     descriptionVi: 'Loa mini âm thanh ấm cho những giờ chạy deadline lofi.',
     category: 'desk_decor',
@@ -257,6 +290,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'decor-desk-globe',
+    rank: 'B',
     nameVi: 'Quả địa cầu để bàn',
     descriptionVi: 'Quả địa cầu mini khung đồng truyền cảm hứng khám phá.',
     category: 'desk_decor',
@@ -273,6 +307,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   // =========================================================================
   {
     id: 'pet-corgi-gold',
+    rank: 'S',
     nameVi: 'Corgi Vàng',
     descriptionVi: 'Chú Corgi chân ngắn vui vẻ luôn chạy lon ton theo sau bạn.',
     category: 'pets',
@@ -284,6 +319,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'pet-cat-tabby',
+    rank: 'A',
     nameVi: 'Mèo Mướp',
     descriptionVi: 'Chú mèo mướp điềm tĩnh, thích nằm ngủ cạnh ghế khi bạn làm việc.',
     category: 'pets',
@@ -295,6 +331,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'pet-shiba-red',
+    rank: 'SSS',
     nameVi: 'Shiba Đỏ',
     descriptionVi: 'Chú Shiba trung thành với chiếc đuôi cuộn tròn cực đáng yêu.',
     category: 'pets',
@@ -306,6 +343,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'pet-duck-plush',
+    rank: 'B',
     nameVi: 'Vịt Bông',
     descriptionVi: 'Chú vịt vàng lạch bạch mang lại tiếng cười khắp văn phòng.',
     category: 'pets',
@@ -317,6 +355,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'pet-cat-calico',
+    rank: 'SS',
     nameVi: 'Mèo Tam Thể',
     descriptionVi: 'Mèo tam thể thanh lịch mang lại nhiều may mắn cho chủ nhân.',
     category: 'pets',
@@ -332,6 +371,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   // =========================================================================
   {
     id: 'acc-red-bow',
+    rank: 'D',
     nameVi: 'Nơ Đỏ',
     descriptionVi: 'Chiếc nơ đỏ lịch lãm đeo cổ cho thú cưng.',
     category: 'pet_accessory',
@@ -344,6 +384,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'acc-sunglasses',
+    rank: 'B',
     nameVi: 'Kính Râm',
     descriptionVi: 'Kính râm ngầu lòi biến thú cưng thành sếp lớn văn phòng.',
     category: 'pet_accessory',
@@ -356,6 +397,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'acc-party-hat',
+    rank: 'C',
     nameVi: 'Mũ Sinh Nhật',
     descriptionVi: 'Chiếc mũ chóp sọc màu rực rỡ cho ngày vui văn phòng.',
     category: 'pet_accessory',
@@ -368,6 +410,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'acc-blue-scarf',
+    rank: 'C',
     nameVi: 'Khăn Quàng Xanh',
     descriptionVi: 'Khăn len xanh ấm áp chống máy lạnh văn phòng.',
     category: 'pet_accessory',
@@ -380,6 +423,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'acc-gold-bell',
+    rank: 'B',
     nameVi: 'Chuông Vàng',
     descriptionVi: 'Vòng cổ chuông vàng leng keng mỗi bước thú cưng chạy theo.',
     category: 'pet_accessory',
@@ -396,6 +440,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   // =========================================================================
   {
     id: 'style-shirt-emerald',
+    rank: 'C',
     nameVi: 'Áo sơ mi Xanh Ngọc Bích',
     descriptionVi: 'Mở khóa tông áo xanh ngọc lục bảo thanh lịch.',
     category: 'avatar_style',
@@ -412,6 +457,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'style-shirt-crimson',
+    rank: 'B',
     nameVi: 'Áo Vest Đỏ Đô',
     descriptionVi: 'Phong cách tự tin nổi bật trong các buổi thuyết trình.',
     category: 'avatar_style',
@@ -428,6 +474,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'style-shirt-indigo',
+    rank: 'B',
     nameVi: 'Áo Blazer Xanh Đêm',
     descriptionVi: 'Tông xanh chàm hiện đại chuẩn phong cách công nghệ.',
     category: 'avatar_style',
@@ -444,6 +491,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'style-shirt-ochre',
+    rank: 'C',
     nameVi: 'Áo Len Vàng Mù Tạt',
     descriptionVi: 'Tông vàng ấm năng động cho ngày sáng tạo.',
     category: 'avatar_style',
@@ -460,6 +508,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'style-shirt-charcoal',
+    rank: 'B',
     nameVi: 'Áo Cổ Lọ Đen Tối Giản',
     descriptionVi: 'Phong cách tối giản sang trọng của kiến trúc sư sản phẩm.',
     category: 'avatar_style',
@@ -476,6 +525,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'style-headset-pro',
+    rank: 'A',
     nameVi: 'Tai nghe Studio Chống Ồn',
     descriptionVi: 'Trang bị tai nghe chống ồn chuyên nghiệp cho nhân vật.',
     category: 'avatar_style',
@@ -488,6 +538,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'style-glasses-titan',
+    rank: 'B',
     nameVi: 'Kính Gọng Titan Tri Thức',
     descriptionVi: 'Cặp kính tinh tế làm nổi bật vẻ chuyên nghiệp.',
     category: 'avatar_style',
@@ -504,6 +555,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   // =========================================================================
   {
     id: 'gift-iced-milk-coffee',
+    rank: 'D',
     nameVi: 'Cà phê sữa đá',
     descriptionVi: 'Món quà tiếp năng lượng quốc dân tặng đồng nghiệp.',
     category: 'gift',
@@ -515,6 +567,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'gift-milk-tea',
+    rank: 'D',
     nameVi: 'Trà sữa trân châu',
     descriptionVi: 'Ly trà sữa full topping giải tỏa căng thẳng buổi chiều.',
     category: 'gift',
@@ -526,6 +579,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'gift-mini-cake',
+    rank: 'C',
     nameVi: 'Bánh kem mini',
     descriptionVi: 'Chiếc bánh ngọt nhỏ xinh mừng hoàn thành sprint.',
     category: 'gift',
@@ -537,6 +591,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'gift-sunflower',
+    rank: 'B',
     nameVi: 'Bó hoa hướng dương',
     descriptionVi: 'Tặng đồng nghiệp lời chúc rực rỡ và đầy cảm hứng.',
     category: 'gift',
@@ -548,6 +603,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'gift-mooncake-box',
+    rank: 'B',
     nameVi: 'Hộp bánh trung thu',
     descriptionVi: 'Hộp bánh sang trọng gói nơ vàng gửi tặng cả team.',
     category: 'gift',
@@ -559,6 +615,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'gift-matcha-latte',
+    rank: 'D',
     nameVi: 'Matcha Latte đá',
     descriptionVi: 'Thức uống xanh mát giúp đồng nghiệp tỉnh táo tức thì.',
     category: 'gift',
@@ -574,6 +631,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   // =========================================================================
   {
     id: 'seasonal-tet-lantern',
+    rank: 'A',
     nameVi: 'Đèn lồng đỏ Tết',
     descriptionVi: 'Đèn lồng đỏ tua vàng mang không khí Tết Nguyên Đán lên bàn.',
     category: 'seasonal',
@@ -587,6 +645,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'seasonal-tet-peach',
+    rank: 'S',
     nameVi: 'Chậu hoa đào mini',
     descriptionVi: 'Nhành hoa đào hồng thắm khoe sắc đón xuân.',
     category: 'seasonal',
@@ -600,6 +659,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'seasonal-tet-apricot',
+    rank: 'SS',
     nameVi: 'Chậu mai vàng phú quý',
     descriptionVi: 'Cây mai vàng rực rỡ chúc một năm mới phát tài.',
     category: 'seasonal',
@@ -613,6 +673,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'seasonal-xmas-tree',
+    rank: 'A',
     nameVi: 'Cây thông Noel để bàn',
     descriptionVi: 'Cây thông xanh gắn ngôi sao vàng ấm áp mùa Giáng Sinh.',
     category: 'seasonal',
@@ -626,6 +687,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'seasonal-xmas-gift',
+    rank: 'B',
     nameVi: 'Hộp quà Giáng Sinh',
     descriptionVi: 'Hộp quà xanh đỏ thắt nơ tuyết trang trí góc làm việc.',
     category: 'seasonal',
@@ -639,6 +701,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'seasonal-bday-banner',
+    rank: 'B',
     nameVi: 'Banner Sinh nhật Công ty',
     descriptionVi: 'Biểu ngữ kỷ niệm mini rực rỡ sắc màu lễ hội.',
     category: 'seasonal',
@@ -652,6 +715,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
   },
   {
     id: 'seasonal-bday-lantern',
+    rank: 'C',
     nameVi: 'Đèn tiệc Sinh nhật',
     descriptionVi: 'Đèn trang trí màu xanh vàng bừng sáng góc bàn.',
     category: 'seasonal',
@@ -663,9 +727,71 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
     palette: { primary: '#3b82f6', secondary: '#1e3a8a', accent: '#facc15' },
     seasonalEventId: 'birthday',
   },
+  {
+    id: 'material-polishing-kit',
+    rank: 'D',
+    nameVi: 'Bộ đánh bóng',
+    descriptionVi: 'Nguyên liệu thu từ tái chế đồ trang trí. Dùng để nâng cấp một bản thể.',
+    category: 'material',
+    price: 0,
+    consumable: true,
+    baseModel: 'seasonal_lantern',
+    scale: 0.58,
+    palette: { primary: '#f1bc57', secondary: '#798581', accent: '#fff8db' },
+  },
 ] as const;
 
-const catalogById = new Map<string, CatalogItem>(ITEM_CATALOG.map((item) => [item.id, item]));
+const catalogById = new Map(ITEM_CATALOG.map((item) => [item.id, item]));
+const definitions = new Map<string, ItemDefinition>(ITEM_CATALOG.map((item) => {
+  const ownershipKind = item.consumable ? 'stack' : item.category === 'avatar_style' ? 'entitlement' : 'instance';
+  return [item.id, {
+    ...item, ownershipKind, definitionVersion: 1, lifecycle: 'active',
+    binding: ownershipKind === 'entitlement' ? 'account' : 'unbound',
+    capabilities: {
+      drop: ownershipKind !== 'entitlement',
+      enhance: ownershipKind === 'instance' && item.deskPlaceable === true,
+      recycle: ownershipKind === 'instance' && item.deskPlaceable === true,
+      shop: item.category !== 'material',
+      gift: ownershipKind !== 'entitlement',
+      trade: ownershipKind !== 'entitlement',
+      consume: item.consumable,
+      equip: Boolean(item.avatarStylePayload) || item.category === 'pets' || item.category === 'pet_accessory',
+      place: item.deskPlaceable === true,
+      craft: item.category === 'material' || item.deskPlaceable === true,
+      showcase: ownershipKind !== 'stack',
+    },
+  }];
+}));
+
+export function getItemDefinition(itemId: string, history?: readonly CatalogRevision[], version?: number): ItemDefinition | undefined {
+  const current = history?.slice().reverse().find((entry) => entry.itemId === itemId && (version === undefined || entry.version === version));
+  if (!current) return version === undefined || version === 1 ? definitions.get(itemId) : undefined;
+  const base = definitions.get(current.templateId);
+  if (!base) return undefined;
+  return {
+    ...base, id: itemId, nameVi: current.nameVi, descriptionVi: current.descriptionVi, rank: current.rank, price: current.price,
+    nameEn: current.nameEn, descriptionEn: current.descriptionEn, edition: current.edition,
+    category: current.category ?? base.category,
+    palette: { primary: current.primary, secondary: current.secondary, accent: current.accent },
+    definitionVersion: current.version, lifecycle: current.retired ? 'retired' : 'active', collectionIds: current.collectionIds,
+    capabilities: { ...base.capabilities, shop: !current.retired && base.capabilities.shop && current.shop,
+      enhance: base.capabilities.enhance && (current.allowEnhance ?? true), recycle: base.capabilities.recycle && (current.allowRecycle ?? true),
+      gift: base.capabilities.gift && (current.allowGift ?? true), trade: base.capabilities.trade && (current.allowTrade ?? true),
+      drop: base.capabilities.drop && (current.allowDrop ?? true) },
+  };
+}
+
+export function catalogTemplateCategories(item: CatalogItem): readonly CatalogCategory[] {
+  if (item.category === 'desk_decor') return ['desk_decor', 'furniture', 'electronics', 'collectible'];
+  if (item.category === 'gift') return ['gift', 'consumable', 'pet_supplies'];
+  if (item.category === 'avatar_style') return item.avatarStylePayload?.clothingColorId ? ['avatar_style'] : ['avatar_style', 'avatar_accessory'];
+  return [item.category];
+}
+
+export function officeCatalog(history: readonly CatalogRevision[] = []): ItemDefinition[] {
+  return [...new Set([...definitions.keys(), ...history.map((entry) => entry.itemId)])]
+    .flatMap((id) => { const item = getItemDefinition(id, history); return item ? [item] : []; });
+}
 
 export function getCatalogItemById(itemId: string): CatalogItem | undefined {
   return catalogById.get(itemId);

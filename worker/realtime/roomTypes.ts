@@ -2,6 +2,8 @@ import type { SessionUser } from '../../src/kernel/types/identity';
 import type { NetworkPlayerSnapshot } from '../../src/kernel/types/world';
 import type { SfuSession } from './sfu/SfuSessionAdapter';
 
+type AvatarAppearance = Pick<NetworkPlayerSnapshot, 'clothingColorId' | 'hasGlasses' | 'hasHeadphones'>;
+
 export interface RoomIdentity {
   user: SessionUser;
   tokenHash: string;
@@ -12,6 +14,8 @@ export interface RoomConnection {
   identity: RoomIdentity;
   protocolVersion: number;
   player: NetworkPlayerSnapshot | null;
+  freeAppearance?: AvatarAppearance;
+  equippedAppearance?: Partial<AvatarAppearance>;
   epoch: string;
   sequence: number;
   openedAt: number;

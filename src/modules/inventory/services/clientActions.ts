@@ -1,10 +1,95 @@
+import type { CatalogDraftRequest, CatalogPublishRequest } from '../../../kernel/types/catalogManagement';
+import type { AssetAdminRequest, AssetInspection } from '../../../kernel/types/assetAdministration';
 import type { EmployeeId } from '../../../kernel/types/actor';
 import type { EquippedPetLoadout } from '../../../kernel/types/inventory';
-import type { EconomyCommandEnvelope } from '../../../kernel/ports/officeSave';
+import type { EconomyCommandEnvelope, OfficeCommandPayloads } from '../../../kernel/ports/officeSave';
 import type { OfficeClientPort } from '../../../kernel/contracts/OfficeClientPort';
 
 export function createInventoryActions(resolveClient: () => OfficeClientPort) {
+  async function submitAssetProgression(type: 'ENHANCE_ASSET' | 'RECYCLE_ASSET', assetId: string, expectedLevel: number) {
+    const client = resolveClient();
+    const actorId = client.session()?.id;
+    if (!actorId || !client.identity.hasPermission(actorId, 'inventory.manage')) return false;
+    const command: EconomyCommandEnvelope<typeof type> = {
+      idempotencyKey: client.makeCommandKey('asset-progress', actorId), playerId: actorId,
+      type, payload: { assetId, expectedLevel }, clientTimestamp: client.clock.now(actorId),
+    };
+    const result = await client.submit(command, actorId);
+    if (!result.ok && result.errorVi) client.notify(actorId, result.errorVi, 'warning');
+    if (result.ok && !result.deduplicated) client.notify(actorId, type === 'ENHANCE_ASSET' ? 'Đã nâng cấp vật phẩm.' : 'Đã tái chế vật phẩm.', 'success');
+    return result.ok;
+  }
   return {
+    saveCatalogDraft: async (payload: CatalogDraftRequest) => {
+      const client = resolveClient();
+      const actorId = client.session()?.id;
+      if (!actorId || !client.identity.hasPermission(actorId, 'admin.catalog.manage')) return false;
+      const result = await client.submit({ type: 'SAVE_CATALOG_DRAFT', playerId: actorId, payload,
+        clientTimestamp: client.clock.now(actorId), idempotencyKey: client.makeCommandKey('catalog-draft', actorId),
+      }, actorId);
+      if (!result.ok && result.errorVi) client.notify(actorId, result.errorVi, 'warning');
+      return result.ok;
+    },
+    publishCatalogItem: async (payload: CatalogPublishRequest) => {
+      const client = resolveClient();
+      const actorId = client.session()?.id;
+      if (!actorId || !client.identity.hasPermission(actorId, 'admin.catalog.manage')) return false;
+      const result = await client.submit({ type: 'PUBLISH_CATALOG_ITEM', playerId: actorId, payload,
+        clientTimestamp: client.clock.now(actorId), idempotencyKey: client.makeCommandKey('catalog-admin', actorId),
+      }, actorId);
+      if (!result.ok && result.errorVi) client.notify(actorId, result.errorVi, 'warning');
+      return result.ok;
+    },
+    adminAssetAction: async (payload: AssetAdminRequest) => {
+      const client = resolveClient();
+      const actorId = client.session()?.id;
+      if (!actorId || !client.identity.hasPermission(actorId, 'admin.employees.manage')) return { ok: false };
+      const command: EconomyCommandEnvelope<'ADMIN_ASSET_ACTION'> = {
+        type: 'ADMIN_ASSET_ACTION', playerId: actorId, payload, clientTimestamp: client.clock.now(actorId),
+        idempotencyKey: client.makeCommandKey('asset-admin', actorId),
+      };
+      const result = await client.submit(command, actorId);
+      if (!result.ok && result.errorVi) client.notify(actorId, result.errorVi, 'warning');
+      if (result.ok && payload.action !== 'inspect' && !result.deduplicated) client.notify(actorId, 'Đã ghi thay đổi tài sản vào nhật ký.', 'success');
+      return { ok: result.ok, inspection: result.meta?.assetInspection as AssetInspection | undefined };
+    },
+    enhanceAsset: (assetId: string, level: number) => submitAssetProgression('ENHANCE_ASSET', assetId, level),
+    recycleAsset: (assetId: string, level: number) => submitAssetProgression('RECYCLE_ASSET', assetId, level),
+    craftItem: async (payload: OfficeCommandPayloads['CRAFT_ITEM']) => {
+      const client = resolveClient();
+      const actorId = client.session()?.id;
+      if (!actorId || !client.identity.hasPermission(actorId, 'inventory.manage')) return;
+      const command: EconomyCommandEnvelope<'CRAFT_ITEM'> = {
+        type: 'CRAFT_ITEM', playerId: actorId, payload,
+        idempotencyKey: client.makeCommandKey('craft', actorId), clientTimestamp: client.clock.now(actorId),
+      };
+      const result = await client.submit(command, actorId);
+      if (result.ok && !result.deduplicated) client.notify(actorId, 'Đã chế tạo vật phẩm.', 'success');
+      else if (!result.ok && result.errorVi) client.notify(actorId, result.errorVi, 'warning');
+      return result.ok;
+    },
+    setItemProtection: async (itemId: string, protect: boolean) => {
+      const client = resolveClient();
+      const actorId = client.session()?.id;
+      if (!actorId || !client.identity.hasPermission(actorId, 'inventory.manage')) return;
+      const command: EconomyCommandEnvelope<'SET_ITEM_PROTECTION'> = {
+        type: 'SET_ITEM_PROTECTION', playerId: actorId, payload: { itemId, protected: protect },
+        idempotencyKey: client.makeCommandKey('item-protection', actorId), clientTimestamp: client.clock.now(actorId),
+      };
+      const result = await client.submit(command, actorId);
+      if (!result.ok && result.errorVi) client.notify(actorId, result.errorVi, 'warning');
+    },
+    setInventoryFavorite: async (itemIds: string[], favorite: boolean) => {
+      const client = resolveClient();
+      const actorId = client.session()?.id;
+      if (!actorId || !client.identity.hasPermission(actorId, 'inventory.manage')) return;
+      const result = await client.submit({
+        type: 'SET_INVENTORY_FAVORITE', playerId: actorId, payload: { itemIds: [...new Set(itemIds)].sort(), favorite },
+        idempotencyKey: client.makeCommandKey('inventory-favorite', actorId), clientTimestamp: client.clock.now(actorId),
+      }, actorId);
+      if (!result.ok && result.errorVi) client.notify(actorId, result.errorVi, 'warning');
+      return result.ok;
+    },
     equipPet: async (loadout: EquippedPetLoadout | null, requestedActorId?: EmployeeId) => {
       const client = resolveClient();
       const actorId = requestedActorId ?? client.session()?.id ?? client.profile().playerId;

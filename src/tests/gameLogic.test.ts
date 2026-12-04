@@ -1336,7 +1336,9 @@ test('LocalPersistenceAdapter resets malformed, incomplete, and mismatched saves
     const loadedProfile = await adapter.loadPlayerProfile(playerId);
     assert.equal(loadedProfile.walletBalance, INITIAL_WALLET_COINS, scenario.name);
     assert.equal(loadedProfile.schemaVersion, SCHEMA_VERSION, scenario.name);
-    assert.deepEqual(JSON.parse(storage.getItem(profileKey) ?? 'null'), loadedProfile, scenario.name);
+    const { assetGifts, marketListings, shopOffers, ...persistedProfile } = loadedProfile;
+    assert.deepEqual([assetGifts, marketListings, shopOffers], [[], [], []], scenario.name);
+    assert.deepEqual(JSON.parse(storage.getItem(profileKey) ?? 'null'), persistedProfile, scenario.name);
 
     const loadedWorld = await adapter.loadOfficeWorldState();
     assert.equal(loadedWorld.announcementMessage, createDefaultOfficeWorldState(false).announcementMessage, scenario.name);
@@ -1655,7 +1657,7 @@ test('Living Office daily hidden objects are 100% collision-free, quests/achieve
   assert.equal(ach.ok, true);
   assert.equal(ach.coinsDelta, 30);
 
-  // Send starter gift (gift-iced-milk-coffee) to NPC An -> consumes gift, +15 OC bonus, completes friendly quest
+  // Send starter gift (gift-iced-milk-coffee) to NPC An -> consumes gift without minting OC, completes friendly quest
   const giftRes = await adapter.submitCommand({
     idempotencyKey: 'send-gift-1',
     playerId: 'local-player',

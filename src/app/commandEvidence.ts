@@ -92,6 +92,7 @@ export function validateEvidence(evidence: CommandEvidence, context: CommandCont
 export function businessKeyForClaim(type: EconomyCommandType, profile: PlayerProfileState, target: string): string | undefined {
   if (type === 'CLAIM_QUEST') return `quest:${profile.questsDateKey}:${target}`;
   if (type === 'CLAIM_ACHIEVEMENT') return `achievement:${target}`;
+  if (type === 'CLAIM_COLLECTION_REWARD') return `collection:${target}`;
 }
 
 export function canonicalFingerprint(type: string, payload: unknown): string {
@@ -102,6 +103,16 @@ export function canonicalFingerprint(type: string, payload: unknown): string {
         .map(([key, entry]) => [key, canonical(entry)]));
     }
     return value;
+  }
+  if (type === 'PURCHASE_CART' && payload && typeof payload === 'object' &&
+      'lines' in payload && Array.isArray(payload.lines) && payload.lines.every((line) =>
+        line && typeof line === 'object' && typeof line.itemId === 'string')) {
+    const lines = [...payload.lines].sort((a, b) => a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0);
+    return JSON.stringify([type, canonical({ ...payload, lines })]);
+  }
+  if (type === 'SET_INVENTORY_FAVORITE' && payload && typeof payload === 'object' &&
+      'itemIds' in payload && Array.isArray(payload.itemIds) && payload.itemIds.every((id) => typeof id === 'string')) {
+    return JSON.stringify([type, canonical({ ...payload, itemIds: [...new Set(payload.itemIds)].sort() })]);
   }
   return JSON.stringify([type, canonical(payload ?? null)]);
 }

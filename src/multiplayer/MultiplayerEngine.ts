@@ -413,6 +413,7 @@ export class MultiplayerEngine implements NetworkPort {
   private handle(event: RoomServerMessage): void {
     switch (event.type) {
       case 'ROOM_SNAPSHOT':
+        this.lastPet = '';
         this.localPlayerId = event.playerId;
         this.epoch = event.epoch;
         this.radius = event.visibilityRadius;
@@ -423,6 +424,7 @@ export class MultiplayerEngine implements NetworkPort {
         this.ready = false;
         break;
       case 'TRAVEL_RESULT':
+        if (event.accepted) this.lastPet = '';
         this.travelDeadline = 0;
         this.latest = undefined;
         this.prediction.reset();
@@ -536,7 +538,8 @@ export class MultiplayerEngine implements NetworkPort {
     const fingerprint = JSON.stringify(remotes.map((player) => [
       player.id, player.nickname, player.avatarPresetId, player.clothingColorId, player.sittingChairId,
       player.heldItem, player.workingStatus, player.hasGlasses, player.hasHeadphones, player.zoneId,
-      player.claimedDeskId, player.equippedPet, player.activeBadgeId, player.actionLabelVi, player.speechBubble,
+      player.claimedDeskId, player.equippedPet?.petId, player.equippedPet?.accessoryId,
+      player.equippedPet?.nickname, player.activeBadgeId, player.actionLabelVi, player.speechBubble,
     ]));
     if (force || fingerprint !== this.remoteFingerprint) {
       this.remoteFingerprint = fingerprint;

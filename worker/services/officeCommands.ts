@@ -2,6 +2,17 @@ import {
   businessKeyForClaim, canonicalFingerprint, validateEvidence, verifyActivity, verifyCommunityGoal, verifyGame, verifyHiddenObject,
   type CommandContext, type CommandEvidence, type EvidenceProvider,
 } from '../../src/app/commandEvidence';
+import { privateProfileNoticeWrites } from './privateProfileOutbox';
+import { prepareAssetAdminOperation } from '../../src/app/assetAdminOperation';
+import { isShopOfferCommand, offerGiftRelease, prepareShopOfferOperation, projectShopOffers } from '../../src/app/shopOfferOperation';
+import { findShopOffer, shopOfferRedeemed, shopOfferWrites } from '../database/shopOfferRepository';
+import { isMarketCommand, prepareMarketOperation } from '../../src/app/marketOperation';
+import { activeMarketSeller, findMarketListing, marketWrites, openMarketCount } from '../database/marketRepository';
+import { prepareCampaignSchedule } from '../../src/app/giftCampaignScheduleOperation';
+import { campaignScheduleWrite, findCampaignSchedule, listCampaignSchedules } from '../database/giftCampaignScheduleRepository';
+import { prepareGiftCampaign } from '../../src/app/giftCampaignOperation';
+import { isAssetCommand, prepareAssetGiftOperation } from '../../src/app/assetGiftOperation';
+import { giftCampaignExists, findGiftForViewer, findGiftRecipient, findGiftRecipientById, giftWrites, pendingSentGiftCount } from '../database/assetGiftRepository';
 import { applyOfficeCommand } from '../../src/app/officeCommands';
 import { canRunOfficeCommand, runtimeCommandPolicies } from '../../src/app/runtimeCommandPolicy';
 import type { EconomyCommandEnvelope, EconomyCommandResult, OfficeWorldState } from '../../src/kernel/ports/officeSave';
@@ -10,13 +21,13 @@ import type { SessionUser } from '../../src/kernel/types/identity';
 import { evaluateUnlockedAchievements } from '../../src/modules/activities/achievements';
 import { normalizeCommunityGoal } from '../../src/modules/activities/quests/domain/communityGoal';
 import {
-  commandReceiptWrite, entitlementWrite, isEntitlementConflict, isRevisionConflict, loadCommandSnapshot, profileWrites, worldWrites,
+  commandReceiptWrite, entitlementWrite, isEntitlementConflict, isRevisionConflict, loadCommandSnapshot, loadProfile, profileWrites, worldWrites,
 } from '../database/officeRepository';
 import { ApiError } from '../middleware/http';
 import { matchesLegacyFingerprint, type CommandIntent } from './commandIntent';
 
 export function visibleWorld(world: OfficeWorldState, user: SessionUser): OfficeWorldState {
-  return user.roles.includes('admin') ? world : { ...world, auditLogs: [] };
+  return user.roles.includes('admin') ? world : { ...world, commerceMetrics: undefined, auditLogs: [] };
 }
 
 export interface CommandRuntime {
@@ -70,7 +81,36 @@ async function prepareCommand(db: D1Database, runtime: CommandRuntime, intent: C
       return { payload: { itemId, toPlayerId, toPlayerName: name } };
     }
     case 'PURCHASE_ITEM':
+    case 'PURCHASE_CART':
+    case 'SET_WISHLIST_ITEM':
+    case 'SET_COLLECTION_SHOWCASE':
+    case 'CLAIM_COLLECTION_REWARD':
+    case 'CRAFT_ITEM':
+    case 'ENHANCE_ASSET':
+    case 'RECYCLE_ASSET':
+    case 'ADMIN_ASSET_ACTION':
+    case 'MANAGE_GIFT_CAMPAIGN':
+    case 'LAUNCH_GIFT_CAMPAIGN':
+    case 'SAVE_CATALOG_DRAFT':
+    case 'PUBLISH_CATALOG_ITEM':
+    case 'PUBLISH_SHOP_OFFER':
+    case 'CLOSE_SHOP_OFFER':
+    case 'SEND_OFFER_GIFT':
+    case 'REDEEM_SHOP_OFFER':
+    case 'LIST_MARKET_ITEM':
+    case 'SET_COMMERCE_POLICY':
+    case 'MODERATE_MARKET_LISTING':
+    case 'SETTLE_MARKET_ITEM':
+    case 'SEND_ASSET_GIFT':
+    case 'THANK_ASSET_GIFT':
+    case 'SETTLE_ASSET_GIFT':
+    case 'SET_ASSET_GIFT_PREFERENCE':
     case 'EQUIP_ITEM':
+    case 'SET_ITEM_PROTECTION':
+    case 'SET_INVENTORY_FAVORITE':
+    case 'SET_AVATAR_COSMETIC':
+    case 'MANAGE_AVATAR_LOADOUT':
+    case 'MANAGE_DESK_PRESET':
     case 'RELEASE_DESK':
     case 'SAVE_DESK_LAYOUT':
     case 'EQUIP_PET':
@@ -78,6 +118,8 @@ async function prepareCommand(db: D1Database, runtime: CommandRuntime, intent: C
     case 'CLAIM_ACHIEVEMENT':
     case 'EQUIP_BADGE':
       return { payload: intent.payload };
+    default:
+      intent satisfies never;
   }
   runtime.log?.('evidence_rejected');
   throw new ApiError(422, 'EVIDENCE_REQUIRED', 'The office could not verify this interaction.');
@@ -126,22 +168,102 @@ async function execute(
       throw new ApiError(422, 'COMMAND_REJECTED', 'You can release only the desk assigned to you.');
     }
     const businessKey = evidence?.businessKey ?? businessKeyForClaim(type, snapshot.profile,
+      payload && 'collectionId' in payload ? payload.collectionId :
       payload && 'questId' in payload ? payload.questId : payload && 'achievementId' in payload ? payload.achievementId ?? '' : '');
     const command: EconomyCommandEnvelope = { type, payload, playerId: user.id, idempotencyKey: `command:${idempotencyKey}`, clientTimestamp: now };
-    const result = applyOfficeCommand(structuredClone(snapshot.profile), structuredClone(world), command, now, timeZone);
+    const giftOperation = isAssetCommand(command) ? await prepareAssetGiftOperation({
+      command, actor: user, profile: snapshot.profile, world, now, canBuy: canRunOfficeCommand(user, 'PURCHASE_ITEM'),
+      findRecipient: (username) => findGiftRecipient(db, username),
+      findRecipientById: (id) => findGiftRecipientById(db, id),
+      isActiveTradeParty: (id) => activeMarketSeller(db, id),
+      pendingSentCount: (id) => pendingSentGiftCount(db, id),
+      findGift: (id, viewer) => findGiftForViewer(db, id, viewer),
+      loadProfile: (id) => loadProfile(db, id, now, timeZone),
+    }) : null;
+    const marketOperation = isMarketCommand(command) ? await prepareMarketOperation({
+      command, actor: user, profile: snapshot.profile, world, now, canBuy: canRunOfficeCommand(user, 'PURCHASE_ITEM'),
+      openCount: (id) => openMarketCount(db, id), findListing: (id) => findMarketListing(db, id),
+      loadProfile: (id) => loadProfile(db, id, now, timeZone), isActiveSeller: (id) => activeMarketSeller(db, id),
+    }) : null;
+    const offerOperation = isShopOfferCommand(command) ? await prepareShopOfferOperation({
+      command, profile: snapshot.profile, world, now, timeZone,
+      findOffer: (id) => findShopOffer(db, id), redeemedBy: (id, actor) => shopOfferRedeemed(db, id, actor),
+      gifting: { sender: { id: user.id, displayName: user.displayName }, findRecipient: (name) => findGiftRecipient(db, name),
+        loadProfile: (id) => loadProfile(db, id, now, timeZone), pendingSentCount: (id) => pendingSentGiftCount(db, id) },
+    }) : null;
+    const adminAsset = command.type === 'ADMIN_ASSET_ACTION' ? await prepareAssetAdminOperation({
+      command: command as EconomyCommandEnvelope<'ADMIN_ASSET_ACTION'>, profile: snapshot.profile, world, now,
+      findAccount: (username) => findGiftRecipient(db, username), loadProfile: (id) => loadProfile(db, id, now, timeZone),
+    }) : null;
+    if (adminAsset && !adminAsset.ok) throw new ApiError(422, 'COMMAND_REJECTED', adminAsset.errorVi);
+    if (offerOperation && !offerOperation.ok) throw new ApiError(422, 'COMMAND_REJECTED', offerOperation.errorVi);
+    if (giftOperation && !giftOperation.ok) throw new ApiError(422, 'COMMAND_REJECTED', giftOperation.errorVi);
+    if (marketOperation && !marketOperation.ok) throw new ApiError(422, 'COMMAND_REJECTED', marketOperation.errorVi);
+    const campaignContext = {
+      sender: { id: user.id, displayName: user.displayName }, profile: snapshot.profile, world, now,
+      campaignExists: (id: string) => giftCampaignExists(db, id),
+      findRecipient: (name: string) => findGiftRecipient(db, name),
+      loadProfile: (id: string) => loadProfile(db, id, now, timeZone),
+    };
+    const schedule = command.type === 'MANAGE_GIFT_CAMPAIGN' ? await prepareCampaignSchedule({
+      ...campaignContext, command: command as EconomyCommandEnvelope<'MANAGE_GIFT_CAMPAIGN'>,
+      findSchedule: (id) => findCampaignSchedule(db, id), listSchedules: (id) => listCampaignSchedules(db, id),
+    }) : null;
+    if (schedule && !schedule.ok) throw new ApiError(422, 'COMMAND_REJECTED', schedule.errorVi);
+    const campaign = command.type === 'LAUNCH_GIFT_CAMPAIGN' ? await prepareGiftCampaign({
+      ...campaignContext, command: command as EconomyCommandEnvelope<'LAUNCH_GIFT_CAMPAIGN'>,
+      campaignExists: async (id) => Boolean(await findCampaignSchedule(db, id)) || campaignContext.campaignExists(id),
+    }) : null;
+    if (campaign && !campaign.ok) throw new ApiError(422, 'COMMAND_REJECTED', campaign.errorVi);
+    const release = await offerGiftRelease(giftOperation?.gift, (id) => findShopOffer(db, id), (id, buyer) => shopOfferRedeemed(db, id, buyer));
+    const stateOperation = giftOperation ?? marketOperation;
+    const peerChange = adminAsset?.peerChange ?? stateOperation?.peerChange;
+    const noticeRecipients = schedule ? [user.id, ...schedule.gifts.map((gift) => gift.recipient.id)] : campaign ? campaign.gifts.map((gift) => gift.recipient.id) : adminAsset?.peerChange ? [adminAsset.peerChange.after.playerId]
+      : offerOperation?.gift ? [offerOperation.gift.recipient.id]
+      : giftOperation ? [giftOperation.gift.sender.id, giftOperation.gift.recipient.id]
+      : marketOperation ? [user.id, marketOperation.listing.sellerId] : [];
+    const result: EconomyCommandResult = adminAsset
+      ? { ok: true, profile: adminAsset.profile, world: adminAsset.world, meta: adminAsset.inspection ? { assetInspection: adminAsset.inspection } : undefined }
+      : schedule
+      ? { ok: true, profile: schedule.profile, world: schedule.world }
+      : campaign
+      ? { ok: true, profile: campaign.profile, world: campaign.world }
+      : offerOperation
+      ? { ok: true, profile: offerOperation.profile, world: offerOperation.world, coinsDelta: offerOperation.coinsDelta }
+      : stateOperation
+      ? { ok: true, profile: stateOperation.profile, world: marketOperation?.world ?? world, coinsDelta: stateOperation.coinsDelta }
+      : applyOfficeCommand(structuredClone(snapshot.profile), structuredClone(world), command, now, timeZone);
     if (!result.ok) return { result, commandType: type, now };
     result.profile.unlockedAchievements = evaluateUnlockedAchievements(result.profile);
+    if (release) result.profile.shopOffers = projectShopOffers([
+      ...(result.profile.shopOffers ?? []).filter((offer) => offer.id !== release.offer.id), release.offer,
+    ], now);
     try {
       await db.batch([
         ...worldWrites(db, snapshot.revision, snapshot.world, result.world, now),
-        commandReceiptWrite(db, user.id, idempotencyKey, fingerprint, now, result),
+        commandReceiptWrite(db, user.id, idempotencyKey, fingerprint, now, adminAsset?.inspection ? { ...result, meta: undefined } : result),
         ...(businessKey ? [entitlementWrite(db, user.id, businessKey, idempotencyKey, now)] : []),
         ...profileWrites(db, snapshot.profile, result.profile, now),
+        ...(peerChange ? profileWrites(db, peerChange.before, peerChange.after, now) : []),
+        ...(schedule ? [campaignScheduleWrite(db, schedule.previous, schedule.row), ...schedule.gifts.flatMap((gift) => giftWrites(db, null, gift))] : []),
+        ...(campaign ? campaign.gifts.flatMap((gift) => giftWrites(db, null, gift)) : []),
+        ...(giftOperation ? giftWrites(db, giftOperation.beforeGift, giftOperation.gift) : []),
+        ...(marketOperation ? marketWrites(db, marketOperation.beforeListing, marketOperation.listing) : []),
+        ...(offerOperation ? shopOfferWrites(db, user.id, offerOperation.before, offerOperation.offer, offerOperation.quantity) : []),
+        ...(offerOperation?.gift ? giftWrites(db, null, offerOperation.gift) : []),
+        ...(release ? shopOfferWrites(db, release.buyerId, release.before, release.offer, release.quantity) : []),
+        ...privateProfileNoticeWrites(db, noticeRecipients, snapshot.revision + 1, now),
       ]);
       log?.('command_committed', { revision: snapshot.revision + 1, coinsDelta: result.coinsDelta ?? 0 });
       return { result: { ...result, commandId: idempotencyKey, revision: snapshot.revision + 1 },
         before: snapshot.world, commandType: type, now };
     } catch (error) {
+      if (error instanceof Error && (error.message.includes('ASSET_GIFT_INACTIVE_ACCOUNT') || error.message.includes('ASSET_TRADE_INACTIVE_ACCOUNT'))) {
+        throw new ApiError(409, 'COMMAND_REJECTED', 'Một tài khoản quà tặng không còn hoạt động.');
+      }
+      if (error instanceof Error && error.message.includes('MARKET_INACTIVE_SELLER')) {
+        throw new ApiError(409, 'COMMAND_REJECTED', 'Người bán không còn hoạt động.');
+      }
       if (isEntitlementConflict(error)) {
         log?.('entitlement_consumed');
         throw new ApiError(409, 'ENTITLEMENT_CONSUMED', 'This activity has already been recorded.');

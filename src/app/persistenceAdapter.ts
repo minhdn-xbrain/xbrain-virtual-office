@@ -5,12 +5,18 @@ import { createLocalOfficePersistence } from './localPersistence';
 import type { PersistencePort } from '../kernel/ports/PersistencePort';
 
 import { CloudflarePersistenceAdapter } from '../infrastructure/cloudflare/persistence/CloudflarePersistenceAdapter';
+import { authAdapter } from './authAdapter';
 import { runtimeMode, type RuntimeMode } from './runtimeMode';
 
 export function createPersistenceAdapter(mode: RuntimeMode = runtimeMode): PersistencePort {
   if (mode === 'cloudflare') return new CloudflarePersistenceAdapter();
   return createLocalOfficePersistence({
     supportsDemoNPCs: true,
+    isMarketSellerActive: async (id) => (await authAdapter.listEmployees()).some((account) => account.id === id && account.accountType === 'employee'),
+    findAssetGiftRecipientById: async (id) => (await authAdapter.listEmployees())
+      .find((account) => account.accountType === 'employee' && account.id === id) ?? null,
+    findAssetGiftRecipient: async (username) => (await authAdapter.listEmployees())
+      .find((account) => account.accountType === 'employee' && account.username?.toLowerCase() === username) ?? null,
     timeZone: import.meta.env?.VITE_OFFICE_BUSINESS_TIME_ZONE,
     currentSession: () => useIdentityStore.getState().sessionUser,
     position: (actorId) => {

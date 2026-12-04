@@ -12,6 +12,7 @@ interface WorldProjection {
   collectedHiddenIdsDateKey: string;
   claimedDeskId: string | null;
   deskLayouts: Record<string, DeskLayout>;
+  catalogVisualRevision: number;
   equippedPet: EquippedPetLoadout | null;
   graphicsQuality: GraphicsQuality;
   avatarPresetId: string;
@@ -31,6 +32,7 @@ export const useWorldProjection = create<WorldProjection>(() => ({
   collectedHiddenIdsDateKey: '',
   claimedDeskId: null,
   deskLayouts: {},
+  catalogVisualRevision: 0,
   equippedPet: null,
   graphicsQuality: 'high',
   avatarPresetId: '',

@@ -31,6 +31,7 @@ export interface PlayerRuntimeState {
   seatY: number;
   isTyping: boolean;
   pickupAnimStartedAt: number;
+  positionRevision: number;
   autoApproachActive: boolean;
   autoApproachTargetId: string | null;
   autoApproachFaceX: number;
@@ -98,6 +99,7 @@ export const playerRuntime: PlayerRuntimeState = {
   seatY: 0,
   isTyping: false,
   pickupAnimStartedAt: 0,
+  positionRevision: 0,
   autoApproachActive: false,
   autoApproachTargetId: null,
   autoApproachFaceX: 0,
@@ -141,6 +143,7 @@ export function clearAutoApproachRuntime(): void {
 }
 
 export function resetPlayerRuntime(): void {
+  playerRuntime.positionRevision += 1;
   playerRuntime.x = OFFICE_MAP_DATA.spawnPoint.x;
   playerRuntime.y = 0;
   playerRuntime.z = OFFICE_MAP_DATA.spawnPoint.z;

@@ -2,7 +2,7 @@ import { useOfficeOverlayStore } from '../../../ui/overlay/useOfficeOverlayStore
 import type { SeasonalEventId } from '../../../kernel/types/activity';
 import { useIdentityStore } from '../store/useIdentityStore';
 import { useOfficeAdminStore } from '../store/useOfficeAdminStore';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { CalendarDays, ClipboardList, Settings2, Users, X } from 'lucide-react';
 import { getEffectivePermissions, getPermissionDeniedReason, getRoleDisplayLabel, hasPermission } from '../domain/permissionPolicy';
 import type { EmployeeManagementService } from '../../../kernel/ports/AuthPort';
@@ -10,13 +10,14 @@ import { EmployeeManagementPanel } from './EmployeeManagementPanel';
 import type { SessionUser } from '../../../kernel/types/identity';
 import { FOCUS_RING } from '../../../ui/hud/hudTheme';
 
-type AdminTab = 'config' | 'people' | 'events';
+type AdminTab = 'config' | 'people' | 'assets' | 'events';
 
-export default function AdminConsoleModal({ activeSeasonalEvent, events, listEmployees, employeeManagement, npcEnabled, updateNpcEnabled }: {
+export default function AdminConsoleModal({ activeSeasonalEvent, events, listEmployees, employeeManagement, npcEnabled, updateNpcEnabled, assetAdministration }: {
   activeSeasonalEvent: SeasonalEventId;
   events: ReadonlyArray<{ id: SeasonalEventId; nameVi: string; descriptionVi: string; accentColor: string }>;
   listEmployees: () => Promise<SessionUser[]>;
   employeeManagement?: EmployeeManagementService;
+  assetAdministration?: ReactNode;
   npcEnabled: boolean | null;
   updateNpcEnabled?: (enabled: boolean) => Promise<{ ok: boolean; error?: string }>;
 }) {
@@ -89,6 +90,7 @@ export default function AdminConsoleModal({ activeSeasonalEvent, events, listEmp
   const tabs: Array<{ id: AdminTab; label: string; icon: typeof Settings2 }> = [
     { id: 'config', label: 'Cấu hình chung', icon: Settings2 },
     ...(canViewRoles ? [{ id: 'people' as const, label: 'Nhân sự & Quyền', icon: Users }] : []),
+    ...(assetAdministration && hasPermission(sessionUser, 'admin.employees.manage') ? [{ id: 'assets' as const, label: 'Tài sản', icon: ClipboardList }] : []),
     { id: 'events', label: 'Sự kiện & Nhật ký', icon: ClipboardList },
   ];
 
@@ -237,6 +239,7 @@ export default function AdminConsoleModal({ activeSeasonalEvent, events, listEmp
             </section>
           ))}
 
+          {activeTab === 'assets' && hasPermission(sessionUser, 'admin.employees.manage') && assetAdministration}
           {activeTab === 'events' && (
             <div className="space-y-5" data-testid="admin-events-tab">
               <section className="rounded-xl border border-slate-200 bg-white p-4">

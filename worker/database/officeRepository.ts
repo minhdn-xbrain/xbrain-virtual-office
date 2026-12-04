@@ -1,31 +1,37 @@
 import { createDefaultOfficeWorldState, createDefaultPlayerProfile } from '../../src/app/persistenceDefaults';
 import { isOfficeWorld, isPlayerProfile } from '../../src/infrastructure/persistence/officeSaveValidation';
+import { MAX_RECENT_SHOP_ORDERS } from '../../src/kernel/types/inventory';
 import { getIsoWeekKey } from '../../src/kernel/types/dateKeys';
 import { normalizeCommunityGoal } from '../../src/modules/activities/quests/domain/communityGoal';
 import type { EconomyCommandResult, OfficeWorldState, PlayerProfileState } from '../../src/kernel/ports/officeSave';
 import { evaluateUnlockedAchievements } from '../../src/modules/activities/achievements';
 import { normalizeDailyQuestsAndHidden } from '../../src/modules/activities/quests';
 import { normalizeDailyCaps, MAX_TRANSACTION_HISTORY } from '../../src/modules/economy';
-import { buildDeskOwnerRegistry } from '../../src/modules/inventory';
+import { buildDeskOwnerRegistry, inventoryFromAssets, migrateInventoryAssets } from '../../src/modules/inventory';
+
+import { assetRowInsert, inventoryAssetProjection, inventoryAssetWrites } from './inventoryAssetRepository';
+import { shopOfferProjection } from './shopOfferRepository';
+import { marketProjection } from './marketRepository';
+import { giftBoxProjection } from './assetGiftRepository';
 
 const encode = JSON.stringify;
 const changed = (before: unknown, next: unknown) => encode(before) !== encode(next);
 
 function splitProfile(profile: PlayerProfileState) {
   const {
-    walletBalance, transactions, inventory, equippedPet,
+    walletBalance, transactions, inventory, inventoryAssets, equippedPet, recentShopOrders, assetGifts: _giftBox, marketListings: _market, shopOffers: _offers, campaignSchedules: _schedules,
     quests, questsDateKey, collectedHiddenIds, collectedHiddenIdsDateKey,
     unlockedAchievements, claimedAchievements, activeBadgeId, stats, ...core
   } = profile;
   return {
-    core, walletBalance, transactions, inventory, equippedPet,
+    core, walletBalance, transactions, inventory, inventoryAssets, equippedPet, recentShopOrders,
     quests: { quests, questsDateKey, collectedHiddenIds, collectedHiddenIdsDateKey },
     achievements: { unlockedAchievements, claimedAchievements, activeBadgeId, stats },
   };
 }
 
 function splitWorld(world: OfficeWorldState) {
-  const { deskLayouts, deskOwners: _derived, leaderboards, auditLogs, ...core } = world;
+  const { deskLayouts, deskOwners: _derived, leaderboards, auditLogs, publicShowcases: _showcases, commerceMetrics: _metrics, ...core } = world;
   return { core, deskLayouts, leaderboards, auditLogs };
 }
 
@@ -37,12 +43,21 @@ function profileQuery(db: D1Database, playerId: string) {
       (SELECT json_group_array(json(payload)) FROM (
         SELECT payload FROM transactions WHERE player_id = p.player_id
         ORDER BY created_at DESC, rowid DESC LIMIT ?
-      )) AS transactions
+      )) AS transactions,
+      (SELECT json_group_array(json_object(
+        'id', orders.order_id, 'createdAt', orders.created_at, 'total', orders.total,
+        'lines', json((SELECT json_group_array(json_object(
+          'itemId', line.item_id, 'nameVi', line.item_name, 'quantity', line.quantity, 'unitPrice', line.unit_price
+        ) ORDER BY line.position)
+        FROM shop_order_lines line WHERE line.player_id = orders.player_id AND line.order_id = orders.order_id))
+      )) FROM (SELECT player_id, order_id, created_at, total FROM shop_orders
+        WHERE player_id = p.player_id ORDER BY created_at DESC, rowid DESC LIMIT ?
+      ) orders) AS recent_shop_orders, ${giftBoxProjection}, ${marketProjection}, ${inventoryAssetProjection}, ${shopOfferProjection}
     FROM player_profiles p
     JOIN wallets w USING (player_id) JOIN inventory i USING (player_id)
     JOIN pet_loadouts pet USING (player_id) JOIN quests q USING (player_id)
     JOIN achievements a USING (player_id) WHERE p.player_id = ?
-  `).bind(MAX_TRANSACTION_HISTORY, playerId);
+  `).bind(MAX_TRANSACTION_HISTORY, MAX_RECENT_SHOP_ORDERS, playerId);
 }
 
 function worldQuery(db: D1Database) {
@@ -67,12 +82,17 @@ function decodeProfile(row: Row, playerId: string, now: number, timeZone?: strin
     ...JSON.parse(String(row.achievements)),
     walletBalance: row.balance,
     transactions: JSON.parse(String(row.transactions)),
+    recentShopOrders: JSON.parse(String(row.recent_shop_orders)),
+    assetGifts: JSON.parse(String(row.asset_gifts)),
+    marketListings: JSON.parse(String(row.market_listings)),
+    shopOffers: JSON.parse(String(row.shop_offer_json)),
     inventory: JSON.parse(String(row.items_json)),
+    inventoryAssets: JSON.parse(String(row.inventory_assets_json)),
     equippedPet: JSON.parse(String(row.loadout_json)),
   };
   if (!isPlayerProfile(profile, playerId)) throw new Error('Invalid stored player profile');
   const normalized = normalizeDailyQuestsAndHidden({
-    ...profile, dailyCaps: normalizeDailyCaps(profile.dailyCaps, now, timeZone),
+    ...profile, inventory: inventoryFromAssets(profile.inventoryAssets ?? []), dailyCaps: normalizeDailyCaps(profile.dailyCaps, now, timeZone),
   }, now, timeZone);
   const legacyClaim = row.last_community_claim;
   const communityClaimWeek = normalized.communityClaimWeek ??
@@ -124,6 +144,7 @@ async function initializeProfile(db: D1Database, playerId: string, now: number, 
     db.prepare('INSERT OR IGNORE INTO player_profiles VALUES (?, ?, ?)').bind(playerId, encode(state.core), now),
     db.prepare('INSERT OR IGNORE INTO wallets VALUES (?, ?)').bind(playerId, state.walletBalance),
     db.prepare('INSERT OR IGNORE INTO inventory VALUES (?, ?)').bind(playerId, encode(state.inventory)),
+    ...migrateInventoryAssets(playerId, state.inventory, 'starter').map((asset) => assetRowInsert(db, playerId, asset, true)),
     db.prepare('INSERT OR IGNORE INTO pet_loadouts VALUES (?, ?)').bind(playerId, encode(state.equippedPet)),
     db.prepare('INSERT OR IGNORE INTO quests VALUES (?, ?)').bind(playerId, encode(state.quests)),
     db.prepare('INSERT OR IGNORE INTO achievements VALUES (?, ?)').bind(playerId, encode(state.achievements)),
@@ -177,7 +198,7 @@ export function profileWrites(db: D1Database, previous: PlayerProfileState, prof
   const before = splitProfile(previous);
   const next = splitProfile(profile);
   const id = profile.playerId;
-  const statements: D1PreparedStatement[] = [];
+  const statements: D1PreparedStatement[] = inventoryAssetWrites(db, id, before.inventoryAssets ?? [], next.inventoryAssets ?? []);
   if (changed(before.core, next.core)) {
     statements.push(db.prepare('UPDATE player_profiles SET core_json = ?, updated_at = ? WHERE player_id = ?')
       .bind(encode(next.core), now, id));
@@ -201,6 +222,18 @@ export function profileWrites(db: D1Database, previous: PlayerProfileState, prof
   const keys = new Set(before.transactions.map((entry) => entry.idempotencyKey));
   for (const entry of next.transactions.filter((transaction) => !keys.has(transaction.idempotencyKey)).reverse()) {
     statements.push(ledgerEntry(db, id, entry));
+  }
+  const knownOrders = new Set(before.recentShopOrders?.map((order) => order.id));
+  const newOrders = (next.recentShopOrders ?? []).filter((order) => !knownOrders.has(order.id)).reverse();
+  for (const order of newOrders) {
+    statements.push(db.prepare(
+      'INSERT INTO shop_orders (player_id, order_id, created_at, total) VALUES (?, ?, ?, ?)',
+    ).bind(id, order.id, order.createdAt, order.total));
+    for (const [position, line] of order.lines.entries()) {
+      statements.push(db.prepare(
+        'INSERT INTO shop_order_lines (player_id, order_id, position, item_id, item_name, quantity, unit_price) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      ).bind(id, order.id, position, line.itemId, line.nameVi, line.quantity, line.unitPrice));
+    }
   }
   return statements;
 }

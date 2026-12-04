@@ -1,20 +1,28 @@
 import { useOfficeOverlayStore } from '../overlay/useOfficeOverlayStore';
-import { ShopTab, useCommerceStore } from '../../modules/commerce';
+import { getAchievementDefinition, useAchievementsStore } from '../../modules/activities/achievements';
+import { CollectionBook, CollectionShowcase, MarketplaceTab, ShopOffersPanel, ShopOrderHistory, ShopTab, useCommerceStore } from '../../modules/commerce';
 import {
   InventoryTab,
+  CraftingTab,
   useInventoryStore,
   CATALOG_CATEGORY_LABELS_VI,
-  ITEM_CATALOG,
-  getCatalogItemById,
+  getItemDefinition,
+  officeCatalog,
   getInventoryQuantity,
   ItemVoxelBadge,
   PetManagerTab,
 } from '../../modules/inventory';
+import { GiftCenter } from '../../modules/social';
+import { authAdapter } from '../../app/authAdapter';
+import { officeBusinessTime } from '../../app/officeBusinessClock';
+import { refreshOfficeSession } from '../../app/officeSession';
+import { AvatarLoadoutPanel, useCustomizationStore } from '../../modules/customization';
+import type { AvatarCosmeticSlot } from '../../kernel/types/customization';
 import { TransactionHistory, useWalletStore } from '../../modules/economy';
 import { useQuestsStore } from '../../modules/activities/quests';
 
 
-import { useIdentityStore } from '../../modules/identity';
+import { hasPermission, useIdentityStore } from '../../modules/identity';
 
 import { useNotificationStore } from '../hud/useNotificationStore';
 import React, { useMemo, useState } from 'react';
@@ -26,35 +34,50 @@ import { FOCUS_RING } from '../hud/hudTheme';
 import { networkAdapter } from '../../world/store/worldBindings';
 
 
+const giftDirectory = async () => authAdapter.listGiftRecipients ? authAdapter.listGiftRecipients() :
+  (await authAdapter.listEmployees()).filter((row) => row.accountType === 'employee').map(({ id, displayName }) => ({ id, displayName }));
+
+const offerBusinessNow = () => officeBusinessTime().now;
+
 export const ShopInventoryModal: React.FC = () => {
   const closeActiveModal = useOfficeOverlayStore((s) => s.closeActiveModal);
-  const setClothingColorId = useIdentityStore((s) => s.setClothingColorId);
-  const setHasGlasses = useIdentityStore((s) => s.setHasGlasses);
-  const setHasHeadphones = useIdentityStore((s) => s.setHasHeadphones);
-  const clothingColorId = useIdentityStore((s) => s.clothingColorId);
-  const hasGlasses = useIdentityStore((s) => s.hasGlasses);
-  const hasHeadphones = useIdentityStore((s) => s.hasHeadphones);
+  const avatarCosmetics = useCustomizationStore((s) => s.avatarCosmetics);
+  const setAvatarCosmetic = useCustomizationStore((s) => s.setAvatarCosmetic);
+  const avatarPresetId = useIdentityStore((s) => s.avatarPresetId);
   const setActiveModal = useOfficeOverlayStore((s) => s.setActiveModal);
 
+  const deskLayouts = useCustomizationStore((s) => s.deskLayouts);
   const walletBalance = useWalletStore((s) => s.walletBalance);
   const transactions = useWalletStore((s) => s.transactions);
   const inventory = useInventoryStore((s) => s.inventory);
+  const inventoryAssets = useInventoryStore((s) => s.inventoryAssets);
+  const reservations = useInventoryStore((s) => s.reservations);
+  const badgeIds = useAchievementsStore((s) => s.unlockedAchievements);
+  const revisions = useInventoryStore((s) => s.catalogRevisions);
+  const catalog = useMemo(() => officeCatalog(revisions), [revisions]);
+  const shopCatalog = useMemo(() => catalog.filter((item) => item.capabilities.shop), [catalog]);
   const equippedPet = useInventoryStore((s) => s.equippedPet);
+  const protectedCatalogItemIds = useInventoryStore((s) => s.protectedCatalogItemIds);
   const activeSeasonalEvent = useQuestsStore((s) => s.activeSeasonalEvent);
   const activeShopTab = useCommerceStore((s) => s.activeShopTab);
   const setActiveShopTab = useCommerceStore((s) => s.setActiveShopTab);
   const purchaseItem = useCommerceStore((s) => s.purchaseItem);
+  const purchaseCart = useCommerceStore((s) => s.purchaseCart);
+  const sessionUser = useIdentityStore((s) => s.sessionUser);
+  const canPurchase = sessionUser?.accountType === 'employee' && hasPermission(sessionUser, 'shop.purchase');
+  const claimedCollections = useCommerceStore((s) => s.claimedCollectionIds);
+  const wishlistItemIds = useCommerceStore((s) => s.wishlistItemIds);
+  const setWishlistItem = useCommerceStore((s) => s.setWishlistItem);
   const equipPet = useInventoryStore((s) => s.equipPet);
   const pushToast = useNotificationStore((s) => s.pushToast);
 
+  const [collectionShopQuery, setCollectionShopQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'all' | CatalogCategory>('all');
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
+  const [shopGift, setShopGift] = useState<{ itemId: string; quantity: number }>();
 
   const filteredCatalog = useMemo(() => {
-    const base =
-      categoryFilter === 'all'
-        ? ITEM_CATALOG
-        : ITEM_CATALOG.filter((item) => item.category === categoryFilter);
+    const base = shopCatalog;
     if (activeSeasonalEvent !== 'normal') {
       return [...base].sort((a, b) => {
         const aMatch = a.seasonalEventId === activeSeasonalEvent ? 1 : 0;
@@ -63,16 +86,16 @@ export const ShopInventoryModal: React.FC = () => {
       });
     }
     return base;
-  }, [categoryFilter, activeSeasonalEvent]);
+  }, [activeSeasonalEvent, shopCatalog]);
 
   const ownedItems = useMemo(() => {
     return inventory
       .map((entry) => {
-        const item = getCatalogItemById(entry.itemId);
+        const item = getItemDefinition(entry.itemId, revisions);
         return item ? { entry, item } : null;
       })
-      .filter((x): x is { entry: (typeof inventory)[number]; item: CatalogItem } => Boolean(x));
-  }, [inventory]);
+      .filter((x) => x !== null);
+  }, [inventory, revisions]);
 
   const ownedPets = useMemo(
     () => ownedItems.filter((x) => x.item.category === 'pets'),
@@ -83,16 +106,20 @@ export const ShopInventoryModal: React.FC = () => {
     [ownedItems],
   );
 
-  const handleBuy = async (item: CatalogItem) => {
+  const handleBuy = async (item: CatalogItem, quantity = 1) => {
     setBusyItemId(item.id);
     try {
-      await purchaseItem(item.id);
+      await purchaseItem(item.id, undefined, quantity, item.price);
     } finally {
       setBusyItemId(null);
     }
   };
 
   const handleDrop = async (item: CatalogItem) => {
+    if (protectedCatalogItemIds.includes(item.id)) {
+      pushToast('Vật phẩm đang được bảo vệ. Hãy bỏ bảo vệ trước khi thả.', 'warning');
+      return;
+    }
     setBusyItemId(item.id);
     try {
       const result = await networkAdapter.submitWorldAction?.({ type: 'drop', itemId: item.id });
@@ -102,18 +129,14 @@ export const ShopInventoryModal: React.FC = () => {
     }
   };
 
-  const handleEquipAvatarStyle = (item: CatalogItem) => {
-    const payload = item.avatarStylePayload;
-    if (!payload) return;
-    if (payload.clothingColorId) {
-      setClothingColorId(payload.clothingColorId);
-      pushToast(`Đã mặc trang phục: ${item.nameVi}`, 'success');
-    } else if (payload.unlockHeadphones) {
-      setHasHeadphones(!hasHeadphones);
-      pushToast(!hasHeadphones ? 'Đã đeo tai nghe!' : 'Đã tháo tai nghe.', 'info');
-    } else if (payload.unlockGlasses) {
-      setHasGlasses(!hasGlasses);
-      pushToast(!hasGlasses ? 'Đã đeo kính thời trang!' : 'Đã tháo kính.', 'info');
+  const handleEquipAvatarStyle = async (item: CatalogItem, slot: AvatarCosmeticSlot) => {
+    setBusyItemId(item.id);
+    try {
+      const itemId = avatarCosmetics[slot] === item.id ? null : item.id;
+      const result = await setAvatarCosmetic({ itemId, slot });
+      if (result?.ok) pushToast(itemId ? `Đã trang bị ${item.nameVi}.` : `Đã tháo ${item.nameVi}.`, 'success');
+    } finally {
+      setBusyItemId(null);
     }
   };
 
@@ -127,7 +150,7 @@ export const ShopInventoryModal: React.FC = () => {
     });
   };
 
-  const handleSelectPetAccessory = async (accessoryId: string | null) => {
+  const handleSelectPetAccessory = async (accessoryId: string | null, assetId?: string) => {
     if (!equippedPet) {
       pushToast('Hãy chọn 1 thú cưng đang dẫn đi trước khi gắn phụ kiện.', 'warning');
       return;
@@ -135,6 +158,7 @@ export const ShopInventoryModal: React.FC = () => {
     await equipPet({
       ...equippedPet,
       accessoryId,
+      accessoryAssetId: assetId ?? (accessoryId === equippedPet.accessoryId ? equippedPet.accessoryAssetId : undefined),
     });
   };
 
@@ -184,16 +208,20 @@ export const ShopInventoryModal: React.FC = () => {
         <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 bg-white px-5 py-2.5">
           {(
             [
-              { id: 'shop', label: `Cửa hàng (${ITEM_CATALOG.length})` },
+              { id: 'shop', label: `Cửa hàng (${shopCatalog.length})` },
               { id: 'inventory', label: `Kho đồ (${ownedItems.length})` },
               { id: 'pets', label: `Thú cưng (${ownedPets.length})` },
+              { id: 'collections', label: 'Sổ sưu tầm' },
+              { id: 'crafting', label: 'Chế tạo' },
+              { id: 'gifts', label: 'Hộp quà' },
+              { id: 'market', label: 'Chợ' },
               { id: 'history', label: `Lịch sử giao dịch (${transactions.length})` },
             ] as const
           ).map((tab) => (
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveShopTab(tab.id)}
+              onClick={() => { setShopGift(undefined); setActiveShopTab(tab.id); }}
               data-testid={`shop-tab-${tab.id}`}
               className={`min-h-[36px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${FOCUS_RING} ${
                 activeShopTab === tab.id
@@ -209,7 +237,22 @@ export const ShopInventoryModal: React.FC = () => {
         {/* Tab Body */}
         <div className="flex-1 overflow-y-auto p-5">
           {activeShopTab === 'shop' && (
+            <div className="space-y-4">
+            <ShopOffersPanel key={`offers-${sessionUser?.id}`} catalog={catalog} canBuy={canPurchase} walletBalance={walletBalance}
+              businessNow={offerBusinessNow} timeZone={officeBusinessTime().timeZone} activeEvent={activeSeasonalEvent}
+              canGift={canPurchase && hasPermission(sessionUser, 'gift.send')}
+              canAdmin={sessionUser?.accountType === 'employee' && hasPermission(sessionUser, 'admin.office.configure')}
+              refresh={refreshOfficeSession} />
             <ShopTab
+              key={`catalog-${sessionUser?.id}`}
+              initialQuery={collectionShopQuery}
+              avatarPresetId={avatarPresetId}
+              buyAsGift={canPurchase && hasPermission(sessionUser, 'gift.send') ? (itemId, quantity) => {
+                setShopGift({ itemId, quantity });
+                setActiveShopTab('gifts');
+              } : undefined}
+              canPurchase={canPurchase}
+              purchaseCart={purchaseCart}
               categoryFilter={categoryFilter}
               setCategoryFilter={setCategoryFilter}
               walletBalance={walletBalance}
@@ -218,31 +261,41 @@ export const ShopInventoryModal: React.FC = () => {
               activeSeasonalEvent={activeSeasonalEvent}
               busyItemId={busyItemId}
               handleBuy={handleBuy}
+              wishlistItemIds={wishlistItemIds}
+              setWishlistItem={setWishlistItem}
               ItemVoxelBadge={ItemVoxelBadge}
               categoryLabels={CATALOG_CATEGORY_LABELS_VI}
             />
+            </div>
           )}
 
           {activeShopTab === 'inventory' && (
+            <div className="space-y-3" key={`inventory-${sessionUser?.id}`}>
+            {sessionUser?.accountType === 'employee' && hasPermission(sessionUser, 'inventory.manage') &&
+              <AvatarLoadoutPanel itemName={(id) => getItemDefinition(id, revisions)?.nameVi ?? id} />}
             <InventoryTab
               ownedItems={ownedItems}
+              walletBalance={walletBalance}
+              usedQuantity={(itemId) => Number(equippedPet?.petId === itemId || equippedPet?.accessoryId === itemId) +
+                Object.values(deskLayouts).filter((layout) => layout.ownerId === sessionUser?.id)
+                  .flatMap((layout) => Object.values(layout.slots)).filter((id) => id === itemId).length}
               dropItem={networkAdapter.mode === 'multiplayer' ? handleDrop : undefined}
               droppingItemId={busyItemId}
               equippedPet={equippedPet}
-              clothingColorId={clothingColorId}
-              hasGlasses={hasGlasses}
-              hasHeadphones={hasHeadphones}
+              avatarCosmetics={avatarCosmetics}
               openShop={() => setActiveShopTab('shop')}
               openDeskEditor={() => setActiveModal('deskEditor')}
               handleEquipAvatarStyle={handleEquipAvatarStyle}
               handleSelectPetFromInventory={handleSelectPetFromInventory}
               handleSelectPetAccessory={handleSelectPetAccessory}
             />
+            </div>
           )}
 
           {activeShopTab === 'pets' && (
             <PetManagerTab
               equippedPet={equippedPet}
+              assets={inventoryAssets}
               ownedPets={ownedPets}
               ownedPetAccessories={ownedPetAccessories}
               onEquipPet={equipPet}
@@ -254,8 +307,40 @@ export const ShopInventoryModal: React.FC = () => {
             />
           )}
 
+          {activeShopTab === 'crafting' && (
+            <CraftingTab key={`crafting-${sessionUser?.id}`} walletBalance={walletBalance} claimedCollections={claimedCollections} canCraft={sessionUser?.accountType === 'employee' && hasPermission(sessionUser, 'inventory.manage')} />
+          )}
+
+          {activeShopTab === 'collections' && (
+            <div className="space-y-3" key={`collections-${sessionUser?.id}`}>
+              <CollectionShowcase actorId={sessionUser?.id}
+                canEdit={sessionUser?.accountType === 'employee' && hasPermission(sessionUser, 'inventory.manage')}
+                assets={inventoryAssets} badgeIds={badgeIds} badgeLabel={(id) => getAchievementDefinition(id)?.badgeLabelVi ?? id}
+                findItem={(id) => getItemDefinition(id, revisions)} refresh={refreshOfficeSession} />
+              <CollectionBook collectionItems={(id) => catalog.filter((item) => item.collectionIds?.includes(id)).map((item) => item.id)} inventory={inventory} findItem={(id) => getItemDefinition(id, revisions)}
+                findInShop={(item) => { setCollectionShopQuery(item.nameVi); setCategoryFilter('all'); setActiveShopTab('shop'); }}
+                canClaim={sessionUser?.accountType === 'employee' && hasPermission(sessionUser, 'inventory.manage') && hasPermission(sessionUser, 'economy.earn')} />
+            </div>
+          )}
+
+          {activeShopTab === 'gifts' && (
+            <GiftCenter key={`gifts-${sessionUser?.id}`} actorId={sessionUser?.id}
+              canSend={sessionUser?.accountType === 'employee' && hasPermission(sessionUser, 'gift.send')}
+              canManage={sessionUser?.accountType === 'employee' && hasPermission(sessionUser, 'inventory.manage')}
+              canBuy={canPurchase} walletBalance={walletBalance} catalog={catalog} inventory={inventory} inventoryAssets={inventoryAssets}
+              protectedIds={protectedCatalogItemIds} refresh={refreshOfficeSession} listEmployees={giftDirectory}
+              shopGift={shopGift} businessNow={offerBusinessNow} reservations={reservations} />
+          )}
+
+          {activeShopTab === 'market' && (
+            <MarketplaceTab key={`market-${sessionUser?.id}`} actorId={sessionUser?.id} catalog={catalog}
+              inventory={inventory} inventoryAssets={inventoryAssets} protectedIds={protectedCatalogItemIds} walletBalance={walletBalance}
+              reservations={reservations} canBuy={canPurchase} refresh={refreshOfficeSession} businessNow={offerBusinessNow} categoryLabels={CATALOG_CATEGORY_LABELS_VI}
+              canManage={sessionUser?.accountType === 'employee' && hasPermission(sessionUser, 'inventory.manage')} />
+          )}
+
           {activeShopTab === 'history' && (
-            <TransactionHistory />
+            <div className="space-y-4"><ShopOrderHistory /><TransactionHistory /></div>
           )}
         </div>
 

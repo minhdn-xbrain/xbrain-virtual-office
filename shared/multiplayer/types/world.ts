@@ -45,6 +45,8 @@ export type WorldEntity = RoomTransform & {
   itemId?: string;
   ownerId?: string;
   quantity?: number;
+  itemEnhancement?: number;
+  itemDefinitionVersion?: number;
   durability?: number;
   active?: boolean;
   behavior?: string;

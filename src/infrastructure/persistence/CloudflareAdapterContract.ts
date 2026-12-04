@@ -20,6 +20,7 @@ export const CLOUDFLARE_REST_ENDPOINTS = {
   startGame: '/api/minigames/start',
   playGame: '/api/minigames/play',
   employees: '/api/admin/employees',
+  giftDirectory: '/api/office/gift-directory',
   roomWebsocket: '/api/rooms/:roomId/ws',
 } as const;
 

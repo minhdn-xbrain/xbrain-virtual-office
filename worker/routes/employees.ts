@@ -1,3 +1,4 @@
+import { hasPermission } from '../../src/modules/identity';
 import { z } from 'zod';
 import { EMPLOYEE_ROLES, EMPLOYEE_STATUSES } from '../../src/kernel/types/employee';
 import { AVATAR_PRESETS, CLOTHING_COLORS } from '../../src/world/config/avatars';
@@ -44,6 +45,16 @@ async function administrator(request: Request, env: Env) {
   const session = await requireSession(request, env.DB);
   requireAdmin(session.user);
   return session;
+}
+
+export async function giftDirectory(request: Request, env: Env): Promise<Response> {
+  const { user } = await requireSession(request, env.DB);
+  if (!hasPermission(user, 'gift.send')) throw new ApiError(403, 'FORBIDDEN', 'Gift directory is for employees.');
+  const rows = await env.DB.prepare("SELECT id, display_name AS displayName FROM employee_accounts WHERE status = 'active' AND id <> ? ORDER BY display_name, id LIMIT 100")
+    .bind(user.id).all<{ id: string; displayName: string }>();
+  return new Response(JSON.stringify({ recipients: rows.results }), {
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store' },
+  });
 }
 
 export async function employeeDirectory(request: Request, env: Env): Promise<Response> {

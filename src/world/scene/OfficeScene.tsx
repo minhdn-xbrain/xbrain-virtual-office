@@ -65,6 +65,7 @@ function OfficeLightingRig() {
     gl.toneMappingExposure = preset.exposure;
     gl.shadowMap.enabled = shadowsActive;
     scene.background = new THREE.Color(preset.backgroundColor);
+    scene.environmentIntensity = lightingMode === 'overtime' ? 0.74 : 0.68;
     if (typeof document !== 'undefined') {
       document.body.dataset.lightingMode = lightingMode;
       document.body.dataset.graphicsQuality = graphicsQuality;
@@ -90,7 +91,8 @@ function OfficeLightingRig() {
         shadow-camera-near={2}
         shadow-camera-far={90}
         shadow-bias={-0.0004}
-        shadow-normalBias={0.025}
+        shadow-normalBias={0.019}
+        shadow-radius={graphicsQuality === 'high' ? 3 : 2}
       />
       <directionalLight
         position={[-18, 12, -16]}
@@ -292,7 +294,7 @@ export function OfficeScene() {
           orthographic
           frameloop={isSoftwareGl ? 'demand' : 'always'}
           dpr={isSoftwareGl ? 1 : gfxPreset.dpr}
-          shadows={!isSoftwareGl && gfxPreset.shadowsEnabled}
+          shadows={!isSoftwareGl && gfxPreset.shadowsEnabled ? 'percentage' : false}
           camera={{
             position: [22, 28, 22],
             zoom: 38,

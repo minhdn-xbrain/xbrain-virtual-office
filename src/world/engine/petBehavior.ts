@@ -1,182 +1,253 @@
-import type { OfficeMapData } from '../types/worldTypes';
 import type { PetBehaviorMode } from '../../kernel/types/inventory';
+import { dampAngle } from './movement';
+import { hasWalkableLine, type GridPoint } from './navigation';
+import { PET_PERSONALITIES, type PetPersonality } from './petPersonality';
 import {
-  circleIntersectsAABB,
-  dampAngle,
-  isOutsideCurvedCorner,
-  resolveMovementWithCollision,
-} from './movement';
+  advancePetTravel, findSafePetSpot, isSafePetPoint, PET_MAX_SPEED,
+  PET_RADIUS, type PetNavigationMap, type PetTravel,
+} from './petNavigation';
 
-export const PET_RADIUS = 0.24;
-export const PET_FOLLOW_TARGET_DIST = 1.18;
-export const PET_FOLLOW_MIN_DIST = 0.95;
-export const PET_REST_IDLE_SECONDS = 4.0;
-export const PET_MAX_SPEED = 4.2;
+export { findSafePetSpot, PET_MAX_SPEED, PET_RADIUS } from './petNavigation';
+export const PET_FOLLOW_TARGET_DIST = PET_PERSONALITIES.pet_corgi.followDistance;
+export const PET_REST_IDLE_SECONDS = PET_PERSONALITIES.pet_corgi.restAfter;
 export const PET_TELEPORT_SNAP_DIST = 7.5;
 
-export interface PetSimState {
-  x: number;
-  z: number;
+export type PetIntent =
+  | 'follow' | 'idle' | 'rest' | 'sleep' | 'wake' | 'explore' | 'play'
+  | 'greet' | 'interact' | 'catch-up' | 'recover';
+export type PetExpression = 'neutral' | 'curious' | 'relaxed' | 'sleepy' | 'happy' | 'excited';
+
+export interface PetPresentation {
+  speed: number;
+  walkPhase: number;
+  rest: number;
+  sleep: number;
+  reaction: number;
+  wake: number;
+  lookYaw: number;
+  expression: PetExpression;
+}
+
+export interface PetSimState extends GridPoint, PetTravel {
   yaw: number;
+  // Existing wire presentation mode. Locomotion, intent and expression live separately.
   behavior: PetBehaviorMode;
+  intent: PetIntent;
+  intentAge: number;
   idleTimerSec: number;
   walkPhase: number;
   isMoving: boolean;
+  placed: boolean;
+  target: GridPoint | null;
+  targetIn: number;
+  ownerX: number;
+  ownerZ: number;
+  ownerWasMoving: boolean;
+  moodIn: number;
+  greetIn: number;
+  interactIn: number;
+  random: number;
 }
 
-export interface PetOwnerContext {
-  x: number;
-  z: number;
+export interface PetOwnerContext extends GridPoint {
   yaw: number;
   isMoving: boolean;
   sitting: boolean;
-  claimedDeskPos?: { x: number; z: number } | null;
+  claimedDeskPos?: GridPoint | null;
+  seat?: GridPoint | null;
+  interest?: GridPoint | null;
 }
 
-export function createInitialPetSimState(ownerX: number, ownerZ: number, ownerYaw: number): PetSimState {
-  return {
-    x: ownerX - Math.sin(ownerYaw) * PET_FOLLOW_TARGET_DIST,
-    z: ownerZ - Math.cos(ownerYaw) * PET_FOLLOW_TARGET_DIST,
-    yaw: ownerYaw,
-    behavior: 'follow',
-    idleTimerSec: 0,
-    walkPhase: 0,
-    isMoving: false,
-  };
-}
+const defaultPersonality = PET_PERSONALITIES.pet_corgi;
+const STILL_TRAVEL: PetTravel = { speed: 0, blockedFor: 0, replanIn: 0, route: null };
+const EMPTY_POINT = { x: 0, z: 0 };
+const AMBIENT_WAIT = 5;
+const GREETING_COOLDOWN = 19;
 
-/**
- * Finds the nearest collision-free spot around an anchor for pet spawn, teleport catch-up, or resting.
- */
-export function findSafePetSpot(
-  anchorX: number,
-  anchorZ: number,
-  preferredYaw: number,
-  dist: number,
-  map: Pick<OfficeMapData, 'halfWidth' | 'halfDepth' | 'colliders' | 'curvedCorner'>,
-): { x: number; z: number } {
-  const angleOffsets = [
-    Math.PI,
-    Math.PI * 0.75,
-    -Math.PI * 0.75,
-    Math.PI * 0.5,
-    -Math.PI * 0.5,
-    Math.PI * 0.25,
-    -Math.PI * 0.25,
-    0,
-  ];
-  const minX = -map.halfWidth + PET_RADIUS + 0.25;
-  const maxX = map.halfWidth - PET_RADIUS - 0.25;
-  const minZ = -map.halfDepth + PET_RADIUS + 0.25;
-  const maxZ = map.halfDepth - PET_RADIUS - 0.25;
-
-  for (const off of angleOffsets) {
-    const a = preferredYaw + off;
-    const cx = anchorX + Math.sin(a) * dist;
-    const cz = anchorZ + Math.cos(a) * dist;
-    if (cx < minX || cx > maxX || cz < minZ || cz > maxZ) continue;
-    if (isOutsideCurvedCorner(cx, cz, PET_RADIUS, map.curvedCorner)) continue;
-    const blocked = map.colliders.some((box) => circleIntersectsAABB(cx, cz, PET_RADIUS, box));
-    if (!blocked) {
-      return { x: cx, z: cz };
-    }
-  }
-  return { x: anchorX, z: anchorZ };
-}
-
-/**
- * Pure deterministic pet AI step:
- * - 'follow': trails 1.0–1.4m behind owner with full AABB collision avoidance.
- * - 'rest': enters rest when owner sits OR stays idle near their claimed desk >= 4s,
- *   settling cleanly on a collision-free spot beside chair/desk.
- */
-export function computeNextPetState(
-  current: PetSimState,
-  owner: PetOwnerContext,
-  map: Pick<OfficeMapData, 'halfWidth' | 'halfDepth' | 'colliders' | 'curvedCorner'>,
-  rawDt: number,
+export function createInitialPetSimState(
+  x: number, z: number, yaw: number, map?: PetNavigationMap, personality = defaultPersonality, seed = 1,
 ): PetSimState {
-  const dt = Math.min(Math.max(rawDt, 0), 0.1);
-
-  const distToOwner = Math.hypot(owner.x - current.x, owner.z - current.z);
-
-  // Teleport catch-up if owner jumped across zones
-  if (distToOwner > PET_TELEPORT_SNAP_DIST) {
-    const snapped = findSafePetSpot(owner.x, owner.z, owner.yaw, PET_FOLLOW_TARGET_DIST, map);
-    return {
-      x: snapped.x,
-      z: snapped.z,
-      yaw: owner.yaw,
-      behavior: owner.sitting ? 'rest' : 'follow',
-      idleTimerSec: 0,
-      walkPhase: current.walkPhase,
-      isMoving: false,
-    };
-  }
-
-  const nearClaimedDesk =
-    owner.claimedDeskPos != null &&
-    Math.hypot(owner.x - owner.claimedDeskPos.x, owner.z - owner.claimedDeskPos.z) <= 3.0;
-
-  const nextIdleTimer = owner.isMoving
-    ? 0
-    : Math.min(20, current.idleTimerSec + dt);
-
-  const shouldRest =
-    owner.sitting || (!owner.isMoving && nearClaimedDesk && nextIdleTimer >= PET_REST_IDLE_SECONDS);
-
-  const nextBehavior: PetBehaviorMode = shouldRest ? 'rest' : 'follow';
-
-  const targetSpot = shouldRest
-    ? findSafePetSpot(owner.x, owner.z, owner.yaw, 0.95, map)
-    : findSafePetSpot(owner.x, owner.z, owner.yaw, PET_FOLLOW_TARGET_DIST, map);
-
-  const dx = targetSpot.x - current.x;
-  const dz = targetSpot.z - current.z;
-  const distToTarget = Math.hypot(dx, dz);
-
-  // Deadband so pet settles cleanly without jittering
-  const stopThreshold = shouldRest ? 0.18 : 0.25;
-  if (distToTarget <= stopThreshold || (!shouldRest && distToOwner <= PET_FOLLOW_MIN_DIST)) {
-    const faceYaw = shouldRest ? owner.yaw : Math.atan2(owner.x - current.x, owner.z - current.z);
-    return {
-      x: current.x,
-      z: current.z,
-      yaw: dampAngle(current.yaw, Number.isFinite(faceYaw) ? faceYaw : current.yaw, 8, dt),
-      behavior: nextBehavior,
-      idleTimerSec: nextIdleTimer,
-      walkPhase: current.walkPhase,
-      isMoving: false,
-    };
-  }
-
-  const speed = Math.min(PET_MAX_SPEED, Math.max(1.6, distToTarget * 2.4));
-  const stepDist = Math.min(distToTarget, speed * dt);
-  const moveX = (dx / distToTarget) * stepDist;
-  const moveZ = (dz / distToTarget) * stepDist;
-
-  const resolved = resolveMovementWithCollision(
-    current.x,
-    current.z,
-    moveX,
-    moveZ,
-    PET_RADIUS,
-    map,
-  );
-
-  const movedX = resolved.x - current.x;
-  const movedZ = resolved.z - current.z;
-  const movedDist = Math.hypot(movedX, movedZ);
-  const isMoving = movedDist > 0.002;
-  const desiredYaw = isMoving ? Math.atan2(movedX, movedZ) : current.yaw;
-
-  return {
-    x: resolved.x,
-    z: resolved.z,
-    yaw: dampAngle(current.yaw, desiredYaw, 12, dt),
-    behavior: nextBehavior,
-    idleTimerSec: nextIdleTimer,
-    walkPhase: isMoving ? current.walkPhase + movedDist * 7.5 : current.walkPhase,
-    isMoving,
+  const spawn = map ? findSafePetSpot(x, z, yaw, personality.followDistance, map) : null;
+  const point = spawn ?? {
+    x: x - Math.sin(yaw) * personality.followDistance,
+    z: z - Math.cos(yaw) * personality.followDistance,
   };
+  return {
+    ...point, ...STILL_TRAVEL, yaw, behavior: 'follow', intent: 'greet', intentAge: 0,
+    idleTimerSec: 0, walkPhase: 0, isMoving: false, placed: map ? spawn !== null : true,
+    target: null, targetIn: 0, ownerX: x, ownerZ: z, ownerWasMoving: false,
+    moodIn: AMBIENT_WAIT, greetIn: GREETING_COOLDOWN, interactIn: 0, random: seed >>> 0,
+  };
+}
+
+function nextRandom(seed: number) {
+  return (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+}
+
+function moveTarget(owner: PetOwnerContext, personality: PetPersonality, rest: boolean, map: PetNavigationMap) {
+  const anchor = rest ? (owner.seat ?? owner) : owner;
+  const desk = owner.claimedDeskPos;
+  const awayFromDesk = desk && Math.hypot(anchor.x - desk.x, anchor.z - desk.z) > 0.25 &&
+    Math.hypot(anchor.x - desk.x, anchor.z - desk.z) < 3;
+  const yaw = rest && awayFromDesk
+    ? Math.atan2(desk.x - anchor.x, desk.z - anchor.z)
+    : owner.yaw + personality.heelAngle;
+  const distance = rest ? Math.max(0.9, personality.minimumDistance + 0.08) : personality.followDistance;
+  const from = isSafePetPoint(owner, map) ? owner : undefined;
+  return findSafePetSpot(anchor.x, anchor.z, yaw, distance, map, from) ??
+    findSafePetSpot(anchor.x, anchor.z, yaw, distance, map);
+}
+
+function exploreTarget(owner: PetOwnerContext, current: PetSimState, p: PetPersonality, map: PetNavigationMap, roll: number) {
+  const angle = roll * Math.PI * 2;
+  const target = {
+    x: owner.x + Math.sin(angle) * p.exploreRadius,
+    z: owner.z + Math.cos(angle) * p.exploreRadius,
+  };
+  return isSafePetPoint(target, map) && hasWalkableLine(current, target, map, PET_RADIUS) ? target : null;
+}
+
+export function computeNextPetState(
+  current: PetSimState, owner: PetOwnerContext, map: PetNavigationMap, rawDt: number,
+  p: PetPersonality = defaultPersonality, interaction = false, travelled = false,
+): PetSimState {
+  const dt = Number.isFinite(rawDt) ? Math.min(Math.max(rawDt, 0), 0.1) : 0;
+  if (dt === 0 || !Number.isFinite(owner.x) || !Number.isFinite(owner.z) || !Number.isFinite(owner.yaw)) return current;
+
+  const ownerGap = Math.hypot(current.x - owner.x, current.z - owner.z);
+  const ownerJump = travelled || Math.hypot(owner.x - current.ownerX, owner.z - current.ownerZ) > 3.8;
+  const valid = current.placed && Number.isFinite(current.yaw) && isSafePetPoint(current, map);
+  const moving = owner.isMoving && !owner.sitting;
+  const idle = moving ? 0 : Math.min(p.sleepAfter + 20, current.idleTimerSec + dt);
+  const closeToDesk = owner.claimedDeskPos != null &&
+    Math.hypot(owner.x - owner.claimedDeskPos.x, owner.z - owner.claimedDeskPos.z) < 3;
+  const working = owner.sitting || closeToDesk;
+  const restAfter = working ? p.restAfter : p.restAfter + 6;
+  const needsFollow = ownerGap > (current.intent === 'follow' || current.intent === 'catch-up'
+    ? p.followDistance + 0.25 : p.followDistance + 0.66);
+  const state: PetSimState = {
+    ...current, ownerX: owner.x, ownerZ: owner.z, ownerWasMoving: moving, idleTimerSec: idle,
+    intentAge: Math.min(120, current.intentAge + dt), targetIn: Math.max(0, current.targetIn - dt),
+    greetIn: Math.max(0, current.greetIn - dt), moodIn: Math.max(0, current.moodIn - dt),
+    interactIn: Math.max(0, current.interactIn - dt),
+  };
+  const enter = (intent: PetIntent) => {
+    if (state.intent === intent) return;
+    state.intent = intent;
+    state.intentAge = 0;
+    state.target = null;
+    state.targetIn = 0;
+    state.route = null;
+    state.replanIn = 0;
+    state.blockedFor = 0;
+  };
+
+  if (!valid || ownerJump || ownerGap > PET_TELEPORT_SNAP_DIST) {
+    const nearby = !valid && current.placed && !ownerJump && ownerGap < 2.45
+      ? findSafePetSpot(current.x, current.z, current.yaw, 0.41, map) : null;
+    const safe = nearby ?? moveTarget(owner, p, owner.sitting, map);
+    enter(valid ? 'catch-up' : 'recover');
+    const point = safe ?? (valid ? current : EMPTY_POINT);
+    Object.assign(state, STILL_TRAVEL, {
+      x: point.x, z: point.z,
+      placed: safe !== null || valid, yaw: owner.yaw, isMoving: false,
+      intent: valid ? 'catch-up' : 'recover', intentAge: 0,
+      behavior: owner.sitting ? 'rest' : 'follow',
+      idleTimerSec: 0, greetIn: Math.max(4, state.greetIn), target: safe, targetIn: 0,
+      ownerX: owner.x, ownerZ: owner.z, ownerWasMoving: moving,
+    });
+    return state;
+  }
+
+  const waking = current.intent === 'sleep' || (current.intent === 'wake' && state.intentAge < 0.54);
+  if (current.blockedFor > 0.8 && current.intent !== 'explore' && current.intent !== 'recover') {
+    enter('recover');
+  } else if (current.intent === 'recover' && state.intentAge < 0.9 && (needsFollow || owner.sitting)) {
+    // Take a route away from the obstacle before resuming the usual follow offset.
+  } else if (ownerGap > 2.9 || (moving && needsFollow && ownerGap > p.followDistance + 1.05)) {
+    enter('catch-up');
+  } else if ((moving || interaction) && waking) {
+    enter('wake');
+  } else if (moving && needsFollow) {
+    enter('follow');
+  } else if (interaction && state.interactIn === 0) {
+    enter('interact');
+    state.interactIn = p.reactionCooldown;
+  } else if (current.intent === 'wake' && state.intentAge < 0.54) {
+    // Let the eyes and head finish waking when the owner is nearby.
+  } else if (current.intent === 'interact' && state.intentAge < p.reactionDuration) {
+    // A single press has a bounded reaction.
+  } else if ((moving && !current.ownerWasMoving && current.idleTimerSec > 7 && state.greetIn === 0) ||
+    (current.intent === 'greet' && state.intentAge < 0.78 + p.greeting * 0.32 && !owner.sitting)) {
+    if (current.intent !== 'greet') state.greetIn = GREETING_COOLDOWN;
+    enter('greet');
+  } else if (!moving && current.intent === 'sleep') {
+    // Keep sleeping until owner movement or an interaction interrupts the pose.
+  } else if (!moving && (owner.sitting || (idle >= restAfter && (working ||
+    state.moodIn > 0 && current.intent !== 'explore' && current.intent !== 'play')))) {
+    enter(idle >= p.sleepAfter && current.intentAge >= 0.85 &&
+      current.intent === 'rest' && current.speed < 0.08 ? 'sleep' : 'rest');
+  } else if (!moving && current.intent === 'explore' && state.intentAge < 3.3 &&
+    ownerGap < p.exploreRadius + 0.2 && state.target && current.blockedFor < 0.4) {
+    // Keep the chosen point stable until the excursion ends.
+  } else if (!moving && current.intent === 'play' && state.intentAge < 1.05) {
+    // Keep the playful pose bounded.
+  } else if (!moving && needsFollow) {
+    enter('follow');
+  } else if (!moving && idle > 1.6 && !working && state.moodIn === 0 && current.intent !== 'sleep') {
+    state.random = nextRandom(state.random);
+    const roll = state.random / 4294967296;
+    state.moodIn = AMBIENT_WAIT + roll * 5;
+    const destination = roll < p.exploreChance ? exploreTarget(owner, current, p, map, roll / p.exploreChance) : null;
+    if (destination) {
+      enter('explore');
+      state.target = destination;
+    } else {
+      enter(roll > 1 - p.playChance ? 'play' : idle >= restAfter ? 'rest' : 'idle');
+    }
+  } else {
+    enter('idle');
+  }
+
+  const resting = state.intent === 'rest' || state.intent === 'sleep';
+  const chasing = state.intent === 'follow' || state.intent === 'catch-up' || state.intent === 'recover';
+  const travels = chasing || state.intent === 'explore' || state.intent === 'rest';
+  if (travels && state.intent !== 'explore' && (state.targetIn === 0 || (state.target && !isSafePetPoint(state.target, map)))) {
+    state.target = state.intent === 'recover'
+      ? findSafePetSpot(owner.x, owner.z, owner.yaw, p.followDistance, map, current) ??
+        findSafePetSpot(current.x, current.z, current.yaw, 0.5, map, current)
+      : moveTarget(owner, p, resting, map);
+    state.targetIn = resting ? 1.1 : 0.27;
+  }
+  const travel = advancePetTravel(state, travels ? state.target : null, owner, p.minimumDistance, map, dt,
+    state.intent === 'catch-up' ? PET_MAX_SPEED : state.intent === 'explore' ? 1.55 : 3.9 * p.pace, p.acceleration);
+  const isMoving = travel.speed > 0.06;
+  const interest = (state.intent === 'idle' || state.intent === 'explore') && owner.interest ? owner.interest : owner;
+  const yaw = isMoving ? Math.atan2(travel.x - current.x, travel.z - current.z)
+    : state.intent === 'sleep' ? current.yaw : Math.atan2(interest.x - current.x, interest.z - current.z);
+  return {
+    ...state, ...travel, isMoving, behavior: resting ? 'rest' : 'follow',
+    yaw: dampAngle(current.yaw, yaw, isMoving ? p.turnRate : p.turnRate * 0.48, dt),
+    walkPhase: (current.walkPhase + Math.hypot(travel.x - current.x, travel.z - current.z) * p.stride) % (Math.PI * 2),
+  };
+}
+
+const EXPRESSIONS: Partial<Record<PetIntent, PetExpression>> = {
+  idle: 'curious', explore: 'curious', rest: 'relaxed', sleep: 'sleepy', wake: 'sleepy',
+  greet: 'excited', play: 'excited', interact: 'happy',
+};
+
+export function readPetPresentation(state: PetSimState, owner: PetOwnerContext, p: PetPersonality, output: PetPresentation) {
+  const duration = state.intent === 'interact' ? p.reactionDuration : 1.08;
+  output.speed = state.speed;
+  output.walkPhase = state.walkPhase;
+  output.rest = state.behavior === 'rest' && !state.isMoving ? 1 : 0;
+  output.sleep = state.intent === 'sleep' ? 1 : 0;
+  output.wake = state.intent === 'wake' ? Math.sin(Math.PI * Math.min(1, state.intentAge / 0.54)) : 0;
+  output.reaction = state.intent === 'greet' || state.intent === 'play' || state.intent === 'interact'
+    ? Math.sin(Math.PI * Math.min(1, state.intentAge / duration)) * (state.intent === 'interact' ? 1 : p.greeting) : 0;
+  const point = EXPRESSIONS[state.intent] === 'curious' ? (owner.interest ?? owner) : owner;
+  const angle = Math.atan2(point.x - state.x, point.z - state.z) - state.yaw;
+  output.lookYaw = Math.max(-0.65, Math.min(0.65, Math.atan2(Math.sin(angle), Math.cos(angle))));
+  output.expression = EXPRESSIONS[state.intent] ?? 'neutral';
 }

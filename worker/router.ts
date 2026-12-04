@@ -6,7 +6,7 @@ import { bootstrapAdmin, createGuest, login, logout, restoreSession } from './ro
 import { executeCommand, patchWorld, readProfile, readSnapshot, readWorld } from './routes/office';
 import { startGame, playGame } from './routes/minigames';
 import { upgradeRoom } from './routes/room';
-import { changeEmployee, createEmployee, decodeEmployeeId, employeeDirectory } from './routes/employees';
+import { changeEmployee, createEmployee, decodeEmployeeId, employeeDirectory, giftDirectory } from './routes/employees';
 
 type Handler = (request: Request, env: Env, context: ExecutionContext) => Response | Promise<Response>;
 
@@ -25,6 +25,7 @@ const routes = new Map<string, Handler>([
   [`POST ${api.startGame}`, startGame],
   [`POST ${api.playGame}`, playGame],
   [`GET ${api.employees}`, employeeDirectory],
+  [`GET ${api.giftDirectory}`, giftDirectory],
   [`POST ${api.employees}`, createEmployee],
 ]);
 

@@ -9,6 +9,7 @@ import { getAmbientAnimationScale } from '../engine/visualLod';
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { useWorldStore } from '../store/useWorldStore';
 import type { ChairData, DeskLampData, SnapSlotData } from '../types/worldTypes';
+import { SoftVoxelMesh } from './SoftVoxelMesh';
 import { VoxelInstancedGroup, type VoxelBoxSpec } from './VoxelInstancedGroup';
 import {
   getSharedBasicMaterial,
@@ -30,6 +31,8 @@ function pushLocalChairBox(
   sy: number,
   sz: number,
   color: string,
+  finish: Pick<VoxelBoxSpec, 'primitive' | 'material' | 'rotX' | 'rotZ' | 'detail'> = {},
+  rotationOffset = 0,
 ) {
   const cos = Math.cos(chair.facingYaw);
   const sin = Math.sin(chair.facingYaw);
@@ -38,16 +41,16 @@ function pushLocalChairBox(
   target.push({
     pos: [wx, ly, wz],
     scale: [sx, sy, sz],
-    rotY: chair.facingYaw,
+    rotY: chair.facingYaw + rotationOffset,
     color,
+    ...finish,
   });
 }
 
 /**
- * Adds a static unoccupied chair's voxel parts directly into shared InstancedMesh buckets
- * so 70+ unoccupied chairs render in just 2 draw calls with zero per-frame React/useFrame overhead.
+ * Builds the same chair in world space for static batches or at the origin for a moving instance.
  */
-function appendStaticChairBoxes(
+function appendChairBoxes(
   chair: ChairData,
   metalBoxes: VoxelBoxSpec[],
   cushionBoxes: VoxelBoxSpec[],
@@ -68,12 +71,12 @@ function appendStaticChairBoxes(
     for (const ang of spokeAngles) {
       const cx = Math.sin(ang) * 0.22;
       const cz = Math.cos(ang) * 0.22;
-      pushLocalChairBox(metalBoxes, chair, cx * 0.55, 0.068, cz * 0.55, 0.055, 0.038, 0.22, frameCol);
-      pushLocalChairBox(metalBoxes, chair, cx, 0.028, cz, 0.052, 0.052, 0.052, wheelCol);
+      pushLocalChairBox(metalBoxes, chair, cx * 0.55, 0.068, cz * 0.55, 0.055, 0.038, 0.22, frameCol, {}, ang);
+      pushLocalChairBox(metalBoxes, chair, cx, 0.028, cz, 0.052, 0.048, 0.052, wheelCol, { primitive: 'cylinder', rotX: Math.PI / 2 });
     }
     // Central swivel gas-lift shaft + brushed silver piston collar
-    pushLocalChairBox(metalBoxes, chair, 0, 0.23, 0, 0.072, 0.32, 0.072, frameCol);
-    pushLocalChairBox(metalBoxes, chair, 0, 0.34, 0, 0.088, 0.045, 0.088, OFFICE_PALETTE.metalSilver);
+    pushLocalChairBox(metalBoxes, chair, 0, 0.23, 0, 0.072, 0.32, 0.072, frameCol, { primitive: 'cylinder' });
+    pushLocalChairBox(metalBoxes, chair, 0, 0.34, 0, 0.088, 0.045, 0.088, OFFICE_PALETTE.metalSilver, { primitive: 'cylinder', material: 'brushedMetal' });
     // Backrest spine bracket + armrest support brackets
     pushLocalChairBox(metalBoxes, chair, 0, 0.48, -0.235, 0.09, 0.22, 0.045, frameCol);
     pushLocalChairBox(metalBoxes, chair, -0.24, 0.56, 0, 0.048, 0.21, 0.052, frameCol);
@@ -81,9 +84,11 @@ function appendStaticChairBoxes(
 
     // Layered cushioned seat pan + contoured top pad
     pushLocalChairBox(cushionBoxes, chair, 0, 0.42, 0.02, 0.48, 0.055, 0.46, trimCol);
-    pushLocalChairBox(cushionBoxes, chair, 0, 0.462, 0.02, 0.45, 0.042, 0.43, chair.color);
+    pushLocalChairBox(cushionBoxes, chair, 0, 0.462, 0.02, 0.45, 0.052, 0.43, chair.color);
     // Contoured backrest + lumbar support accent
-    pushLocalChairBox(cushionBoxes, chair, 0, 0.49 + backH / 2, -0.21, 0.45, backH, 0.068, chair.color);
+    pushLocalChairBox(cushionBoxes, chair, 0, 0.49 + backH / 2, -0.21, 0.45, backH, 0.078, chair.color);
+    pushLocalChairBox(cushionBoxes, chair, 0, 0.49 + backH * 0.55, -0.163, 0.385, backH * 0.8, 0.044, chair.color);
+    pushLocalChairBox(cushionBoxes, chair, 0, 0.468, 0.236, 0.36, 0.008, 0.012, trimCol, { detail: true });
     pushLocalChairBox(cushionBoxes, chair, 0, 0.59, -0.18, 0.38, 0.11, 0.036, trimCol);
     // Armrest pads
     pushLocalChairBox(cushionBoxes, chair, -0.24, 0.655, 0.02, 0.068, 0.042, 0.34, trimCol);
@@ -193,29 +198,12 @@ function AnimatedChair({
   const currentSlideRef = useRef(0);
   const currentYawOffRef = useRef(0);
 
-  const isPaleChair = chair.color.toLowerCase() === '#c9c7c1';
-  const metalMat = useMemo(
-    () =>
-      getSharedStandardMaterial(
-        isPaleChair ? OFFICE_PALETTE.metalWhite : OFFICE_PALETTE.metalDark,
-        0.36,
-        isPaleChair ? 0.25 : 0.65,
-      ),
-    [isPaleChair],
-  );
-  const cushionMat = useMemo(() => getSharedStandardMaterial(chair.color, 0.84, 0.04), [chair.color]);
-  const trimMat = useMemo(
-    () => getSharedStandardMaterial(isPaleChair ? '#dad8d2' : OFFICE_PALETTE.metalSecondary, 0.76, 0.06),
-    [isPaleChair],
-  );
-  const wheelMat = useMemo(() => getSharedStandardMaterial(OFFICE_PALETTE.matteBlack, 0.55, 0.2), []);
-  const silverMat = useMemo(() => getSharedStandardMaterial(OFFICE_PALETTE.metalSilver, 0.3, 0.7), []);
-  const woodMat = useMemo(() => getSharedStandardMaterial(OFFICE_PALETTE.woodOakDark, 0.65, 0.05), []);
-  const legMat = useMemo(() => getSharedStandardMaterial(OFFICE_PALETTE.metalDark, 0.42, 0.55), []);
-  const headrestMat = useMemo(
-    () => getSharedStandardMaterial(isPaleChair ? '#dad8d2' : '#1b1f26', 0.78, 0.05),
-    [isPaleChair],
-  );
+  const { frame, cushions } = useMemo(() => {
+    const frame: VoxelBoxSpec[] = [];
+    const cushions: VoxelBoxSpec[] = [];
+    appendChairBoxes({ ...chair, x: 0, z: 0, facingYaw: 0 }, frame, cushions);
+    return { frame, cushions };
+  }, [chair]);
 
   useFrame(({ clock }, rawDelta) => {
     const g = groupRef.current;
@@ -242,64 +230,10 @@ function AnimatedChair({
   });
 
   if (!chair.renderMesh) return null;
-
-  if (chair.kind === 'office' || chair.kind === 'executive') {
-    const isExec = chair.kind === 'executive';
-    const backH = isExec ? 0.68 : 0.52;
-    return (
-      <group ref={groupRef} position={[chair.x, 0, chair.z]} rotation={[0, chair.facingYaw, 0]}>
-        {/* 5-star caster base + wheels */}
-        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[0, 0.068, 0]} scale={[0.46, 0.038, 0.06]} castShadow />
-        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[0, 0.068, 0]} scale={[0.06, 0.038, 0.46]} castShadow />
-        <mesh geometry={UNIT_BOX_GEO} material={wheelMat} position={[0.21, 0.028, 0]} scale={[0.052, 0.052, 0.052]} />
-        <mesh geometry={UNIT_BOX_GEO} material={wheelMat} position={[-0.21, 0.028, 0]} scale={[0.052, 0.052, 0.052]} />
-        <mesh geometry={UNIT_BOX_GEO} material={wheelMat} position={[0, 0.028, 0.21]} scale={[0.052, 0.052, 0.052]} />
-        <mesh geometry={UNIT_BOX_GEO} material={wheelMat} position={[0, 0.028, -0.21]} scale={[0.052, 0.052, 0.052]} />
-        {/* Swivel cylinder + silver collar */}
-        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[0, 0.23, 0]} scale={[0.072, 0.32, 0.072]} castShadow />
-        <mesh geometry={UNIT_BOX_GEO} material={silverMat} position={[0, 0.34, 0]} scale={[0.088, 0.045, 0.088]} />
-        {/* Layered seat cushion */}
-        <mesh geometry={UNIT_BOX_GEO} material={trimMat} position={[0, 0.42, 0.02]} scale={[0.48, 0.055, 0.46]} castShadow receiveShadow />
-        <mesh geometry={UNIT_BOX_GEO} material={cushionMat} position={[0, 0.462, 0.02]} scale={[0.45, 0.042, 0.43]} castShadow receiveShadow />
-        {/* Backrest + lumbar support */}
-        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[0, 0.48, -0.235]} scale={[0.09, 0.22, 0.045]} />
-        <mesh geometry={UNIT_BOX_GEO} material={cushionMat} position={[0, 0.49 + backH / 2, -0.21]} scale={[0.45, backH, 0.068]} castShadow />
-        <mesh geometry={UNIT_BOX_GEO} material={trimMat} position={[0, 0.59, -0.18]} scale={[0.38, 0.11, 0.036]} />
-        {isExec && (
-          <mesh geometry={UNIT_BOX_GEO} material={headrestMat} position={[0, 0.49 + backH + 0.08, -0.21]} scale={[0.32, 0.14, 0.08]} />
-        )}
-        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[-0.24, 0.56, 0]} scale={[0.048, 0.21, 0.052]} />
-        <mesh geometry={UNIT_BOX_GEO} material={metalMat} position={[0.24, 0.56, 0]} scale={[0.048, 0.21, 0.052]} />
-        <mesh geometry={UNIT_BOX_GEO} material={trimMat} position={[-0.24, 0.655, 0.02]} scale={[0.068, 0.042, 0.34]} />
-        <mesh geometry={UNIT_BOX_GEO} material={trimMat} position={[0.24, 0.655, 0.02]} scale={[0.068, 0.042, 0.34]} />
-      </group>
-    );
-  }
-
-  if (chair.kind === 'cafe') {
-    return (
-      <group ref={groupRef} position={[chair.x, 0, chair.z]} rotation={[0, chair.facingYaw, 0]}>
-        <mesh geometry={UNIT_BOX_GEO} material={legMat} position={[-0.18, 0.21, -0.18]} scale={[0.05, 0.42, 0.05]} />
-        <mesh geometry={UNIT_BOX_GEO} material={legMat} position={[0.18, 0.21, -0.18]} scale={[0.05, 0.42, 0.05]} />
-        <mesh geometry={UNIT_BOX_GEO} material={legMat} position={[-0.18, 0.21, 0.18]} scale={[0.05, 0.42, 0.05]} />
-        <mesh geometry={UNIT_BOX_GEO} material={legMat} position={[0.18, 0.21, 0.18]} scale={[0.05, 0.42, 0.05]} />
-        <mesh geometry={UNIT_BOX_GEO} material={cushionMat} position={[0, 0.44, 0]} scale={[0.48, 0.08, 0.46]} castShadow />
-        <mesh geometry={UNIT_BOX_GEO} material={cushionMat} position={[0, 0.68, -0.2]} scale={[0.48, 0.42, 0.08]} castShadow />
-      </group>
-    );
-  }
-
-  // Armchair
   return (
     <group ref={groupRef} position={[chair.x, 0, chair.z]} rotation={[0, chair.facingYaw, 0]}>
-      <mesh geometry={UNIT_BOX_GEO} material={woodMat} position={[-0.28, 0.1, -0.28]} scale={[0.07, 0.2, 0.07]} />
-      <mesh geometry={UNIT_BOX_GEO} material={woodMat} position={[0.28, 0.1, -0.28]} scale={[0.07, 0.2, 0.07]} />
-      <mesh geometry={UNIT_BOX_GEO} material={woodMat} position={[-0.28, 0.1, 0.28]} scale={[0.07, 0.2, 0.07]} />
-      <mesh geometry={UNIT_BOX_GEO} material={woodMat} position={[0.28, 0.1, 0.28]} scale={[0.07, 0.2, 0.07]} />
-      <mesh geometry={UNIT_BOX_GEO} material={cushionMat} position={[0, 0.32, 0]} scale={[0.72, 0.24, 0.7]} castShadow />
-      <mesh geometry={UNIT_BOX_GEO} material={cushionMat} position={[0, 0.64, -0.28]} scale={[0.72, 0.46, 0.16]} castShadow />
-      <mesh geometry={UNIT_BOX_GEO} material={cushionMat} position={[-0.32, 0.52, 0.04]} scale={[0.12, 0.28, 0.58]} />
-      <mesh geometry={UNIT_BOX_GEO} material={cushionMat} position={[0.32, 0.52, 0.04]} scale={[0.12, 0.28, 0.58]} />
+      <VoxelInstancedGroup boxes={frame} primitive="chamfer" material="powderCoat" />
+      <VoxelInstancedGroup boxes={cushions} primitive="soft" material="fabric" />
     </group>
   );
 }
@@ -322,17 +256,17 @@ function InteractiveDeskLamp({ lamp }: { lamp: DeskLampData }) {
 
   return (
     <group position={[lamp.x, lamp.y, lamp.z]}>
-      <mesh geometry={UNIT_BOX_GEO} material={brassMat} position={[0, 0.02, 0]} scale={[0.18, 0.04, 0.18]} />
-      <mesh geometry={UNIT_BOX_GEO} material={brassMat} position={[0, 0.22, 0]} scale={[0.042, 0.38, 0.042]} />
-      <mesh geometry={UNIT_BOX_GEO} material={brassMat} position={[0.04, 0.41, 0.04]} scale={[0.14, 0.036, 0.04]} />
-      <mesh geometry={UNIT_BOX_GEO} position={[0.06, 0.39, 0.06]} scale={[0.2, 0.11, 0.2]}>
+      <SoftVoxelMesh primitive="bevel" material={brassMat} position={[0, 0.02, 0]} scale={[0.18, 0.04, 0.18]} />
+      <SoftVoxelMesh primitive="cylinder" material={brassMat} position={[0, 0.22, 0]} scale={[0.042, 0.38, 0.042]} />
+      <SoftVoxelMesh primitive="bevel" material={brassMat} position={[0.04, 0.41, 0.04]} scale={[0.14, 0.036, 0.04]} />
+      <SoftVoxelMesh primitive="bevel" position={[0.06, 0.39, 0.06]} scale={[0.2, 0.11, 0.2]}>
         <meshStandardMaterial
           color={isOn ? '#fff2d0' : '#cfc9bc'}
           roughness={0.35}
           emissive={isOn ? '#ffca6e' : '#000000'}
           emissiveIntensity={isOn ? (lightingMode === 'overtime' ? 1.55 : 0.9) : 0}
         />
-      </mesh>
+      </SoftVoxelMesh>
       {isOn && lightingMode === 'overtime' && (
         <mesh
           geometry={UNIT_CIRCLE_GEO}
@@ -387,14 +321,14 @@ function SnapSlotItemMesh({ slot }: { slot: SnapSlotData }) {
       {currentItem === 'laptop' && (
         <group name={`placed-laptop-${slot.slotId}`}>
           {/* Layered chassis base + metallic hinge bar */}
-          <mesh geometry={UNIT_BOX_GEO} material={laptopBodyMat} position={[0, 0.018, 0]} scale={[0.44, 0.032, 0.31]} castShadow />
+          <SoftVoxelMesh primitive="bevel" material={laptopBodyMat} position={[0, 0.018, 0]} scale={[0.44, 0.032, 0.31]} castShadow />
           <mesh geometry={UNIT_BOX_GEO} material={laptopHingeMat} position={[0, 0.036, -0.132]} scale={[0.32, 0.018, 0.024]} />
           {/* Distinct keycap deck + orange Esc accent + glass touchpad */}
           <mesh geometry={UNIT_BOX_GEO} material={keyboardMat} position={[0, 0.037, -0.01]} scale={[0.36, 0.008, 0.16]} />
           <mesh geometry={UNIT_BOX_GEO} material={keyAccentMat} position={[-0.162, 0.04, -0.072]} scale={[0.024, 0.008, 0.022]} />
           <mesh geometry={UNIT_BOX_GEO} material={touchpadMat} position={[0, 0.036, 0.105]} scale={[0.11, 0.006, 0.06]} />
           {/* Multi-layer lid + glowing display */}
-          <mesh geometry={UNIT_BOX_GEO} material={laptopBodyMat} position={[0, 0.16, -0.14]} scale={[0.44, 0.26, 0.03]} castShadow />
+          <SoftVoxelMesh primitive="bevel" material={laptopBodyMat} position={[0, 0.16, -0.14]} scale={[0.44, 0.26, 0.03]} castShadow />
           <mesh geometry={UNIT_BOX_GEO} material={laptopHingeMat} position={[0, 0.16, -0.157]} scale={[0.075, 0.05, 0.006]} />
           <mesh geometry={UNIT_BOX_GEO} position={[0, 0.16, -0.12]} scale={[0.38, 0.21, 0.015]}>
             <meshStandardMaterial
@@ -409,10 +343,10 @@ function SnapSlotItemMesh({ slot }: { slot: SnapSlotData }) {
 
       {currentItem === 'coffee' && (
         <group name={`placed-coffee-${slot.slotId}`}>
-          <mesh geometry={UNIT_BOX_GEO} material={cupMat} position={[0, 0.065, 0]} scale={[0.1, 0.13, 0.1]} castShadow />
-          <mesh geometry={UNIT_BOX_GEO} material={sleeveMat} position={[0, 0.06, 0]} scale={[0.106, 0.05, 0.106]} />
-          <mesh geometry={UNIT_BOX_GEO} material={coffeeMat} position={[0, 0.128, 0]} scale={[0.082, 0.012, 0.082]} />
-          <mesh geometry={UNIT_BOX_GEO} material={cupMat} position={[0.062, 0.065, 0]} scale={[0.03, 0.065, 0.025]} />
+          <SoftVoxelMesh primitive="cylinder" material={cupMat} position={[0, 0.065, 0]} scale={[0.1, 0.13, 0.1]} castShadow />
+          <SoftVoxelMesh primitive="cylinder" material={sleeveMat} position={[0, 0.06, 0]} scale={[0.106, 0.05, 0.106]} />
+          <SoftVoxelMesh primitive="cylinder" material={coffeeMat} position={[0, 0.128, 0]} scale={[0.082, 0.012, 0.082]} />
+          <SoftVoxelMesh primitive="bevel" material={cupMat} position={[0.062, 0.065, 0]} scale={[0.03, 0.065, 0.025]} />
           <VoxelCoffeeSteam baseY={0.145} />
         </group>
       )}
@@ -603,9 +537,9 @@ function FirstPersonHeldItemViewmodel() {
       )}
       {heldItem === 'coffee' && (
         <group rotation={[0.06, -0.15, 0]}>
-          <mesh geometry={UNIT_BOX_GEO} scale={[0.09, 0.125, 0.09]}>
+          <SoftVoxelMesh primitive="cylinder" scale={[0.09, 0.125, 0.09]}>
             <meshStandardMaterial color="#f7f3eb" roughness={0.45} />
-          </mesh>
+          </SoftVoxelMesh>
           <mesh geometry={UNIT_BOX_GEO} position={[0, -0.005, 0]} scale={[0.096, 0.046, 0.096]}>
             <meshStandardMaterial color="#c87941" roughness={0.78} />
           </mesh>
@@ -833,7 +767,7 @@ export function InteractiveWorldObjects() {
     };
   }, []);
 
-  // Active chairs (typically 1-5) use AnimatedChair; all other 70+ chairs render in 2 InstancedMesh batches!
+  // Only occupied and returning chairs need a moving group.
   const activeChairIdSet = useMemo(() => {
     const s = new Set<string>(Object.keys(occupiedChairs));
     for (const id of returningChairIds) s.add(id);
@@ -851,7 +785,7 @@ export function InteractiveWorldObjects() {
       if (activeChairIdSet.has(chair.id)) {
         animatedList.push({ chair, idx: i });
       } else {
-        appendStaticChairBoxes(chair, metalBoxes, cushionBoxes);
+        appendChairBoxes(chair, metalBoxes, cushionBoxes);
       }
     }
     return {
@@ -863,9 +797,8 @@ export function InteractiveWorldObjects() {
 
   return (
     <group name="interactive-world-objects">
-      {/* Static unoccupied chairs batched into 2 InstancedMesh draw calls for high FPS with 81 seats */}
-      <VoxelInstancedGroup boxes={staticChairMetal} roughness={0.38} metalness={0.58} />
-      <VoxelInstancedGroup boxes={staticChairCushion} roughness={0.84} metalness={0.04} />
+      <VoxelInstancedGroup boxes={staticChairMetal} primitive="chamfer" material="powderCoat" />
+      <VoxelInstancedGroup boxes={staticChairCushion} primitive="soft" material="fabric" />
 
       {/* Occupied / smoothly returning chairs only (bounded <=0.08m slide & <=±8° swivel) */}
       {activeChairs.map(({ chair, idx }) => (

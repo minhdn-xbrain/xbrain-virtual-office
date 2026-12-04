@@ -436,6 +436,7 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
     playerRuntime.speed = 0;
 
     // 3. Move player cleanly to safe anchor while preserving heldItem
+    playerRuntime.positionRevision += 1;
     playerRuntime.x = anchor.x;
     playerRuntime.z = anchor.z;
     playerRuntime.rotationY = anchor.rotationY;

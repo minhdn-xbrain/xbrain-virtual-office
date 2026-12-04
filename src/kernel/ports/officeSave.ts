@@ -1,5 +1,10 @@
-import type { InventoryEntry, EquippedPetLoadout, DeskOwnerRecord } from '../types/inventory';
-import type { DeskLayout, DeskSlotId } from '../types/customization';
+import type { AssetAdminRequest } from '../types/assetAdministration';
+import type { PublishShopOffer, ShopOffer } from '../types/shopOffer';
+import type { InventoryAsset } from '../types/inventoryAsset';
+import type { MarketListing, MarketListRequest, MarketSettlementRequest } from '../types/marketplace';
+import type { AssetGift, AssetGiftDecision, AssetGiftRequest } from '../types/assetGift';
+import type { InventoryEntry, EquippedPetLoadout, DeskOwnerRecord, QuotedShopCartLine, ShopOrder } from '../types/inventory';
+import type { AvatarCosmetics, AvatarCosmeticSlot, AvatarLoadout, AvatarLoadoutRequest, DeskLayout, DeskPreset, DeskPresetRequest, DeskSlotId } from '../types/customization';
 import type { ActivityKind, GameResultProof, MiniGameId, LeaderboardEntry, DailyQuestId, DailyQuestProgress, AchievementId, SeasonalEventId, CommunityGoalState, PlayerStatsCounters } from '../types/activity';
 import type { DailyCapsState, WalletTransaction } from '../types/economy';
 import type { DeskId, EmployeeId, ItemId } from '../types/actor';
@@ -15,12 +20,22 @@ export interface OfficeAuditLogEntry {
 }
 
 export interface PlayerProfileState {
+  catalogDrafts?: import('../types/catalogManagement').CatalogPublishRequest[];
+  campaignSchedules?: import('../types/giftCampaignSchedule').GiftCampaignScheduleSummary[];
+  gestureRewardDay?: { dateKey: string; recipientIds: string[] };
+  showcase?: import('../types/showcase').ShowcasePreference;
   schemaVersion: typeof SCHEMA_VERSION;
   playerId: EmployeeId;
   walletBalance: number;
   transactions: WalletTransaction[];
+  /** Aggregate for compatibility with desk, pet, and shop views. */
   inventory: InventoryEntry[];
+  inventoryAssets?: InventoryAsset[];
   equippedPet: EquippedPetLoadout | null;
+  avatarCosmetics?: AvatarCosmetics;
+  avatarLoadouts?: AvatarLoadout[];
+  deskPresets?: DeskPreset[];
+  deskPlacementAssetIds?: Partial<Record<DeskSlotId, string>>;
   activeBadgeId: AchievementId | null;
   claimedDeskId: string | null;
   dailyCaps: DailyCapsState;
@@ -33,9 +48,25 @@ export interface PlayerProfileState {
   stats: PlayerStatsCounters;
   processedIdempotencyKeys: string[];
   communityClaimWeek?: string;
+  /** Actor-private preference. Not part of world or realtime projections. */
+  wishlistItemIds?: ItemId[];
+  recentShopOrders?: ShopOrder[];
+  discoveredCatalogItemIds?: ItemId[];
+  claimedCollectionIds?: string[];
+  protectedCatalogItemIds?: ItemId[];
+  favoriteCatalogItemIds?: ItemId[];
+  acceptsAssetGifts?: boolean;
+  /** Read projection scoped to the current account; excluded from profile persistence. */
+  assetGifts?: AssetGift[];
+  marketListings?: MarketListing[];
+  shopOffers?: ShopOffer[];
 }
 
 export interface OfficeWorldState {
+  commerceMetrics?: import('../types/economy').CommerceMetrics;
+  commercePolicy?: import('../types/economy').CommerceEconomyPolicy;
+  publicShowcases?: import('../types/showcase').ShowcaseCard[];
+  catalogRevisions?: import('../types/catalogManagement').CatalogRevision[];
   schemaVersion: typeof SCHEMA_VERSION;
   deskLayouts: Record<string, DeskLayout>;
   deskOwners: Record<string, DeskOwnerRecord>;
@@ -54,12 +85,42 @@ export interface OfficeWorldPatch {
 }
 
 export interface OfficeCommandPayloads {
-  PURCHASE_ITEM: { itemId: ItemId };
+  PURCHASE_ITEM: { itemId: ItemId; quantity?: number; expectedUnitPrice?: number };
+  PURCHASE_CART: { lines: QuotedShopCartLine[] };
+  PUBLISH_SHOP_OFFER: PublishShopOffer;
+  SET_COMMERCE_POLICY: import('../types/economy').CommerceEconomyPolicy;
+  SAVE_CATALOG_DRAFT: import('../types/catalogManagement').CatalogDraftRequest;
+  PUBLISH_CATALOG_ITEM: import('../types/catalogManagement').CatalogPublishRequest;
+  ADMIN_ASSET_ACTION: AssetAdminRequest;
+  CLOSE_SHOP_OFFER: { offerId: string; revision: number };
+  REDEEM_SHOP_OFFER: { offerId: string; revision: number; quantity: number };
+  SEND_OFFER_GIFT: { offerId: string; revision: number; quantity: number; recipientUsername: string; message: string;
+    wrapping: import('../types/assetGift').AssetGiftWrapping; recognition?: import('../types/assetGift').GiftRecognition };
+  SET_WISHLIST_ITEM: { itemId: ItemId; saved: boolean };
+  SET_COLLECTION_SHOWCASE: import('../types/showcase').ShowcasePreference;
+  CLAIM_COLLECTION_REWARD: { collectionId: string };
+  CRAFT_ITEM: { recipeId: string; revision?: number; instance?: import('../types/inventoryAsset').AssetSelection };
+  ENHANCE_ASSET: { assetId: string; expectedLevel: number };
+  RECYCLE_ASSET: { assetId: string; expectedLevel: number };
+  SEND_ASSET_GIFT: AssetGiftRequest;
+  MANAGE_GIFT_CAMPAIGN: import('../types/giftCampaignSchedule').ManageGiftCampaign;
+  LAUNCH_GIFT_CAMPAIGN: import('../types/assetGift').GiftCampaignRequest;
+  SETTLE_ASSET_GIFT: { giftId: string; decision: AssetGiftDecision };
+  THANK_ASSET_GIFT: { giftId: string };
+  SET_ASSET_GIFT_PREFERENCE: { accepts: boolean };
+  LIST_MARKET_ITEM: MarketListRequest;
+  MODERATE_MARKET_LISTING: { listingId: string; reason: string };
+  SETTLE_MARKET_ITEM: MarketSettlementRequest;
   CLAIM_REWARD: { amount: number; source: WalletTransaction['source']; labelVi: string };
   EQUIP_ITEM: { itemId: ItemId };
+  SET_ITEM_PROTECTION: { itemId: ItemId; protected: boolean };
+  SET_INVENTORY_FAVORITE: { itemIds: ItemId[]; favorite: boolean };
+  SET_AVATAR_COSMETIC: { slot: AvatarCosmeticSlot; itemId: ItemId | null };
+  MANAGE_AVATAR_LOADOUT: AvatarLoadoutRequest;
+  MANAGE_DESK_PRESET: DeskPresetRequest;
   CLAIM_DESK: { deskId: DeskId; playerName: string };
   RELEASE_DESK: { deskId?: DeskId | null } | null | undefined;
-  SAVE_DESK_LAYOUT: { deskId: DeskId; slots: Record<DeskSlotId, ItemId | null> };
+  SAVE_DESK_LAYOUT: { deskId: DeskId; slots: Record<DeskSlotId, ItemId | null>; slotAssets?: Partial<Record<DeskSlotId, string>> };
   EQUIP_PET: EquippedPetLoadout | null;
   COLLECT_HIDDEN_OBJECT: { hiddenId: string };
   CLAIM_QUEST: { questId: DailyQuestId; dateKey?: string };
