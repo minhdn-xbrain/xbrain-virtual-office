@@ -1,11 +1,11 @@
 import { create } from 'zustand';
-import type { NetworkPort } from '../../../kernel/ports/NetworkPort';
+import type { RoomOfficePort } from '../../../kernel/ports/NetworkPort';
 import type { SessionUser, WorkingStatus } from '../../../kernel/types/identity';
 import { AVATAR_PRESETS, getAvatarPresetById } from '../../../world/config/avatars';
 
-let network: NetworkPort;
+let network: Pick<RoomOfficePort, 'updateLocalProfile'>;
 
-export function connectIdentityNetwork(adapter: NetworkPort): void {
+export function connectIdentityNetwork(adapter: Pick<RoomOfficePort, 'updateLocalProfile'>): void {
   network = adapter;
 }
 

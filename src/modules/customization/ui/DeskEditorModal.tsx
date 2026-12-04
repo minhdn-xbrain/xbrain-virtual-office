@@ -125,6 +125,10 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
       return;
     }
     const desk = OFFICE_MAP_DATA.desks.find((d) => d.id === claimedDeskId);
+    if (desk && networkAdapter.mode === 'multiplayer') {
+      if (networkAdapter.requestTravel?.({ deskId: desk.id })) closeActiveModal();
+      return;
+    }
     if (desk) {
       const cos = Math.cos(desk.rotationY);
       const sin = Math.sin(desk.rotationY);

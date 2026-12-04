@@ -23,6 +23,8 @@ export async function upgradeRoom(request: Request, env: Env, roomId: string): P
   const headers = new Headers(request.headers);
   headers.delete('Cookie');
   headers.delete('Authorization');
+  headers.delete('x-partykit-props');
+  headers.set('x-partykit-room', room.roomId);
   headers.set(TRUSTED_ROOM_IDENTITY, encodeURIComponent(JSON.stringify(session)));
   return room.stub.fetch(new Request(request.url, { headers }));
 }

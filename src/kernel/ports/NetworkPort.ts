@@ -1,3 +1,5 @@
+import type { OfficePropAction, RoomTransform, WorldAction, WorldEntity, WorldProjectionSnapshot } from '../../../shared/multiplayer/types/world';
+import type { ZoneId } from '../types/zone';
 import type { EmployeeId } from '../types/actor';
 import type { AvatarCustomization, WorkingStatus } from '../types/identity';
 import type { ChatChannel, ChatMessage, EmoteType, GiftEventPayload } from '../types/social';
@@ -27,6 +29,11 @@ export interface NetworkEvents {
   onRemotePlayersChange?: (players: NetworkPlayerSnapshot[]) => void;
   onLocalChairChange?: (chairId: string | null) => void;
   onRoomReconnected?: () => void;
+  onLocalHeldItemChange?: (item: HeldItemType) => void;
+  onWorldChange?: (world: WorldProjectionSnapshot) => void;
+  onInventoryChange?: () => void;
+  onPositionReset?: (transform: RoomTransform) => void;
+  onPositionCorrection?: (offset: { x: number; z: number }) => void;
   onNetworkError?: (code: string, message: string) => void;
   /** Real-time multiplayer events for room synchronization */
   onDeskLayoutUpdated?: (deskLayout: DeskLayout | null, deskId: string) => void;
@@ -34,37 +41,44 @@ export interface NetworkEvents {
   onCommunityGoalUpdated?: (goal: CommunityGoalState) => void;
 }
 
-/**
- * Extensible networking contract.
- * Future Cloudflare Durable Objects / WebSocket multiplayer adapters implement this exact interface
- * so the 3D engine, physics, and UI require zero rewrites.
- */
-export interface NetworkPort {
+/** Office facade composed of the capabilities consumed by the application. */
+export interface RoomSessionPort {
   readonly mode: 'local-mock' | 'multiplayer';
   readonly localPlayerId: EmployeeId;
-  /** True only in local mock/demo adapters; real multiplayer adapters set this to false by default. */
   readonly supportsDemoNPCs?: boolean;
-
   connect(payload: NetworkJoinPayload, events?: NetworkEvents): Promise<void>;
   disconnect(actorId?: EmployeeId): void;
+  getOnlineCount(actorId?: EmployeeId): number;
+}
 
-  updateLocalTransform(x: number, y: number, z: number, rotationY: number, actorId?: EmployeeId): void;
-  requestSitChair(chairId: string, actorId?: EmployeeId): boolean;
-  releaseChair(chairId: string, actorId?: EmployeeId): void;
+export interface RoomSocialPort {
   sendChatMessage(text: string, channel?: ChatChannel, actorId?: EmployeeId): ChatMessage | null;
   triggerEmote(emote: EmoteType, actorId?: EmployeeId): void;
+  setChatChannel?(channel: ChatChannel, actorId?: EmployeeId): void;
+  getActiveChannel?(actorId?: EmployeeId): ChatChannel;
+  getRemotePlayers?(actorId?: EmployeeId): NetworkPlayerSnapshot[];
+}
 
-  /** Optional player and room synchronization hooks */
+export interface RoomSimulationPort {
+  updateLocalTransform(x: number, y: number, z: number, rotationY: number, actorId?: EmployeeId): void;
+  updateMotion?(transform: RoomTransform): void;
+  getLocalPose?(): NetworkPlayerSnapshot | undefined;
+  getRemotePose?(id: string): NetworkPlayerSnapshot | undefined;
+  getWorldEntities?(): WorldEntity[];
+  tickSimulation?(dt: number, actorId?: EmployeeId): void;
+}
+
+export interface RoomOfficePort {
+  requestSitChair(chairId: string, actorId?: EmployeeId): boolean;
+  releaseChair(chairId: string, actorId?: EmployeeId): void;
+  requestTravel?(target: { zoneId: ZoneId } | { deskId: string }): boolean;
+  interactWithProp?(action: OfficePropAction): Promise<{ ok: boolean; error?: string }>;
+  submitWorldAction?(action: WorldAction, key?: string): Promise<{ ok: boolean; error?: string }>;
   setHeldItem?(item: HeldItemType, actorId?: EmployeeId): void;
   updateLocalProfile?(
     profile: Partial<AvatarCustomization> & { workingStatus?: WorkingStatus },
     actorId?: EmployeeId,
   ): void;
-  setChatChannel?(channel: ChatChannel, actorId?: EmployeeId): void;
-  getActiveChannel?(actorId?: EmployeeId): ChatChannel;
-  getRemotePlayers?(actorId?: EmployeeId): NetworkPlayerSnapshot[];
-  tickSimulation?(dt: number, actorId?: EmployeeId): void;
-
   /** Optional office state synchronization hooks */
   updateLocalOfficeMetadata?(meta: {
     claimedDeskId?: string | null;
@@ -76,5 +90,6 @@ export interface NetworkPort {
   broadcastCommunityGoal?(goal: CommunityGoalState, actorId?: EmployeeId): void;
 
   getOccupiedChairs(actorId?: EmployeeId): Record<string, string>;
-  getOnlineCount(actorId?: EmployeeId): number;
 }
+
+export type NetworkPort = RoomSessionPort & RoomSocialPort & RoomSimulationPort & RoomOfficePort;

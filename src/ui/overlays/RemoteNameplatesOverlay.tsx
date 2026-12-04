@@ -3,6 +3,7 @@ import { useSocialStore } from '../../modules/social';
 import { useEffect, useRef } from 'react';
 import { getWorkingStatusDefinition } from '../../world/config/officeContent';
 import { remoteScreenAnchors } from '../../world/engine/playerRuntime';
+import { SPEECH_BUBBLE_DURATION_MS } from '../../kernel/types/social';
 import type { NetworkPlayerSnapshot } from '../../kernel/types/world';
 import { FOCUS_RING } from '../hud/hudTheme';
 
@@ -10,14 +11,33 @@ function RemotePlayerNameplateItem({ player }: { player: NetworkPlayerSnapshot }
   const selectCharacter = useOfficeOverlayStore((s) => s.selectCharacter);
   const isSelected = useOfficeOverlayStore((s) => s.selectedCharacterId === player.id);
   const anchorRef = useRef<HTMLDivElement>(null);
+  const bubbleRef = useRef<HTMLDivElement>(null);
+  const lastMessage = useSocialStore((state) => {
+    for (let index = state.chatMessages.length - 1; index >= 0; index--) {
+      const message = state.chatMessages[index];
+      if (message.senderId === player.id && !message.isSystem) return message;
+    }
+    return undefined;
+  });
+  const bubble = player.speechBubble ?? (lastMessage && {
+    text: lastMessage.text, expiresAt: lastMessage.timestamp + SPEECH_BUBBLE_DURATION_MS,
+  });
+  const bubbleExpiry = useRef(0);
+  bubbleExpiry.current = bubble?.expiresAt ?? 0;
 
   useEffect(() => {
     let rafId = 0;
     let lastVisible: boolean | null = null;
+    let lastBubbleVisible: boolean | undefined;
     let lastX = Number.NaN;
     let lastY = Number.NaN;
 
     const sync = () => {
+      const bubbleVisible = bubbleExpiry.current > Date.now();
+      if (bubbleRef.current && lastBubbleVisible !== bubbleVisible) {
+        bubbleRef.current.hidden = !bubbleVisible;
+        lastBubbleVisible = bubbleVisible;
+      }
       const el = anchorRef.current;
       const anchor = remoteScreenAnchors.get(player.id);
       if (el) {
@@ -52,12 +72,13 @@ function RemotePlayerNameplateItem({ player }: { player: NetworkPlayerSnapshot }
       style={{ opacity: 0, willChange: 'transform' }}
       className="pointer-events-none fixed left-0 top-0 z-[4] flex flex-col items-center gap-1 select-none"
     >
-      {player.speechBubble && (
+      {bubble && (
         <div
+          ref={bubbleRef}
           data-testid={`remote-speech-${player.id}`}
           className="relative w-max min-w-[110px] max-w-[215px] rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-center text-[11px] font-medium leading-snug text-slate-900 shadow-md"
         >
-          <span className="block break-words">{player.speechBubble.text}</span>
+          <span className="block break-words">{bubble.text}</span>
           <span
             aria-hidden="true"
             className="absolute -bottom-1.5 left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 border-b border-r border-slate-300 bg-white"

@@ -104,7 +104,6 @@ interface WorldStoreState {
   adjustCameraZoom: (delta: number) => void;
   adjustThirdPersonDistance: (delta: number) => void;
   resetCameraZoom: () => void;
-  syncTransformToNetwork: (x: number, y: number, z: number, rotationY: number) => void;
   tickNetworkSimulation: (dt: number) => void;
 }
 
@@ -322,6 +321,13 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
       prev.manuallyToggled,
     );
     const nextOn = !currentlyLit;
+    if (networkAdapter.mode === 'multiplayer') {
+      void networkAdapter.submitWorldAction?.({ type: 'interact', entityId: lampId, active: nextOn }).then((result) => {
+        if (result.ok) audioManager.playLampToggle(nextOn);
+        else worldBindings.notify('Không thể đổi trạng thái đèn bàn.', 'warning');
+      });
+      return;
+    }
     audioManager.playLampToggle(nextOn);
     set({
       deskLampStates: {
@@ -353,7 +359,7 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
     if (state.screen !== 'playing' || useOfficeOverlayStore.getState().activeModal !== null || useWorldProjection.getState().chatOpen) {
       return false;
     }
-    const target = useWorldProjection.getState().remotePlayers.find((p) => p.id === id);
+    const target = networkAdapter.getRemotePose?.(id) ?? useWorldProjection.getState().remotePlayers.find((p) => p.id === id);
     if (!target) return false;
 
     // Stand up first if currently seated
@@ -401,6 +407,7 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
     const anchor = OFFICE_MAP_DATA.zoneAnchors.find((a) => a.zoneId === zoneId);
     const zone = OFFICE_MAP_DATA.zones.find((z) => z.id === zoneId) ?? null;
     if (!anchor || !zone) return false;
+    if (networkAdapter.mode === 'multiplayer' && !networkAdapter.requestTravel?.({ zoneId })) return false;
 
     // 1. Release chair & stand up if currently seated
     if (state.sittingChairId) {
@@ -506,10 +513,6 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
       cameraZoom: DEFAULT_CAMERA_ZOOM,
       thirdPersonDistance: THIRD_PERSON_DEFAULT_DIST,
     }),
-
-  syncTransformToNetwork: (x, y, z, rotationY) => {
-    networkAdapter.updateLocalTransform(x, y, z, rotationY);
-  },
 
   tickNetworkSimulation: (dt) => {
     networkAdapter.tickSimulation?.(dt);

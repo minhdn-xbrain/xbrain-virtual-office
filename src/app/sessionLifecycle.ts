@@ -4,6 +4,12 @@ import { receiveChatMessage, resetSocialSession, useSocialStore } from '../modul
 import { overlayManager, useOverlayUiStore } from '../ui/overlay/OverlayManager';
 import { audioManager } from '../world/engine/audioManager';
 import { inputManager } from '../world/engine/input/InputManager';
+import type { HeldItemType } from '../kernel/types/world';
+import type { RoomTransform, WorldProjectionSnapshot } from '../../shared/multiplayer/types/world';
+import { playerRuntime, clearAutoApproachRuntime } from '../world/engine/playerRuntime';
+import { movementCoordinator } from '../world/engine/movement/MovementCoordinator';
+import { useWorldProjection } from '../world/store/useWorldProjection';
+import { findZoneAtPosition } from '../world/engine/movement';
 import { OFFICE_MAP_DATA } from '../world/map/officeMapData';
 import { useWorldStore } from '../world/store/useWorldStore';
 import { networkAdapter } from '../world/store/worldBindings';
@@ -12,12 +18,40 @@ import { applyLiveCommunityGoal, applyLiveDeskLayout, clearOfficeSession, hydrat
 import { useNotificationStore } from '../ui/hud/useNotificationStore';
 import { persistenceAdapter } from './persistenceAdapter';
 
+function applyPosition(transform: RoomTransform): void {
+  const { x, y, z, rotationY } = transform;
+  Object.assign(playerRuntime, { x, y, z, rotationY, vx: 0, vz: 0, isMoving: false, speed: 0 });
+  clearAutoApproachRuntime();
+  movementCoordinator.cancel('teleport');
+  const zone = findZoneAtPosition(x, z, OFFICE_MAP_DATA.zones);
+  if (zone) useWorldStore.getState().setCurrentZone(zone);
+}
+
+function applyWorld(snapshot: WorldProjectionSnapshot): void {
+  useWorldProjection.setState({ replicatedWorld: snapshot });
+  const lamps = Object.fromEntries(OFFICE_MAP_DATA.deskLamps.map((lamp) => [lamp.id, { isOn: lamp.defaultOn, manuallyToggled: false }]));
+  for (const entity of snapshot.entities) {
+    if (entity.kind === 'furniture' && Object.hasOwn(lamps, entity.id)) {
+      lamps[entity.id] = { isOn: Boolean(entity.active), manuallyToggled: true };
+    }
+  }
+  useWorldStore.setState((current) => ({
+    deskLampStates: lamps,
+    snapSlotStates: Object.keys(snapshot.slots).length ? snapshot.slots : current.snapSlotStates,
+  }));
+}
+
 async function enterOffice(): Promise<boolean> {
   const state = useIdentityStore.getState();
   const user = state.sessionUser;
   const nickname = (user?.displayName ?? state.nickname).trim().slice(0, 24);
   if (!nickname || !user) return false;
   audioManager.unlockFromUserGesture();
+  const refreshOffice = () => {
+    void hydrateOfficeSession(user).catch(() => {
+      useNotificationStore.getState().pushToast('Không thể cập nhật dữ liệu văn phòng.', 'warning');
+    });
+  };
   const connect = () => networkAdapter.connect({
     playerId: user.id,
     nickname,
@@ -35,10 +69,17 @@ async function enterOffice(): Promise<boolean> {
     onRemotePlayersChange: (remotePlayers) => useSocialStore.setState({ remotePlayers }),
     onChatMessage: receiveChatMessage,
     ...(networkAdapter.mode === 'multiplayer' ? {
-      onRoomReconnected: () => {
-        void hydrateOfficeSession(user).catch(() => {
-          useNotificationStore.getState().pushToast('Không thể cập nhật dữ liệu văn phòng.', 'warning');
-        });
+      onRoomReconnected: refreshOffice,
+      onInventoryChange: refreshOffice,
+      onWorldChange: applyWorld,
+      onLocalHeldItemChange: (heldItem: HeldItemType) => useWorldStore.setState({ heldItem }),
+      onPositionReset: (transform: RoomTransform) => {
+        useWorldStore.getState().applyNetworkChair(null);
+        applyPosition(transform);
+      },
+      onPositionCorrection: (offset: { x: number; z: number }) => {
+        playerRuntime.x += offset.x;
+        playerRuntime.z += offset.z;
       },
       onLocalChairChange: useWorldStore.getState().applyNetworkChair,
       onDeskLayoutUpdated: applyLiveDeskLayout,
@@ -66,6 +107,14 @@ async function enterOffice(): Promise<boolean> {
   useSocialStore.setState({ activeChatChannel: 'proximity', chatOpen: false });
   clearOfficeOverlays();
   useWorldStore.getState().startWorldSession();
+  if (networkAdapter.mode === 'multiplayer') {
+    const pose = networkAdapter.getLocalPose?.();
+    if (pose) {
+      applyPosition(pose);
+      useWorldStore.setState({ heldItem: pose.heldItem ?? null });
+    }
+    applyWorld(useWorldProjection.getState().replicatedWorld);
+  }
   return true;
 }
 

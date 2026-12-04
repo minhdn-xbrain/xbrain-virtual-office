@@ -1,4 +1,5 @@
 import { useOfficeOverlayStore } from '../../ui/overlay/useOfficeOverlayStore';
+import { networkAdapter } from '../store/worldBindings';
 import { useWorldProjection } from '../store/useWorldProjection';
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -637,7 +638,7 @@ export function IsometricCameraRig() {
     // 8. Project NPC / remote player head anchors for DOM nameplates & speech bubbles
     const remotes = useWorldProjection.getState().remotePlayers;
     for (let i = 0; i < remotes.length; i++) {
-      const rp = remotes[i];
+      const rp = networkAdapter.getRemotePose?.(remotes[i].id) ?? remotes[i];
       const rpAnchorY = rp.sittingChairId ? 1.84 : 1.98;
       _headProj.set(rp.x, rpAnchorY, rp.z).project(liveCam);
       const rpInFront = _headProj.z >= -1 && _headProj.z <= 1;

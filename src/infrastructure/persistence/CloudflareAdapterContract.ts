@@ -1,9 +1,10 @@
 import type { EconomyCommandEnvelope, EconomyCommandResult } from '../../kernel/ports/officeSave';
 
-import { PRIMARY_OFFICE_ROOM_ID, type SupportedRoomId } from '../cloudflare/network/roomProtocol';
+import { PRIMARY_OFFICE_ROOM_ID, type SupportedRoomId } from '../../../shared/multiplayer/protocol/version';
 
-export { PRIMARY_OFFICE_ROOM_ID, ROOM_PROTOCOL_VERSION } from '../cloudflare/network/roomProtocol';
-export type { RoomClientMessage, RoomServerMessage, SupportedRoomId } from '../cloudflare/network/roomProtocol';
+export { PRIMARY_OFFICE_ROOM_ID, ROOM_PROTOCOL_VERSION } from '../../../shared/multiplayer/protocol/version';
+export type { SupportedRoomId } from '../../../shared/multiplayer/protocol/version';
+export type { RoomClientMessage, RoomServerMessage } from '../../../shared/multiplayer/protocol/messages';
 
 export const CLOUDFLARE_REST_ENDPOINTS = {
   health: '/api/health',

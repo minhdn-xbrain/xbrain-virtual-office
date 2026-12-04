@@ -1,16 +1,16 @@
 import { BRAND } from '../../../kernel/config/brand';
 import { create } from 'zustand';
-import type { NetworkPort } from '../../../kernel/ports/NetworkPort';
+import { EMOTE_DURATION_MS, SPEECH_BUBBLE_DURATION_MS } from '../../../kernel/types/social';
+import type { RoomSessionPort, RoomSocialPort } from '../../../kernel/ports/NetworkPort';
 import type { ActiveEmote, ActiveSpeechBubble, ChatChannel, ChatMessage, EmoteType } from '../../../kernel/types/social';
 import type { NetworkPlayerSnapshot } from '../../../kernel/types/world';
 import type { ZoneId } from '../../../kernel/types/zone';
 import { appendUniqueChatMessage, getChannelForZone, sanitizeChatMessage } from '../domain/chatFilter';
 
-const SPEECH_BUBBLE_DURATION_MS = 6000;
-const EMOTE_DURATION_MS = 2600;
+
 
 interface SocialBindings {
-  network: NetworkPort;
+  network: RoomSocialPort & Pick<RoomSessionPort, 'localPlayerId' | 'mode'>;
   canChat(channel: ChatChannel): boolean;
   canEmote(): boolean;
   denyChat(permission: 'chat.meeting' | 'chat.public'): void;
@@ -73,7 +73,7 @@ export const useSocialStore = create<SocialState>((set, get) => ({
   activeEmote: null,
 
   waveAtCharacter: (id) => {
-    const target = get().remotePlayers.find((player) => player.id === id);
+    const target = (bindings.network.getRemotePlayers?.() ?? get().remotePlayers).find((player) => player.id === id);
     if (!target) return;
     bindings.unlockAudio();
     bindings.faceCharacter(target.x, target.z);

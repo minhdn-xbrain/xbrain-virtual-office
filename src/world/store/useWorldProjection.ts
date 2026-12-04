@@ -1,3 +1,4 @@
+import type { WorldProjectionSnapshot } from '../../../shared/multiplayer/types/world';
 import { create } from 'zustand';
 import type { DeskLayout } from '../../kernel/types/customization';
 import type { EquippedPetLoadout } from '../../kernel/types/inventory';
@@ -20,6 +21,7 @@ interface WorldProjection {
   activeEmote: ActiveEmote | null;
   remotePlayers: NetworkPlayerSnapshot[];
   chatOpen: boolean;
+  replicatedWorld: WorldProjectionSnapshot;
 }
 
 export const useWorldProjection = create<WorldProjection>(() => ({
@@ -37,4 +39,5 @@ export const useWorldProjection = create<WorldProjection>(() => ({
   activeEmote: null,
   remotePlayers: [],
   chatOpen: false,
+  replicatedWorld: { revision: -1, chunks: {}, entities: [], slots: {} },
 }));

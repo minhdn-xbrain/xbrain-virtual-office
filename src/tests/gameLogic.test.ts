@@ -72,7 +72,7 @@ import {
 import { WORKING_STATUSES } from '../world/config/officeContent';
 import type { SnapSlotState } from '../world/types/worldTypes';
 import type { ZoneId } from '../kernel/types/zone';
-import { createMockOfficeNetwork } from '../app/localNetwork';
+import { createLocalOfficeNetwork } from '../app/localNetwork';
 import { getCatalogItemById, ITEM_CATALOG } from '../modules/inventory';
 import { ARCADE_STATIONS } from '../world/config/arcadeStations';
 import {
@@ -289,8 +289,8 @@ test('chat sanitizer trims whitespace and enforces 140-character limit', () => {
   assert.equal(sanitizeChatMessage(longInput).length, 140);
 });
 
-test('MockNetworkAdapter manages local session, chair occupancy, and chat', async () => {
-  const adapter = createMockOfficeNetwork();
+test('Local multiplayer manages local session, chair occupancy, and chat', async () => {
+  const adapter = createLocalOfficeNetwork();
   let lastChatText = '';
   let occupiedSnapshot: Record<string, string> = {};
 
@@ -800,7 +800,7 @@ test('All 4 working statuses have distinct colors and adapter syncs profile chan
   const colors = new Set(WORKING_STATUSES.map((s) => s.color));
   assert.equal(colors.size, 4, 'Each working status must have a distinct color');
 
-  const adapter = createMockOfficeNetwork({ supportsDemoNPCs: false });
+  const adapter = createLocalOfficeNetwork({ supportsDemoNPCs: false });
   await adapter.connect({
     playerId: 'test-lan',
     nickname: 'Lan',
@@ -842,7 +842,7 @@ test('All 6 zone anchors are collision-free inside their zones and scaled office
 
 // --- Category G: NPC System & supportsDemoNPCs flag ---
 test('Demo NPCs spawn only when supportsDemoNPCs=true, respect chair reservations, and stay in bounds', async () => {
-  const realLikeAdapter = createMockOfficeNetwork({ supportsDemoNPCs: false });
+  const realLikeAdapter = createLocalOfficeNetwork({ supportsDemoNPCs: false });
   await realLikeAdapter.connect({
     playerId: 'test-real',
     nickname: 'Tester',
@@ -855,7 +855,7 @@ test('Demo NPCs spawn only when supportsDemoNPCs=true, respect chair reservation
   assert.equal(realLikeAdapter.supportsDemoNPCs, false);
   assert.equal(realLikeAdapter.getRemotePlayers().length, 0);
 
-  const demoAdapter = createMockOfficeNetwork({ supportsDemoNPCs: true });
+  const demoAdapter = createLocalOfficeNetwork({ supportsDemoNPCs: true });
   await demoAdapter.connect({
     playerId: 'test-demo',
     nickname: 'Tester',

@@ -1503,3 +1503,7 @@ export const OFFICE_CAPACITY_SUMMARY = {
     {} as Record<ZoneId, number>,
   ),
 } as const;
+
+export const OFFICE_MEETING_DOOR = {
+  id: 'door-a03-east', x: -6, y: 1.1, z: 6.5, rotationY: 0, width: 0.12, height: 2.2, depth: 2,
+};

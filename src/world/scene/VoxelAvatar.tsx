@@ -1,3 +1,4 @@
+import { getEmotePose } from '../engine/avatarEmotePose';
 import { useWorldProjection } from '../store/useWorldProjection';
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
@@ -353,30 +354,14 @@ export function VoxelAvatar() {
 
     const emote = activeEmoteRef.current;
     if (emote && Date.now() < emote.expiresAt) {
-      const et = (Date.now() - emote.startedAt) / 1000;
-      if (emote.type === 'wave') {
-        rArmX = -2.65;
-        rArmZ = -0.35 + Math.sin(et * 12) * 0.35;
-        headRotZ = 0.12;
-      } else if (emote.type === 'happy') {
-        if (!playerRuntime.sitting) {
-          rigY += Math.abs(Math.sin(et * 7.5)) * 0.24;
-        }
-        lArmX = -2.55;
-        rArmX = -2.55;
-        lArmZ = 0.32;
-        rArmZ = -0.32;
-      } else if (emote.type === 'clap') {
-        const clapWave = Math.abs(Math.sin(et * 11));
-        lArmX = -1.25;
-        rArmX = -1.25;
-        lArmZ = -0.38 + clapWave * 0.28;
-        rArmZ = 0.38 - clapWave * 0.28;
-      } else if (emote.type === 'thumbsup') {
-        rArmX = -1.55;
-        rArmZ = -0.18;
-        headRotX = -0.08;
-      }
+      const pose = getEmotePose(emote.type, (Date.now() - emote.startedAt) / 1000, playerRuntime.sitting);
+      rigY += pose.lift ?? 0;
+      lArmX = pose.lArmX ?? lArmX;
+      rArmX = pose.rArmX ?? rArmX;
+      lArmZ = pose.lArmZ ?? lArmZ;
+      rArmZ = pose.rArmZ ?? rArmZ;
+      headRotX = pose.headRotX ?? headRotX;
+      headRotZ = pose.headRotZ ?? headRotZ;
     }
 
     bodyRig.position.y += (rigY - bodyRig.position.y) * damp;
