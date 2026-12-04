@@ -81,6 +81,9 @@ export function setIdentitySession(user: SessionUser): void {
   useIdentityStore.setState({
     sessionUser: user,
     nickname: user.displayName,
+    ...(useIdentityStore.getState().avatarPresetId !== user.avatarPresetId && {
+      hasGlasses: getAvatarPresetById(user.avatarPresetId).hasGlasses,
+    }),
     avatarPresetId: user.avatarPresetId,
     clothingColorId: user.clothingColorId,
   });

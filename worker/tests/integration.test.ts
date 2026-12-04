@@ -14,16 +14,17 @@ import { createWorldReader, type WorldState } from '../../shared/multiplayer/sch
 import { blockKey, chunkKey } from '../../shared/multiplayer/types/world';
 import { MultiplayerEngine } from '../../src/multiplayer/MultiplayerEngine';
 import { PartySocketTransport } from '../../src/multiplayer/transport/PartySocketTransport';
+import type { EmployeeAccount, EmployeeFields, EmployeePage } from '../../src/kernel/types/employee';
 import type { SessionUser } from '../../src/kernel/types/identity';
 import type { EconomyCommandResult, OfficeWorldState, PlayerProfileState } from '../../src/kernel/ports/officeSave';
 import { getCatalogItemById } from '../../src/modules/inventory';
 import { OFFICE_MAP_DATA } from '../../src/world/map/officeMapData';
 import { hashPassword } from '../services/password';
 
-interface TestApiBody {
+interface TestApiBody extends EmployeePage {
+  employee: EmployeeAccount;
   error: { code: string };
   user: SessionUser;
-  employees: SessionUser[];
   world: OfficeWorldState;
   profile: PlayerProfileState;
   result: EconomyCommandResult;
@@ -76,9 +77,9 @@ class RoomSocket {
     }));
   }
 
-  async join() {
+  async join(profile: Record<string, string> = avatar) {
     await once(this.socket, 'open');
-    this.send({ type: 'JOIN_ROOM', profile: avatar, playerId: 'client-chosen-id', roles: ['admin'] });
+    this.send({ type: 'JOIN_ROOM', profile, playerId: 'client-chosen-id', roles: ['admin'] });
     const snapshot = await this.next('ROOM_SNAPSHOT');
     await until(() => this.state?.players.has(snapshot.playerId));
     return snapshot;
@@ -106,7 +107,7 @@ async function until(condition: () => unknown): Promise<void> {
   assert.ok(condition(), 'Timed out waiting for replicated state');
 }
 
-test('Local Wrangler serves static assets and runs D1, authentication, and real office WebSockets', { timeout: 60_000 }, async (t) => {
+test('Local Wrangler serves static assets and runs D1, authentication, and real office WebSockets', { timeout: 90_000 }, async (t) => {
   assert.ok(existsSync('dist/index.html'), 'Run bun run build:cloudflare before the Wrangler integration test.');
   const state = mkdtempSync(join(tmpdir(), 'xbrain-worker-'));
   const migrations = spawnSync(wrangler, [
@@ -119,7 +120,7 @@ test('Local Wrangler serves static assets and runs D1, authentication, and real 
   const testHash = await hashPassword(admin.password);
   const fixture = spawnSync(wrangler, [
     'd1', 'execute', 'DB', '--local', '--persist-to', state, '--command',
-    `INSERT INTO employee_accounts VALUES
+    `INSERT INTO employee_accounts (id, username, display_name, password_hash, is_admin, avatar_preset_id, clothing_color_id, created_at) VALUES
       ('employee-ownership-test', 'ownership-test', 'Ownership Test', '${testHash}', 0, 'minh', 'sky', 1)`,
   ], { env: bindings, encoding: 'utf8' });
   if (fixture.status !== 0) {
@@ -508,6 +509,109 @@ test('Local Wrangler serves static assets and runs D1, authentication, and real 
   const coffee = await second.next('OFFICE_PROP_RESULT');
   assert.equal(coffee.key, coffeeKey);
   assert.equal(coffee.ok, Math.hypot(coffeeMachine.x - chair.x, coffeeMachine.z - chair.z) <= coffeeMachine.interactRadius + 0.25);
+
+  await t.test('administrators can manage employee accounts, avatars, roles, and active sessions', async () => {
+    const directory = '/api/admin/employees';
+    const fields: EmployeeFields & { password: string } = {
+      username: 'New.Analyst', displayName: 'Tú Analyst', department: 'Data Office', jobTitle: 'Data Analyst',
+      role: 'employee', status: 'active', avatarPresetId: 'thao', clothingColorId: 'coral',
+      password: 'new-analyst-initial-passphrase',
+    };
+    const create = (session?: string) => api(directory, { method: 'POST', cookie: session, body: fields });
+    assert.equal((await create()).status, 401);
+    assert.equal((await create(guest)).status, 403);
+    assert.equal((await create(cookie(colleague))).status, 403);
+    assert.equal((await api(directory, { method: 'POST', cookie: adminCookie, body: fields, headers: { Origin: 'https://other.test' } })).status, 403);
+    assert.equal((await api(directory, { method: 'POST', cookie: adminCookie, body: { ...fields, password: 'short' } })).status, 400);
+
+    const created = await create(adminCookie);
+    assert.equal(created.status, 201, JSON.stringify(created.data));
+    const { employee: record } = created.data;
+    assert.equal(record.username, 'new.analyst');
+    assert.equal(record.revision, 0);
+    assert.deepEqual(record.roles, ['employee']);
+    assert.equal((await create(adminCookie)).data.error.code, 'USERNAME_TAKEN');
+    const path = `${directory}/${encodeURIComponent(record.id)}`;
+    const patch = (body: object, session = adminCookie) => api(path, { method: 'PATCH', body, cookie: session });
+    const reset = (body: object, session = adminCookie) => api(path + '/reset-password', { method: 'POST', body, cookie: session });
+    assert.equal((await patch({ revision: 0, role: 'admin' }, guest)).status, 403);
+    assert.equal((await reset({ revision: 0, password: 'attempted-reset-passphrase' }, cookie(colleague))).status, 403);
+    assert.equal((await patch({ revision: 0, role: 'guest' })).status, 400);
+    const firstPage = await api(directory + '?page=1&pageSize=1', { cookie: adminCookie });
+    const secondPage = await api(directory + '?page=2&pageSize=1', { cookie: adminCookie });
+    assert.equal(firstPage.data.total, 3);
+    assert.notEqual(firstPage.data.employees[0].id, secondPage.data.employees[0].id);
+    const filtered = await api(directory + '?q=Analyst&role=employee&status=active&department=Data%20Office', { cookie: adminCookie });
+    assert.deepEqual(filtered.data.employees.map(({ id }) => id), [record.id]);
+    assert.deepEqual(filtered.data.departments, ['Data Office']);
+    assert.equal((await api(directory + '?q=%25', { cookie: adminCookie })).data.total, 0);
+    assert.equal((await api(directory + '?pageSize=51', { cookie: adminCookie })).status, 400);
+    assert.doesNotMatch(JSON.stringify({ created: created.data, list: filtered.data }), /password|pbkdf2/i);
+
+    const signIn = (username: string, password = fields.password) => api('/api/auth/login', { method: 'POST', body: { username, password } });
+    const signedIn = await signIn(record.username);
+    assert.equal(signedIn.status, 200);
+    assert.equal(signedIn.data.user.avatarPresetId, 'thao');
+    assert.equal(signedIn.data.user.clothingColorId, 'coral');
+    const accountCookie = cookie(signedIn);
+    const player = new RoomSocket(origin, accountCookie);
+    sockets.push(player);
+    assert.equal((await player.join({})).playerId, record.id);
+    await until(() => second.state?.players.get(record.id)?.avatarPresetId === 'thao');
+    assert.equal((await api('/api/players/me/profile', { cookie: accountCookie })).data.profile.playerId, record.id);
+
+    const renamed = await patch({ revision: 0, username: 'data.analyst', displayName: 'Tú Data', jobTitle: 'Senior Analyst' });
+    assert.equal(renamed.status, 200, JSON.stringify(renamed.data));
+    assert.equal(renamed.data.employee.revision, 1);
+    assert.equal(renamed.data.employee.jobTitle, 'Senior Analyst');
+    const [conflict, restore] = await Promise.all([
+      patch({ revision: 0, status: 'deactivated' }),
+      api('/api/auth/session', { cookie: accountCookie }),
+    ]);
+    assert.equal(restore.data.user.displayName, 'Tú Data');
+    assert.equal(conflict.data.error.code, 'EMPLOYEE_CONFLICT');
+    const own = `${directory}/${encodeURIComponent(firstJoined.playerId)}`;
+    assert.equal((await api(own, { method: 'PATCH', cookie: adminCookie, body: { revision: 0, role: 'employee' } })).data.error.code, 'OWN_ADMIN_ACCESS');
+    assert.equal((await api(own, { method: 'PATCH', cookie: adminCookie, body: { revision: 0, status: 'suspended' } })).data.error.code, 'OWN_ADMIN_ACCESS');
+
+    const promoted = await patch({ revision: 1, role: 'admin' });
+    assert.deepEqual(promoted.data.employee.roles, ['employee', 'admin']);
+    assert.equal(await player.close, 4401);
+    assert.deepEqual((await api('/api/auth/session', { cookie: accountCookie })).data, { user: null });
+    const promotedLogin = await signIn(renamed.data.employee.username);
+    const elevatedCookie = cookie(promotedLogin);
+    assert.equal((await api(directory + '?page=1', { cookie: elevatedCookie })).status, 200);
+    const elevated = new RoomSocket(origin, elevatedCookie);
+    sockets.push(elevated);
+    await elevated.join();
+
+    const suspended = await patch({ revision: 2, role: 'employee', status: 'suspended' });
+    assert.equal(suspended.data.employee.status, 'suspended');
+    assert.equal(await elevated.close, 4401);
+    assert.equal((await api(directory, { cookie: elevatedCookie })).status, 401);
+    assert.equal((await signIn('data.analyst')).status, 401);
+    assert.equal((await patch({ revision: 3, status: 'deactivated' })).data.employee.status, 'deactivated');
+    assert.equal((await signIn('data.analyst')).status, 401);
+    assert.equal((await patch({ revision: 4, status: 'active' })).data.employee.status, 'active');
+
+    const reactivatedCookie = cookie(await signIn('data.analyst'));
+    const reactivated = new RoomSocket(origin, reactivatedCookie);
+    sockets.push(reactivated);
+    await reactivated.join();
+    const password = 'new-analyst-replacement-passphrase';
+    assert.equal((await reset({ revision: 5, password })).status, 200);
+    assert.equal(await reactivated.close, 4401);
+    assert.equal((await api('/api/players/me/profile', { cookie: reactivatedCookie })).status, 401);
+    assert.equal((await signIn('data.analyst')).status, 401);
+    const newLogin = await signIn('data.analyst', password);
+    assert.equal(newLogin.status, 200);
+    assert.equal(newLogin.data.user.id, record.id);
+    assert.deepEqual(newLogin.data.user.roles, ['employee']);
+    const audit = (await api('/api/office/world', { cookie: adminCookie })).data.world.auditLogs;
+    assert.ok(audit.some((entry) => entry.action === 'admin.employee.create'));
+    assert.ok(audit.some((entry) => entry.action === 'admin.employee.password_reset' && entry.actorId === firstJoined.playerId));
+    assert.doesNotMatch(JSON.stringify(audit), /passphrase|pbkdf2/i);
+  });
 
   assert.equal((await api('/api/auth/logout', { method: 'POST', cookie: guest })).status, 200);
   assert.equal(await second.close, 4401);

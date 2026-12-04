@@ -142,9 +142,11 @@ export async function loginGuest(displayName: string) {
   return await enterOffice() ? { ok: true } as const : enterError;
 }
 
-export async function loginEmployee(username: string, password: string) {
+export async function loginEmployee(username: string, password: string, useAccountAvatar = false) {
   const { avatarPresetId, clothingColorId } = useIdentityStore.getState();
-  const result = await authAdapter.authenticateEmployee(username, password, avatarPresetId, clothingColorId);
+  const result = await authAdapter.authenticateEmployee(
+    username, password, useAccountAvatar ? undefined : avatarPresetId, useAccountAvatar ? undefined : clothingColorId,
+  );
   if (!result.ok) return result;
   setIdentitySession(result.user);
   return await enterOffice() ? { ok: true } as const : enterError;

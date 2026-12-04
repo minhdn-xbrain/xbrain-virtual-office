@@ -19,6 +19,7 @@ export function WelcomeScreen({ sessionError = '' }: { sessionError?: string }) 
   const [activeTab, setActiveTab] = useState<LoginTab>('guest');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [useAccountAvatar, setUseAccountAvatar] = useState(true);
   const [showDevAccounts, setShowDevAccounts] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
@@ -33,7 +34,7 @@ export function WelcomeScreen({ sessionError = '' }: { sessionError?: string }) 
     try {
       const result = activeTab === 'guest'
         ? await loginGuest(nickname)
-        : await loginEmployee(username, password);
+        : await loginEmployee(username, password, useAccountAvatar);
       if (result.ok === false) setErrorText(result.errorVi);
     } catch {
       setErrorText('Không thể đăng nhập lúc này. Vui lòng thử lại.');
@@ -166,6 +167,13 @@ export function WelcomeScreen({ sessionError = '' }: { sessionError?: string }) 
             </div>
           )}
 
+          {activeTab === 'employee' && (
+            <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+              <input type="checkbox" checked={useAccountAvatar} onChange={(event) => setUseAccountAvatar(event.target.checked)} className="accent-[#DF7138]" />
+              Dùng nhân vật mặc định của tài khoản
+            </label>
+          )}
+          {(activeTab === 'guest' || !useAccountAvatar) && <>
           <div>
             <div className="flex items-baseline justify-between">
               <span className="text-sm font-semibold text-slate-800">Chọn nhân vật</span>
@@ -215,6 +223,8 @@ export function WelcomeScreen({ sessionError = '' }: { sessionError?: string }) 
               })}
             </div>
           </div>
+
+          </>}
 
           {displayedError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{displayedError}</p>}
 

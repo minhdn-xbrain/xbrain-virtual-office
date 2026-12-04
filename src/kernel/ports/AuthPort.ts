@@ -1,4 +1,5 @@
 import type { EmployeeId } from '../types/actor';
+import type { EmployeeAccount, EmployeeFields, EmployeePage, EmployeeQuery } from '../types/employee';
 import type { SessionUser } from '../types/identity';
 
 /**
@@ -14,8 +15,8 @@ export interface AuthSessionService {
   authenticateEmployee(
     username: string,
     password: string,
-    avatarPresetId: string,
-    clothingColorId: string,
+    avatarPresetId?: string,
+    clothingColorId?: string,
   ): Promise<{ ok: true; user: SessionUser } | { ok: false; errorVi: string }>;
   getCurrentSession(actorId?: EmployeeId): Promise<SessionUser | null>;
   logout(actorId?: EmployeeId): Promise<void>;
@@ -25,7 +26,16 @@ export interface EmployeeDirectoryService {
   listEmployees(actorId?: EmployeeId): Promise<SessionUser[]>;
 }
 
-export interface AuthAdapter extends AuthSessionService, EmployeeDirectoryService {}
+export interface EmployeeManagementService {
+  list(query: EmployeeQuery): Promise<EmployeePage>;
+  create(fields: EmployeeFields & { password: string }): Promise<EmployeeAccount>;
+  update(id: EmployeeId, fields: Partial<EmployeeFields> & { revision: number }): Promise<EmployeeAccount>;
+  resetPassword(id: EmployeeId, revision: number, password: string): Promise<EmployeeAccount>;
+}
+
+export interface AuthAdapter extends AuthSessionService, EmployeeDirectoryService {
+  readonly employeeManagement?: EmployeeManagementService;
+}
 
 export interface LocalDevEmployeeAccount {
   id: string;

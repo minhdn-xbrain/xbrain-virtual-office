@@ -26,6 +26,10 @@ export function roomWebSocketPath(roomId: SupportedRoomId = PRIMARY_OFFICE_ROOM_
   return CLOUDFLARE_REST_ENDPOINTS.roomWebsocket.replace(':roomId', roomId);
 }
 
+export function employeePath(id: string): string {
+  return `${CLOUDFLARE_REST_ENDPOINTS.employees}/${encodeURIComponent(id)}`;
+}
+
 export interface CloudflareWorkerCommandRequest {
   command: EconomyCommandEnvelope;
 }

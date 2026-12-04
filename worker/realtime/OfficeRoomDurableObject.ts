@@ -121,14 +121,19 @@ export class OfficeRoomDurableObject extends Server<Env> {
   hashEmployeePassword(password: string): Promise<string> { return hashPassword(password); }
   verifyEmployeePassword(password: string, hash: string | null): Promise<boolean> { return verifyPassword(password, hash); }
 
-  revokeRoomSession(tokenHash: string): void {
+  revokeRoomSession(tokenHash: string): void { this.revokeRoomSessions([tokenHash]); }
+
+  revokeRoomSessions(tokenHashes: string[]): void {
+    if (!tokenHashes.length) return;
+    const hashes = new Set(tokenHashes);
     const sql = this.ctx.storage.sql;
     const now = Date.now();
     sql.exec('CREATE TABLE IF NOT EXISTS recent_revocations (token_hash TEXT PRIMARY KEY, until_ms INTEGER NOT NULL)');
     sql.exec('DELETE FROM recent_revocations WHERE until_ms <= ?', now);
-    sql.exec('INSERT OR REPLACE INTO recent_revocations VALUES (?, ?)', tokenHash, now + ROOM_IDLE_MS);
+    for (const hash of hashes) sql.exec('INSERT OR REPLACE INTO recent_revocations VALUES (?, ?)', hash, now + ROOM_IDLE_MS);
     for (const socket of this.connections()) {
-      if (socket.state?.identity.tokenHash === tokenHash) this.disconnect(socket, 4401, 'Session revoked', false);
+      const hash = socket.state?.identity.tokenHash;
+      if (hash && hashes.has(hash)) this.disconnect(socket, 4401, 'Session revoked', false);
     }
   }
 
@@ -419,6 +424,11 @@ export class OfficeRoomDurableObject extends Server<Env> {
         break;
       }
       case 'PING':
+        if (user.accountType === 'employee') {
+          const active = await readSessionByHash(state.identity.tokenHash, this.env.DB);
+          if (!socket.state) break;
+          if (!active) return this.disconnect(socket, 4401, 'Session revoked', false);
+        }
         this.send(socket, { type: 'PONG', at: message.at });
         if (this.sfu.enabled) this.refreshSfu();
     }

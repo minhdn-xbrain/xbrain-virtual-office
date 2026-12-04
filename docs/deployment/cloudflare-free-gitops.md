@@ -77,6 +77,23 @@ After a successful `201`, remove the production bootstrap secret using `bunx wra
 
 Accounts with a `pbkdf2-sha256:600000:` hash require a password reset that replaces the hash in the existing D1 account row.
 
+### Manage employee accounts
+
+In Cloudflare mode, sign in as Admin and open **Quản trị → Nhân sự & Quyền**. Use **Thêm nhân viên** to create a username and initial password of at least 14 characters, set a department and job title, and choose the employee's default avatar. Share the initial password through a private channel. The employee signs in through the regular Employee tab and can use the account avatar or choose their own appearance for that session.
+
+Search by username, display name, department, or title. Filter by role, status, and department. **Chỉnh sửa** updates account information and assigns either Employee or Admin. Both suspension and deactivation block sign-in and close existing office sessions. Reactivation preserves the account ID, profile, inventory, and desk ownership. Resetting a password or changing a role revokes existing sessions. Admins can edit their own profile and password while retaining their active Admin role.
+
+Migration `0010_employee_management.sql` adds status, department, job title, and an edit revision to `employee_accounts`. Existing accounts default to active. The service reuses `auth_sessions`, `audit_logs`, and lazy initialization of `player_profiles`. Passwords use the existing hashing path and stay out of directory responses and audit records.
+
+| API | Operation |
+| --- | --- |
+| `GET /api/admin/employees?page=1&pageSize=15` | List employees, with optional `q`, `role`, `status`, and `department` filters. The unfiltered legacy request without query parameters keeps its original response. |
+| `POST /api/admin/employees` | Create a credential-based employee account. |
+| `PATCH /api/admin/employees/:id` | Update the supplied fields using the current account `revision`. |
+| `POST /api/admin/employees/:id/reset-password` | Reset a password using the current account `revision`. |
+
+All four operations require an authenticated Admin. The local demo continues to use its read-only fixture directory.
+
 ## Connect Workers Builds
 
 Connect the repository in the Worker dashboard under **Settings → Builds**. Choose `main` as the production branch and the repository root as the build root. Set `SKIP_DEPENDENCY_INSTALL=1` to let the Build command run the frozen install. Choose a Workers Builds token authorized for Worker deployments and D1 migrations in the account.

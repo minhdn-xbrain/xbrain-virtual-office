@@ -25,6 +25,7 @@ export type PermissionId =
   | 'admin.announcement.broadcast'
   | 'admin.event.trigger'
   | 'admin.roles.view'
+  | 'admin.employees.manage'
   | (string & {});
 
 export interface SessionUser {

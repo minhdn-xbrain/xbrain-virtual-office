@@ -59,6 +59,7 @@ function AdminConsoleRoute() {
     activeSeasonalEvent={activeSeasonalEvent}
     events={SEASONAL_EVENTS}
     listEmployees={listEmployees}
+    employeeManagement={authAdapter.employeeManagement}
     npcEnabled={npcEnabled}
     updateNpcEnabled={networkAdapter.mode === 'multiplayer' ? networkAdapter.setNpcEnabled?.bind(networkAdapter) : undefined}
   />;
