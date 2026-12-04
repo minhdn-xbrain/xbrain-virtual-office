@@ -18,11 +18,10 @@ bun run dev:cloudflare
 Open the address printed by Wrangler, normally `http://localhost:8787`. Local migrations and room storage live under `.wrangler/`. To test employee sign-in, copy `.dev.vars.example` to `.dev.vars`, set a fresh `FIRST_ADMIN_SECRET` using `openssl rand -hex 32`, restart Wrangler, and use the bootstrap procedure below with the local origin. A Cloudflare account is unnecessary for local tests.
 
 ```sh
-bun run check
-bun run test:cloudflare
+bun run check:ci
 ```
 
-The integration suite uses a temporary database and room namespace and expects the Cloudflare build in `dist/`. The public `VITE_RUNTIME_MODE` setting selects the frontend runtime. Credentials belong in Worker Secrets or the ignored local `.dev.vars`. [Local bindings](https://developers.cloudflare.com/workers/local-development/bindings-per-env/) · [Worker Secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
+The integration suite uses a temporary database and room namespace. `bun run test:cloudflare` builds the required frontend into `dist/` before running the suite. `bun run test:worker` reuses a Cloudflare build already in `dist/`. The Cloudflare build selects its runtime through Vite's `cloudflare` mode. Outside that mode the public `VITE_RUNTIME_MODE` setting still selects the frontend runtime. Credentials belong in Worker Secrets or the ignored local `.dev.vars`. [Local bindings](https://developers.cloudflare.com/workers/local-development/bindings-per-env/) · [Worker Secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
 
 ## First production deployment
 

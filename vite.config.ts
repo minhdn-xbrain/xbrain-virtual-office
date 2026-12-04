@@ -4,8 +4,11 @@ import fs from 'fs';
 import path from 'path';
 import { defineConfig } from 'vite';
 
-export default defineConfig(() => {
+export default defineConfig(({ mode }) => {
   return {
+    define: mode === 'cloudflare' ? {
+      'import.meta.env.VITE_RUNTIME_MODE': JSON.stringify('cloudflare'),
+    } : {},
     plugins: [
       react(),
       tailwindcss(),

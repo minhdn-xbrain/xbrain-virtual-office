@@ -75,14 +75,17 @@ test('community claims are independent and the next business week resets progres
 });
 
 test('runtime policies reject public minting and forged activity or score payloads', async () => {
-  assert.equal(Object.keys(runtimeCommandPolicies).length, 16);
-  for (const policy of Object.values(runtimeCommandPolicies)) {
-    assert.ok(policy.local && policy.cloudflare && policy.permissions.length);
+  for (const [type, policy] of Object.entries(runtimeCommandPolicies)) {
+    assert.ok(policy.local && policy.cloudflare && policy.permissions.length, `Missing runtime policy for ${type}`);
   }
-  for (const type of ['CLAIM_REWARD', 'RECORD_ACTIVITY_EVENT']) {
+  for (const type of ['CLAIM_REWARD', 'RECORD_ACTIVITY_EVENT'] as const) {
+    assert.equal(runtimeCommandPolicies[type].local, 'internal-only');
+    assert.equal(runtimeCommandPolicies[type].cloudflare, 'internal-only');
     assert.throws(() => parseCommandIntent({ command: { type, idempotencyKey: 'forged', payload: { amount: 1_000_000, kind: 'friendly' } } }),
       { code: 'COMMAND_UNAVAILABLE' });
   }
+  assert.equal(runtimeCommandPolicies.SUBMIT_GAME_SCORE.local, 'evidence-required');
+  assert.equal(runtimeCommandPolicies.SUBMIT_GAME_SCORE.cloudflare, 'evidence-required');
   assert.throws(() => parseCommandIntent({ command: {
     type: 'SUBMIT_GAME_SCORE', idempotencyKey: 'fake', payload: { proof: { gameId: 'snake', score: 99999 } },
   } }));

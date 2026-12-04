@@ -79,7 +79,7 @@ The office keeps its existing walking controls. The replication shape includes r
 
 ## Basic verification
 
-Run `bun run typecheck`, `bun run test`, `bun run build:cloudflare`, and `bun run test:cloudflare`. The Wrangler test requires the Cloudflare client build and applies migrations to a temporary local D1 database. It exercises authentication, two-way room replication, item ownership and retry, chunks, seating, session revocation, PartySocket reconnect, and WebSocket-only movement. Unit tests cover Colyseus snapshots and patches, Koota components and lifecycle, Geckos interpolation, and visual transport fallback.
+Run `bun run check:ci` for source checks, builds, and the Wrangler integration suite. Run `bun run test:cloudflare` to build the Cloudflare client and run the Cloudflare tests separately. The Wrangler tests apply migrations to temporary local D1 databases. They exercise authentication, two-way room replication, item ownership and retry, chunks, seating, session revocation, PartySocket reconnect, and WebSocket-only movement. Unit tests cover Colyseus snapshots and patches, Koota components and lifecycle, Geckos interpolation, and visual transport fallback.
 
 The browser regression uses two independent Chromium contexts with the built Cloudflare app and a fresh local Wrangler database. Start Wrangler on port 4391 with the local-only `FIRST_ADMIN_SECRET` value `xbrain-local-browser-test-secret` (or pass the same value to the test). With Playwright and Chromium installed, run `node --import tsx --test scripts/test-office-browser.ts`. Set `XBRAIN_PLAYWRIGHT_MODULE` to use a separate Playwright installation, and `XBRAIN_CHROME` to select its Chromium executable.
 
