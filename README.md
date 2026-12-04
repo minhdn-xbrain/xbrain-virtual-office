@@ -2,6 +2,12 @@
 
 XBrain Office is a browser-based voxel office with shared spaces, chat, desk customization, and mini-games. The project slug is `xbrain-office` and the early-development baseline is `0.1.0`.
 
+[![First-person view of the XBrain Office workspace](docs/screenshots/first-person-office.png)](docs/screenshots/first-person-office.png)
+
+| Office pet | Main menu |
+| --- | --- |
+| [![A voxel corgi accompanying an employee in the office](docs/screenshots/office-pet.png)](docs/screenshots/office-pet.png) | [![Welcome screen with avatar and outfit selection](docs/screenshots/main-menu.png)](docs/screenshots/main-menu.png) |
+
 ## Local development
 
 Install dependencies using the checked-in Bun lockfile.
