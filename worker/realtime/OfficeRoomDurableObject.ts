@@ -1,370 +1,598 @@
-import { DurableObject } from 'cloudflare:workers';
+import { Server, type Connection, type ConnectionContext } from 'partyserver';
 import {
-  PRIMARY_OFFICE_ROOM_ID, ROOM_PROTOCOL_VERSION, type RoomClientMessage, type RoomProfile, type RoomServerMessage, type RoomTransform,
-} from '../../src/infrastructure/cloudflare/network/roomProtocol';
-import { canAccessChatChannel } from '../../src/modules/identity';
+  messageText, type RoomClientMessage, type RoomEvent, type RoomProfile, type SfuOperation,
+} from '../../shared/multiplayer/protocol/messages';
+import { DEFAULT_VISIBILITY_RADIUS, PRIMARY_OFFICE_ROOM_ID } from '../../shared/multiplayer/protocol/version';
+import { createWorldWriter, writeEntity, writePlayer } from '../../shared/multiplayer/schema/WorldState';
+import { canAccessChatChannel, hasPermission } from '../../src/modules/identity';
 import { getChannelForZone, sanitizeChatMessage, shouldDeliverChatMessage } from '../../src/modules/social';
-import { OFFICE_MAP_DATA } from '../../src/world/map/officeMapData';
+import { findSafePetSpot, PET_FOLLOW_TARGET_DIST } from '../../src/world/engine/petBehavior';
+import { OFFICE_MAP_DATA, OFFICE_MEETING_DOOR } from '../../src/world/map/officeMapData';
+import { computeSafeStandPosition } from '../../src/world/engine/interaction';
 import type { NetworkPlayerSnapshot } from '../../src/kernel/types/world';
-import type { ChatChannel, EmoteType } from '../../src/kernel/types/social';
+import { EMOTE_DURATION_MS, type ChatChannel } from '../../src/kernel/types/social';
 import type { PlayerProfileState } from '../../src/kernel/ports/officeSave';
 import type { Env } from '../env';
 import { loadProfile, loadWorld } from '../database/officeRepository';
 import { ApiError, errorResponse } from '../middleware/http';
 import { hashPassword, verifyPassword } from '../services/password';
+import { acceptMovement, movementAck, zoneAt } from './MovementAuthority';
+import { RoomNpcs } from './RoomNpcs';
+import { OfficeProps } from './OfficeProps';
+import { WorldAuthority } from './WorldAuthority';
+import { QuotaController } from './QuotaController';
 import {
-  CHAT_INTERVAL_MS, DEFAULT_VISIBILITY_RADIUS, JOIN_TIMEOUT_MS, MAX_CONNECTIONS, MAX_ROOM_MESSAGE_RATE,
+  CHAT_INTERVAL_MS, JOIN_TIMEOUT_MS, MAX_CONNECTIONS, MAX_ROOM_MESSAGE_RATE,
   MESSAGE_RATE_WINDOW_MS, MIN_TRANSFORM_INTERVAL_MS, ROOM_IDLE_MS, ROOM_SWEEP_MS,
 } from './roomConstants';
-import { isVisible, joinedSockets, occupiedChairs, restoreConnections } from './roomState';
 import type { RoomConnection } from './roomTypes';
-import { isValidTransform, parseClientMessage, readRoomIdentity, zoneAt } from './roomValidation';
+import { parseClientMessage, readRoomIdentity } from './roomValidation';
+import { SfuSessionAdapter, type SfuSession } from './sfu/SfuSessionAdapter';
 
-type Event = RoomServerMessage extends infer T ? T extends RoomServerMessage ? Omit<T, 'v'> : never : never;
-export type PersistenceEvent = Extract<Event, { type: 'DESK_LAYOUT_UPDATED' | 'GIFT_RECEIVED' | 'COMMUNITY_GOAL_UPDATED' }>;
+export type PersistenceEvent = Extract<RoomEvent, { type: 'DESK_LAYOUT_UPDATED' | 'GIFT_RECEIVED' | 'COMMUNITY_GOAL_UPDATED' }>;
 type OfficeMetadata = Pick<PlayerProfileState, 'claimedDeskId' | 'activeBadgeId' | 'equippedPet'>;
-
+// Read connection attachments as domain records. All changes use setState with a new record.
+type Socket = Omit<Connection<RoomConnection>, 'state'> & { readonly state: Readonly<RoomConnection> | null };
 const chairs = new Map(OFFICE_MAP_DATA.chairs.map((chair) => [chair.id, chair]));
 
-export class OfficeRoomDurableObject extends DurableObject<Env> {
-  private readonly connections = restoreConnections(this.ctx.getWebSockets());
+export class OfficeRoomDurableObject extends Server<Env> {
+  static options = { hibernate: true };
+
+  private readonly writer = createWorldWriter();
+  private readonly npcs = new RoomNpcs(this.ctx.storage.sql, this.writer.state);
+  private readonly props = new OfficeProps(this.ctx.storage.sql, this.writer.state);
+  private readonly authority = new WorldAuthority(this.env.DB, this.writer.state);
+  private readonly sfu = new SfuSessionAdapter(this.env);
+  private readonly quota = new QuotaController(this.ctx.storage.sql, this.env.REALTIME_SFU_DAILY_BYTES);
   private readonly radius = Number(this.env.ROOM_VISIBILITY_RADIUS) > 0
     ? Number(this.env.ROOM_VISIBILITY_RADIUS) : DEFAULT_VISIBILITY_RADIUS;
+  private readonly sfuBusy = new WeakSet<Socket>();
+  private sfuFingerprint = '';
+  private worldQueue: Promise<unknown> = Promise.resolve();
+
+  async onStart(): Promise<void> {
+    await this.authority.load();
+    this.props.load();
+    for (const socket of this.connections()) {
+      if (socket.state?.player) this.writeMember(socket.state);
+    }
+    this.npcs.load();
+    this.writer.state.time = Date.now();
+    // Encoder references are process-local. Rebase clients when PartyServer wakes the room.
+    const snapshot = this.writer.full();
+    this.writer.discard();
+    for (const socket of this.members()) this.write(socket, snapshot);
+  }
 
   async fetch(request: Request): Promise<Response> {
     const identity = readRoomIdentity(request);
-    if (!identity || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+    if (!identity || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket' || this.isRecentlyRevoked(identity.tokenHash)) {
       return errorResponse(new ApiError(401, 'ROOM_SESSION_REQUIRED', 'A room session is required.'));
     }
-    if (this.isRecentlyRevoked(identity.tokenHash)) {
-      return errorResponse(new ApiError(401, 'ROOM_SESSION_REQUIRED', 'A room session is required.'));
-    }
-    for (const [socket, connection] of this.connections) {
-      if (connection.identity.user.id === identity.user.id) this.disconnect(socket, 4001, 'Session replaced');
-    }
-    if (this.connections.size >= MAX_CONNECTIONS) {
+    const others = [...this.connections()].filter((socket) => socket.state && socket.readyState === WebSocket.OPEN);
+    if (others.length >= MAX_CONNECTIONS && !others.some((socket) => socket.state?.identity.user.id === identity.user.id)) {
       return errorResponse(new ApiError(503, 'ROOM_FULL', 'The office room is at capacity.'));
     }
-    const [client, server] = Object.values(new WebSocketPair());
-    const now = Date.now();
-    this.ctx.acceptWebSocket(server);
-    const connection: RoomConnection = {
-      identity, player: null, openedAt: now, lastSeenAt: now,
-      lastMoveAt: 0, lastChatAt: 0, messagesInWindow: 0, windowStartedAt: now,
-    };
-    this.connections.set(server, connection);
-    server.serializeAttachment(connection);
-    const alarm = await this.ctx.storage.getAlarm();
-    if (alarm === null || alarm > now + JOIN_TIMEOUT_MS) {
-      await this.ctx.storage.setAlarm(now + JOIN_TIMEOUT_MS);
+    return super.fetch(request);
+  }
+
+  async onConnect(connection: Connection, { request }: ConnectionContext): Promise<void> {
+    const socket = connection as unknown as Socket;
+    const identity = readRoomIdentity(request);
+    if (!identity || this.isRecentlyRevoked(identity.tokenHash)) return socket.close(4401, 'Room session required');
+    const others = [...this.connections()].filter((other) =>
+      other !== socket && other.state && other.readyState === WebSocket.OPEN);
+    for (const other of others) {
+      if (other.state?.identity.user.id === identity.user.id) this.disconnect(other, 4001, 'Session replaced');
     }
-    return new Response(null, { status: 101, webSocket: client });
+    if (others.filter((other) => other.state).length >= MAX_CONNECTIONS) return socket.close(4408, 'Room full');
+    const now = Date.now();
+    socket.setState({
+      identity, player: null, epoch: crypto.randomUUID(), sequence: 0,
+      openedAt: now, lastSeenAt: now, lastMoveAt: now, lastChatAt: 0, lastTravelAt: 0,
+      lastSfuAt: 0, lastWorldActionAt: 0, lastPetAt: 0, messagesInWindow: 0, windowStartedAt: now,
+    });
+    await this.scheduleSweep(now + JOIN_TIMEOUT_MS);
   }
 
-  // Internal RPC keeps deliberately expensive KDF work within the Durable Object CPU budget.
-  hashEmployeePassword(password: string): Promise<string> {
-    return hashPassword(password);
-  }
-
-  verifyEmployeePassword(password: string, hash: string | null): Promise<boolean> {
-    return verifyPassword(password, hash);
-  }
+  // These RPCs preserve the existing D1 authentication and office command entry points.
+  hashEmployeePassword(password: string): Promise<string> { return hashPassword(password); }
+  verifyEmployeePassword(password: string, hash: string | null): Promise<boolean> { return verifyPassword(password, hash); }
 
   revokeRoomSession(tokenHash: string): void {
     const sql = this.ctx.storage.sql;
     const now = Date.now();
     sql.exec('CREATE TABLE IF NOT EXISTS recent_revocations (token_hash TEXT PRIMARY KEY, until_ms INTEGER NOT NULL)');
     sql.exec('DELETE FROM recent_revocations WHERE until_ms <= ?', now);
-    // Covers a Worker upgrade authenticated immediately before the database revocation.
     sql.exec('INSERT OR REPLACE INTO recent_revocations VALUES (?, ?)', tokenHash, now + ROOM_IDLE_MS);
-    for (const [socket, connection] of this.connections) {
-      if (connection.identity.tokenHash === tokenHash) this.disconnect(socket, 4401, 'Session revoked');
+    for (const socket of this.connections()) {
+      if (socket.state?.identity.tokenHash === tokenHash) this.disconnect(socket, 4401, 'Session revoked', false);
     }
   }
 
   private isRecentlyRevoked(tokenHash: string): boolean {
     const sql = this.ctx.storage.sql;
     if (!sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'recent_revocations'").toArray().length) return false;
-    return sql.exec('SELECT 1 FROM recent_revocations WHERE token_hash = ? AND until_ms > ?', tokenHash, Date.now())
-      .toArray().length > 0;
+    return sql.exec('SELECT 1 FROM recent_revocations WHERE token_hash = ? AND until_ms > ?', tokenHash, Date.now()).toArray().length > 0;
   }
 
-  publishOfficeChanges(events: PersistenceEvent[], playerId: string, metadata: OfficeMetadata, revision: number): void {
-    const latest = this.ctx.storage.sql;
-    latest.exec('CREATE TABLE IF NOT EXISTS office_event_revision (event_key TEXT PRIMARY KEY, revision INTEGER NOT NULL)');
+  async publishOfficeChanges(events: PersistenceEvent[], playerId: string, metadata: OfficeMetadata, revision: number): Promise<void> {
+    await this.setName(PRIMARY_OFFICE_ROOM_ID);
+    this.ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS office_event_revision (event_key TEXT PRIMARY KEY, revision INTEGER NOT NULL)');
     for (const event of events) {
       if (event.type === 'GIFT_RECEIVED') {
-        for (const { socket, player } of joinedSockets(this.connections)) {
-          if (player.id === event.gift.toPlayerId) this.send(socket, event);
+        for (const socket of this.members()) {
+          if (socket.state!.player!.id === event.gift.toPlayerId) this.send(socket, event);
         }
         continue;
       }
       const key = event.type === 'DESK_LAYOUT_UPDATED' ? `desk:${event.deskId}` : 'community';
-      if (this.recordRevision(key, event.revision)) this.broadcast(event);
+      if (this.recordRevision(key, event.revision)) this.emit(event);
     }
-    const entry = joinedSockets(this.connections).find(({ player }) => player.id === playerId);
-    if (entry && this.recordRevision(`profile:${playerId}`, revision)) this.setMetadata(entry.socket, entry.connection, metadata);
+    const socket = this.members().find((member) => member.state!.player!.id === playerId);
+    if (socket && this.recordRevision(`profile:${playerId}`, revision)) this.setMetadata(socket, metadata);
   }
 
   private recordRevision(key: string, revision: number): boolean {
-    const results = this.ctx.storage.sql.exec(`
+    return this.ctx.storage.sql.exec(`
       INSERT INTO office_event_revision VALUES (?, ?) ON CONFLICT(event_key) DO UPDATE SET revision = excluded.revision
       WHERE excluded.revision > office_event_revision.revision RETURNING revision
-    `, key, revision).toArray();
-    return results.length > 0;
+    `, key, revision).toArray().length > 0;
   }
 
-  async webSocketMessage(socket: WebSocket, raw: string | ArrayBuffer): Promise<void> {
-    const connection = this.connections.get(socket);
-    if (!connection) return;
+  async onMessage(connection: Connection, raw: string | ArrayBuffer): Promise<void> {
+    const socket = connection as unknown as Socket;
+    const state = socket.state;
+    if (!state) return;
     const now = Date.now();
-    if (connection.identity.expiresAt <= now) {
-      this.disconnect(socket, 4401, 'Session expired');
-      return;
-    }
-    if (now - connection.windowStartedAt >= MESSAGE_RATE_WINDOW_MS) {
-      connection.windowStartedAt = now;
-      connection.messagesInWindow = 0;
-    }
-    connection.messagesInWindow++;
-    if (connection.messagesInWindow > MAX_ROOM_MESSAGE_RATE) {
-      this.disconnect(socket, 4408, 'Message rate exceeded');
-      return;
-    }
-    connection.lastSeenAt = now;
-    socket.serializeAttachment(connection);
+    if (state.identity.expiresAt <= now) return this.disconnect(socket, 4401, 'Session expired', false);
+    const reset = now - state.windowStartedAt >= MESSAGE_RATE_WINDOW_MS;
+    const messagesInWindow = reset ? 1 : state.messagesInWindow + 1;
+    if (messagesInWindow > MAX_ROOM_MESSAGE_RATE) return this.disconnect(socket, 4408, 'Message rate exceeded');
+    socket.setState({ ...state, lastSeenAt: now, messagesInWindow, windowStartedAt: reset ? now : state.windowStartedAt });
     const message = parseClientMessage(raw);
-    if (!message) return this.fail(socket, 'INVALID_MESSAGE', 'The room message is invalid.');
-    if (message.type === 'JOIN_ROOM') {
-      if (!connection.player) this.join(socket, connection, message.profile);
-      return;
-    }
-    const player = connection.player;
-    if (!player) return this.fail(socket, 'JOIN_REQUIRED', 'Join the room first.');
+    if (!message) return this.fail(socket, 'INVALID_MESSAGE', 'The room message or protocol version is invalid.');
     try {
-      await this.handleMessage(socket, connection, player, message, now);
+      if (message.type === 'JOIN_ROOM') return await this.join(socket, message.profile);
+      const player = socket.state?.player;
+      if (!player) return this.fail(socket, 'JOIN_REQUIRED', 'Join the room first.');
+      await this.handleMessage(socket, player, message, now);
     } catch {
       this.fail(socket, 'ROOM_UNAVAILABLE', 'The room could not process the request.');
     }
   }
 
-  async webSocketClose(socket: WebSocket): Promise<void> {
-    this.disconnect(socket);
-    this.closeSocket(socket, 1000, 'Closed');
-  }
+  onClose(connection: Connection): void { this.disconnect(connection as unknown as Socket); }
+  onError(connection: Connection): void { this.disconnect(connection as unknown as Socket, 1011, 'Connection failed'); }
 
-  async webSocketError(socket: WebSocket): Promise<void> {
-    this.disconnect(socket, 1011, 'Connection failed');
-  }
-
-  async alarm(): Promise<void> {
+  async onAlarm(): Promise<void> {
     const now = Date.now();
-    for (const [socket, connection] of this.connections) {
-      if (connection.identity.expiresAt <= now) this.disconnect(socket, 4401, 'Session expired');
-      else if (!connection.player && now - connection.openedAt >= JOIN_TIMEOUT_MS) this.disconnect(socket, 4408, 'Join timed out');
-      else if (now - connection.lastSeenAt >= ROOM_IDLE_MS) this.disconnect(socket, 4408, 'Connection stale');
+    for (const socket of this.connections()) {
+      const state = socket.state;
+      if (!state) continue;
+      if (state.identity.expiresAt <= now) this.disconnect(socket, 4401, 'Session expired', false);
+      else if (!state.player && now - state.openedAt >= JOIN_TIMEOUT_MS) this.disconnect(socket, 4408, 'Join timed out');
+      else if (now - state.lastSeenAt >= ROOM_IDLE_MS) this.disconnect(socket, 4408, 'Connection stale');
     }
-    if (this.connections.size) {
-      const next = Math.min(now + ROOM_SWEEP_MS, ...[...this.connections.values()].map((connection) => (
-        Math.min(connection.identity.expiresAt, connection.lastSeenAt + ROOM_IDLE_MS,
-          connection.player ? Infinity : connection.openedAt + JOIN_TIMEOUT_MS)
+    const open = [...this.connections()].flatMap((socket) => socket.state ? [socket.state] : []);
+    if (open.length) {
+      this.refreshSfu();
+      const next = Math.min(now + ROOM_SWEEP_MS, ...open.map((state) => Math.min(
+        state.identity.expiresAt, state.lastSeenAt + ROOM_IDLE_MS, state.player ? Infinity : state.openedAt + JOIN_TIMEOUT_MS,
       )));
-      await this.ctx.storage.setAlarm(Math.max(now + 1, next));
+      await this.scheduleSweep(Math.max(now + 1, next));
     }
   }
 
-  private join(socket: WebSocket, connection: RoomConnection, cosmetics: RoomProfile): void {
-    const { user } = connection.identity;
-    const { x, z, rotationY } = OFFICE_MAP_DATA.spawnPoint;
-    const player: NetworkPlayerSnapshot = {
-      ...cosmetics, id: user.id, nickname: user.displayName,
-      avatarPresetId: cosmetics.avatarPresetId ?? user.avatarPresetId,
-      clothingColorId: cosmetics.clothingColorId ?? user.clothingColorId,
-      x, y: 0, z, rotationY, sittingChairId: null, emote: null, zoneId: zoneAt(x, z),
-    };
-    connection.player = player;
-    socket.serializeAttachment(connection);
-    const occupants = joinedSockets(this.connections, socket);
+  private async scheduleSweep(at: number): Promise<void> {
+    const alarm = await this.ctx.storage.getAlarm();
+    if (alarm === null || alarm > at) await this.ctx.storage.setAlarm(at);
+  }
+
+  private async join(socket: Socket, cosmetics: RoomProfile): Promise<void> {
+    const current = socket.state!;
+    if (!current.player) {
+      const { user, tokenHash } = current.identity;
+      const profile = user.accountType === 'employee' ? await loadProfile(this.env.DB, user.id) : undefined;
+      const state = socket.state;
+      if (!state || state.player || socket.readyState !== WebSocket.OPEN) return;
+      const { x, z, rotationY } = OFFICE_MAP_DATA.spawnPoint;
+      const previous = this.resume(tokenHash);
+      const player: NetworkPlayerSnapshot = {
+        x, y: 0, z, rotationY, ...previous, ...cosmetics, id: user.id, nickname: user.displayName,
+        avatarPresetId: cosmetics.avatarPresetId ?? user.avatarPresetId,
+        clothingColorId: cosmetics.clothingColorId ?? user.clothingColorId,
+        sittingChairId: null, emote: null, emoteUntil: 0, isMoving: false, animation: 'idle', heldItem: null,
+        zoneId: zoneAt(previous?.x ?? x, previous?.z ?? z),
+        claimedDeskId: profile?.claimedDeskId, activeBadgeId: profile?.activeBadgeId,
+        equippedPet: profile?.equippedPet ? { ...profile.equippedPet, behavior: previous?.equippedPet?.behavior ?? 'follow' } : null,
+      };
+      const next = { ...state, player, lastMoveAt: Date.now() - MIN_TRANSFORM_INTERVAL_MS };
+      socket.setState(next);
+      this.writeMember(next);
+      this.flush(socket);
+    }
     this.send(socket, {
-      type: 'ROOM_SNAPSHOT', roomId: PRIMARY_OFFICE_ROOM_ID, playerId: user.id, onlineCount: occupants.length + 1,
-      players: occupants.filter((other) => isVisible(player, other.player, this.radius)).map((other) => other.player),
-      occupiedChairs: occupiedChairs(occupants.map((entry) => entry.player)),
+      type: 'ROOM_SNAPSHOT', roomId: PRIMARY_OFFICE_ROOM_ID, playerId: socket.state!.identity.user.id,
+      epoch: socket.state!.epoch, visibilityRadius: this.radius, sfuHz: this.sfuRate(),
     });
-    for (const other of occupants) {
-      if (isVisible(player, other.player, this.radius)) this.send(other.socket, { type: 'PLAYER_JOINED', player });
-      this.send(other.socket, { type: 'ONLINE_COUNT', count: occupants.length + 1 });
-    }
+    this.write(socket, this.writer.full());
+    if (this.sfu.enabled) this.refreshSfu(socket);
   }
 
-  private async handleMessage(socket: WebSocket, connection: RoomConnection, player: NetworkPlayerSnapshot,
+  private async handleMessage(socket: Socket, player: NetworkPlayerSnapshot,
     message: Exclude<RoomClientMessage, { type: 'JOIN_ROOM' }>, now: number): Promise<void> {
+    const state = socket.state!;
+    const user = state.identity.user;
     switch (message.type) {
-      case 'PLAYER_TRANSFORM':
-        this.move(socket, connection, player, message.transform, now);
-        return;
-      case 'REQUEST_SIT':
-        this.sit(socket, connection, player, message.chairId, message.requestId);
-        return;
-      case 'RELEASE_CHAIR':
-        if (player.sittingChairId === message.chairId) {
-          this.updatePlayer(socket, connection, { ...player, sittingChairId: null });
-          this.broadcastChairs();
+      case 'MOVEMENT': {
+        if (message.sequence <= state.sequence || now - state.lastMoveAt < MIN_TRANSFORM_INTERVAL_MS) return;
+        const door = this.writer.state.entities.get(OFFICE_MEETING_DOOR.id);
+        const movement = acceptMovement(player, message.transform, now - state.lastMoveAt, door?.active === false);
+        if (movement.invalid) this.fail(socket, 'INVALID_TRANSFORM', 'The position is outside the office bounds.');
+        this.setPlayer(socket, movement.player, { lastMoveAt: now, sequence: message.sequence });
+        this.send(socket, { type: 'MOVEMENT_ACK', sequence: message.sequence, transform: movementAck(movement.player), corrected: movement.corrected });
+        break;
+      }
+      case 'TRAVEL': {
+        const target = message.target;
+        const zone = 'zoneId' in target ? OFFICE_MAP_DATA.zoneAnchors.find((entry) => entry.zoneId === target.zoneId) : undefined;
+        const desk = 'deskId' in target && player.claimedDeskId === target.deskId
+          ? OFFICE_MAP_DATA.desks.find((entry) => entry.id === target.deskId) : undefined;
+        const anchor = zone ?? (desk && {
+          x: desk.x + 1.15 * Math.sin(desk.rotationY), z: desk.z + 1.15 * Math.cos(desk.rotationY),
+          rotationY: desk.rotationY + Math.PI, zoneId: desk.zoneId,
+        });
+        if (!anchor || !hasPermission(user, 'world.move') || now - state.lastTravelAt < 500) {
+          this.send(socket, { type: 'TRAVEL_RESULT', accepted: false, transform: movementAck(player) });
+          return this.fail(socket, 'TRAVEL_UNAVAILABLE', 'This destination is unavailable.');
         }
-        return;
+        const next: NetworkPlayerSnapshot = {
+          ...player, x: anchor.x, y: 0, z: anchor.z, rotationY: anchor.rotationY, vx: 0, vy: 0, vz: 0,
+          animation: 'idle', isMoving: false, sittingChairId: null, zoneId: anchor.zoneId,
+          equippedPet: player.equippedPet ? { ...player.equippedPet, position: undefined, yaw: undefined } : null,
+        };
+        this.setPlayer(socket, next, { lastTravelAt: now, lastMoveAt: now });
+        this.send(socket, { type: 'TRAVEL_RESULT', accepted: true, transform: movementAck(next) });
+        break;
+      }
+      case 'REQUEST_SIT': {
+        const chair = chairs.get(message.chairId);
+        const accepted = Boolean(chair && hasPermission(user, 'world.sit') &&
+          Math.hypot(chair.x - player.x, chair.z - player.z) <= 2.4 && !this.npcs.hasChair(chair.id) &&
+          !this.members().some((other) => other !== socket && other.state!.player!.sittingChairId === message.chairId));
+        if (accepted && chair) this.setPlayer(socket, {
+          ...player, sittingChairId: chair.id, x: chair.x, y: chair.seatY, z: chair.z,
+          rotationY: chair.facingYaw, zoneId: chair.zoneId, isMoving: false, vx: 0, vy: 0, vz: 0, animation: 'sit',
+        });
+        this.send(socket, { type: 'CHAIR_RESULT', chairId: message.chairId, requestId: message.requestId, accepted });
+        break;
+      }
+      case 'RELEASE_CHAIR': {
+        const chair = chairs.get(message.chairId);
+        if (chair && player.sittingChairId === chair.id) {
+          const stand = computeSafeStandPosition(chair, OFFICE_MAP_DATA);
+          this.setPlayer(socket, { ...player, ...stand, y: 0, sittingChairId: null, animation: 'idle' });
+        }
+        break;
+      }
       case 'CHAT_MESSAGE':
-        this.chat(socket, connection, player, message.channel, message.text, now);
-        return;
-      case 'TRIGGER_EMOTE':
-        this.emote(socket, player, message.emote);
-        return;
+        this.chat(socket, player, message.channel, message.text, now);
+        break;
+      case 'TRIGGER_EMOTE': {
+        if (!hasPermission(user, 'emote.use') || now < (player.emoteUntil ?? 0) - 1300) return;
+        const until = now + EMOTE_DURATION_MS;
+        this.setPlayer(socket, { ...player, emote: message.emote, emoteUntil: until });
+        break;
+      }
       case 'UPDATE_PROFILE':
-        this.updatePlayer(socket, connection, { ...player, ...message.profile });
-        return;
-      case 'UPDATE_OFFICE_METADATA':
-        if (connection.identity.user.accountType === 'employee') {
-          const profile = await loadProfile(this.env.DB, player.id);
-          if (this.connections.get(socket) === connection) this.setMetadata(socket, connection, profile);
-        }
-        return;
+        this.setPlayer(socket, { ...player, ...message.profile, heldItem: player.heldItem });
+        break;
+      case 'PET_STATE': {
+        const current = player.equippedPet;
+        if (!current || !hasPermission(user, 'pet.manage') || now - state.lastPetAt < 200) break;
+        const { x, z, rotationY } = message.transform;
+        if (Math.abs(x) > OFFICE_MAP_DATA.halfWidth || Math.abs(z) > OFFICE_MAP_DATA.halfDepth ||
+          Math.hypot(player.x - x, player.z - z) > 3.5) break;
+        const prior = current.position;
+        const elapsed = Math.max(0.2, Math.min(0.7, (now - state.lastPetAt) / 1000));
+        if (prior && Math.hypot(x - prior[0], z - prior[2]) > 4.6 * elapsed + 0.25 &&
+          Math.hypot(player.x - prior[0], player.z - prior[2]) < 7) break;
+        this.setPlayer(socket, {
+          ...player, equippedPet: { ...current, position: [x, 0, z], yaw: rotationY, behavior: message.behavior },
+        }, { lastPetAt: now });
+        break;
+      }
       case 'DESK_LAYOUT_UPDATE': {
         if (!OFFICE_MAP_DATA.desks.some((desk) => desk.id === message.deskId)) {
           return this.fail(socket, 'UNKNOWN_DESK', 'This desk does not exist.');
         }
         const { world, revision } = await loadWorld(this.env.DB);
         this.send(socket, { type: 'DESK_LAYOUT_UPDATED', deskId: message.deskId, layout: world.deskLayouts[message.deskId] ?? null, revision });
-        return;
+        break;
+      }
+      case 'OFFICE_PROP': {
+        if (state.lastPropAction?.key === message.key) {
+          this.send(socket, { type: 'OFFICE_PROP_RESULT', ...state.lastPropAction });
+          break;
+        }
+        const updated = hasPermission(user, 'world.interact.basic') && this.props.apply(player, message.action);
+        const result = { key: message.key, ok: Boolean(updated), error: updated ? undefined : 'PROP_UNAVAILABLE' };
+        if (updated) this.setPlayer(socket, updated, {
+          heldSlotOrigin: message.action.type === 'take' ? message.action.slotId : undefined,
+          lastPropAction: result,
+        });
+        else socket.setState({ ...state, lastPropAction: result });
+        this.send(socket, { type: 'OFFICE_PROP_RESULT', ...result });
+        break;
+      }
+      case 'WORLD_ACTION': {
+        if (now - state.lastWorldActionAt < 100) return this.send(socket, {
+          type: 'WORLD_RESULT', key: message.key, ok: false, error: 'WORLD_RATE_LIMIT',
+        });
+        socket.setState({ ...state, lastWorldActionAt: now });
+        const task = this.worldQueue.then(async () => {
+          const member = socket.state;
+          if (!member?.player || member.identity.expiresAt <= Date.now()) return { ok: false, error: 'JOIN_REQUIRED' };
+          const result = await this.authority.apply(user, member.player, message.key, message.action);
+          if (result.ok) this.flush();
+          return result;
+        });
+        this.worldQueue = task.catch(() => {});
+        const result = await task.catch(() => ({ ok: false, error: 'WORLD_RETRY' }));
+        this.send(socket, { type: 'WORLD_RESULT', key: message.key, ...result });
+        break;
+      }
+      case 'SFU_REQUEST': {
+        const window = state.sfuWindow && now - state.sfuWindow.startedAt < 30_000
+          ? state.sfuWindow : { startedAt: now, requests: 0 };
+        if (this.sfuBusy.has(socket) || window.requests >= 48) return this.send(socket, { type: 'SFU_RESULT', requestId: message.requestId, ok: false });
+        socket.setState({ ...state, sfuWindow: { ...window, requests: window.requests + 1 } });
+        this.sfuBusy.add(socket);
+        try {
+          const result = await this.handleSfu(socket, message.operation, now);
+          this.send(socket, { type: 'SFU_RESULT', requestId: message.requestId, ok: true, ...result });
+        } catch {
+          this.send(socket, { type: 'SFU_RESULT', requestId: message.requestId, ok: false });
+        } finally {
+          this.sfuBusy.delete(socket);
+        }
+        break;
       }
       case 'PING':
-        this.send(socket, { type: 'PONG' });
+        this.send(socket, { type: 'PONG', at: message.at });
+        this.flush();
+        if (this.sfu.enabled) this.refreshSfu();
     }
   }
 
-  private move(socket: WebSocket, connection: RoomConnection, player: NetworkPlayerSnapshot, transform: RoomTransform, now: number): void {
-    if (!isValidTransform(transform)) return this.fail(socket, 'INVALID_TRANSFORM', 'The position is outside the office bounds.');
-    if (now - connection.lastMoveAt < MIN_TRANSFORM_INTERVAL_MS || player.sittingChairId) return;
-    connection.lastMoveAt = now;
-    const isMoving = Math.hypot(player.x - transform.x, player.z - transform.z) > 0.01;
-    const next = { ...player, ...transform, isMoving, zoneId: zoneAt(transform.x, transform.z) };
-    if (!isMoving && player.y === next.y && player.rotationY === next.rotationY && player.isMoving === isMoving) return;
-    this.updatePlayer(socket, connection, next, { type: 'PLAYER_TRANSFORM', playerId: player.id, transform, isMoving, zoneId: next.zoneId });
-  }
-
-  private sit(socket: WebSocket, connection: RoomConnection, player: NetworkPlayerSnapshot, chairId: string, requestId: string): void {
-    const chair = chairs.get(chairId);
-    const busy = joinedSockets(this.connections, socket).some((entry) => entry.player.sittingChairId === chairId);
-    if (!chair || busy) {
-      this.send(socket, { type: 'CHAIR_RESULT', chairId, requestId, accepted: false });
-      return;
-    }
-    const next = {
-      ...player, sittingChairId: chairId, x: chair.x, z: chair.z, y: chair.seatY,
-      rotationY: chair.facingYaw, zoneId: chair.zoneId, isMoving: false,
-    };
-    this.updatePlayer(socket, connection, next);
-    this.send(socket, { type: 'CHAIR_RESULT', chairId, requestId, accepted: true });
-    this.broadcastChairs();
-  }
-
-  private chat(socket: WebSocket, connection: RoomConnection, player: NetworkPlayerSnapshot, channel: ChatChannel, raw: string, now: number): void {
+  private chat(socket: Socket, player: NetworkPlayerSnapshot, channel: ChatChannel, raw: string, now: number): void {
+    const state = socket.state!;
     const text = sanitizeChatMessage(raw.replace(/[\p{Cc}\p{Cf}]/gu, ' '));
     if (!text) return this.fail(socket, 'INVALID_CHAT', 'Enter a chat message.');
-    if (!canAccessChatChannel(connection.identity.user, channel) ||
-      (channel === 'meeting:A03' && player.zoneId !== 'A03')) {
+    if (!canAccessChatChannel(state.identity.user, channel) || (channel === 'meeting:A03' && player.zoneId !== 'A03')) {
       return this.fail(socket, 'CHAT_FORBIDDEN', 'This chat channel is unavailable here.');
     }
-    if (now - connection.lastChatAt < CHAT_INTERVAL_MS) return this.fail(socket, 'CHAT_RATE_LIMIT', 'Please wait before sending another message.');
-    connection.lastChatAt = now;
-    socket.serializeAttachment(connection);
+    if (now - state.lastChatAt < CHAT_INTERVAL_MS) return this.fail(socket, 'CHAT_RATE_LIMIT', 'Please wait before sending another message.');
+    socket.setState({ ...state, lastChatAt: now });
     const message = {
       text, id: crypto.randomUUID(), senderId: player.id, senderName: player.nickname, timestamp: now,
       channel, senderX: player.x, senderZ: player.z,
     };
     this.send(socket, { type: 'CHAT_MESSAGE', message });
-    for (const other of joinedSockets(this.connections, socket)) {
-      if (canAccessChatChannel(other.connection.identity.user, channel) && shouldDeliverChatMessage(message, {
-        playerId: other.player.id, x: other.player.x, z: other.player.z, zoneId: other.player.zoneId ?? null,
-        activeChannel: getChannelForZone(other.player.zoneId),
-      })) this.send(other.socket, { type: 'CHAT_MESSAGE', message });
+    for (const other of this.members(socket)) {
+      const peer = other.state!.player!;
+      if (canAccessChatChannel(other.state!.identity.user, channel) && shouldDeliverChatMessage(message, {
+        playerId: peer.id, x: peer.x, z: peer.z, zoneId: peer.zoneId ?? null, activeChannel: getChannelForZone(peer.zoneId),
+      })) this.send(other, { type: 'CHAT_MESSAGE', message });
     }
   }
 
-  private emote(socket: WebSocket, player: NetworkPlayerSnapshot, emote: EmoteType): void {
-    for (const other of joinedSockets(this.connections, socket)) {
-      if (isVisible(player, other.player, this.radius)) this.send(other.socket, { type: 'EMOTE', playerId: player.id, emote });
-    }
-  }
-
-  private setMetadata(socket: WebSocket, connection: RoomConnection, metadata: OfficeMetadata): void {
-    if (!connection.player) return;
-    const { claimedDeskId, activeBadgeId, equippedPet } = metadata;
-    this.updatePlayer(socket, connection, {
-      ...connection.player, claimedDeskId, activeBadgeId,
-      equippedPet: equippedPet ? { ...equippedPet, behavior: 'follow' } : null,
-    });
-  }
-
-  private updatePlayer(socket: WebSocket, connection: RoomConnection, player: NetworkPlayerSnapshot, event?: Event): void {
-    const before = connection.player;
-    connection.player = player;
-    socket.serializeAttachment(connection);
-    for (const other of joinedSockets(this.connections, socket)) {
-      const seen = before && isVisible(before, other.player, this.radius);
-      const visible = isVisible(player, other.player, this.radius);
-      if (!seen && visible) {
-        this.send(other.socket, { type: 'PLAYER_JOINED', player });
-        this.send(socket, { type: 'PLAYER_JOINED', player: other.player });
-      } else if (seen && !visible) {
-        this.send(other.socket, { type: 'PLAYER_LEFT', playerId: player.id });
-        this.send(socket, { type: 'PLAYER_LEFT', playerId: other.player.id });
-      } else if (visible) {
-        this.send(other.socket, event ?? { type: 'PLAYER_UPDATED', player });
-      }
-    }
-  }
-
-  private broadcastChairs(): void {
-    this.broadcast({
-      type: 'CHAIR_OCCUPANCY_UPDATED', occupiedChairs: occupiedChairs(joinedSockets(this.connections).map(({ player }) => player)),
-    });
-  }
-
-  private disconnect(socket: WebSocket, closeCode?: number, reason?: string): void {
-    const player = this.connections.get(socket)?.player;
-    this.connections.delete(socket);
-    socket.serializeAttachment(null);
-    if (closeCode) this.closeSocket(socket, closeCode, reason);
+  private setMetadata(socket: Socket, metadata: OfficeMetadata): void {
+    const player = socket.state?.player;
     if (!player) return;
-    const remaining = joinedSockets(this.connections);
-    for (const other of remaining) {
-      if (isVisible(player, other.player, this.radius)) this.send(other.socket, { type: 'PLAYER_LEFT', playerId: player.id });
-      this.send(other.socket, { type: 'ONLINE_COUNT', count: remaining.length });
+    this.setPlayer(socket, {
+      ...player, claimedDeskId: metadata.claimedDeskId, activeBadgeId: metadata.activeBadgeId,
+      equippedPet: metadata.equippedPet ? {
+        ...(player.equippedPet?.petId === metadata.equippedPet.petId ? player.equippedPet : undefined),
+        ...metadata.equippedPet, behavior: player.equippedPet?.behavior ?? 'follow',
+      } : null,
+    });
+  }
+
+  private setPlayer(socket: Socket, player: NetworkPlayerSnapshot, fields: Partial<RoomConnection> = {}): void {
+    if (!socket.state?.player) return;
+    const state = { ...socket.state, ...fields, player };
+    socket.setState(state);
+    this.writeMember(state);
+    this.flush();
+  }
+
+  private writeMember(state: Pick<RoomConnection, 'player' | 'epoch' | 'sequence'>): void {
+    const player = state.player!;
+    writePlayer(this.writer.state, player, state.epoch, state.sequence);
+    const pet = player.equippedPet;
+    const id = `pet:${player.id}`;
+    if (pet) {
+      const initial = findSafePetSpot(player.x, player.z, player.rotationY, PET_FOLLOW_TARGET_DIST, OFFICE_MAP_DATA);
+      const [x, , z] = pet.position ?? [initial.x, 0, initial.z];
+      const previous = this.writer.state.entities.get(id)?.transform;
+      const distance = previous ? Math.hypot(x - previous.x, z - previous.z) : 0;
+      writeEntity(this.writer.state, {
+        id, kind: 'pet', ownerId: player.id, itemId: pet.petId, behavior: pet.behavior,
+        x, y: 0, z, rotationY: pet.yaw ?? player.rotationY,
+        vx: previous && distance > 0.01 ? (x - previous.x) * 4 : 0,
+        vz: previous && distance > 0.01 ? (z - previous.z) * 4 : 0,
+        animation: distance > 0.01 ? 'walk' : 'idle',
+      });
+    } else this.writer.state.entities.delete(id);
+  }
+
+  private connections(): Iterable<Socket> {
+    return this.getConnections<RoomConnection>() as unknown as Iterable<Socket>;
+  }
+
+  private members(except?: Socket): Socket[] {
+    const now = Date.now();
+    return [...this.connections()].filter((socket) => socket !== except &&
+      socket.readyState === WebSocket.OPEN && socket.state?.player && socket.state.identity.expiresAt > now);
+  }
+
+  private resume(tokenHash: string): NetworkPlayerSnapshot | undefined {
+    this.createResumeTable();
+    this.ctx.storage.sql.exec('DELETE FROM interrupted_players WHERE expires_at <= ?', Date.now());
+    const row = this.ctx.storage.sql.exec<{ payload: string }>(
+      'DELETE FROM interrupted_players WHERE token_hash = ? RETURNING payload', tokenHash,
+    ).toArray()[0];
+    return row ? JSON.parse(row.payload) : undefined;
+  }
+
+  private createResumeTable(): void {
+    this.ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS interrupted_players (
+      token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL, payload TEXT NOT NULL
+    )`);
+  }
+
+  private disconnect(socket: Socket, code?: number, reason?: string, resume = true): void {
+    const state = socket.state;
+    socket.setState(null);
+    if (code && socket.readyState < WebSocket.CLOSING) socket.close(code, reason);
+    if (!state?.player) return;
+    this.props.release(state.player, state.heldSlotOrigin);
+    this.writer.state.players.delete(state.player.id);
+    this.writer.state.entities.delete(`pet:${state.player.id}`);
+    if (resume) {
+      this.createResumeTable();
+      const now = Date.now();
+      this.ctx.storage.sql.exec('DELETE FROM interrupted_players WHERE expires_at <= ?', now);
+      const chair = state.player.sittingChairId && chairs.get(state.player.sittingChairId);
+      const player = chair ? { ...state.player, ...computeSafeStandPosition(chair, OFFICE_MAP_DATA), y: 0 } : state.player;
+      this.ctx.storage.sql.exec('INSERT OR REPLACE INTO interrupted_players VALUES (?, ?, ?)',
+        state.identity.tokenHash, now + ROOM_IDLE_MS, JSON.stringify(player));
     }
-    if (player.sittingChairId) this.broadcastChairs();
+    if (!this.members().length) this.npcs.save();
+    this.flush();
+    if (state.sfu) {
+      this.closeSfu(state.sfu);
+      this.refreshSfu();
+    }
   }
 
-  private closeSocket(socket: WebSocket, code: number, reason?: string): void {
-    if (socket.readyState < WebSocket.CLOSED) socket.close(code, reason);
+  private flush(except?: Socket): void {
+    const now = Date.now();
+    if (this.members().length) this.npcs.step(now);
+    if (!this.writer.changed()) return;
+    this.writer.state.time = now;
+    const frame = this.writer.patch();
+    this.writer.discard();
+    if (frame.length > 1) for (const socket of this.members(except)) this.write(socket, frame);
   }
 
-  private broadcast(event: Event): void {
-    const serialized = JSON.stringify({ v: ROOM_PROTOCOL_VERSION, ...event });
-    for (const { socket } of joinedSockets(this.connections)) this.write(socket, serialized);
+  private emit(event: RoomEvent): void {
+    const text = messageText(event);
+    for (const socket of this.members()) this.write(socket, text);
   }
 
-  private send(socket: WebSocket, event: Event): void {
-    this.write(socket, JSON.stringify({ v: ROOM_PROTOCOL_VERSION, ...event }));
-  }
-
-  private write(socket: WebSocket, text: string): void {
+  private send(socket: Socket, event: RoomEvent): void { this.write(socket, messageText(event)); }
+  private write(socket: Socket, data: string | Uint8Array<ArrayBuffer>): void {
     if (socket.readyState !== WebSocket.OPEN) return;
-    try {
-      socket.send(text);
-    } catch {
-      this.closeSocket(socket, 1011, 'Connection failed');
-    }
+    try { socket.send(data); } catch { socket.close(1011, 'Connection failed'); }
   }
 
-  private fail(socket: WebSocket, code: string, message: string): void {
-    this.send(socket, { type: 'ERROR', code, message });
+  private fail(socket: Socket, code: string, message: string): void { this.send(socket, { type: 'ERROR', code, message }); }
+
+  private sfuRate(): number {
+    const players = this.sfu.enabled ? this.members().length : 0;
+    return players >= 2 ? this.quota.rate(players) : 0;
+  }
+
+  private refreshSfu(joining?: Socket): void {
+    const hz = this.sfuRate();
+    const members = this.members();
+    const peers = hz ? members.flatMap((socket) => socket.state!.sfu?.publisher === undefined ? [] : [{
+      id: socket.state!.player!.id, epoch: socket.state!.epoch,
+    }]) : [];
+    if (!hz) for (const socket of members) this.stopSfu(socket);
+    const event = { type: 'SFU_PEERS' as const, hz, peers };
+    const fingerprint = JSON.stringify(event);
+    if (fingerprint !== this.sfuFingerprint) {
+      this.sfuFingerprint = fingerprint;
+      this.emit(event);
+    } else if (joining) this.send(joining, event);
+  }
+
+  private closeSfu(sfu: SfuSession): void {
+    const ids = Object.values(sfu.subscriptions).map((subscription) => subscription.channel);
+    if (sfu.publisher !== undefined) ids.push(sfu.publisher);
+    this.ctx.waitUntil(this.sfu.close(sfu, ids));
+  }
+
+  private stopSfu(socket: Socket): void {
+    const state = socket.state;
+    if (!state?.sfu) return;
+    this.closeSfu(state.sfu);
+    socket.setState({ ...state, sfu: undefined });
+  }
+
+  private async handleSfu(socket: Socket, operation: SfuOperation, now: number): Promise<{ offer?: string; channelId?: number }> {
+    const state = socket.state!;
+    const session = state.sfu;
+    if (operation.type === 'stop') {
+      this.stopSfu(socket);
+      this.refreshSfu();
+      return {};
+    }
+    if (!this.sfuRate()) throw new Error('SFU unavailable');
+    if (operation.type === 'start') {
+      if (now - state.lastSfuAt < 5_000) throw new Error('SFU retry limit');
+      this.stopSfu(socket);
+      this.refreshSfu();
+      socket.setState({ ...socket.state!, lastSfuAt: now });
+      const { session: next, offer } = await this.sfu.start();
+      if (!socket.state?.player || !this.sfuRate()) throw new Error('Membership changed');
+      socket.setState({ ...socket.state, sfu: next });
+      return { offer };
+    }
+    if (!session) throw new Error('SFU session missing');
+    const save = (next: SfuSession) => {
+      if (!socket.state?.player || socket.state.identity.expiresAt <= Date.now() ||
+        socket.state.sfu?.id !== session.id || !this.sfuRate()) {
+        this.closeSfu(next);
+        throw new Error('Membership changed');
+      }
+      socket.setState({ ...socket.state, sfu: next });
+    };
+    if (operation.type === 'answer' && session.stage === 'offer') {
+      await this.sfu.answer(session, operation.sdp);
+      save({ ...session, stage: 'connected' });
+      return {};
+    }
+    if (session.stage !== 'connected') throw new Error('SFU session still negotiating');
+    if (operation.type === 'publish') {
+      const channelId = session.publisher ?? await this.sfu.allocate(session);
+      save({ ...session, publisher: channelId });
+      this.refreshSfu();
+      return { channelId };
+    }
+    if (operation.type === 'subscribe' || operation.type === 'unsubscribe') {
+      const previous = session.subscriptions[operation.peerId];
+      const subscriptions = { ...session.subscriptions };
+      const peer = this.members(socket).find((other) => other.state!.player!.id === operation.peerId)?.state;
+      if (operation.type === 'subscribe' && peer?.sfu?.publisher !== undefined && previous?.epoch === peer.epoch) {
+        return { channelId: previous.channel };
+      }
+      if (previous) {
+        await this.sfu.close(session, [previous.channel]);
+        delete subscriptions[operation.peerId];
+        save({ ...session, subscriptions });
+      }
+      if (operation.type === 'unsubscribe') return {};
+      if (peer?.sfu?.publisher === undefined) throw new Error('Publisher unavailable');
+      const channelId = await this.sfu.allocate(session, peer.sfu);
+      subscriptions[operation.peerId] = { epoch: peer.epoch, channel: channelId };
+      save({ ...session, subscriptions });
+      return { channelId };
+    }
+    throw new Error('Invalid SFU operation');
   }
 }

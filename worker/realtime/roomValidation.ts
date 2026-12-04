@@ -1,6 +1,5 @@
-import { clientMessage, ROOM_MESSAGE_BYTES, type RoomClientMessage, type RoomTransform } from '../../src/infrastructure/cloudflare/network/roomProtocol';
-import { findZoneAtPosition } from '../../src/world/engine/movement';
-import { OFFICE_MAP_DATA } from '../../src/world/map/officeMapData';
+import { clientMessage, type RoomClientMessage } from '../../shared/multiplayer/protocol/messages';
+import { ROOM_MESSAGE_BYTES, SFU_SIGNAL_BYTES } from '../../shared/multiplayer/protocol/version';
 import type { RoomIdentity } from './roomTypes';
 
 export const TRUSTED_ROOM_IDENTITY = 'X-XBrain-Room-Identity';
@@ -19,22 +18,13 @@ export function readRoomIdentity(request: Request): RoomIdentity | null {
 }
 
 export function parseClientMessage(raw: string | ArrayBuffer): RoomClientMessage | null {
-  if (typeof raw !== 'string' || raw.length > ROOM_MESSAGE_BYTES ||
-    new TextEncoder().encode(raw).byteLength > ROOM_MESSAGE_BYTES) return null;
+  if (typeof raw !== 'string' || raw.length > SFU_SIGNAL_BYTES) return null;
+  const bytes = new TextEncoder().encode(raw).byteLength;
+  if (bytes > SFU_SIGNAL_BYTES) return null;
   try {
     const result = clientMessage.safeParse(JSON.parse(raw));
-    return result.success ? result.data : null;
+    return result.success && (bytes <= ROOM_MESSAGE_BYTES || result.data.type === 'SFU_REQUEST') ? result.data : null;
   } catch {
     return null;
   }
-}
-
-export function isValidTransform({ x, y, z, rotationY }: RoomTransform): boolean {
-  return [x, y, z, rotationY].every(Number.isFinite) &&
-    Math.abs(x) <= OFFICE_MAP_DATA.width / 2 && Math.abs(z) <= OFFICE_MAP_DATA.depth / 2 &&
-    y >= -0.25 && y <= 3 && Math.abs(rotationY) <= Math.PI * 2;
-}
-
-export function zoneAt(x: number, z: number) {
-  return findZoneAtPosition(x, z, OFFICE_MAP_DATA.zones)?.id ?? null;
 }

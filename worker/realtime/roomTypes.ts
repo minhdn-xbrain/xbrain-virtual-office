@@ -1,5 +1,6 @@
 import type { SessionUser } from '../../src/kernel/types/identity';
 import type { NetworkPlayerSnapshot } from '../../src/kernel/types/world';
+import type { SfuSession } from './sfu/SfuSessionAdapter';
 
 export interface RoomIdentity {
   user: SessionUser;
@@ -10,10 +11,20 @@ export interface RoomIdentity {
 export interface RoomConnection {
   identity: RoomIdentity;
   player: NetworkPlayerSnapshot | null;
+  epoch: string;
+  sequence: number;
   openedAt: number;
   lastSeenAt: number;
   lastMoveAt: number;
   lastChatAt: number;
+  lastTravelAt: number;
+  lastSfuAt: number;
+  sfuWindow?: { startedAt: number; requests: number };
+  lastWorldActionAt: number;
+  lastPetAt: number;
+  heldSlotOrigin?: string;
+  lastPropAction?: { key: string; ok: boolean; error?: string };
   messagesInWindow: number;
   windowStartedAt: number;
+  sfu?: SfuSession;
 }

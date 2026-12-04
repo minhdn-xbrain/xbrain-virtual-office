@@ -10,6 +10,8 @@ interface InventoryTabProps {
   hasGlasses: boolean;
   hasHeadphones: boolean;
   openShop: () => void;
+  dropItem?: (item: CatalogItem) => Promise<void>;
+  droppingItemId?: string | null;
   openDeskEditor: () => void;
   handleEquipAvatarStyle: (item: CatalogItem) => void;
   handleSelectPetFromInventory: (item: CatalogItem) => Promise<void>;
@@ -18,7 +20,7 @@ interface InventoryTabProps {
 
 export function InventoryTab({
   ownedItems, equippedPet, clothingColorId, hasGlasses, hasHeadphones, openShop, openDeskEditor,
-  handleEquipAvatarStyle, handleSelectPetFromInventory, handleSelectPetAccessory,
+  handleEquipAvatarStyle, handleSelectPetFromInventory, handleSelectPetAccessory, dropItem, droppingItemId,
 }: InventoryTabProps) {
   return (
     <div className="space-y-3">
@@ -72,7 +74,7 @@ export function InventoryTab({
                   </div>
                 </div>
 
-                <div className="mt-3 flex justify-end gap-2 border-t border-slate-100 pt-2.5">
+                <div className="mt-3 flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-2.5">
                   {item.category === 'avatar_style' && (
                     <button
                       type="button"
@@ -116,6 +118,12 @@ export function InventoryTab({
                       className={`min-h-[34px] rounded-lg bg-amber-700 px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-amber-800 ${FOCUS_RING}`}
                     >
                       Gắn cho Pet
+                    </button>
+                  )}
+                  {dropItem && !isEquippedPet && equippedPet?.accessoryId !== item.id && (
+                    <button type="button" disabled={Boolean(droppingItemId)} onClick={() => void dropItem(item)}
+                      className={`min-h-[34px] rounded-lg border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 ${FOCUS_RING}`}>
+                      Thả xuống
                     </button>
                   )}
                   {item.category === 'gift' && (

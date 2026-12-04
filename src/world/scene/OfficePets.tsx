@@ -217,6 +217,7 @@ function LocalOfficePet({ loadout }: { loadout: EquippedPetLoadout }) {
 }
 
 interface RemoteOfficePetProps {
+  ownerId: string;
   petId: string;
   accessoryId: string | null | undefined;
   px: number;
@@ -224,14 +225,24 @@ interface RemoteOfficePetProps {
   yaw: number;
 }
 
-function RemoteOfficePet({ petId, accessoryId, px, pz, yaw }: RemoteOfficePetProps) {
+function RemoteOfficePet({ ownerId, petId, accessoryId, px, pz, yaw }: RemoteOfficePetProps) {
   const graphicsQuality = useWorldProjection((s) => s.graphicsQuality);
   const showShadow = getGraphicsPreset(graphicsQuality).contactShadowsEnabled;
   const shadowMat = useMemo(() => getSharedContactShadowMaterial(), []);
   const boxes = useMemo(() => buildPetCompositeBoxes(petId, accessoryId), [petId, accessoryId]);
+  const rootRef = useRef<THREE.Group>(null);
+  useFrame(() => {
+    const owner = networkAdapter.getRemotePose?.(ownerId);
+    const pet = owner?.equippedPet;
+    if (!rootRef.current || !owner || !pet) return;
+    const [x, y, z] = pet.position ?? [owner.x - 1, 0, owner.z - 1];
+    rootRef.current.position.set(x, y, z);
+    rootRef.current.rotation.y = pet.yaw ?? owner.rotationY;
+    rootRef.current.scale.y = pet.behavior === 'rest' ? 0.88 : 1;
+  });
   if (boxes.length === 0) return null;
   return (
-    <group position={[px, 0, pz]} rotation={[0, yaw, 0]}>
+    <group ref={rootRef} position={[px, 0, pz]} rotation={[0, yaw, 0]}>
       <mesh
         geometry={UNIT_CIRCLE_GEO}
         material={shadowMat}
@@ -273,6 +284,7 @@ export function OfficePets() {
         return (
           <RemoteOfficePet
             key={`remote-pet-${rp.id}`}
+            ownerId={rp.id}
             petId={pet.petId}
             accessoryId={pet.accessoryId}
             px={px}

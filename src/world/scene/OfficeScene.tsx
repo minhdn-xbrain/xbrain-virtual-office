@@ -10,6 +10,7 @@ import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { useWorldStore } from '../store/useWorldStore';
 import { ArcadeStations } from './ArcadeStations';
 import { InteractiveWorldObjects } from './InteractiveWorldObjects';
+import { ReplicatedWorldObjects } from './ReplicatedWorldObjects';
 import { IsometricCameraRig } from './IsometricCameraRig';
 import { LivingOfficeWorldProps } from './LivingOfficeWorldProps';
 import { NpcAvatars } from './NpcAvatars';
@@ -303,6 +304,7 @@ export function OfficeScene() {
           <OfficeEnvironment />
           <WorldTargetingLayer />
           <InteractiveWorldObjects />
+          <ReplicatedWorldObjects />
           <ArcadeStations />
           <VoxelDeskDecorations />
           <LivingOfficeWorldProps />

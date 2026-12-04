@@ -1,5 +1,8 @@
 import type { ZoneId } from './zone';
 
+export const SPEECH_BUBBLE_DURATION_MS = 6000;
+export const EMOTE_DURATION_MS = 2600;
+
 export type EmoteType = 'wave' | 'happy' | 'clap' | 'thumbsup';
 
 export interface EmoteDefinition {

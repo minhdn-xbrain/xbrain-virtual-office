@@ -1,3 +1,4 @@
+import type { OfficePropAction } from '../../../../shared/multiplayer/types/world';
 import { useOfficeOverlayStore } from '../../../ui/overlay/useOfficeOverlayStore';
 import { worldBindings, networkAdapter } from '../../store/worldBindings';
 import { useWorldProjection } from '../../store/useWorldProjection';
@@ -88,6 +89,7 @@ export function ensureOfficeInteractionRuntimeInitialized(): void {
       return store.sitOnChairById(chairId);
     },
     placeHeldItemInSlot: (slotId) => {
+      if (networkAdapter.mode === 'multiplayer') return submitOfficeProp({ type: 'place', slotId });
       const store = useWorldStore.getState();
       if (!store.heldItem) return false;
       const result = applySnapSlotPlacement(
@@ -107,6 +109,7 @@ export function ensureOfficeInteractionRuntimeInitialized(): void {
       return true;
     },
     pickUpFromSlot: (slotId) => {
+      if (networkAdapter.mode === 'multiplayer') return submitOfficeProp({ type: 'take', slotId });
       const store = useWorldStore.getState();
       const result = applySnapSlotPickup(slotId, store.heldItem, store.snapSlotStates);
       if (!result.success) return false;
@@ -120,6 +123,7 @@ export function ensureOfficeInteractionRuntimeInitialized(): void {
       return true;
     },
     useCoffeeMachine: () => {
+      if (networkAdapter.mode === 'multiplayer') return submitOfficeProp({ type: 'coffee' });
       const store = useWorldStore.getState();
       if (store.heldItem !== null) return false;
       playerRuntime.pickupAnimStartedAt = Date.now();
@@ -183,7 +187,7 @@ export function syncDynamicWorldTargets(): void {
 
   const projection = useWorldProjection.getState();
   const hidden = worldBindings.getRemainingDailyHiddenObjects();
-  const remotes = projection.remotePlayers;
+  const remotes = projection.remotePlayers.map((player) => networkAdapter.getRemotePose?.(player.id) ?? player);
 
   const sig = `${hidden.map((h) => h.id).join(',')}|${remotes.length}`;
   if (sig !== lastDynamicSig) {
@@ -423,4 +427,19 @@ export function clearWorldTargetHover(): void {
   if (typeof document !== 'undefined') {
     document.body.style.cursor = 'auto';
   }
+}
+
+function submitOfficeProp(action: OfficePropAction): boolean {
+  if (!networkAdapter.interactWithProp) return false;
+  void networkAdapter.interactWithProp(action).then((result) => {
+    if (!result.ok) {
+      worldBindings.notify('Không thể tương tác với vật dụng này.', 'warning');
+    } else if (action.type === 'place') {
+      audioManager.playItemPlace();
+    } else {
+      playerRuntime.pickupAnimStartedAt = Date.now();
+      audioManager.playItemPickup();
+    }
+  });
+  return true;
 }

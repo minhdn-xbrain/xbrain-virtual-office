@@ -48,6 +48,7 @@ export function CharacterProfileCard({ nickname, inventory, getCatalogItemById, 
   const character = remotePlayers.find((p) => p.id === selectedCharacterId) ?? null;
   if (!character) return null;
 
+  const canGift = !character.isNpc || networkAdapter.supportsDemoNPCs;
   const statusDef = getWorkingStatusDefinition(character.workingStatus ?? 'available');
   const zoneLabel = character.zoneId ? ZONE_SHORT_LABELS_VI[character.zoneId] : 'Hành lang văn phòng';
 
@@ -146,7 +147,7 @@ export function CharacterProfileCard({ nickname, inventory, getCatalogItemById, 
           <Hand className="h-3.5 w-3.5 text-amber-500" />
           <span>Vẫy tay</span>
         </button>
-        <button
+        {canGift && <button
           type="button"
           data-testid="character-gift-btn"
           onClick={(e) => {
@@ -163,7 +164,7 @@ export function CharacterProfileCard({ nickname, inventory, getCatalogItemById, 
         >
           <Gift className="h-3.5 w-3.5" />
           <span>Tặng quà</span>
-        </button>
+        </button>}
         <button
           type="button"
           data-testid="character-approach-btn"
@@ -180,7 +181,7 @@ export function CharacterProfileCard({ nickname, inventory, getCatalogItemById, 
         </button>
       </div>
 
-      {giftPickerOpen && (
+      {canGift && giftPickerOpen && (
         <div
           className={`mt-2.5 rounded-xl border p-2.5 ${
             theme.isDark ? 'border-pink-700/60 bg-slate-800' : 'border-pink-200 bg-white'

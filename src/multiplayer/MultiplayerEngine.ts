@@ -1,0 +1,485 @@
+import { serverMessage, type RoomCommand, type RoomServerMessage, type RoomProfile, type SfuOperation, type SfuResult } from '../../shared/multiplayer/protocol/messages';
+import { DEFAULT_VISIBILITY_RADIUS, ROOM_HEARTBEAT_MS } from '../../shared/multiplayer/protocol/version';
+import type { OfficePropAction, RoomTransform, VisualPacket, WorldAction } from '../../shared/multiplayer/types/world';
+import type { NetworkEvents, NetworkJoinPayload, NetworkPort, RoomOfficePort } from '../kernel/ports/NetworkPort';
+import type { ReliableRoomTransport } from '../kernel/ports/MultiplayerTransportPort';
+import type { DeskLayout } from '../kernel/types/customization';
+import type { CommunityGoalState } from '../kernel/types/activity';
+import type { ChatChannel, ChatMessage, EmoteType, GiftEventPayload } from '../kernel/types/social';
+import type { HeldItemType, NetworkPlayerSnapshot } from '../kernel/types/world';
+import { ClientPrediction } from './prediction/ClientPrediction';
+import { EntityReplicationAdapter } from './replication/EntityReplicationAdapter';
+import { NetworkDiagnostics } from './diagnostics/NetworkDiagnostics';
+import { OfficeProfile, type NetworkProfile } from './profiles/NetworkProfile';
+import { HybridTransport } from './transport/HybridTransport';
+import { CloudflareSfuTransport } from './transport/CloudflareSfuTransport';
+
+interface LocalOfficeHooks {
+  tick(dt: number): void;
+  sanitize(text: string): string;
+  setChannel(channel: ChatChannel): void;
+  channel(): ChatChannel;
+  metadata(meta: Parameters<NonNullable<RoomOfficePort['updateLocalOfficeMetadata']>>[0]): void;
+  gift(gift: GiftEventPayload): void;
+}
+
+interface Pending<T> {
+  resolve(result: T): void;
+  reject(error: Error): void;
+}
+
+const quantize = (value: number) => Math.round(value * 1000) / 1000;
+const yaw = (value: number) => quantize(Math.atan2(Math.sin(value), Math.cos(value)));
+
+export class MultiplayerEngine implements NetworkPort {
+  readonly mode: NetworkPort['mode'];
+  readonly supportsDemoNPCs: boolean;
+  localPlayerId = '';
+  private events: NetworkEvents = {};
+  private join?: NetworkJoinPayload;
+  private avatar: RoomProfile = {};
+  private ready = false;
+  private epoch = '';
+  private radius = DEFAULT_VISIBILITY_RADIUS;
+  private sfuHz = 0;
+  private channel: ChatChannel = 'proximity';
+  private officeMetadata?: Parameters<NonNullable<RoomOfficePort['updateLocalOfficeMetadata']>>[0];
+  private latest?: RoomTransform;
+  private lastPet = '';
+  private heldItem: HeldItemType = null;
+  private pendingChair?: string;
+  private chairs: Record<string, string> = {};
+  private chairFingerprint = '';
+  private remoteFingerprint = '';
+  private count = 0;
+  private lastPong = 0;
+  private initial?: Pending<void>;
+  private handshake?: ReturnType<typeof setTimeout>;
+  private heartbeat?: ReturnType<typeof setInterval>;
+  private readonly deskRevisions = new Map<string, number>();
+  private communityRevision = -1;
+  private readonly signals = new Map<string, Pending<SfuResult>>();
+  private readonly worldActions = new Map<string, Pending<{ ok: boolean; error?: string }>>();
+  private diagnostics = new NetworkDiagnostics();
+  private readonly replication: EntityReplicationAdapter;
+  private readonly prediction: ClientPrediction;
+  private readonly sfu?: CloudflareSfuTransport;
+  private readonly hybrid: HybridTransport;
+  private renderedAt = 0;
+
+  constructor(
+    private readonly reliable: ReliableRoomTransport,
+    private readonly local?: LocalOfficeHooks,
+    supportsDemoNPCs = false,
+    profile: NetworkProfile = OfficeProfile,
+    private readonly sanitize: (text: string) => string = (text) => text.trim(),
+  ) {
+    this.mode = local ? 'local-mock' : 'multiplayer';
+    this.supportsDemoNPCs = supportsDemoNPCs;
+    if (local) this.localPlayerId = 'unbound-local-player';
+    this.replication = new EntityReplicationAdapter(profile.interpolationMs, () => this.diagnostics.missed());
+    this.prediction = new ClientPrediction(profile.correctionThreshold);
+    if (!local) this.sfu = new CloudflareSfuTransport(
+      (operation) => this.signal(operation), (id, packet) => this.receiveVisual(id, packet), () => this.hybrid.refreshVisual(),
+    );
+    this.hybrid = new HybridTransport({
+      checkpoint: (sequence, transform) => {
+        this.prediction.record(sequence, transform);
+        return this.send({ type: 'MOVEMENT', sequence, transform });
+      },
+    }, this.sfu, profile);
+  }
+
+  connect(payload: NetworkJoinPayload, events: NetworkEvents = {}): Promise<void> {
+    this.disconnect();
+    this.join = payload;
+    this.events = events;
+    this.avatar = {
+      avatarPresetId: payload.avatarPresetId, clothingColorId: payload.clothingColorId,
+      hasGlasses: payload.hasGlasses, hasHeadphones: payload.hasHeadphones, workingStatus: payload.workingStatus,
+    };
+    return new Promise((resolve, reject) => {
+      this.initial = { resolve, reject };
+      this.handshake = setTimeout(() => this.initial?.reject(new Error('Office room handshake timed out')), 10_000);
+      try {
+        this.reliable.open({
+          open: () => {
+            this.send({ type: 'JOIN_ROOM', profile: this.avatar }, true);
+            if (!this.local) {
+              this.beginHeartbeat();
+              if (!this.initial) this.handshake = setTimeout(() => {
+                if (!this.ready) this.reliable.reconnect?.();
+              }, 10_000);
+            }
+          },
+          close: (code) => this.handleClose(code),
+          receive: (data) => this.receive(data),
+        }, payload);
+      } catch (error) {
+        this.disconnect();
+        reject(error);
+      }
+    });
+  }
+
+  disconnect(): void {
+    this.reliable.close();
+    this.join = undefined;
+    this.handleClose(1000);
+    this.initial?.reject(new Error('Office room connection closed'));
+    this.initial = undefined;
+    clearTimeout(this.handshake);
+    this.replication.clear();
+    this.events.onRemotePlayersChange?.([]);
+    this.events.onChairOccupancyChange?.({});
+    this.events.onOnlineCountChange?.(0);
+    this.events.onWorldChange?.({ revision: -1, chunks: {}, entities: [], slots: {} });
+    this.events = {};
+    this.chairs = {};
+    this.count = 0;
+    this.localPlayerId = this.local ? 'unbound-local-player' : '';
+    this.latest = undefined;
+    this.heldItem = null;
+    this.channel = 'proximity';
+    this.officeMetadata = undefined;
+    this.deskRevisions.clear();
+    this.communityRevision = -1;
+    this.diagnostics = new NetworkDiagnostics();
+  }
+
+  updateLocalTransform(x: number, y: number, z: number, rotationY: number): void {
+    this.updateMotion({ x, y, z, rotationY });
+  }
+
+  updateMotion(transform: RoomTransform): void {
+    if (!this.join || ![transform.x, transform.y, transform.z, transform.rotationY].every(Number.isFinite)) return;
+    const { x, y, z, rotationY, vx = 0, vy = 0, vz = 0, headYaw = 0, headPitch = 0, lookYaw = rotationY, lookPitch = 0 } = transform;
+    this.latest = {
+      x: quantize(x), y: quantize(y), z: quantize(z), rotationY: yaw(rotationY),
+      vx: quantize(vx), vy: quantize(vy), vz: quantize(vz),
+      headYaw: yaw(headYaw), headPitch: yaw(headPitch), lookYaw: yaw(lookYaw), lookPitch: yaw(lookPitch),
+      animation: transform.animation ?? 'idle',
+    };
+    if (this.local && this.ready) this.send({ type: 'MOVEMENT', sequence: 1, transform: this.latest });
+  }
+
+  tickSimulation(dt: number): void {
+    const now = Date.now();
+    this.renderedAt = now;
+    this.local?.tick(dt);
+    if (!this.ready) return;
+    if (this.latest && !this.local) this.hybrid.tick(this.latest, this.epoch, this.sfuHz, now);
+    const correction = this.prediction.consume(dt);
+    if (correction) this.events.onPositionCorrection?.(correction);
+    this.sfu?.tick(now);
+    if (now - this.lastPong > ROOM_HEARTBEAT_MS * 3 && this.reliable.reconnect) {
+      this.lastPong = now;
+      this.reliable.reconnect();
+    }
+  }
+
+  getLocalPose(): NetworkPlayerSnapshot | undefined { return this.replication.player(this.localPlayerId); }
+
+  getRemotePose(id: string): NetworkPlayerSnapshot | undefined {
+    return id === this.localPlayerId ? undefined : this.replication.player(id, this.renderedAt || Date.now());
+  }
+
+  getRemotePlayers(): NetworkPlayerSnapshot[] {
+    return this.replication.players().filter((player) => this.visible(player)).map((player) => this.getRemotePose(player.id) ?? player);
+  }
+
+  getWorldEntities() { return this.replication.worldEntities(); }
+  getOnlineCount(): number { return this.count; }
+  getOccupiedChairs(): Record<string, string> { return { ...this.chairs }; }
+
+  getDiagnostics() {
+    return this.diagnostics.inspect(this.ready ? this.local ? 'in-process' : this.sfu?.ready ? 'sfu' : 'websocket' : 'offline',
+      this.sfu?.connectionState ?? 'disabled');
+  }
+
+  requestTravel(target: Extract<RoomCommand, { type: 'TRAVEL' }>['target']): boolean {
+    const accepted = this.send({ type: 'TRAVEL', target });
+    if (accepted && !this.local) {
+      this.prediction.reset();
+      this.hybrid.invalidateCheckpoint();
+    }
+    return accepted;
+  }
+
+  requestSitChair(chairId: string): boolean {
+    if (this.pendingChair || (Object.hasOwn(this.chairs, chairId) && this.chairs[chairId] !== this.localPlayerId)) return false;
+    const requestId = crypto.randomUUID();
+    this.pendingChair = requestId;
+    if (this.send({ type: 'REQUEST_SIT', chairId, requestId })) return true;
+    this.pendingChair = undefined;
+    return false;
+  }
+
+  releaseChair(chairId: string): void {
+    this.send({ type: 'RELEASE_CHAIR', chairId });
+    this.hybrid.invalidateCheckpoint();
+  }
+
+  sendChatMessage(text: string, channel = this.getActiveChannel()): ChatMessage | null {
+    const clean = this.local?.sanitize(text) ?? this.sanitize(text);
+    if (!clean || !this.send({ type: 'CHAT_MESSAGE', text: clean, channel })) return null;
+    return { id: crypto.randomUUID(), senderId: this.localPlayerId, senderName: this.join?.nickname ?? '', text: clean, timestamp: Date.now(), channel };
+  }
+
+  triggerEmote(emote: EmoteType): void { this.send({ type: 'TRIGGER_EMOTE', emote }); }
+  setHeldItem(heldItem: HeldItemType): void { this.updateLocalProfile({ heldItem }); }
+  setChatChannel(channel: ChatChannel): void { this.channel = channel; this.local?.setChannel(channel); }
+  getActiveChannel(): ChatChannel { return this.local?.channel() ?? this.channel; }
+
+  updateLocalProfile(profile: RoomProfile): void {
+    this.avatar = { ...this.avatar, ...profile };
+    this.send({ type: 'UPDATE_PROFILE', profile });
+  }
+
+  updateLocalOfficeMetadata(meta: Parameters<NonNullable<RoomOfficePort['updateLocalOfficeMetadata']>>[0]): void {
+    this.officeMetadata = { ...this.officeMetadata, ...meta };
+    if (this.local) this.local.metadata(meta);
+    else {
+      const pet = meta.equippedPet;
+      if (pet?.position) {
+        const [x, , z] = pet.position;
+        const transform = { x: quantize(x), y: 0, z: quantize(z), rotationY: yaw(pet.yaw ?? 0) };
+        const packet = { type: 'PET_STATE' as const, transform, behavior: pet.behavior };
+        const fingerprint = JSON.stringify(packet);
+        if (fingerprint !== this.lastPet && this.send(packet)) this.lastPet = fingerprint;
+      }
+    }
+  }
+
+  broadcastDeskLayout(layout: DeskLayout | null, deskId: string): void {
+    if (this.local) this.events.onDeskLayoutUpdated?.(layout, deskId);
+    else this.send({ type: 'DESK_LAYOUT_UPDATE', deskId });
+  }
+  sendGiftEvent(gift: GiftEventPayload): void { this.local?.gift(gift); }
+  broadcastCommunityGoal(goal: CommunityGoalState): void { if (this.local) this.events.onCommunityGoalUpdated?.(goal); }
+
+  async submitWorldAction(action: WorldAction, key = crypto.randomUUID()): Promise<{ ok: boolean; error?: string }> {
+    if (this.worldActions.has(key)) return { ok: false, error: 'WORLD_PENDING' };
+    try {
+      return await this.request(this.worldActions, key, { type: 'WORLD_ACTION', key, action });
+    } catch {
+      return { ok: false, error: 'WORLD_RETRY' };
+    }
+  }
+
+  async interactWithProp(action: OfficePropAction): Promise<{ ok: boolean; error?: string }> {
+    const key = crypto.randomUUID();
+    try {
+      return await this.request(this.worldActions, key, { type: 'OFFICE_PROP', key, action });
+    } catch {
+      return { ok: false, error: 'WORLD_RETRY' };
+    }
+  }
+
+  private signal(operation: SfuOperation): Promise<SfuResult> {
+    const id = crypto.randomUUID();
+    return this.request(this.signals, id, { type: 'SFU_REQUEST', requestId: id, operation });
+  }
+
+  private request<T>(pending: Map<string, Pending<T>>, key: string, command: RoomCommand): Promise<T> {
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => pending.get(key)?.reject(new Error('Room request timed out')), 15_000);
+      const done = () => { clearTimeout(timeout); pending.delete(key); };
+      pending.set(key, {
+        resolve: (result) => { done(); resolve(result); },
+        reject: (error) => { done(); reject(error); },
+      });
+      if (!this.send(command)) pending.get(key)?.reject(new Error('Room disconnected'));
+    });
+  }
+
+  private handleClose(code: number): void {
+    this.ready = false;
+    this.epoch = '';
+    this.sfuHz = 0;
+    this.pendingChair = undefined;
+    this.lastPet = '';
+    this.sfu?.close();
+    this.hybrid.reset();
+    this.prediction.reset();
+    clearInterval(this.heartbeat);
+    if (!this.initial) clearTimeout(this.handshake);
+    for (const pending of this.signals.values()) pending.reject(new Error('SFU disconnected'));
+    for (const pending of this.worldActions.values()) pending.reject(new Error('Room disconnected'));
+    if (code === 4001 || code === 4401) {
+      this.initial?.reject(new Error('Room session ended'));
+      this.events.onNetworkError?.('ROOM_SESSION_ENDED', 'Phiên kết nối văn phòng đã kết thúc.');
+    }
+  }
+
+  private beginHeartbeat(): void {
+    clearInterval(this.heartbeat);
+    this.lastPong = Date.now();
+    this.heartbeat = setInterval(() => this.send({ type: 'PING', at: Date.now() }), ROOM_HEARTBEAT_MS);
+  }
+
+  private receive(data: string | Uint8Array): void {
+    if (!this.join) return;
+    this.diagnostics.message(typeof data === 'string' ? new TextEncoder().encode(data).byteLength : data.byteLength);
+    if (typeof data === 'string') {
+      try {
+        const parsed = serverMessage.safeParse(JSON.parse(data));
+        if (parsed.success) this.handle(parsed.data);
+      } catch {
+        this.events.onNetworkError?.('INVALID_MESSAGE', 'The room sent an invalid message.');
+      }
+      return;
+    }
+    if (!this.epoch) return;
+    try {
+      const { full, world } = this.replication.apply(data);
+      this.diagnostics.snapshot();
+      if (world) this.events.onWorldChange?.(world);
+      this.projectPlayers(full);
+      if (full && !this.ready) this.finishJoin();
+    } catch {
+      const wasReady = this.ready;
+      this.ready = false;
+      this.replication.clear();
+      if (wasReady) this.reliable.reconnect?.();
+    }
+  }
+
+  private receiveVisual(id: string, packet: VisualPacket): void {
+    const gaps = this.ready ? this.replication.acceptVisual(id, packet, Date.now()) : undefined;
+    if (gaps !== undefined) {
+      this.diagnostics.visual(gaps);
+      this.diagnostics.message(JSON.stringify(packet).length);
+    }
+  }
+
+  private handle(event: RoomServerMessage): void {
+    switch (event.type) {
+      case 'ROOM_SNAPSHOT':
+        this.localPlayerId = event.playerId;
+        this.epoch = event.epoch;
+        this.radius = event.visibilityRadius;
+        this.sfuHz = event.sfuHz;
+        this.replication.clear();
+        this.hybrid.reset();
+        this.prediction.reset();
+        this.ready = false;
+        break;
+      case 'TRAVEL_RESULT':
+        this.latest = undefined;
+        this.prediction.reset();
+        this.hybrid.invalidateCheckpoint();
+        this.events.onPositionReset?.(event.transform);
+        break;
+      case 'MOVEMENT_ACK':
+        this.diagnostics.positionError = this.prediction.acknowledge(event.sequence, event.transform, event.corrected);
+        if (event.corrected) this.hybrid.invalidateCheckpoint();
+        break;
+      case 'CHAIR_RESULT':
+        if (this.pendingChair !== event.requestId) break;
+        this.pendingChair = undefined;
+        if (event.accepted) this.events.onLocalChairChange?.(event.chairId);
+        else this.events.onNetworkError?.('CHAIR_UNAVAILABLE', 'Không thể ngồi vào ghế này.');
+        break;
+      case 'CHAT_MESSAGE': this.events.onChatMessage?.(event.message); break;
+      case 'DESK_LAYOUT_UPDATED':
+        if (event.revision >= (this.deskRevisions.get(event.deskId) ?? -1)) {
+          this.deskRevisions.set(event.deskId, event.revision);
+          this.events.onDeskLayoutUpdated?.(event.layout, event.deskId);
+        }
+        break;
+      case 'GIFT_RECEIVED': this.events.onGiftReceived?.(event.gift); break;
+      case 'COMMUNITY_GOAL_UPDATED':
+        if (event.revision > this.communityRevision) {
+          this.communityRevision = event.revision;
+          this.events.onCommunityGoalUpdated?.(event.goal);
+        }
+        break;
+      case 'OFFICE_PROP_RESULT':
+        this.worldActions.get(event.key)?.resolve(event);
+        break;
+      case 'WORLD_RESULT':
+        if (event.ok && event.inventoryChanged) this.events.onInventoryChange?.();
+        this.worldActions.get(event.key)?.resolve(event);
+        break;
+      case 'SFU_PEERS':
+        this.sfuHz = event.hz;
+        this.sfu?.update(event, this.localPlayerId);
+        break;
+      case 'SFU_RESULT': {
+        const pending = this.signals.get(event.requestId);
+        if (event.ok) pending?.resolve(event);
+        else pending?.reject(new Error('SFU unavailable'));
+        break;
+      }
+      case 'PONG':
+        this.lastPong = Date.now();
+        this.diagnostics.ping(event.at);
+        break;
+      case 'ERROR': this.events.onNetworkError?.(event.code, event.message); break;
+    }
+  }
+
+  private finishJoin(): void {
+    const player = this.replication.player(this.localPlayerId);
+    if (!player) throw new Error('Room identity missing from snapshot');
+    this.ready = true;
+    clearTimeout(this.handshake);
+    const initial = this.initial;
+    this.initial = undefined;
+    this.latest = undefined;
+    if (!initial) {
+      this.events.onLocalChairChange?.(player.sittingChairId);
+      this.events.onPositionReset?.(player);
+      this.events.onRoomReconnected?.();
+    }
+    this.sfu?.start(this.sfuHz);
+    if (!this.local) this.send({ type: 'PING', at: Date.now() });
+    if (this.officeMetadata) this.updateLocalOfficeMetadata(this.officeMetadata);
+    initial?.resolve();
+  }
+
+  private projectPlayers(force: boolean): void {
+    const players = this.replication.players();
+    const held = players.find((player) => player.id === this.localPlayerId)?.heldItem ?? null;
+    if (held !== this.heldItem) {
+      this.heldItem = held;
+      this.events.onLocalHeldItemChange?.(held);
+    }
+    const count = players.filter((player) => !player.isNpc).length;
+    if (count !== this.count) {
+      this.count = count;
+      this.events.onOnlineCountChange?.(count);
+    }
+    const chairs = Object.fromEntries(players.flatMap(({ id, sittingChairId }) => sittingChairId ? [[sittingChairId, id]] : []));
+    const chairFingerprint = JSON.stringify(chairs);
+    if (force || chairFingerprint !== this.chairFingerprint) {
+      this.chairFingerprint = chairFingerprint;
+      this.chairs = chairs;
+      this.events.onChairOccupancyChange?.(this.getOccupiedChairs());
+    }
+    const remotes = players.filter((player) => this.visible(player));
+    const fingerprint = JSON.stringify(remotes.map((player) => [
+      player.id, player.nickname, player.avatarPresetId, player.clothingColorId, player.sittingChairId,
+      player.heldItem, player.workingStatus, player.hasGlasses, player.hasHeadphones, player.zoneId,
+      player.claimedDeskId, player.equippedPet, player.activeBadgeId, player.actionLabelVi, player.speechBubble,
+    ]));
+    if (force || fingerprint !== this.remoteFingerprint) {
+      this.remoteFingerprint = fingerprint;
+      this.events.onRemotePlayersChange?.(remotes);
+    }
+  }
+
+  private visible(player: NetworkPlayerSnapshot): boolean {
+    if (player.id === this.localPlayerId) return false;
+    const self = this.replication.player(this.localPlayerId);
+    return Boolean(this.local || !self || Math.hypot(player.x - self.x, player.z - self.z) <= this.radius);
+  }
+
+  private send(command: RoomCommand, beforeSnapshot = false): boolean {
+    if (!this.ready && !beforeSnapshot) return false;
+    const sent = this.reliable.send(command);
+    if (sent) this.diagnostics.message(JSON.stringify(command).length);
+    return sent;
+  }
+}

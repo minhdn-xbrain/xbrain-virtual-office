@@ -1,0 +1,52 @@
+import type { NetworkPlayerSnapshot } from '../../src/kernel/types/world';
+import type { RoomTransform } from '../../shared/multiplayer/types/world';
+import { findZoneAtPosition, PLAYER_MOVE_SPEED, PLAYER_RADIUS, resolveMovementWithCollision } from '../../src/world/engine/movement';
+import { officeMapWithDoor } from '../../src/world/engine/officeDoors';
+import { OFFICE_MAP_DATA } from '../../src/world/map/officeMapData';
+
+export function zoneAt(x: number, z: number) {
+  return findZoneAtPosition(x, z, OFFICE_MAP_DATA.zones)?.id ?? null;
+}
+
+export function acceptMovement(player: NetworkPlayerSnapshot, requested: RoomTransform, elapsedMs: number, doorClosed = false) {
+  const { x, y, z } = requested;
+  if (Math.abs(x) > OFFICE_MAP_DATA.halfWidth || Math.abs(z) > OFFICE_MAP_DATA.halfDepth || (!player.sittingChairId && Math.abs(y) > 0.15)) {
+    return { player, corrected: true, invalid: true };
+  }
+  if (player.sittingChairId) return {
+    player: {
+      ...player, headYaw: requested.headYaw, headPitch: requested.headPitch,
+      lookYaw: requested.lookYaw, lookPitch: requested.lookPitch, animation: requested.animation === 'work' ? 'work' as const : 'sit' as const,
+    },
+    corrected: false, invalid: false,
+  };
+
+  const elapsed = Math.max(0.12, Math.min(0.35, elapsedMs / 1000));
+  const dx = x - player.x;
+  const dz = z - player.z;
+  const distance = Math.hypot(dx, dz);
+  const maxDistance = PLAYER_MOVE_SPEED * elapsed + 0.18;
+  const scale = distance > maxDistance ? maxDistance / distance : 1;
+  const position = distance > 0.001
+    ? resolveMovementWithCollision(player.x, player.z, dx * scale, dz * scale, PLAYER_RADIUS, officeMapWithDoor(doorClosed))
+    : { x: player.x, z: player.z };
+  const vx = (position.x - player.x) / elapsed;
+  const vz = (position.z - player.z) / elapsed;
+  const speed = Math.hypot(vx, vz);
+  const isMoving = speed > 0.05;
+  const animation = isMoving
+    ? requested.animation === 'run' && speed >= PLAYER_MOVE_SPEED * 0.85 ? 'run' : 'walk'
+    : requested.animation === 'pickup' ? 'pickup' : 'idle';
+
+  const next: NetworkPlayerSnapshot = {
+    ...player, ...requested, ...position, y: 0, vx, vy: 0, vz, isMoving,
+    animation,
+    zoneId: zoneAt(position.x, position.z),
+  };
+  return { player: next, corrected: scale < 1 || Math.hypot(position.x - x, position.z - z) > 0.06, invalid: false };
+}
+
+export function movementAck(player: NetworkPlayerSnapshot): RoomTransform {
+  const { x, y, z, rotationY, vx, vy, vz, headYaw, headPitch, lookYaw, lookPitch, animation } = player;
+  return { x, y, z, rotationY, vx, vy, vz, headYaw, headPitch, lookYaw, lookPitch, animation };
+}

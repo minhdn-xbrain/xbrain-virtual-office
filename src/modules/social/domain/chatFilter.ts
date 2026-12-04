@@ -17,7 +17,7 @@ export function getChannelLabelVi(channel: ChatChannel): string {
  * Pure chat visibility & proximity filter.
  *
  * Architecture Note (Demo vs Production):
- * - In local demo mode (`MockNetworkAdapter`), proximity (~7m) and private room (`meeting:A03`)
+ * - In local demo mode, proximity (~7m) and private room (`meeting:A03`)
  *   filtering are enforced client-side using this pure function.
  * - In future Firebase / WebSocket multiplayer adapters, the authoritative server/security rules
  *   must enforce room channel membership and spatial proximity delivery server-side.

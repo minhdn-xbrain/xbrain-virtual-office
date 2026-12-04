@@ -1,4 +1,4 @@
-import { PRIMARY_OFFICE_ROOM_ID } from '../../src/infrastructure/persistence/CloudflareAdapterContract';
+import { PRIMARY_OFFICE_ROOM_ID } from '../../shared/multiplayer/protocol/version';
 import type { Env } from '../env';
 
 export function resolveOffice(env: Env) {

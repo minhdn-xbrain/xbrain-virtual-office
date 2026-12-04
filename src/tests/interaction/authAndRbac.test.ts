@@ -27,7 +27,7 @@ import { OFFICE_MAP_DATA } from '../../world/map/officeMapData';
 
 import { evaluateInteractionTarget } from '../../world/engine/interaction/interactionResolver';
 import type { InteractionTarget, InteractionWorldSnapshot } from '../../world/engine/interaction/interactionTypes';
-import { createMockOfficeNetwork } from '../../app/localNetwork';
+import { createLocalOfficeNetwork } from '../../app/localNetwork';
 import { createLocalOfficePersistence } from '../../app/localPersistence';
 import { bootstrapOffice } from '../../app/bootstrap';
 import { hydrateOfficeSession, projectOfficeSnapshot, readOfficeSnapshot } from '../../app/officeSession';
@@ -310,8 +310,8 @@ test('LocalAuthAdapter falls back to a signed-out session for invalid stored rec
   assert.equal(await auth.getCurrentSession(), null);
 });
 
-test('MockNetworkAdapter binds the local player id dynamically on connect and reconnect', async () => {
-  const adapter = createMockOfficeNetwork({ supportsDemoNPCs: false });
+test('Local multiplayer binds the local player id dynamically on connect and reconnect', async () => {
+  const adapter = createLocalOfficeNetwork({ supportsDemoNPCs: false });
   const basePayload = {
     nickname: 'Nhân viên thử',
     avatarPresetId: 'minh',

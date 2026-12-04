@@ -1,3 +1,4 @@
+import type { RoomTransform } from '../../../shared/multiplayer/types/world';
 import type { WorkingStatus } from './identity';
 import type { EmoteType, ActiveSpeechBubble } from './social';
 
@@ -6,17 +7,14 @@ import type { EquippedPetNetworkSnapshot } from './inventory';
 
 export type HeldItemType = 'laptop' | 'coffee' | null;
 
-export interface NetworkPlayerSnapshot {
+export interface NetworkPlayerSnapshot extends RoomTransform {
   id: string;
   nickname: string;
   avatarPresetId: string;
   clothingColorId: string;
-  x: number;
-  y: number;
-  z: number;
-  rotationY: number;
   sittingChairId: string | null;
   emote: EmoteType | null;
+  emoteUntil?: number;
   heldItem?: HeldItemType;
   workingStatus?: WorkingStatus;
   hasGlasses?: boolean;

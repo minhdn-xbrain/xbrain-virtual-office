@@ -2,7 +2,8 @@ import { useOfficeOverlayStore } from '../../ui/overlay/useOfficeOverlayStore';
 import { useWorldProjection } from '../store/useWorldProjection';
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { OFFICE_MAP_DATA } from '../map/officeMapData';
+import { officeMapWithDoor } from '../engine/officeDoors';
+import { OFFICE_MAP_DATA, OFFICE_MEETING_DOOR } from '../map/officeMapData';
 import { audioManager } from '../engine/audioManager';
 import { inputManager } from '../engine/input/InputManager';
 import {
@@ -29,6 +30,20 @@ import {
   playerRuntime,
 } from '../engine/playerRuntime';
 import { useWorldStore } from '../store/useWorldStore';
+import { networkAdapter } from '../store/worldBindings';
+
+function syncMotion(): void {
+  const { x, y, z, rotationY, vx, vz, sitting, isTyping, isMoving, pickupAnimStartedAt } = playerRuntime;
+  const lookYaw = cameraRuntime.activeMode === 'firstPerson'
+    ? Math.atan2(cameraRuntime.forwardX, cameraRuntime.forwardZ) : rotationY;
+  const lookPitch = cameraRuntime.activeMode === 'firstPerson' ? cameraRuntime.pitch : 0;
+  networkAdapter.updateMotion?.({
+    x, y, z, rotationY, vx, vz, lookYaw, lookPitch,
+    headYaw: Math.atan2(Math.sin(lookYaw - rotationY), Math.cos(lookYaw - rotationY)), headPitch: lookPitch,
+    animation: sitting ? isTyping ? 'work' : 'sit'
+      : Date.now() - pickupAnimStartedAt < 420 ? 'pickup' : isMoving ? 'walk' : 'idle',
+  });
+}
 import type { ContextualInteractionTarget, InteractionActionType } from '../types/worldTypes';
 
 function toContextualInteractionTarget(
@@ -80,7 +95,7 @@ export function PlayerController() {
     cameraRuntime.rotateLeft = camRot.rotateLeft;
     cameraRuntime.rotateRight = camRot.rotateRight;
 
-    // Tick demo NPC simulation in adapter
+    // Advance transport, prediction, and local demo simulation on the existing frame loop.
     store.tickNetworkSimulation(dt);
 
     // Reuse cached occupiedChairIds Set unless occupiedChairs reference changed
@@ -117,6 +132,7 @@ export function PlayerController() {
         store.setActivityStatus('idle');
       }
 
+      syncMotion();
       const resolved = resolveLiveContextualInteraction(occupiedSet);
       store.setActiveInteraction(toContextualInteractionTarget(resolved));
 
@@ -200,7 +216,9 @@ export function PlayerController() {
         dispX,
         dispZ,
         PLAYER_RADIUS,
-        OFFICE_MAP_DATA,
+        officeMapWithDoor(useWorldProjection.getState().replicatedWorld.entities.some(
+          (entity) => entity.id === OFFICE_MEETING_DOOR.id && entity.active === false,
+        )),
       );
 
       const movedX = resolvedMove.x - prevX;
@@ -255,16 +273,10 @@ export function PlayerController() {
       store.setCurrentZone(zone);
     }
 
-    // Sync transform to NetworkPort at ~10Hz and only write changed dataset keys
+    syncMotion();
     netSyncAccumRef.current += dt;
     if (netSyncAccumRef.current >= 0.1) {
       netSyncAccumRef.current = 0;
-      store.syncTransformToNetwork(
-        playerRuntime.x,
-        playerRuntime.y,
-        playerRuntime.z,
-        playerRuntime.rotationY,
-      );
       const nextPos = `${playerRuntime.x.toFixed(2)},${playerRuntime.z.toFixed(2)}`;
       const nextSitting = store.sittingChairId ? 'true' : 'false';
       const nextHeld = store.heldItem ?? 'none';

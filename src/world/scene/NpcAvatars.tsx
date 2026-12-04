@@ -1,4 +1,7 @@
+import { getEmotePose } from '../engine/avatarEmotePose';
+import { EMOTE_DURATION_MS } from '../../kernel/types/social';
 import { useOfficeOverlayStore } from '../../ui/overlay/useOfficeOverlayStore';
+import { networkAdapter } from '../store/worldBindings';
 import { useWorldProjection } from '../store/useWorldProjection';
 import { useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
@@ -55,7 +58,7 @@ function RemoteCharacterInstance({ player, isSelected }: RemoteCharacterProps) {
   useFrame(({ clock }, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05);
     const t = clock.getElapsedTime();
-    const snap = snapshotRef.current;
+    const snap = networkAdapter.getRemotePose?.(player.id) ?? snapshotRef.current;
 
     const root = rootRef.current;
     const bodyRig = bodyRigRef.current;
@@ -71,6 +74,9 @@ function RemoteCharacterInstance({ player, isSelected }: RemoteCharacterProps) {
       _npcQuat.setFromAxisAngle(_yAxis, snap.rotationY);
       root.quaternion.copy(_npcQuat);
       initializedRef.current = true;
+    } else if (networkAdapter.mode === 'multiplayer') {
+      root.position.set(snap.x, snap.y, snap.z);
+      root.rotation.y = snap.rotationY;
     } else {
       const posDamp = 1 - Math.exp(-14 * dt);
       root.position.x += (snap.x - root.position.x) * posDamp;
@@ -100,7 +106,7 @@ function RemoteCharacterInstance({ player, isSelected }: RemoteCharacterProps) {
       rigZ = 0.08;
       lLegX = -Math.PI * 0.46;
       rLegX = -Math.PI * 0.46;
-      if (sittingChair.workstationDeskId) {
+      if (snap.animation === 'work' || (snap.isNpc && sittingChair.workstationDeskId)) {
         lArmX = -1.02 + Math.sin(t * 13.0) * 0.12;
         rArmX = -1.02 + Math.sin(t * 13.0 + Math.PI * 0.85) * 0.12;
         lArmZ = -0.14;
@@ -112,7 +118,7 @@ function RemoteCharacterInstance({ player, isSelected }: RemoteCharacterProps) {
         headRotX = Math.sin(t * 1.5) * 0.04;
       }
     } else if (snap.isMoving) {
-      const phase = snap.walkPhase ?? t * 9;
+      const phase = snap.walkPhase ?? t * (snap.animation === 'run' ? 13 : 9);
       const swing = Math.sin(phase);
       rigY = Math.abs(Math.cos(phase)) * 0.05;
       lLegX = swing * 0.64;
@@ -134,10 +140,24 @@ function RemoteCharacterInstance({ player, isSelected }: RemoteCharacterProps) {
       rArmZ = -0.14;
     }
 
+    if (snap.animation === 'pickup') rArmX -= 0.3;
+    if (snap.emote) {
+      const phase = snap.emoteUntil ? Math.max(0, Date.now() - snap.emoteUntil + EMOTE_DURATION_MS) / 1000 : t;
+      const pose = getEmotePose(snap.emote, phase, isSitting);
+      rigY += pose.lift ?? 0;
+      lArmX = pose.lArmX ?? lArmX;
+      rArmX = pose.rArmX ?? rArmX;
+      lArmZ = pose.lArmZ ?? lArmZ;
+      rArmZ = pose.rArmZ ?? rArmZ;
+      headRotX = pose.headRotX ?? headRotX;
+      headRotZ = pose.headRotZ ?? headRotZ;
+    }
+
     bodyRig.position.y += (rigY - bodyRig.position.y) * damp;
     bodyRig.position.z += (rigZ - bodyRig.position.z) * damp;
     head.rotation.z += (headRotZ - head.rotation.z) * damp;
-    head.rotation.x += (headRotX - head.rotation.x) * damp;
+    head.rotation.x += (headRotX + (snap.headPitch ?? 0) - head.rotation.x) * damp;
+    head.rotation.y += ((snap.headYaw ?? 0) - head.rotation.y) * damp;
     lArm.rotation.x += (lArmX - lArm.rotation.x) * damp;
     lArm.rotation.z += (lArmZ - lArm.rotation.z) * damp;
     rArm.rotation.x += (rArmX - rArm.rotation.x) * damp;
@@ -217,11 +237,6 @@ function RemoteCharacterInstance({ player, isSelected }: RemoteCharacterProps) {
   );
 }
 
-/**
- * Renders all remote players / demo NPCs supplied by the active NetworkPort.
- * Contains zero NPC-spawning logic of its own; when `supportsDemoNPCs` is false and
- * no remote peers are connected, renders nothing.
- */
 export function NpcAvatars() {
   const remotePlayers = useWorldProjection((s) => s.remotePlayers);
   const selectedCharacterId = useOfficeOverlayStore((s) => s.selectedCharacterId);

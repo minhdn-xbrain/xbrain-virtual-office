@@ -23,6 +23,7 @@ import { X } from 'lucide-react';
 
 import type { CatalogCategory, CatalogItem } from '../../kernel/types/inventory';
 import { FOCUS_RING } from '../hud/hudTheme';
+import { networkAdapter } from '../../world/store/worldBindings';
 
 
 export const ShopInventoryModal: React.FC = () => {
@@ -86,6 +87,16 @@ export const ShopInventoryModal: React.FC = () => {
     setBusyItemId(item.id);
     try {
       await purchaseItem(item.id);
+    } finally {
+      setBusyItemId(null);
+    }
+  };
+
+  const handleDrop = async (item: CatalogItem) => {
+    setBusyItemId(item.id);
+    try {
+      const result = await networkAdapter.submitWorldAction?.({ type: 'drop', itemId: item.id });
+      if (!result?.ok) pushToast(`Không thể thả ${item.nameVi}.`, 'warning');
     } finally {
       setBusyItemId(null);
     }
@@ -215,6 +226,8 @@ export const ShopInventoryModal: React.FC = () => {
           {activeShopTab === 'inventory' && (
             <InventoryTab
               ownedItems={ownedItems}
+              dropItem={networkAdapter.mode === 'multiplayer' ? handleDrop : undefined}
+              droppingItemId={busyItemId}
               equippedPet={equippedPet}
               clothingColorId={clothingColorId}
               hasGlasses={hasGlasses}
