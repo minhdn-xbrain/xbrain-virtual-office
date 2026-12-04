@@ -25,11 +25,11 @@ export function acceptMovement(player: NetworkPlayerSnapshot, requested: RoomTra
     return { player, corrected: false, invalid: false };
   }
 
-  const elapsed = Math.max(0.12, Math.min(0.35, elapsedMs / 1000));
+  const elapsed = Math.max(0.001, Math.min(0.35, elapsedMs / 1000));
   const dx = x - player.x;
   const dz = z - player.z;
   const distance = Math.hypot(dx, dz);
-  const maxDistance = PLAYER_MOVE_SPEED * elapsed + 0.18;
+  const maxDistance = PLAYER_MOVE_SPEED * elapsed + Math.min(0.18, 0.9 * elapsed);
   const scale = distance > maxDistance ? maxDistance / distance : 1;
   const position = distance > 0.001
     ? resolveMovementWithCollision(player.x, player.z, dx * scale, dz * scale, PLAYER_RADIUS, officeMapWithDoor(doorClosed))

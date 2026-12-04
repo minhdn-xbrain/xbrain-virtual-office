@@ -26,6 +26,7 @@ export interface RoomConnection {
   heldSlotOrigin?: string;
   lastPropAction?: { key: string; ok: boolean; error?: string };
   messagesInWindow: number;
+  movementMessagesInWindow?: number;
   windowStartedAt: number;
   sfu?: SfuSession;
 }

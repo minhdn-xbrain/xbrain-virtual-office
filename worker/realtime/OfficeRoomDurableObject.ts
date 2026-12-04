@@ -24,7 +24,7 @@ import { OfficeProps } from './OfficeProps';
 import { WorldAuthority } from './WorldAuthority';
 import { QuotaController } from './QuotaController';
 import {
-  CHAT_INTERVAL_MS, JOIN_TIMEOUT_MS, MAX_CONNECTIONS, MAX_ROOM_MESSAGE_RATE,
+  CHAT_INTERVAL_MS, JOIN_TIMEOUT_MS, MAX_CONNECTIONS, MAX_ROOM_MESSAGE_RATE, MAX_ROOM_MOVEMENTS_PER_WINDOW,
   MESSAGE_RATE_WINDOW_MS, MIN_TRANSFORM_INTERVAL_MS, MOVEMENT_IDLE_MS, NPC_TICK_INTERVAL_MS, ROOM_IDLE_MS, ROOM_SWEEP_MS, WORLD_PATCH_INTERVAL_MS,
 } from './roomConstants';
 import type { RoomConnection } from './roomTypes';
@@ -53,6 +53,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
   private worldQueue: Promise<unknown> = Promise.resolve();
   private npcTimer?: ReturnType<typeof setTimeout>;
   private patchTimer?: ReturnType<typeof setTimeout>;
+  private lastPatchAt = -Infinity;
   private movementIdleTimer?: ReturnType<typeof setTimeout>;
 
   async onStart(): Promise<void> {
@@ -173,11 +174,17 @@ export class OfficeRoomDurableObject extends Server<Env> {
     if (!state) return;
     const now = Date.now();
     if (state.identity.expiresAt <= now) return this.disconnect(socket, 4401, 'Session expired', false);
-    const reset = now - state.windowStartedAt >= MESSAGE_RATE_WINDOW_MS;
-    const messagesInWindow = reset ? 1 : state.messagesInWindow + 1;
-    if (messagesInWindow > MAX_ROOM_MESSAGE_RATE) return this.disconnect(socket, 4408, 'Message rate exceeded');
-    socket.setState({ ...state, lastSeenAt: now, messagesInWindow, windowStartedAt: reset ? now : state.windowStartedAt });
     const message = parseClientMessage(raw);
+    const isMovement = message?.type === 'MOVEMENT';
+    const reset = now - state.windowStartedAt >= MESSAGE_RATE_WINDOW_MS;
+    const messagesInWindow = (reset ? 0 : state.messagesInWindow) + Number(!isMovement);
+    const movementMessagesInWindow = (reset ? 0 : state.movementMessagesInWindow ?? 0) + Number(isMovement);
+    if (messagesInWindow > MAX_ROOM_MESSAGE_RATE || movementMessagesInWindow > MAX_ROOM_MOVEMENTS_PER_WINDOW) {
+      return this.disconnect(socket, 4408, 'Message rate exceeded');
+    }
+    socket.setState({
+      ...state, lastSeenAt: now, messagesInWindow, movementMessagesInWindow, windowStartedAt: reset ? now : state.windowStartedAt,
+    });
     if (!message) return this.fail(socket, 'INVALID_MESSAGE', 'The room message or protocol version is invalid.');
     try {
       if (message.type === 'JOIN_ROOM') return await this.join(socket, message.profile);
@@ -594,14 +601,18 @@ export class OfficeRoomDurableObject extends Server<Env> {
   }
 
   private schedulePatch(): void {
-    this.patchTimer ??= setTimeout(() => this.flush(), WORLD_PATCH_INTERVAL_MS);
+    if (this.patchTimer !== undefined) return;
+    const delay = this.lastPatchAt + WORLD_PATCH_INTERVAL_MS - Date.now();
+    if (delay <= 0) this.flush();
+    else this.patchTimer = setTimeout(() => this.flush(), delay);
   }
 
   private flush(except?: Socket): void {
     clearTimeout(this.patchTimer);
     this.patchTimer = undefined;
     if (!this.writer.changed()) return;
-    this.writer.state.time = Date.now();
+    this.lastPatchAt = Date.now();
+    this.writer.state.time = this.lastPatchAt;
     const frame = this.writer.patch();
     this.writer.discard();
     for (const socket of this.members(except)) this.write(socket, frame);
