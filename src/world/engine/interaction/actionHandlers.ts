@@ -1,3 +1,4 @@
+import type { InteractionActionResult } from './interactionTypes';
 import { interactionPolicy } from './interactionPolicy';
 import type { MiniGameId } from '../../../kernel/types/activity';
 import type { OwnershipContext } from '../../../kernel/types/identity';
@@ -8,18 +9,25 @@ import type { InteractionRegistry } from './InteractionRegistry';
  * Keeps action handler logic decoupled from Zustand/React/browser globals so
  * handlers are cleanly testable and future multiplayer-server compatible.
  */
+type ActionOutcome = boolean | void | Promise<boolean | void>;
+
+function outcome(result: ActionOutcome, reasonVi: string): InteractionActionResult | Promise<InteractionActionResult> {
+  const resolve = (ok: boolean | void): InteractionActionResult => ok === false ? { ok: false, reasonVi } : { ok: true };
+  return result instanceof Promise ? result.then(resolve) : resolve(result);
+}
+
 export interface InteractionDomainServices {
   standFromChair: () => boolean;
-  sitOnChair: (chairId: string) => boolean;
-  placeHeldItemInSlot: (slotId: string) => boolean;
-  pickUpFromSlot: (slotId: string) => boolean;
-  useCoffeeMachine: () => boolean;
-  toggleDeskLamp: (lampId: string) => void;
+  sitOnChair: (chairId: string, interactionId: string) => ActionOutcome;
+  placeHeldItemInSlot: (slotId: string, interactionId: string) => ActionOutcome;
+  pickUpFromSlot: (slotId: string, interactionId: string) => ActionOutcome;
+  useCoffeeMachine: (interactionId: string) => ActionOutcome;
+  toggleDeskLamp: (lampId: string, interactionId: string) => ActionOutcome;
   openAnnouncements: () => void;
   openMeetingProjector: () => void;
   openGomoku: () => void;
   openArcadeGame: (gameId: MiniGameId) => void;
-  collectHiddenObject: (hiddenObjectId: string) => void;
+  collectHiddenObject: (hiddenObjectId: string, interactionId: string) => InteractionActionResult | void | Promise<InteractionActionResult>;
   openDeskEditor: (deskId?: string) => void;
   inspectDesk: (deskId: string) => void;
   selectCharacter: (npcId: string) => void;
@@ -38,7 +46,7 @@ export function registerDefaultActionHandlers(
     actionId: Parameters<InteractionRegistry['registerActionHandler']>[0],
     handler: Parameters<InteractionRegistry['registerActionHandler']>[1],
   ) => {
-    registry.registerActionHandler(actionId, (resolution, snapshot) => {
+    registry.registerActionHandler(actionId, (resolution, snapshot, interactionId) => {
       const ownership: OwnershipContext | undefined = resolution.targetType === 'desk'
         ? {
             resourceType: 'desk',
@@ -54,7 +62,7 @@ export function registerDefaultActionHandlers(
             : 'Bạn chưa được cấp quyền thực hiện hành động này.',
         };
       }
-      return handler(resolution, snapshot);
+      return handler(resolution, snapshot, interactionId);
     });
   };
   register('StandFromChair', () => {
@@ -62,41 +70,21 @@ export function registerDefaultActionHandlers(
     return ok ? { ok: true } : { ok: false, reasonVi: 'Không thể đứng dậy lúc này' };
   });
 
-  register('SitOnChair', (res) => {
-    const chairId = res.metadata?.chairId ?? res.targetId;
-    const ok = services.sitOnChair(chairId);
-    return ok ? { ok: true } : { ok: false, reasonVi: 'Ghế đã có người' };
-  });
+  register('SitOnChair', (res, _snapshot, id) =>
+    outcome(services.sitOnChair(res.metadata?.chairId ?? res.targetId, id), 'Không thể ngồi vào ghế này'));
 
-  register('PlaceLaptop', (res) => {
-    const ok = services.placeHeldItemInSlot(res.metadata?.slotId ?? res.targetId);
-    return ok ? { ok: true } : { ok: false, reasonVi: 'Không có ô trống tương thích' };
-  });
-
-  register('PlaceCoffee', (res) => {
-    const ok = services.placeHeldItemInSlot(res.metadata?.slotId ?? res.targetId);
-    return ok ? { ok: true } : { ok: false, reasonVi: 'Không có ô trống tương thích' };
-  });
-
-  register('PickUpLaptop', (res) => {
-    const ok = services.pickUpFromSlot(res.metadata?.slotId ?? res.targetId);
-    return ok ? { ok: true } : { ok: false, reasonVi: 'Bạn đang cầm vật phẩm khác' };
-  });
-
-  register('PickUpCoffee', (res) => {
-    const ok = services.pickUpFromSlot(res.metadata?.slotId ?? res.targetId);
-    return ok ? { ok: true } : { ok: false, reasonVi: 'Bạn đang cầm vật phẩm khác' };
-  });
-
-  register('UseCoffeeMachine', () => {
-    const ok = services.useCoffeeMachine();
-    return ok ? { ok: true } : { ok: false, reasonVi: 'Bạn đang cầm vật phẩm khác' };
-  });
-
-  register('ToggleDeskLamp', (res) => {
-    services.toggleDeskLamp(res.metadata?.lampId ?? res.targetId);
-    return { ok: true };
-  });
+  for (const action of ['PlaceLaptop', 'PlaceCoffee'] as const) {
+    register(action, (res, _snapshot, id) =>
+      outcome(services.placeHeldItemInSlot(res.metadata?.slotId ?? res.targetId, id), 'Không có ô trống tương thích'));
+  }
+  for (const action of ['PickUpLaptop', 'PickUpCoffee'] as const) {
+    register(action, (res, _snapshot, id) =>
+      outcome(services.pickUpFromSlot(res.metadata?.slotId ?? res.targetId, id), 'Không thể lấy vật dụng này'));
+  }
+  register('UseCoffeeMachine', (_res, _snapshot, id) =>
+    outcome(services.useCoffeeMachine(id), 'Không thể pha cà phê lúc này'));
+  register('ToggleDeskLamp', (res, _snapshot, id) =>
+    outcome(services.toggleDeskLamp(res.metadata?.lampId ?? res.targetId, id), 'Không thể đổi trạng thái đèn bàn'));
 
   register('OpenAnnouncementBoard', () => {
     services.openAnnouncements();
@@ -119,10 +107,7 @@ export function registerDefaultActionHandlers(
     return { ok: true };
   });
 
-  register('CollectHiddenObject', (res) => {
-    services.collectHiddenObject(res.targetId);
-    return { ok: true };
-  });
+  register('CollectHiddenObject', (res, _snapshot, id) => services.collectHiddenObject(res.targetId, id));
 
   register('OpenDeskEditor', (res) => {
     services.openDeskEditor(res.metadata?.deskId ?? res.targetId);

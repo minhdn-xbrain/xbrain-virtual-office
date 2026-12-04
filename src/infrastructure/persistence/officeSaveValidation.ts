@@ -103,6 +103,7 @@ export function isPlayerProfile(value: unknown, playerId: string): value is Play
     claimedAchievements: listOf(isAchievement),
     stats: isStats,
     processedIdempotencyKeys: listOf(isString),
+    communityClaimWeek: (week) => week === undefined || isString(week),
   });
 }
 

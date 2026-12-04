@@ -1,93 +1,32 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { inputManager } from '../../../../world/engine/input/InputManager';
-import {
-  createInitialTetrisState,
-  hardDropTetrisPiece,
-  moveTetrisPiece,
-  rotateTetrisPiece,
-  TETRIS_HEIGHT,
-  TETRIS_WIDTH,
-  TETROMINO_COLORS,
-  tickTetrisGravity,
-  type TetrisState,
-} from '../domain/tetrisEngine';
-import type { GameResultProof } from '../../../../kernel/types/activity';
+import { createInitialTetrisState, TETRIS_HEIGHT, TETRIS_WIDTH, TETROMINO_COLORS } from '../domain/tetrisEngine';
+import type { GameInput } from '../../../../kernel/types/gameSession';
 import { FOCUS_RING } from '../../../../ui/hud/hudTheme';
+import { GameTableStatus, useGameTable, type CompleteGame } from './useGameTable';
 
-export function TetrisPanel({
-  onSubmitProof,
-}: {
-  onSubmitProof: (proof: GameResultProof) => Promise<void>;
-}) {
-  const [state, setState] = useState<TetrisState>(() => createInitialTetrisState());
-  const [running, setRunning] = useState(false);
-  const startedAtRef = useRef<number>(Date.now());
-  const submittedRef = useRef<boolean>(false);
-  const gameOverRef = useRef<boolean>(false);
-  gameOverRef.current = state.gameOver;
+const initial = createInitialTetrisState();
 
-  useEffect(() => {
-    if (!running || state.gameOver) return;
-    const ms = Math.max(180, 560 - (state.level - 1) * 45);
-    const id = window.setInterval(() => {
-      setState((prev) => tickTetrisGravity(prev));
-    }, ms);
-    return () => window.clearInterval(id);
-  }, [running, state.gameOver, state.level]);
-
-  useEffect(() => {
-    if (!state.gameOver || submittedRef.current) return;
-    submittedRef.current = true;
-    setRunning(false);
-    void onSubmitProof({
-      gameId: 'tetris',
-      score: state.score,
-      durationMs: Math.max(1000, Date.now() - startedAtRef.current),
-      movesCount: state.movesCount,
-      outcome: 'complete',
-      clientTimestamp: Date.now(),
-    });
-  }, [state.gameOver, state.score, state.movesCount, onSubmitProof]);
-
-  useEffect(() => {
-    return inputManager.registerScope(
-      'minigame-tetris',
-      'minigame',
-      (e, k, eventType) => {
-        if (eventType !== 'keydown') return false;
-        const isTetrisKey =
-          k === 'arrowleft' ||
-          k === 'a' ||
-          k === 'arrowright' ||
-          k === 'd' ||
-          k === 'arrowdown' ||
-          k === 's' ||
-          k === 'arrowup' ||
-          k === 'w' ||
-          k === ' ';
-        if (!isTetrisKey) return false;
-
-        e.preventDefault?.();
-        // Never restart running loop after Game Over — require explicit Restart button
-        if (gameOverRef.current) return true;
-
-        setRunning(true);
-        if (k === 'arrowleft' || k === 'a') {
-          setState((prev) => (prev.gameOver ? prev : moveTetrisPiece(prev, -1, 0)));
-        } else if (k === 'arrowright' || k === 'd') {
-          setState((prev) => (prev.gameOver ? prev : moveTetrisPiece(prev, 1, 0)));
-        } else if (k === 'arrowdown' || k === 's') {
-          setState((prev) => (prev.gameOver ? prev : tickTetrisGravity(prev)));
-        } else if (k === 'arrowup' || k === 'w') {
-          setState((prev) => (prev.gameOver ? prev : rotateTetrisPiece(prev)));
-        } else if (k === ' ') {
-          setState((prev) => (prev.gameOver ? prev : hardDropTetrisPiece(prev)));
-        }
-        return true;
-      },
-      10,
-    );
-  }, []);
+export function TetrisPanel({ onComplete }: { onComplete: CompleteGame }) {
+  const table = useGameTable('tetris', onComplete);
+  const { game, play } = table;
+  const state = game?.state ?? initial;
+  const running = game?.running;
+  const latest = useRef(play);
+  latest.current = play;
+  useEffect(() => inputManager.registerScope('minigame-tetris', 'minigame', (event, key, type) => {
+    if (type !== 'keydown') return false;
+    let action: GameInput | undefined;
+    if (key === 'arrowleft' || key === 'a') action = { type: 'left' };
+    else if (key === 'arrowright' || key === 'd') action = { type: 'right' };
+    else if (key === 'arrowdown' || key === 's') action = { type: 'down' };
+    else if (key === 'arrowup' || key === 'w') action = { type: 'up' };
+    else if (key === ' ') action = { type: 'drop' };
+    if (!action) return false;
+    event.preventDefault?.();
+    latest.current(action);
+    return true;
+  }, 10), []);
 
   const displayBoard = useMemo(() => {
     const grid = state.board.map((row) => [...row]);
@@ -103,13 +42,6 @@ export function TetrisPanel({
     }
     return grid;
   }, [state]);
-
-  const handleRestart = () => {
-    setState(createInitialTetrisState());
-    startedAtRef.current = Date.now();
-    submittedRef.current = false;
-    setRunning(true);
-  };
 
   return (
     <div className="flex flex-wrap items-start justify-center gap-5" data-testid="tetris-game-panel">
@@ -132,6 +64,7 @@ export function TetrisPanel({
       </div>
 
       <div className="flex w-52 flex-col gap-2.5 rounded-xl border border-slate-200 bg-white p-3.5 text-xs">
+        <GameTableStatus {...table} />
         <div className="flex justify-between">
           <span className="text-slate-600">Điểm số</span>
           <strong className="font-mono-num text-indigo-700">{state.score}</strong>
@@ -155,8 +88,8 @@ export function TetrisPanel({
           <button
             type="button"
             onClick={() => {
-              if (state.gameOver) handleRestart();
-              else setRunning((r) => !r);
+              if (state.gameOver) table.restart();
+              else play({ type: 'toggle' });
             }}
             data-testid="tetris-start-btn"
             className={`min-h-[36px] rounded-lg bg-indigo-600 px-2.5 py-1.5 font-semibold text-white hover:bg-indigo-700 ${FOCUS_RING}`}
@@ -165,11 +98,9 @@ export function TetrisPanel({
           </button>
           <button
             type="button"
-            disabled={state.gameOver}
+            disabled={state.gameOver || !game}
             onClick={() => {
-              if (state.gameOver) return;
-              setRunning(true);
-              setState((prev) => (prev.gameOver ? prev : hardDropTetrisPiece(prev)));
+              play({ type: 'drop' });
             }}
             className={`min-h-[36px] rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 font-semibold text-slate-800 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
           >

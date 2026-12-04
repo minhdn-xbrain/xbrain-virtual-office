@@ -23,7 +23,7 @@ export function createInventoryActions(resolveClient: () => OfficeClientPort) {
         payload: loadout,
       };
       const res = await client.submit(cmd, actorId);
-      if (res.ok) {
+      if (res.ok && !res.deduplicated) {
         client.play(actorId, 'playWave');
         let msg = 'Đã cất thú cưng vào kho.';
         if (loadout) {

@@ -5,15 +5,15 @@ import type { GameResultProof, MiniGameId } from '../../../kernel/types/activity
 export const DAILY_GAME_COIN_CAP = 400;
 export const DEFAULT_GAME_COOLDOWN_MS = 10_000;
 
-export function normalizeDailyCaps(caps: DailyCapsState, nowMs = Date.now()): DailyCapsState {
-  const todayKey = getLocalDateKey(nowMs);
+export function normalizeDailyCaps(caps: DailyCapsState, nowMs = Date.now(), timeZone?: string): DailyCapsState {
+  const todayKey = getLocalDateKey(nowMs, timeZone);
   if (caps.dateKey === todayKey) {
     return caps;
   }
   return {
     dateKey: todayKey,
     gameCoinsEarned: 0,
-    lastRewardAtByGame: {},
+    lastRewardAtByGame: caps.lastRewardAtByGame,
   };
 }
 
@@ -32,8 +32,9 @@ export function getGameCooldownRemainingMs(
   gameId: MiniGameId,
   nowMs = Date.now(),
   cooldownMs = DEFAULT_GAME_COOLDOWN_MS,
+  timeZone?: string,
 ): number {
-  const normalized = normalizeDailyCaps(dailyCaps, nowMs);
+  const normalized = normalizeDailyCaps(dailyCaps, nowMs, timeZone);
   const last = normalized.lastRewardAtByGame[gameId];
   if (!last) return 0;
   const elapsed = nowMs - last;
@@ -75,10 +76,11 @@ export function evaluateGameReward(
   proof: GameResultProof,
   nowMs = Date.now(),
   cooldownMs = DEFAULT_GAME_COOLDOWN_MS,
+  timeZone?: string,
 ): GameRewardCalculation {
-  const normalized = normalizeDailyCaps(dailyCaps, nowMs);
+  const normalized = normalizeDailyCaps(dailyCaps, nowMs, timeZone);
   const rawRewardOc = computeRawGameReward(proof);
-  const cooldownRemainingMs = getGameCooldownRemainingMs(normalized, proof.gameId, nowMs, cooldownMs);
+  const cooldownRemainingMs = getGameCooldownRemainingMs(normalized, proof.gameId, nowMs, cooldownMs, timeZone);
   const remainingDaily = Math.max(0, DAILY_GAME_COIN_CAP - normalized.gameCoinsEarned);
 
   if (rawRewardOc <= 0) {

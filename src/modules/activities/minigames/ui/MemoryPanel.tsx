@@ -1,69 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
-import {
-  createInitialMemoryState,
-  flipMemoryCard,
-  resolveMemoryMismatch,
-  type MemoryGameState,
-} from '../domain/memoryEngine';
-import type { GameResultProof } from '../../../../kernel/types/activity';
+import { createInitialMemoryState } from '../domain/memoryEngine';
 import { FOCUS_RING } from '../../../../ui/hud/hudTheme';
+import { GameTableStatus, useGameTable, type CompleteGame } from './useGameTable';
 
-export function MemoryPanel({
-  onSubmitProof,
-}: {
-  onSubmitProof: (proof: GameResultProof) => Promise<void>;
-}) {
-  const [state, setState] = useState<MemoryGameState>(() => createInitialMemoryState());
-  const startedAtRef = useRef<number>(Date.now());
-  const submittedRef = useRef<boolean>(false);
-  const mismatchTimerRef = useRef<number | null>(null);
+const initial = createInitialMemoryState();
 
-  useEffect(() => {
-    return () => {
-      if (mismatchTimerRef.current !== null) window.clearTimeout(mismatchTimerRef.current);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!state.locked) return;
-    mismatchTimerRef.current = window.setTimeout(() => {
-      setState((prev) => resolveMemoryMismatch(prev));
-      mismatchTimerRef.current = null;
-    }, 620);
-    return () => {
-      if (mismatchTimerRef.current !== null) {
-        window.clearTimeout(mismatchTimerRef.current);
-        mismatchTimerRef.current = null;
-      }
-    };
-  }, [state.locked]);
-
-  useEffect(() => {
-    if (!state.completed || submittedRef.current) return;
-    submittedRef.current = true;
-    void onSubmitProof({
-      gameId: 'memory',
-      score: state.score,
-      durationMs: Math.max(1000, Date.now() - startedAtRef.current),
-      movesCount: state.movesCount,
-      outcome: 'win',
-      clientTimestamp: Date.now(),
-    });
-  }, [state.completed, state.score, state.movesCount, onSubmitProof]);
-
-  const handleRestart = () => {
-    if (mismatchTimerRef.current !== null) {
-      window.clearTimeout(mismatchTimerRef.current);
-      mismatchTimerRef.current = null;
-    }
-    setState(createInitialMemoryState());
-    startedAtRef.current = Date.now();
-    submittedRef.current = false;
-  };
-
+export function MemoryPanel({ onComplete }: { onComplete: CompleteGame }) {
+  const table = useGameTable('memory', onComplete);
+  const state = table.game?.state ?? initial;
   return (
     <div className="flex flex-col items-center gap-3" data-testid="memory-game-panel">
+      <GameTableStatus {...table} />
       <div className="flex w-full max-w-[380px] items-center justify-between rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800">
         <span>
           Đã ghép:{' '}
@@ -86,8 +33,8 @@ export function MemoryPanel({
               aria-label={
                 revealed ? `Thẻ ${card.labelVi}${card.matched ? ' (đã ghép)' : ''}` : `Úp thẻ số ${idx + 1}`
               }
-              disabled={revealed || state.locked}
-              onClick={() => setState((prev) => flipMemoryCard(prev, idx))}
+              disabled={revealed || state.locked || !table.game}
+              onClick={() => table.play({ type: 'card', index: idx })}
               className={`flex h-20 w-20 flex-col items-center justify-center rounded-xl border-2 text-xs font-bold transition-all ${FOCUS_RING} ${
                 card.matched
                   ? 'border-emerald-400 bg-emerald-50 text-emerald-900'
@@ -116,7 +63,7 @@ export function MemoryPanel({
 
       <button
         type="button"
-        onClick={handleRestart}
+        onClick={table.restart}
         className={`flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 ${FOCUS_RING}`}
       >
         <RotateCcw className="h-3.5 w-3.5" />

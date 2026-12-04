@@ -21,7 +21,7 @@ interface SocialBindings {
   playWave(): void;
   playChatSent(id: string): void;
   playChatReceived(id: string): void;
-  recordFriendlyActivity(): void;
+  recordFriendlyActivity(eventId: string): void;
 }
 
 let bindings: SocialBindings;
@@ -133,16 +133,17 @@ export const useSocialStore = create<SocialState>((set, get) => ({
     }, SPEECH_BUBBLE_DURATION_MS);
 
     set({ speechBubble: bubble });
-    bindings.recordFriendlyActivity();
+    bindings.recordFriendlyActivity(`chat:${msg.id}`);
     return true;
   },
 
   triggerEmote: (emote) => {
     if (!bindings.isPlaying() || !bindings.canEmote()) return;
+    const now = Date.now();
+    const prior = get().activeEmote;
+    if (prior && now < prior.startedAt + 500) return;
     bindings.unlockAudio();
     bindings.network.triggerEmote(emote);
-
-    const now = Date.now();
     const nextEmote: ActiveEmote = {
       type: emote,
       startedAt: now,
@@ -163,7 +164,7 @@ export const useSocialStore = create<SocialState>((set, get) => ({
 
     set({ activeEmote: nextEmote });
     if (emote === 'wave') {
-      bindings.recordFriendlyActivity();
+      bindings.recordFriendlyActivity(`wave:${crypto.randomUUID()}`);
     }
   },
 }));

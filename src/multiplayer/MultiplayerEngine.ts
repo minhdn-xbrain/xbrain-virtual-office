@@ -48,6 +48,7 @@ export class MultiplayerEngine implements NetworkPort {
   private lastPet = '';
   private heldItem: HeldItemType = null;
   private pendingChair?: string;
+  private readonly chairRequests = new Map<string, Pending<{ accepted: boolean }>>();
   private travelDeadline = 0;
   private chairs: Record<string, string> = {};
   private chairFingerprint = '';
@@ -217,6 +218,19 @@ export class MultiplayerEngine implements NetworkPort {
     return false;
   }
 
+  async confirmSitChair(chairId: string, requestId: string): Promise<boolean> {
+    if (this.pendingChair || (Object.hasOwn(this.chairs, chairId) && this.chairs[chairId] !== this.localPlayerId)) return false;
+    this.pendingChair = requestId;
+    try {
+      const result = await this.request(this.chairRequests, requestId, { type: 'REQUEST_SIT', chairId, requestId });
+      return result.accepted;
+    } catch {
+      return false;
+    } finally {
+      if (this.pendingChair === requestId) this.pendingChair = undefined;
+    }
+  }
+
   releaseChair(chairId: string): void {
     this.send({ type: 'RELEASE_CHAIR', chairId });
     this.hybrid.invalidateCheckpoint();
@@ -279,8 +293,8 @@ export class MultiplayerEngine implements NetworkPort {
     }
   }
 
-  async interactWithProp(action: OfficePropAction): Promise<{ ok: boolean; error?: string }> {
-    const key = crypto.randomUUID();
+  async interactWithProp(action: OfficePropAction, key = crypto.randomUUID()): Promise<{ ok: boolean; error?: string }> {
+    if (this.worldActions.has(key)) return { ok: false, error: 'WORLD_PENDING' };
     try {
       return await this.request(this.worldActions, key, { type: 'OFFICE_PROP', key, action });
     } catch {
@@ -319,6 +333,7 @@ export class MultiplayerEngine implements NetworkPort {
     if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.resumeHeartbeat);
     if (!this.initial) clearTimeout(this.handshake);
     for (const pending of this.signals.values()) pending.reject(new Error('SFU disconnected'));
+    for (const pending of this.chairRequests.values()) pending.reject(new Error('Room disconnected'));
     for (const pending of this.worldActions.values()) pending.reject(new Error('Room disconnected'));
     for (const pending of this.npcSettings.values()) pending.reject(new Error('Room disconnected'));
     this.replication.clear();
@@ -422,20 +437,22 @@ export class MultiplayerEngine implements NetworkPort {
         if (this.pendingChair !== event.requestId) break;
         this.pendingChair = undefined;
         if (event.accepted && this.local) this.events.onLocalChairChange?.(event.chairId);
-        if (!event.accepted) this.events.onNetworkError?.('CHAIR_UNAVAILABLE', 'Không thể ngồi vào ghế này.');
+        const chairRequest = this.chairRequests.get(event.requestId);
+        if (chairRequest) chairRequest.resolve(event);
+        else if (!event.accepted) this.events.onNetworkError?.('CHAIR_UNAVAILABLE', 'Không thể ngồi vào ghế này.');
         break;
       case 'CHAT_MESSAGE': this.events.onChatMessage?.(event.message); break;
       case 'DESK_LAYOUT_UPDATED':
         if (event.revision >= (this.deskRevisions.get(event.deskId) ?? -1)) {
           this.deskRevisions.set(event.deskId, event.revision);
-          this.events.onDeskLayoutUpdated?.(event.layout, event.deskId);
+          this.events.onDeskLayoutUpdated?.(event.layout, event.deskId, event.revision);
         }
         break;
       case 'GIFT_RECEIVED': this.events.onGiftReceived?.(event.gift); break;
       case 'COMMUNITY_GOAL_UPDATED':
         if (event.revision > this.communityRevision) {
           this.communityRevision = event.revision;
-          this.events.onCommunityGoalUpdated?.(event.goal);
+          this.events.onCommunityGoalUpdated?.(event.goal, event.revision);
         }
         break;
       case 'NPC_SETTING_RESULT':
@@ -458,6 +475,9 @@ export class MultiplayerEngine implements NetworkPort {
         else pending?.reject(new Error('SFU unavailable'));
         break;
       }
+      case 'OFFICE_PROFILE_UPDATED':
+        this.events.onInventoryChange?.();
+        break;
       case 'PONG':
         this.lastPong = Date.now();
         this.diagnostics.ping(event.at);

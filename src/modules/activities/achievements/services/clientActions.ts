@@ -14,16 +14,16 @@ export function createAchievementsActions(resolveClient: () => OfficeClientPort)
         return { ok: false, errorVi, profile: client.profile(actorId), world: client.world(actorId) };
       }
       const cmd: EconomyCommandEnvelope<'CLAIM_ACHIEVEMENT', { achievementId: AchievementId }> = {
-        idempotencyKey: client.makeCommandKey(`ach-${achievementId}`, actorId),
+        idempotencyKey: `achievement:${achievementId}`,
         playerId: actorId,
         clientTimestamp: client.clock.now(actorId),
         type: 'CLAIM_ACHIEVEMENT',
         payload: { achievementId },
       };
       const res = await client.submit(cmd, actorId);
-      if (res.ok) {
+      if (res.ok && !res.deduplicated) {
         client.play(actorId, 'playAchievementUnlock');
-        client.notify(actorId, `Mở khóa thưởng thành tích (+${res.coinsDelta ?? 0} OC)!`, 'success');
+        if (typeof res.coinsDelta === 'number') client.notify(actorId, `Mở khóa thưởng thành tích (+${res.coinsDelta} OC)!`, 'success');
       } else if (res.errorVi) {
         client.notify(actorId, res.errorVi, 'warning');
       }
@@ -46,7 +46,7 @@ export function createAchievementsActions(resolveClient: () => OfficeClientPort)
         payload: { achievementId },
       };
       const res = await client.submit(cmd, actorId);
-      if (res.ok) {
+      if (res.ok && !res.deduplicated) {
         client.notify(actorId, 
           achievementId ? 'Đã gắn huy hiệu lên bảng tên!' : 'Đã gỡ huy hiệu.',
           'info',

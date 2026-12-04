@@ -5,7 +5,7 @@ import type {
 } from '../kernel/ports/officeSave';
 import { achievementsCommands } from '../modules/activities/achievements';
 import { minigamesCommands } from '../modules/activities/minigames';
-import { questsCommands, seasonalCommands } from '../modules/activities/quests';
+import { normalizeCommunityGoal, normalizeDailyQuestsAndHidden, questsCommands, seasonalCommands } from '../modules/activities/quests';
 import { commerceCommands } from '../modules/commerce';
 import { customizationCommands } from '../modules/customization';
 import { createEconomyPort, evaluateGameReward, normalizeDailyCaps } from '../modules/economy';
@@ -32,11 +32,14 @@ export function applyOfficeCommand<K extends EconomyCommandType>(
   world: OfficeWorldState,
   command: EconomyCommandEnvelope<K>,
   now: number,
+  timeZone?: string,
 ): EconomyCommandResult {
   if (hasIdempotencyKey(profile, command.idempotencyKey)) {
     return { ok: true, deduplicated: true, coinsDelta: 0, profile, world };
   }
 
+  profile = normalizeDailyQuestsAndHidden(profile, now, timeZone);
+  world = { ...world, communityGoal: normalizeCommunityGoal(world.communityGoal, now, timeZone) };
   const draft: ProfileDraft = {
     read(actorId) {
       if (actorId !== command.playerId) throw new Error('Actor does not own command draft');
@@ -53,12 +56,16 @@ export function applyOfficeCommand<K extends EconomyCommandType>(
   const tx: OfficeTransaction = {
     profile,
     world,
+    timeZone,
     economy,
     inventory: createInventoryPort(draft),
     rewards: createRewardPort(economy, draft),
     desks: OFFICE_MAP_DATA.desks,
     deskOwners: buildDeskOwnerRegistry,
-    gameRewards: { normalizeCaps: normalizeDailyCaps, evaluate: evaluateGameReward },
+    gameRewards: {
+      normalizeCaps: (caps, at) => normalizeDailyCaps(caps, at, timeZone),
+      evaluate: (caps, proof, at, cooldown) => evaluateGameReward(caps, proof, at, cooldown, timeZone),
+    },
     createAuditEntry: (actorId, action, detail, timestamp) => ({
       id: `audit-${timestamp}-${Math.random().toString(36).slice(2, 8)}`,
       timestamp, actorId, action, detail,

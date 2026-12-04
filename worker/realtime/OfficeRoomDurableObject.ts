@@ -13,6 +13,9 @@ import type { NetworkPlayerSnapshot } from '../../src/kernel/types/world';
 import { EMOTE_DURATION_MS, type ChatChannel } from '../../src/kernel/types/social';
 import type { PlayerProfileState } from '../../src/kernel/ports/officeSave';
 import type { Env } from '../env';
+import { getLocalDateKey, getOfficeHour } from '../../src/kernel/types/dateKeys';
+import type { ActivityKind } from '../../src/kernel/types/activity';
+import { recordVerifiedActivity } from '../services/officeCommands';
 import { loadProfile, loadWorld } from '../database/officeRepository';
 import { ApiError, errorResponse } from '../middleware/http';
 import { hashPassword, verifyPassword } from '../services/password';
@@ -43,7 +46,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
   private readonly writer = createWorldWriter();
   private readonly npcs = new RoomNpcs(this.ctx.storage, this.writer.state);
   private readonly props = new OfficeProps(this.ctx.storage.sql, this.writer.state);
-  private readonly authority = new WorldAuthority(this.env.DB, this.writer.state);
+  private readonly authority = new WorldAuthority(this.env.DB, this.writer.state, this.env.OFFICE_BUSINESS_TIME_ZONE);
   private readonly sfu = new SfuSessionAdapter(this.env);
   private readonly quota = new QuotaController(this.ctx.storage.sql, this.env.REALTIME_SFU_DAILY_BYTES);
   private readonly radius = Number(this.env.ROOM_VISIBILITY_RADIUS) > 0
@@ -55,6 +58,55 @@ export class OfficeRoomDurableObject extends Server<Env> {
   private patchTimer?: ReturnType<typeof setTimeout>;
   private lastPatchAt = -Infinity;
   private movementIdleTimer?: ReturnType<typeof setTimeout>;
+
+  async readInteractionPose(playerId: string, tokenHash: string) {
+    await this.setName(PRIMARY_OFFICE_ROOM_ID);
+    const now = Date.now();
+    const socket = this.members().find(({ state }) => state?.identity.user.id === playerId &&
+      state.identity.tokenHash === tokenHash && state.identity.user.accountType === 'employee' &&
+      now - state.lastSeenAt < ROOM_IDLE_MS);
+    const member = socket?.state;
+    const player = member?.player;
+    if (!member || !player || this.writer.state.players.get(playerId)?.epoch !== member.epoch ||
+        this.isRecentlyRevoked(tokenHash)) return null;
+    const settleInMs = Math.max(0, (member.lastDisplacementAt ?? -Infinity) + MOVEMENT_IDLE_MS - now);
+    return {
+      x: player.x, y: player.y, z: player.z, sittingChairId: player.sittingChairId,
+      isMoving: settleInMs > 0, settleInMs,
+    };
+  }
+
+  private async recordActivity(socket: Socket, kind: ActivityKind, eventId: string): Promise<void> {
+    const member = socket.state;
+    if (!member || member.identity.user.accountType !== 'employee') return;
+    const auth = await readSessionByHash(member.identity.tokenHash, this.env.DB);
+    if (!auth || socket.state?.epoch !== member.epoch || socket.readyState !== WebSocket.OPEN) return;
+    const outcome = await recordVerifiedActivity(this.env.DB, {
+      user: auth.user, authorityId: member.epoch, timeZone: this.env.OFFICE_BUSINESS_TIME_ZONE,
+      log: (event, fields) => console.log(JSON.stringify({
+        event, runtime: 'cloudflare', commandType: 'RECORD_ACTIVITY_EVENT', commandId: `${kind}:${eventId}`,
+        version: this.env.CF_VERSION_METADATA?.id, gitCommit: this.env.CF_VERSION_METADATA?.tag, ...fields,
+      })),
+    }, kind, eventId);
+    if (!outcome.result.deduplicated && outcome.result.revision !== undefined) {
+      this.send(socket, { type: 'OFFICE_PROFILE_UPDATED', revision: outcome.result.revision });
+    }
+  }
+
+  private morningActivity(socket: Socket, now: number): Promise<void> {
+    return this.recordActivity(socket, 'morning_start', getLocalDateKey(now, this.env.OFFICE_BUSINESS_TIME_ZONE));
+  }
+
+  private async overtimeActivity(socket: Socket, now: number): Promise<void> {
+    const member = socket.state;
+    const minute = Math.floor(now / 60_000) - 1;
+    if (!member?.joinedAt || member.joinedAt > minute * 60_000 || member.lastOvertimeMinute === minute) return;
+    const timeZone = this.env.OFFICE_BUSINESS_TIME_ZONE;
+    const hour = getOfficeHour(minute * 60_000, timeZone);
+    if (hour >= 8 && hour < 18) return;
+    await this.recordActivity(socket, 'overtime', String(minute));
+    if (socket.state?.epoch === member.epoch) socket.setState({ ...socket.state, lastOvertimeMinute: minute });
+  }
 
   async onStart(): Promise<void> {
     await this.authority.load();
@@ -228,7 +280,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
     const current = socket.state!;
     if (!current.player) {
       const { user, tokenHash } = current.identity;
-      const profile = user.accountType === 'employee' ? await loadProfile(this.env.DB, user.id) : undefined;
+      const profile = user.accountType === 'employee' ? await loadProfile(this.env.DB, user.id, Date.now(), this.env.OFFICE_BUSINESS_TIME_ZONE) : undefined;
       const state = socket.state;
       if (!state || state.player || socket.readyState !== WebSocket.OPEN) return;
       for (const other of this.members(socket)) {
@@ -245,7 +297,11 @@ export class OfficeRoomDurableObject extends Server<Env> {
         claimedDeskId: profile?.claimedDeskId, activeBadgeId: profile?.activeBadgeId,
         equippedPet: profile?.equippedPet ? { ...profile.equippedPet, behavior: previous?.equippedPet?.behavior ?? 'follow' } : null,
       };
-      const next = { ...state, player, lastMoveAt: Date.now() - MIN_TRANSFORM_INTERVAL_MS };
+      const now = Date.now();
+      const next = {
+        ...state, player, joinedAt: now, lastMoveAt: now - MIN_TRANSFORM_INTERVAL_MS,
+        lastDisplacementAt: previous ? now : undefined,
+      };
       socket.setState(next);
       this.writeMember(next);
       this.flush(socket);
@@ -296,7 +352,10 @@ export class OfficeRoomDurableObject extends Server<Env> {
         const door = this.writer.state.entities.get(OFFICE_MEETING_DOOR.id);
         const movement = acceptMovement(player, message.transform, now - state.lastMoveAt, door?.active === false);
         if (movement.invalid) this.fail(socket, 'INVALID_TRANSFORM', 'The position is outside the office bounds.');
-        this.setPlayer(socket, movement.player, { lastMoveAt: now, sequence: message.sequence }, true);
+        this.setPlayer(socket, movement.player, {
+          lastMoveAt: now, sequence: message.sequence,
+          lastDisplacementAt: movement.moved ? now : state.lastDisplacementAt,
+        }, true);
         if (movement.player.isMoving) this.scheduleMovementIdle(now, now);
         this.send(socket, { type: 'MOVEMENT_ACK', sequence: message.sequence, transform: movementAck(movement.player), corrected: movement.corrected });
         break;
@@ -319,7 +378,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
           animation: 'idle', isMoving: false, sittingChairId: null, zoneId: anchor.zoneId,
           equippedPet: player.equippedPet ? { ...player.equippedPet, position: undefined, yaw: undefined } : null,
         };
-        this.setPlayer(socket, next, { lastTravelAt: now, lastMoveAt: now });
+        this.setPlayer(socket, next, { lastTravelAt: now, lastMoveAt: now, lastDisplacementAt: undefined });
         this.send(socket, { type: 'TRAVEL_RESULT', accepted: true, transform: movementAck(next) });
         break;
       }
@@ -333,6 +392,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
           rotationY: chair.facingYaw, zoneId: chair.zoneId, isMoving: false, vx: 0, vy: 0, vz: 0, animation: 'sit',
         });
         this.send(socket, { type: 'CHAIR_RESULT', chairId: message.chairId, requestId: message.requestId, accepted });
+        if (accepted && chair?.workstationDeskId) await this.morningActivity(socket, now);
         break;
       }
       case 'RELEASE_CHAIR': {
@@ -348,12 +408,13 @@ export class OfficeRoomDurableObject extends Server<Env> {
         break;
       }
       case 'CHAT_MESSAGE':
-        this.chat(socket, player, message.channel, message.text, now);
+        await this.chat(socket, player, message.channel, message.text, now);
         break;
       case 'TRIGGER_EMOTE': {
         if (!hasPermission(user, 'emote.use') || now < (player.emoteUntil ?? 0) - 1300) return;
         const until = now + EMOTE_DURATION_MS;
         this.setPlayer(socket, { ...player, emote: message.emote, emoteUntil: until });
+        if (message.emote === 'wave') await this.recordActivity(socket, 'friendly', `wave:${state.epoch}:${now}`);
         break;
       }
       case 'UPDATE_PROFILE':
@@ -378,7 +439,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
         if (!OFFICE_MAP_DATA.desks.some((desk) => desk.id === message.deskId)) {
           return this.fail(socket, 'UNKNOWN_DESK', 'This desk does not exist.');
         }
-        const { world, revision } = await loadWorld(this.env.DB);
+        const { world, revision } = await loadWorld(this.env.DB, this.env.OFFICE_BUSINESS_TIME_ZONE);
         this.send(socket, { type: 'DESK_LAYOUT_UPDATED', deskId: message.deskId, layout: world.deskLayouts[message.deskId] ?? null, revision });
         break;
       }
@@ -395,6 +456,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
         });
         else socket.setState({ ...state, lastPropAction: result });
         this.send(socket, { type: 'OFFICE_PROP_RESULT', ...result });
+        if (updated && message.action.type === 'coffee') await this.morningActivity(socket, now);
         break;
       }
       case 'WORLD_ACTION': {
@@ -407,6 +469,8 @@ export class OfficeRoomDurableObject extends Server<Env> {
           if (!member?.player || member.identity.expiresAt <= Date.now()) return { ok: false, error: 'JOIN_REQUIRED' };
           const result = await this.authority.apply(user, member.player, message.key, message.action);
           if (result.ok) this.flush();
+          const entityId = message.action.type === 'interact' ? message.action.entityId : undefined;
+          if (result.committed && entityId && OFFICE_MAP_DATA.deskLamps.some(({ id }) => id === entityId)) await this.overtimeActivity(socket, now);
           return result;
         });
         this.worldQueue = task.catch(() => {});
@@ -437,11 +501,12 @@ export class OfficeRoomDurableObject extends Server<Env> {
           if (!active) return this.disconnect(socket, 4401, 'Session revoked', false);
         }
         this.send(socket, { type: 'PONG', at: message.at });
+        await this.overtimeActivity(socket, now);
         if (this.sfu.enabled) this.refreshSfu();
     }
   }
 
-  private chat(socket: Socket, player: NetworkPlayerSnapshot, channel: ChatChannel, raw: string, now: number): void {
+  private async chat(socket: Socket, player: NetworkPlayerSnapshot, channel: ChatChannel, raw: string, now: number): Promise<void> {
     const state = socket.state!;
     const text = sanitizeChatMessage(raw.replace(/[\p{Cc}\p{Cf}]/gu, ' '));
     if (!text) return this.fail(socket, 'INVALID_CHAT', 'Enter a chat message.');
@@ -461,6 +526,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
         playerId: peer.id, x: peer.x, z: peer.z, zoneId: peer.zoneId ?? null, activeChannel: getChannelForZone(peer.zoneId),
       })) this.send(other, { type: 'CHAT_MESSAGE', message });
     }
+    await this.recordActivity(socket, 'friendly', `chat:${message.id}`);
   }
 
   private setMetadata(socket: Socket, metadata: OfficeMetadata): void {

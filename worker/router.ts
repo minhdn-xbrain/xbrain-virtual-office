@@ -3,7 +3,8 @@ import { CLOUDFLARE_REST_ENDPOINTS as api } from '../src/infrastructure/persiste
 import type { Env } from './env';
 import { ApiError, errorResponse, json, requireOrigin } from './middleware/http';
 import { bootstrapAdmin, createGuest, login, logout, restoreSession } from './routes/auth';
-import { executeCommand, patchWorld, readProfile, readWorld } from './routes/office';
+import { executeCommand, patchWorld, readProfile, readSnapshot, readWorld } from './routes/office';
+import { startGame, playGame } from './routes/minigames';
 import { upgradeRoom } from './routes/room';
 import { changeEmployee, createEmployee, decodeEmployeeId, employeeDirectory } from './routes/employees';
 
@@ -18,8 +19,11 @@ const routes = new Map<string, Handler>([
   [`POST ${api.bootstrapAdmin}`, bootstrapAdmin],
   [`GET ${api.loadProfile}`, readProfile],
   [`GET ${api.world}`, readWorld],
+  [`GET ${api.snapshot}`, readSnapshot],
   [`PATCH ${api.world}`, patchWorld],
   [`POST ${api.submitCommand}`, executeCommand],
+  [`POST ${api.startGame}`, startGame],
+  [`POST ${api.playGame}`, playGame],
   [`GET ${api.employees}`, employeeDirectory],
   [`POST ${api.employees}`, createEmployee],
 ]);

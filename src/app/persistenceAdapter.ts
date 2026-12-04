@@ -1,3 +1,5 @@
+import { playerRuntime } from '../world/engine/playerRuntime';
+import { useWorldStore } from '../world/store/useWorldStore';
 import { useIdentityStore } from '../modules/identity';
 import { createLocalOfficePersistence } from './localPersistence';
 import type { PersistencePort } from '../kernel/ports/PersistencePort';
@@ -9,6 +11,14 @@ export function createPersistenceAdapter(mode: RuntimeMode = runtimeMode): Persi
   if (mode === 'cloudflare') return new CloudflarePersistenceAdapter();
   return createLocalOfficePersistence({
     supportsDemoNPCs: true,
+    timeZone: import.meta.env?.VITE_OFFICE_BUSINESS_TIME_ZONE,
+    currentSession: () => useIdentityStore.getState().sessionUser,
+    position: (actorId) => {
+      const world = useWorldStore.getState();
+      if (world.screen !== 'playing' || useIdentityStore.getState().sessionUser?.id !== actorId) return null;
+      const { x, y, z, isMoving } = playerRuntime;
+      return { x, y, z, isMoving, sittingChairId: world.sittingChairId };
+    },
     currentActorId: () => useIdentityStore.getState().sessionUser?.id,
   });
 }

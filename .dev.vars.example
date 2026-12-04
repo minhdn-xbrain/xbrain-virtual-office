@@ -8,3 +8,6 @@ REALTIME_SFU_APP_ID=
 REALTIME_SFU_APP_SECRET=
 # Positive room-level daily egress estimate in bytes, reset at midnight UTC.
 REALTIME_SFU_DAILY_BYTES=
+
+# IANA time zone for office days, weeks and after-hours activity.
+OFFICE_BUSINESS_TIME_ZONE=Asia/Ho_Chi_Minh

@@ -21,7 +21,11 @@ import { clearAutoApproachRuntime, playerRuntime } from '../world/engine/playerR
 import { useWorldProjection } from '../world/store/useWorldProjection';
 import { useWorldStore } from '../world/store/useWorldStore';
 import { configureWorldBindings } from '../world/store/worldBindings';
-import { wireOfficeSession } from './officeSession';
+import { recordLocalActivity, refreshOfficeSession, wireOfficeSession } from './officeSession';
+import { officeBusinessTime } from './officeBusinessClock';
+import { getLocalDateKey, getOfficeHour } from '../kernel/types/dateKeys';
+import { canRunOfficeCommand, runtimeCommandPolicies } from './runtimeCommandPolicy';
+import { runtimeMode } from './runtimeMode';
 
 let bootstrapped = false;
 
@@ -70,15 +74,52 @@ export function bootstrapOffice(network: NetworkPort = createOfficeNetwork()): v
     },
   });
 
+  const recordActivity = (kind: 'morning_start' | 'friendly' | 'overtime', eventId?: string) => {
+    if (network.mode !== 'local-mock') return;
+    const { now, timeZone } = officeBusinessTime();
+    const id = kind === 'morning_start' ? getLocalDateKey(now, timeZone) : eventId;
+    if (id) void recordLocalActivity(kind, id).catch(() => {});
+  };
+  let joinedAt = 0;
+  let lastMinute = -1;
+  let currentDate = '';
+  useWorldStore.subscribe((state, previous) => {
+    if (state.screen === previous.screen) return;
+    joinedAt = state.screen === 'playing' ? officeBusinessTime().now : 0;
+    lastMinute = -1;
+  });
+  if (typeof window !== 'undefined') window.setInterval(() => {
+    if (!joinedAt || !currentUser()) return;
+    const { now, timeZone } = officeBusinessTime();
+    const date = getLocalDateKey(now, timeZone);
+    if (date !== currentDate) {
+      currentDate = date;
+      void refreshOfficeSession().catch(() => {});
+    }
+    const minute = Math.floor(now / 60_000) - 1;
+    const hour = getOfficeHour(minute * 60_000, timeZone);
+    if (minute > lastMinute && joinedAt <= minute * 60_000 && (hour < 8 || hour >= 18)) {
+      lastMinute = minute;
+      recordActivity('overtime', String(minute));
+    }
+  }, 5_000);
+
   configureWorldBindings({
     identity,
     cancelInteraction: () => interactionCoordinator.cancel(),
     triggerContextualInteraction: triggerUnifiedContextualInteraction,
     changeZone: syncChatChannel,
-    getRemainingDailyHiddenObjects: useQuestsStore.getState().getRemainingDailyHiddenObjects,
-    recordActivityEvent: (kind) => { void useQuestsStore.getState().recordActivityEvent(kind); },
+    getRemainingDailyHiddenObjects: () => {
+      const policy = runtimeCommandPolicies.COLLECT_HIDDEN_OBJECT[runtimeMode];
+      return policy === 'evidence-required' && canRunOfficeCommand(currentUser(), 'COLLECT_HIDDEN_OBJECT')
+        ? useQuestsStore.getState().getRemainingDailyHiddenObjects() : [];
+    },
+    recordActivityEvent: recordActivity,
     selectGame: useMinigamesStore.getState().setActiveGameTab,
-    collectHiddenObject: (id) => { void useQuestsStore.getState().collectHiddenObject(id); },
+    async collectHiddenObject(id, interactionId) {
+      const result = await useQuestsStore.getState().collectHiddenObject(id, undefined, interactionId);
+      return { ok: result.ok, reasonVi: result.errorVi, notified: true };
+    },
     inspectDesk(deskId) {
       const layout = useCustomizationStore.getState().deskLayouts[deskId];
       notify(layout ? `Bàn ${deskId} thuộc sở hữu của ${layout.ownerName}.` : `Bàn ${deskId} hiện chưa có chủ.`, 'info');
@@ -106,7 +147,7 @@ export function bootstrapOffice(network: NetworkPort = createOfficeNetwork()): v
     playWave: () => audioManager.playWave(),
     playChatSent: (id) => audioManager.playChatSent(id),
     playChatReceived: (id) => audioManager.playChatReceived(id),
-    recordFriendlyActivity: () => { void useQuestsStore.getState().recordActivityEvent('friendly'); },
+    recordFriendlyActivity: (eventId) => recordActivity('friendly', eventId),
   });
 
   const projectIdentity = ({ avatarPresetId, clothingColorId, hasGlasses, hasHeadphones }: ReturnType<typeof useIdentityStore.getState>) => {

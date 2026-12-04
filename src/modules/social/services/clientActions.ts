@@ -29,11 +29,11 @@ export function createGiftsActions(resolveClient: () => OfficeClientPort, showGi
         payload: { itemId, toPlayerId, toPlayerName },
       };
       const res = await client.submit(cmd, actorId);
-      if (res.ok) {
+      if (res.ok && !res.deduplicated) {
         client.play(actorId, 'playGiftSent');
         const itemNameVi = client.getItemName(actorId, itemId) ?? 'Quà tặng';
         const giftPayload: GiftEventPayload = {
-          id: `gift-evt-${now}`,
+          id: cmd.idempotencyKey,
           fromPlayerId: actorId,
           fromPlayerName,
           toPlayerId,
@@ -50,7 +50,8 @@ export function createGiftsActions(resolveClient: () => OfficeClientPort, showGi
           expiresAt: now + 4500,
         };
         if (client.session()?.id === actorId) showGiftBurst(burst);
-        client.notify(actorId, `Đã tặng ${itemNameVi} cho ${toPlayerName} (+${res.coinsDelta ?? 10} OC)!`, 'success');
+        const reward = typeof res.coinsDelta === 'number' ? ` (+${res.coinsDelta} OC)` : '';
+        client.notify(actorId, `Đã tặng ${itemNameVi} cho ${toPlayerName}${reward}!`, 'success');
         return { result: res, giftPayload };
       }
       if (res.errorVi) {

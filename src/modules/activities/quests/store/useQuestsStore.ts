@@ -1,3 +1,4 @@
+import { officeBusinessTime } from '../../../../app/officeBusinessClock';
 import { create } from 'zustand';
 import type { HiddenObjectSpawn, SeasonalEventId } from '../../../../kernel/types/activity';
 import type { OfficeWorldState, PlayerProfileState } from '../../../../kernel/ports/officeSave';
@@ -43,7 +44,8 @@ export const useQuestsStore = create<QuestsState>((set, get) => ({
 
   getRemainingDailyHiddenObjects: () => {
     const profile = get();
-    const todayKey = getLocalDateKey();
+    const { now, timeZone } = officeBusinessTime();
+    const todayKey = getLocalDateKey(now, timeZone);
     if (
       cachedHiddenDateKey === todayKey &&
       cachedCollectedDateKey === profile.collectedHiddenIdsDateKey &&

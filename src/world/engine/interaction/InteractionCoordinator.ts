@@ -39,9 +39,13 @@ export class InteractionCoordinator {
   private pendingTargetId: string | null = null;
   private lastErrorVi: string | null = null;
   private isExecuting = false;
+  private readonly pending = new Map<string, InteractionExecutionOutcome>();
+  private generation = 0;
   private listeners = new Set<(state: InteractionCoordinatorState) => void>();
 
-  constructor(registry: InteractionRegistry, movement: MovementCoordinator) {
+  constructor(registry: InteractionRegistry, movement: MovementCoordinator,
+    private readonly notifyFailure?: (reason: string) => void,
+  ) {
     this.registry = registry;
     this.movement = movement;
 
@@ -62,9 +66,19 @@ export class InteractionCoordinator {
     };
   }
 
+  public isPending(targetId: string | undefined): boolean {
+    return [...this.pending.values()].some((operation) => operation.targetId === targetId);
+  }
+
   public subscribe(listener: (state: InteractionCoordinatorState) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  public reset(): void {
+    this.generation++;
+    this.pending.clear();
+    this.cancel();
   }
 
   public cancel(reasonVi?: string): void {
@@ -200,7 +214,8 @@ export class InteractionCoordinator {
     arrivedTargetId: string | null,
     freshSnapshot: InteractionWorldSnapshot,
   ): InteractionExecutionOutcome {
-    const targetId = this.pendingTargetId ?? arrivedTargetId;
+    const targetId = this.pendingTargetId;
+    if (targetId !== arrivedTargetId) return { ok: false, phase: 'idle' };
     this.pendingTargetId = null;
 
     if (!targetId) {
@@ -268,33 +283,59 @@ export class InteractionCoordinator {
       };
     }
 
+    const { actionId, targetId } = resolution;
+    const key = JSON.stringify([snapshot.playerId, actionId, targetId]);
+    const previous = this.pending.get(key);
+    if (previous) return previous;
+    const interactionId = crypto.randomUUID();
+    const identity = { interactionId, actionId, targetId };
+    const generation = this.generation;
+
     this.isExecuting = true;
     this.setPhase('executing', null);
-
     try {
-      const result = handler(resolution, snapshot);
-      if (result && result.ok === false) {
+      const result = handler(resolution, snapshot, interactionId);
+      if (result instanceof Promise) {
+        const completion = result.then(
+          (answer) => this.finishAsync(generation, identity, answer),
+          () => this.finishAsync(generation, identity, { ok: false }),
+        ).finally(() => {
+          if (this.pending.get(key)?.interactionId === interactionId) {
+            this.pending.delete(key);
+            this.setPhase(this.pending.size ? 'pending' : 'idle', this.lastErrorVi);
+          }
+        });
+        const outcome: InteractionExecutionOutcome = { ...identity, ok: false, phase: 'pending', completion };
+        this.pending.set(key, outcome);
+        this.setPhase('pending', null);
+        return outcome;
+      }
+      if (result?.ok === false) {
         const reason = result.reasonVi ?? 'Không thể thực hiện hành động';
         this.setPhase('failed', reason);
-        return {
-          ok: false,
-          phase: 'failed',
-          actionId: resolution.actionId,
-          targetId: resolution.targetId,
-          reasonVi: reason,
-        };
+        return { ...identity, ok: false, phase: 'failed', reasonVi: reason };
       }
       this.setPhase('completed', null);
       this.phase = 'idle';
-      return {
-        ok: true,
-        phase: 'completed',
-        actionId: resolution.actionId,
-        targetId: resolution.targetId,
-      };
+      return { ...identity, ok: true, phase: 'completed' };
     } finally {
       this.isExecuting = false;
     }
+  }
+
+  private finishAsync(
+    generation: number,
+    identity: Pick<InteractionExecutionOutcome, 'interactionId' | 'actionId' | 'targetId'>,
+    answer: import('./interactionTypes').InteractionActionResult | void,
+  ): InteractionExecutionOutcome {
+    if (generation !== this.generation) return { ...identity, ok: false, phase: 'idle' };
+    const ok = answer?.ok !== false;
+    const reasonVi = ok ? undefined : answer?.reasonVi ?? 'Không thể thực hiện hành động';
+    this.setPhase(ok ? 'committed' : 'rejected', reasonVi ?? null);
+    if (reasonVi && !answer?.notified) this.notifyFailure?.(reasonVi);
+    this.setPhase('completed', reasonVi ?? null);
+    this.phase = 'idle';
+    return { ...identity, ok, phase: ok ? 'completed' : 'failed', reasonVi };
   }
 
   private setPhase(phase: InteractionCoordinatorPhase, errorVi: string | null): void {

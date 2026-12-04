@@ -1,23 +1,4 @@
-export interface MemoryCard {
-  id: string;
-  pairId: string;
-  labelVi: string;
-  accentColor: string;
-  symbol: string;
-  flipped: boolean;
-  matched: boolean;
-}
-
-export interface MemoryGameState {
-  cards: MemoryCard[];
-  flippedIndices: number[];
-  movesCount: number;
-  matchesFound: number;
-  totalPairs: number;
-  score: number;
-  locked: boolean;
-  completed: boolean;
-}
+import type { MemoryCard, MemoryGameState } from '../../../../kernel/types/gameSession';
 
 const OFFICE_CARD_PAIRS: ReadonlyArray<{
   pairId: string;

@@ -91,7 +91,7 @@ interface WorldStoreState {
   toggleSitChair: () => void;
   sitOnChairById: (chairId: string) => boolean;
   applyNetworkChair: (chairId: string | null) => void;
-  toggleDeskLamp: (lampId: string) => void;
+  toggleDeskLamp: (lampId: string, key?: string) => boolean | Promise<boolean>;
   setLightingMode: (mode: LightingMode) => void;
   toggleAudio: () => void;
 
@@ -269,7 +269,7 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
       sittingChairId: targetChair.id,
       activityStatus: 'sitting',
     });
-    if (networkAdapter.mode === 'local-mock') worldBindings.recordActivityEvent('morning_start');
+    if (networkAdapter.mode === 'local-mock' && targetChair.workstationDeskId) worldBindings.recordActivityEvent('morning_start');
   },
 
   toggleSitChair: () => {
@@ -312,10 +312,10 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
     state.sitOnChairById(targetChairId);
   },
 
-  toggleDeskLamp: (lampId) => {
+  toggleDeskLamp: (lampId, key) => {
     const state = get();
     const lampDef = OFFICE_MAP_DATA.deskLamps.find((l) => l.id === lampId);
-    if (!lampDef) return;
+    if (!lampDef) return false;
     const prev = state.deskLampStates[lampId] ?? {
       isOn: lampDef.defaultOn,
       manuallyToggled: false,
@@ -327,11 +327,12 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
     );
     const nextOn = !currentlyLit;
     if (networkAdapter.mode === 'multiplayer') {
-      void networkAdapter.submitWorldAction?.({ type: 'interact', entityId: lampId, active: nextOn }).then((result) => {
-        if (result.ok) audioManager.playLampToggle(nextOn);
-        else worldBindings.notify('Không thể đổi trạng thái đèn bàn.', 'warning');
-      });
-      return;
+      const actor = worldBindings.identity.getSession(networkAdapter.localPlayerId);
+      return networkAdapter.submitWorldAction?.({ type: 'interact', entityId: lampId, active: nextOn }, key).then((result) => {
+        if (!result.ok || actor !== worldBindings.identity.getSession(networkAdapter.localPlayerId)) return false;
+        audioManager.playLampToggle(nextOn);
+        return true;
+      }) ?? false;
     }
     audioManager.playLampToggle(nextOn);
     set({
@@ -340,14 +341,12 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
         [lampId]: { isOn: nextOn, manuallyToggled: true },
       },
     });
+    return true;
   },
 
   setLightingMode: (mode) => {
     if (get().lightingMode === mode) return;
     set({ lightingMode: mode });
-    if (mode === 'overtime') {
-      worldBindings.recordActivityEvent('overtime');
-    }
     if (typeof document !== 'undefined') {
       document.body.dataset.lightingMode = mode;
     }

@@ -1,3 +1,4 @@
+import { HIDDEN_INTERACTION_RADIUS } from '../../../app/commandEvidence';
 import type { OfficePropAction } from '../../../../shared/multiplayer/types/world';
 import { useOfficeOverlayStore } from '../../../ui/overlay/useOfficeOverlayStore';
 import { worldBindings, networkAdapter } from '../../store/worldBindings';
@@ -32,6 +33,7 @@ import { useWorldHoverStore } from './worldHoverStore';
 export const interactionCoordinator = new InteractionCoordinator(
   worldInteractionRegistry,
   movementCoordinator,
+  (reason) => worldBindings.notify(reason, 'warning'),
 );
 
 let initialized = false;
@@ -84,12 +86,13 @@ export function ensureOfficeInteractionRuntimeInitialized(): void {
       store.toggleSitChair();
       return true;
     },
-    sitOnChair: (chairId) => {
+    sitOnChair: (chairId, id) => {
+      if (networkAdapter.mode === 'multiplayer') return networkAdapter.confirmSitChair?.(chairId, id) ?? false;
       const store = useWorldStore.getState();
       return store.sitOnChairById(chairId);
     },
-    placeHeldItemInSlot: (slotId) => {
-      if (networkAdapter.mode === 'multiplayer') return submitOfficeProp({ type: 'place', slotId });
+    placeHeldItemInSlot: (slotId, id) => {
+      if (networkAdapter.mode === 'multiplayer') return submitOfficeProp({ type: 'place', slotId }, id);
       const store = useWorldStore.getState();
       if (!store.heldItem) return false;
       const result = applySnapSlotPlacement(
@@ -108,8 +111,8 @@ export function ensureOfficeInteractionRuntimeInitialized(): void {
       });
       return true;
     },
-    pickUpFromSlot: (slotId) => {
-      if (networkAdapter.mode === 'multiplayer') return submitOfficeProp({ type: 'take', slotId });
+    pickUpFromSlot: (slotId, id) => {
+      if (networkAdapter.mode === 'multiplayer') return submitOfficeProp({ type: 'take', slotId }, id);
       const store = useWorldStore.getState();
       const result = applySnapSlotPickup(slotId, store.heldItem, store.snapSlotStates);
       if (!result.success) return false;
@@ -122,8 +125,8 @@ export function ensureOfficeInteractionRuntimeInitialized(): void {
       });
       return true;
     },
-    useCoffeeMachine: () => {
-      if (networkAdapter.mode === 'multiplayer') return submitOfficeProp({ type: 'coffee' });
+    useCoffeeMachine: (id) => {
+      if (networkAdapter.mode === 'multiplayer') return submitOfficeProp({ type: 'coffee' }, id);
       const store = useWorldStore.getState();
       if (store.heldItem !== null) return false;
       playerRuntime.pickupAnimStartedAt = Date.now();
@@ -133,10 +136,7 @@ export function ensureOfficeInteractionRuntimeInitialized(): void {
       worldBindings.recordActivityEvent('morning_start');
       return true;
     },
-    toggleDeskLamp: (lampId) => {
-      useWorldStore.getState().toggleDeskLamp(lampId);
-      worldBindings.recordActivityEvent('overtime');
-    },
+    toggleDeskLamp: (lampId, id) => useWorldStore.getState().toggleDeskLamp(lampId, id),
     openAnnouncements: () => {
       movementCoordinator.cancel('modal-open');
       useOfficeOverlayStore.getState().setActiveModal('announcements');
@@ -155,8 +155,17 @@ export function ensureOfficeInteractionRuntimeInitialized(): void {
       worldBindings.selectGame(gameId);
       useOfficeOverlayStore.getState().setActiveModal('gameCenter');
     },
-    collectHiddenObject: (hiddenObjectId) => {
-      worldBindings.collectHiddenObject(hiddenObjectId);
+    collectHiddenObject: async (hiddenObjectId, interactionId) => {
+      const actor = worldBindings.identity.getSession(networkAdapter.localPlayerId);
+      const deadline = performance.now() + 1_200;
+      const moving = () => playerRuntime.isMoving || networkAdapter.mode === 'multiplayer' && networkAdapter.getLocalPose?.()?.isMoving;
+      while (moving() && performance.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 40));
+      }
+      if (worldBindings.identity.getSession(networkAdapter.localPlayerId) !== actor || useWorldStore.getState().screen !== 'playing') {
+        return { ok: false, notified: true };
+      }
+      return worldBindings.collectHiddenObject(hiddenObjectId, interactionId);
     },
     openDeskEditor: () => {
       movementCoordinator.cancel('modal-open');
@@ -204,7 +213,7 @@ export function syncDynamicWorldTargets(): void {
         worldX: obj.x,
         worldY: 0.35,
         worldZ: obj.z,
-        interactRadius: 1.75,
+        interactRadius: HIDDEN_INTERACTION_RADIUS,
         clickPolicy: 'approach-then-interact',
         zoneId: obj.zoneId,
         metadata: { rewardOc: obj.rewardOc },
@@ -429,17 +438,16 @@ export function clearWorldTargetHover(): void {
   }
 }
 
-function submitOfficeProp(action: OfficePropAction): boolean {
-  if (!networkAdapter.interactWithProp) return false;
-  void networkAdapter.interactWithProp(action).then((result) => {
-    if (!result.ok) {
-      worldBindings.notify('Không thể tương tác với vật dụng này.', 'warning');
-    } else if (action.type === 'place') {
-      audioManager.playItemPlace();
-    } else {
-      playerRuntime.pickupAnimStartedAt = Date.now();
-      audioManager.playItemPickup();
-    }
-  });
+async function submitOfficeProp(action: OfficePropAction, interactionId: string): Promise<boolean> {
+  const actor = worldBindings.identity.getSession(networkAdapter.localPlayerId);
+  const network = networkAdapter;
+  if (!network.interactWithProp) return false;
+  const result = await network.interactWithProp(action, interactionId);
+  if (!result.ok || actor !== worldBindings.identity.getSession(networkAdapter.localPlayerId)) return false;
+  if (action.type === 'place') audioManager.playItemPlace();
+  else {
+    playerRuntime.pickupAnimStartedAt = Date.now();
+    audioManager.playItemPickup();
+  }
   return true;
 }

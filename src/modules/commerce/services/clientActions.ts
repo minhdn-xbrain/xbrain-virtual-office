@@ -20,7 +20,7 @@ export function createCommerceActions(resolveClient: () => OfficeClientPort) {
         payload: { itemId },
       };
       const res = await client.submit(cmd, actorId);
-      if (res.ok) {
+      if (res.ok && !res.deduplicated) {
         client.play(actorId, 'playItemPickup');
         client.notify(actorId, `Đã mua ${client.getItemName(actorId, itemId) ?? itemId}!`, 'success');
       } else if (res.errorVi) {

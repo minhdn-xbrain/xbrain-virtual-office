@@ -1,14 +1,7 @@
+import type { GomokuBoard, GomokuCell, GomokuMove, GomokuPlayer } from '../../../../kernel/types/gameSession';
+
 export const GOMOKU_SIZE = 9;
 export const GOMOKU_WIN_LENGTH = 5;
-
-export type GomokuCell = 0 | 1 | 2; // 0 = empty, 1 = player (X), 2 = bot (O)
-export type GomokuPlayer = 1 | 2;
-export type GomokuBoard = GomokuCell[][];
-
-export interface GomokuMove {
-  row: number;
-  col: number;
-}
 
 export interface GomokuWinResult {
   winner: GomokuPlayer;

@@ -9,8 +9,9 @@ import { SCHEMA_VERSION, type OfficeWorldState, type PlayerProfileState } from '
 export function createDefaultPlayerProfile(
   playerId: string,
   nowMs = Date.now(),
+  timeZone?: string,
 ): PlayerProfileState {
-  const todayKey = getLocalDateKey(nowMs);
+  const todayKey = getLocalDateKey(nowMs, timeZone);
   return {
     schemaVersion: SCHEMA_VERSION,
     playerId,
@@ -59,8 +60,8 @@ export function createDefaultPlayerProfile(
   };
 }
 
-export function createEphemeralGuestProfile(playerId: string, nowMs = Date.now()): PlayerProfileState {
-  const profile = createDefaultPlayerProfile(playerId, nowMs);
+export function createEphemeralGuestProfile(playerId: string, nowMs = Date.now(), timeZone?: string): PlayerProfileState {
+  const profile = createDefaultPlayerProfile(playerId, nowMs, timeZone);
   return {
     ...profile,
     walletBalance: 0,
@@ -79,6 +80,7 @@ export function createEphemeralGuestProfile(playerId: string, nowMs = Date.now()
 export function createDefaultOfficeWorldState(
   supportsDemoNPCs: boolean,
   nowMs = Date.now(),
+  timeZone?: string,
 ): OfficeWorldState {
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -86,7 +88,7 @@ export function createDefaultOfficeWorldState(
     deskOwners: {},
     leaderboards: createSeededNpcLeaderboards(supportsDemoNPCs, nowMs),
     activeSeasonalEvent: 'normal',
-    communityGoal: createInitialCommunityGoal(supportsDemoNPCs, nowMs),
+    communityGoal: createInitialCommunityGoal(supportsDemoNPCs, nowMs, timeZone),
     guestAccessEnabled: true,
     announcementMessage: OFFICE_WELCOME_ANNOUNCEMENT,
     auditLogs: [],

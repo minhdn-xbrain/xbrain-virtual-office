@@ -15,8 +15,11 @@ export interface RoomConnection {
   epoch: string;
   sequence: number;
   openedAt: number;
+  joinedAt?: number;
+  lastOvertimeMinute?: number;
   lastSeenAt: number;
   lastMoveAt: number;
+  lastDisplacementAt?: number;
   lastChatAt: number;
   lastTravelAt: number;
   lastSfuAt: number;

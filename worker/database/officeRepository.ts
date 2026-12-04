@@ -1,6 +1,8 @@
 import { createDefaultOfficeWorldState, createDefaultPlayerProfile } from '../../src/app/persistenceDefaults';
 import { isOfficeWorld, isPlayerProfile } from '../../src/infrastructure/persistence/officeSaveValidation';
-import type { OfficeWorldState, PlayerProfileState } from '../../src/kernel/ports/officeSave';
+import { getIsoWeekKey } from '../../src/kernel/types/dateKeys';
+import { normalizeCommunityGoal } from '../../src/modules/activities/quests/domain/communityGoal';
+import type { EconomyCommandResult, OfficeWorldState, PlayerProfileState } from '../../src/kernel/ports/officeSave';
 import { evaluateUnlockedAchievements } from '../../src/modules/activities/achievements';
 import { normalizeDailyQuestsAndHidden } from '../../src/modules/activities/quests';
 import { normalizeDailyCaps, MAX_TRANSACTION_HISTORY } from '../../src/modules/economy';
@@ -29,7 +31,9 @@ function splitWorld(world: OfficeWorldState) {
 
 function profileQuery(db: D1Database, playerId: string) {
   return db.prepare(`
-    SELECT p.core_json, w.balance, i.items_json, pet.loadout_json, q.state_json AS quests, a.state_json AS achievements,
+    SELECT p.core_json, w.balance,
+      (SELECT created_at FROM transactions WHERE player_id = p.player_id
+        AND json_extract(payload, '$.source') = 'community_goal' ORDER BY created_at DESC LIMIT 1) AS last_community_claim, i.items_json, pet.loadout_json, q.state_json AS quests, a.state_json AS achievements,
       (SELECT json_group_array(json(payload)) FROM (
         SELECT payload FROM transactions WHERE player_id = p.player_id
         ORDER BY created_at DESC, rowid DESC LIMIT ?
@@ -56,7 +60,7 @@ function worldQuery(db: D1Database) {
 
 type Row = Record<string, string | number>;
 
-function decodeProfile(row: Row, playerId: string, now: number): PlayerProfileState {
+function decodeProfile(row: Row, playerId: string, now: number, timeZone?: string): PlayerProfileState {
   const profile: unknown = {
     ...JSON.parse(String(row.core_json)),
     ...JSON.parse(String(row.quests)),
@@ -68,9 +72,12 @@ function decodeProfile(row: Row, playerId: string, now: number): PlayerProfileSt
   };
   if (!isPlayerProfile(profile, playerId)) throw new Error('Invalid stored player profile');
   const normalized = normalizeDailyQuestsAndHidden({
-    ...profile, dailyCaps: normalizeDailyCaps(profile.dailyCaps, now),
-  }, now);
-  return { ...normalized, unlockedAchievements: evaluateUnlockedAchievements(normalized) };
+    ...profile, dailyCaps: normalizeDailyCaps(profile.dailyCaps, now, timeZone),
+  }, now, timeZone);
+  const legacyClaim = row.last_community_claim;
+  const communityClaimWeek = normalized.communityClaimWeek ??
+    (typeof legacyClaim === 'number' ? getIsoWeekKey(legacyClaim, timeZone) : undefined);
+  return { ...normalized, ...(communityClaimWeek ? { communityClaimWeek } : {}), unlockedAchievements: evaluateUnlockedAchievements(normalized) };
 }
 
 function decodeWorld(row: Row): { world: OfficeWorldState; revision: number } {
@@ -86,9 +93,8 @@ function decodeWorld(row: Row): { world: OfficeWorldState; revision: number } {
   return { world, revision: row.revision };
 }
 
-async function initializeWorld(db: D1Database) {
-  const now = Date.now();
-  const { core, leaderboards } = splitWorld(createDefaultOfficeWorldState(false, now));
+async function initializeWorld(db: D1Database, now: number, timeZone?: string) {
+  const { core, leaderboards } = splitWorld(createDefaultOfficeWorldState(false, now, timeZone));
   await db.batch([
     db.prepare('INSERT OR IGNORE INTO office_world (id, state_json, updated_at) VALUES (1, ?, ?)')
       .bind(encode(core), now),
@@ -97,18 +103,23 @@ async function initializeWorld(db: D1Database) {
   ]);
 }
 
-export async function loadWorld(db: D1Database) {
+export async function loadWorld(db: D1Database, timeZone?: string, now = Date.now()) {
   const query = worldQuery(db);
   const row = await query.first<Row>();
-  if (row) return decodeWorld(row);
-  await initializeWorld(db);
+  const project = (value: Row) => {
+    const snapshot = decodeWorld(value);
+    snapshot.world.communityGoal = normalizeCommunityGoal(snapshot.world.communityGoal, now, timeZone);
+    return snapshot;
+  };
+  if (row) return project(row);
+  await initializeWorld(db, now, timeZone);
   const initialized = await query.first<Row>();
   if (!initialized) throw new Error('Office world initialization failed');
-  return decodeWorld(initialized);
+  return project(initialized);
 }
 
-async function initializeProfile(db: D1Database, playerId: string, now: number) {
-  const state = splitProfile(createDefaultPlayerProfile(playerId, now));
+async function initializeProfile(db: D1Database, playerId: string, now: number, timeZone?: string) {
+  const state = splitProfile(createDefaultPlayerProfile(playerId, now, timeZone));
   await db.batch([
     db.prepare('INSERT OR IGNORE INTO player_profiles VALUES (?, ?, ?)').bind(playerId, encode(state.core), now),
     db.prepare('INSERT OR IGNORE INTO wallets VALUES (?, ?)').bind(playerId, state.walletBalance),
@@ -120,33 +131,39 @@ async function initializeProfile(db: D1Database, playerId: string, now: number) 
   ]);
 }
 
-export async function loadProfile(db: D1Database, playerId: string, now = Date.now()) {
+export async function loadProfile(db: D1Database, playerId: string, now = Date.now(), timeZone?: string) {
   const query = profileQuery(db, playerId);
   const row = await query.first<Row>();
-  if (row) return decodeProfile(row, playerId, now);
-  await initializeProfile(db, playerId, now);
+  if (row) return decodeProfile(row, playerId, now, timeZone);
+  await initializeProfile(db, playerId, now, timeZone);
   const initialized = await query.first<Row>();
   if (!initialized) throw new Error('Player profile initialization failed');
-  return decodeProfile(initialized, playerId, now);
+  return decodeProfile(initialized, playerId, now, timeZone);
 }
 
-export async function loadCommandSnapshot(db: D1Database, playerId: string, key: string, now: number) {
+export async function loadCommandSnapshot(db: D1Database, playerId: string, key: string, now: number, timeZone?: string) {
   const queries = [
     profileQuery(db, playerId), worldQuery(db),
-    db.prepare('SELECT fingerprint FROM command_idempotency WHERE player_id = ? AND idempotency_key = ?')
+    db.prepare('SELECT fingerprint, result_json, fingerprint_version FROM command_idempotency WHERE player_id = ? AND idempotency_key = ?')
       .bind(playerId, key),
   ];
   let [profile, world, command] = await db.batch<Row>(queries);
   if (!profile.results[0] || !world.results[0]) {
-    if (!world.results[0]) await initializeWorld(db);
-    if (!profile.results[0]) await initializeProfile(db, playerId, now);
+    if (!world.results[0]) await initializeWorld(db, now, timeZone);
+    if (!profile.results[0]) await initializeProfile(db, playerId, now, timeZone);
     [profile, world, command] = await db.batch<Row>(queries);
   }
   if (!profile.results[0] || !world.results[0]) throw new Error('Office snapshot is incomplete');
   return {
     ...decodeWorld(world.results[0]),
-    profile: decodeProfile(profile.results[0], playerId, now),
-    fingerprint: command.results[0]?.fingerprint,
+    profile: decodeProfile(profile.results[0], playerId, now, timeZone),
+    recorded: command.results[0] && {
+      fingerprint: String(command.results[0].fingerprint),
+      version: Number(command.results[0].fingerprint_version),
+      receipt: command.results[0].result_json
+        ? JSON.parse(String(command.results[0].result_json)) as Pick<EconomyCommandResult, 'coinsDelta' | 'meta'>
+        : undefined,
+    },
   };
 }
 
@@ -221,4 +238,18 @@ export function worldWrites(db: D1Database, revision: number, previous: OfficeWo
 
 export function isRevisionConflict(error: unknown): boolean {
   return error instanceof Error && error.message.includes('OFFICE_REVISION_CONFLICT');
+}
+
+export function commandReceiptWrite(db: D1Database, playerId: string, key: string, fingerprint: string, now: number, result: EconomyCommandResult) {
+  return db.prepare(`INSERT INTO command_idempotency
+    (player_id, idempotency_key, fingerprint, created_at, result_json, fingerprint_version) VALUES (?, ?, ?, ?, ?, 2)`)
+    .bind(playerId, key, fingerprint, now, encode({ coinsDelta: result.coinsDelta, meta: result.meta }));
+}
+
+export function entitlementWrite(db: D1Database, playerId: string, businessKey: string, commandId: string, now: number) {
+  return db.prepare('INSERT INTO command_entitlements VALUES (?, ?, ?, ?)').bind(playerId, businessKey, commandId, now);
+}
+
+export function isEntitlementConflict(error: unknown): boolean {
+  return error instanceof Error && error.message.includes('command_entitlements.player_id, command_entitlements.business_key');
 }

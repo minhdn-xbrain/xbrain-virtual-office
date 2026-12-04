@@ -1,80 +1,31 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import type { SnakeDirection } from '../../../../kernel/types/gameSession';
 import { inputManager } from '../../../../world/engine/input/InputManager';
-import {
-  createInitialSnakeState,
-  queueSnakeDirection,
-  SNAKE_GRID_SIZE,
-  stepSnakeState,
-  type SnakeDirection,
-  type SnakeState,
-} from '../domain/snakeEngine';
-import type { GameResultProof } from '../../../../kernel/types/activity';
+import { createInitialSnakeState, SNAKE_GRID_SIZE } from '../domain/snakeEngine';
 import { FOCUS_RING } from '../../../../ui/hud/hudTheme';
+import { GameTableStatus, useGameTable, type CompleteGame } from './useGameTable';
 
-export function SnakePanel({
-  onSubmitProof,
-}: {
-  onSubmitProof: (proof: GameResultProof) => Promise<void>;
-}) {
-  const [state, setState] = useState<SnakeState>(() => createInitialSnakeState());
-  const [running, setRunning] = useState(false);
-  const startedAtRef = useRef<number>(Date.now());
-  const submittedRef = useRef<boolean>(false);
-  const gameOverRef = useRef<boolean>(false);
-  gameOverRef.current = state.gameOver;
+const initial = createInitialSnakeState();
 
-  useEffect(() => {
-    if (!running || state.gameOver) return;
-    const id = window.setInterval(() => {
-      setState((prev) => stepSnakeState(prev));
-    }, 155);
-    return () => window.clearInterval(id);
-  }, [running, state.gameOver]);
-
-  useEffect(() => {
-    if (!state.gameOver || submittedRef.current) return;
-    submittedRef.current = true;
-    setRunning(false);
-    void onSubmitProof({
-      gameId: 'snake',
-      score: state.score,
-      durationMs: Math.max(1000, Date.now() - startedAtRef.current),
-      movesCount: state.movesCount,
-      outcome: state.won ? 'win' : 'complete',
-      clientTimestamp: Date.now(),
-    });
-  }, [state.gameOver, state.score, state.movesCount, state.won, onSubmitProof]);
-
-  useEffect(() => {
-    return inputManager.registerScope(
-      'minigame-snake',
-      'minigame',
-      (e, k, eventType) => {
-        if (eventType !== 'keydown') return false;
-        let dir: SnakeDirection | null = null;
-        if (k === 'arrowup' || k === 'w') dir = 'up';
-        else if (k === 'arrowdown' || k === 's') dir = 'down';
-        else if (k === 'arrowleft' || k === 'a') dir = 'left';
-        else if (k === 'arrowright' || k === 'd') dir = 'right';
-        if (dir === null) return false;
-        e.preventDefault?.();
-        // Never restart or accept movement inputs after Game Over — require explicit Restart
-        if (gameOverRef.current) return true;
-        const nextDir = dir;
-        setRunning(true);
-        setState((prev) => (prev.gameOver ? prev : queueSnakeDirection(prev, nextDir)));
-        return true;
-      },
-      10,
-    );
-  }, []);
-
-  const handleRestart = () => {
-    setState(createInitialSnakeState());
-    startedAtRef.current = Date.now();
-    submittedRef.current = false;
-    setRunning(true);
-  };
+export function SnakePanel({ onComplete }: { onComplete: CompleteGame }) {
+  const table = useGameTable('snake', onComplete);
+  const { game, play } = table;
+  const state = game?.state ?? initial;
+  const running = game?.running;
+  const latest = useRef(play);
+  latest.current = play;
+  useEffect(() => inputManager.registerScope('minigame-snake', 'minigame', (event, key, type) => {
+    if (type !== 'keydown') return false;
+    let direction: SnakeDirection | undefined;
+    if (key === 'arrowup' || key === 'w') direction = 'up';
+    else if (key === 'arrowdown' || key === 's') direction = 'down';
+    else if (key === 'arrowleft' || key === 'a') direction = 'left';
+    else if (key === 'arrowright' || key === 'd') direction = 'right';
+    if (!direction) return false;
+    event.preventDefault?.();
+    latest.current({ type: direction });
+    return true;
+  }, 10), []);
 
   const snakeSet = useMemo(() => {
     const m = new Map<string, number>();
@@ -84,6 +35,7 @@ export function SnakePanel({
 
   return (
     <div className="flex flex-col items-center gap-3" data-testid="snake-game-panel">
+      <GameTableStatus {...table} />
       <div className="flex w-full max-w-[360px] items-center justify-between rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800">
         <span>
           Điểm: <strong className="font-mono-num text-emerald-700">{state.score}</strong>
@@ -132,8 +84,8 @@ export function SnakePanel({
           type="button"
           data-testid="snake-start-btn"
           onClick={() => {
-            if (state.gameOver) handleRestart();
-            else setRunning((r) => !r);
+            if (state.gameOver) table.restart();
+            else play({ type: 'toggle' });
           }}
           className={`min-h-[36px] rounded-lg bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 ${FOCUS_RING}`}
         >
@@ -153,11 +105,9 @@ export function SnakePanel({
               type="button"
               aria-label={b.aria}
               title={b.aria}
-              disabled={state.gameOver}
+              disabled={state.gameOver || !game}
               onClick={() => {
-                if (state.gameOver) return;
-                setRunning(true);
-                setState((prev) => (prev.gameOver ? prev : queueSnakeDirection(prev, b.dir)));
+                play({ type: b.dir });
               }}
               className={`flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 hover:bg-slate-100 ${FOCUS_RING}`}
             >

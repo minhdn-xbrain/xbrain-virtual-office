@@ -1,5 +1,6 @@
+import type { GameSessionPort } from '../ports/GameSessionPort';
 import type { ClockPort } from '../ports/ClockPort';
-import type { EconomyCommandEnvelope, EconomyCommandResult, OfficeWorldPatch, OfficeWorldState, PlayerProfileState } from '../ports/officeSave';
+import type { OfficeCommandRequest, EconomyCommandResult, OfficeWorldPatch, OfficeWorldState, PlayerProfileState } from '../ports/officeSave';
 import type { EmployeeId } from '../types/actor';
 import type { DeskLayout } from '../types/customization';
 import type { PermissionId, SessionUser } from '../types/identity';
@@ -12,13 +13,14 @@ export type OfficeSound = 'playItemPickup' | 'playCoinEarned' | 'playItemPlace' 
 export interface OfficeClientPort {
   identity: IdentityPort;
   clock: ClockPort;
+  games?(): GameSessionPort;
   session(actorId?: EmployeeId): SessionUser | null;
   profile(actorId?: EmployeeId): PlayerProfileState;
   world(actorId?: EmployeeId): OfficeWorldState;
   deskLayout(actorId: EmployeeId, deskId: string): DeskLayout | undefined;
   canEditDesk(actorId: EmployeeId, ownerId: EmployeeId | null): boolean;
   permissionDeniedReason(permission: PermissionId): string;
-  submit(command: EconomyCommandEnvelope, actorId: EmployeeId): Promise<EconomyCommandResult>;
+  submit(command: OfficeCommandRequest, actorId: EmployeeId): Promise<EconomyCommandResult>;
   updateWorld(actorId: EmployeeId, patch: OfficeWorldPatch): Promise<OfficeWorldState>;
   makeCommandKey(prefix: string, actorId: EmployeeId): string;
   notify(actorId: EmployeeId, textVi: string, tone?: ToastTone): void;

@@ -111,22 +111,29 @@ export type InteractionCoordinatorPhase =
   | 'approaching'
   | 'target-revalidated'
   | 'executing'
+  | 'pending'
+  | 'committed'
+  | 'rejected'
   | 'completed'
   | 'failed';
 
 export interface InteractionActionResult {
   ok: boolean;
+  notified?: boolean;
   reasonVi?: string;
 }
 
 export type InteractionActionHandler = (
   resolution: InteractionResolution,
   snapshot: InteractionWorldSnapshot,
-) => InteractionActionResult | void;
+  interactionId: string,
+) => InteractionActionResult | void | Promise<InteractionActionResult | void>;
 
 export interface InteractionExecutionOutcome {
   ok: boolean;
   phase: InteractionCoordinatorPhase;
+  interactionId?: string;
+  completion?: Promise<InteractionExecutionOutcome>;
   actionId?: InteractionActionId;
   targetId?: string;
   reasonVi?: string;

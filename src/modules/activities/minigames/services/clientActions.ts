@@ -1,41 +1,67 @@
-import type { EmployeeId } from '../../../../kernel/types/actor';
-import type { GameResultProof } from '../../../../kernel/types/activity';
-import type { EconomyCommandEnvelope } from '../../../../kernel/ports/officeSave';
+import { BRAND } from '../../../../kernel/config/brand';
+import { gameEntropy } from '../../../../app/gameEntropy';
 import type { OfficeClientPort } from '../../../../kernel/contracts/OfficeClientPort';
+import type { GameInput } from '../../../../kernel/types/gameSession';
+import type { MiniGameId } from '../../../../kernel/types/activity';
+import { advanceGame, createGameSession, projectGame, type GameSession } from '../domain/gameSession';
+
+function gameStartKey(actorId: string, gameId: MiniGameId, initial: string, reuse: boolean): string {
+  try {
+    const storageKey = `${BRAND.storagePrefix}.game-start.${actorId}.${gameId}`;
+    const saved = reuse && sessionStorage.getItem(storageKey);
+    if (saved) return saved;
+    sessionStorage.setItem(storageKey, initial);
+  } catch {
+    // The mounted panel retains its key when session storage is unavailable.
+  }
+  return initial;
+}
 
 export function createMinigamesActions(resolveClient: () => OfficeClientPort) {
   return {
-    submitGameResult: async (proof: GameResultProof, playerName: string, requestedActorId?: EmployeeId) => {
+    openGame(gameId: MiniGameId, key: string, resume = false) {
       const client = resolveClient();
-      const actorId = requestedActorId ?? client.session()?.id ?? client.profile().playerId;
-      if (!client.identity.hasPermission(actorId, 'minigame.play')) {
-        const errorVi = client.permissionDeniedReason('minigame.play');
-        client.notify(actorId, errorVi, 'warning');
-        return { ok: false, errorVi, profile: client.profile(actorId), world: client.world(actorId) };
-      }
-      if (!client.identity.hasPermission(actorId, 'economy.earn')) {
-        client.notify(actorId, 'Chế độ Khách: chơi thử không lưu điểm OC', 'info');
-        return {
-          ok: true,
-          coinsDelta: 0,
-          profile: client.profile(actorId),
-          world: client.world(actorId),
-          meta: { guestPractice: true },
-        };
-      }
-      const cmd: EconomyCommandEnvelope<'SUBMIT_GAME_SCORE', { proof: GameResultProof; playerName: string }> = {
-        idempotencyKey: client.makeCommandKey(`game-${proof.gameId}`, actorId),
-        playerId: actorId,
-        clientTimestamp: client.clock.now(actorId),
-        type: 'SUBMIT_GAME_SCORE',
-        payload: { proof, playerName },
+      const user = client.session();
+      if (!user || !client.identity.hasPermission(user.id, 'minigame.play')) throw new Error('Trò chơi không khả dụng.');
+      const games = client.identity.hasPermission(user.id, 'economy.earn') ? client.games?.() : undefined;
+      if (user.accountType === 'employee' && !games) throw new Error('Không thể kết nối trò chơi.');
+      const startKey = games ? gameStartKey(user.id, gameId, key, resume) : key;
+      let practice: GameSession | undefined;
+      const active = () => client.session() === user;
+      const guarded = async <T>(operation: () => Promise<T>): Promise<T> => {
+        if (!active()) throw new Error('Phiên đăng nhập đã thay đổi.');
+        const value = await operation();
+        if (!active()) throw new Error('Phiên đăng nhập đã thay đổi.');
+        return value;
       };
-      const res = await client.submit(cmd, actorId);
-      if (res.ok && (res.coinsDelta ?? 0) > 0) {
+      return {
+        ranked: Boolean(games),
+        start: () => guarded(async () => {
+          if (games) return games.startGame(user.id, gameId, startKey);
+          practice ??= createGameSession(gameId, client.clock.now(user.id), gameEntropy.id(), gameEntropy.random);
+          return projectGame(practice);
+        }),
+        play: (id: string, sequence: number, input: GameInput) => guarded(async () => {
+          if (games) return games.playGame(user.id, id, sequence, input);
+          const next = practice && advanceGame(practice, input, client.clock.now(user.id), gameEntropy.random);
+          if (!next) throw new Error('Ván chơi không còn khả dụng.');
+          practice = next;
+          return projectGame(next);
+        }),
+      };
+    },
+
+    async submitGameResult(sessionId: string) {
+      const client = resolveClient();
+      const actorId = client.session()?.id ?? client.profile().playerId;
+      const result = await client.submit({
+        type: 'SUBMIT_GAME_SCORE', payload: { sessionId }, playerId: actorId,
+        idempotencyKey: `game:${sessionId}`, clientTimestamp: client.clock.now(actorId),
+      }, actorId);
+      if (result.ok && !result.deduplicated && result.coinsDelta && result.coinsDelta > 0) {
         client.play(actorId, 'playCoinEarned');
-        client.notify(actorId, `+${res.coinsDelta} OC từ Trung tâm Game!`, 'success');
       }
-      return res;
+      return result;
     },
   };
 }

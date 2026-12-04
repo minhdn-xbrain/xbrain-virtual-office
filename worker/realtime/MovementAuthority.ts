@@ -11,18 +11,18 @@ export function zoneAt(x: number, z: number) {
 export function acceptMovement(player: NetworkPlayerSnapshot, requested: RoomTransform, elapsedMs: number, doorClosed = false) {
   const { x, y, z } = requested;
   if (Math.abs(x) > OFFICE_MAP_DATA.halfWidth || Math.abs(z) > OFFICE_MAP_DATA.halfDepth || (!player.sittingChairId && Math.abs(y) > 0.15)) {
-    return { player, corrected: true, invalid: true };
+    return { player, moved: false, corrected: true, invalid: true };
   }
   if (player.sittingChairId) return {
     player: {
       ...player, headYaw: requested.headYaw, headPitch: requested.headPitch,
       lookYaw: requested.lookYaw, lookPitch: requested.lookPitch, animation: requested.animation === 'work' ? 'work' as const : 'sit' as const,
     },
-    corrected: false, invalid: false,
+    moved: false, corrected: false, invalid: false,
   };
   // A queued seated checkpoint can arrive after the reliable stand command.
   if (requested.animation === 'sit' || requested.animation === 'work') {
-    return { player, corrected: false, invalid: false };
+    return { player, moved: false, corrected: false, invalid: false };
   }
 
   const elapsed = Math.max(0.001, Math.min(0.35, elapsedMs / 1000));
@@ -37,8 +37,9 @@ export function acceptMovement(player: NetworkPlayerSnapshot, requested: RoomTra
   const vx = (position.x - player.x) / elapsed;
   const vz = (position.z - player.z) / elapsed;
   const speed = Math.hypot(vx, vz);
-  // An idle checkpoint can also contain the last few centimeters of a completed walk.
-  const isMoving = speed > 0.05 && requested.animation !== 'idle' && requested.animation !== 'pickup';
+  const moved = speed > 0.05;
+  // The final idle checkpoint may still advance the server position.
+  const isMoving = moved && requested.animation !== 'idle' && requested.animation !== 'pickup';
   const animation = isMoving
     ? requested.animation === 'run' && speed >= PLAYER_MOVE_SPEED * 0.85 ? 'run' : 'walk'
     : requested.animation === 'pickup' ? 'pickup' : 'idle';
@@ -48,7 +49,7 @@ export function acceptMovement(player: NetworkPlayerSnapshot, requested: RoomTra
     animation,
     zoneId: zoneAt(position.x, position.z),
   };
-  return { player: next, corrected: scale < 1 || Math.hypot(position.x - x, position.z - z) > 0.06, invalid: false };
+  return { player: next, moved, corrected: scale < 1 || Math.hypot(position.x - x, position.z - z) > 0.06, invalid: false };
 }
 
 export function movementAck(player: NetworkPlayerSnapshot): RoomTransform {

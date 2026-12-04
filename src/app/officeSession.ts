@@ -1,3 +1,10 @@
+import { canonicalFingerprint } from './commandEvidence';
+import { LocalPersistenceAdapter } from '../infrastructure/persistence/LocalPersistenceAdapter';
+import { CloudflarePersistenceAdapter } from '../infrastructure/cloudflare/persistence/CloudflarePersistenceAdapter';
+import { CloudflareApiError } from '../infrastructure/cloudflare/api';
+import { syncOfficeBusinessClock } from './officeBusinessClock';
+import type { OfficeCommandRequest, OfficeSnapshot } from '../kernel/ports/officeSave';
+import type { ActivityKind } from '../kernel/types/activity';
 import type { OfficeClientPort } from '../kernel/contracts/OfficeClientPort';
 import type { CustomizationPort } from '../kernel/contracts/CustomizationPort';
 import type { EconomyCommandResult, OfficeWorldState, PlayerProfileState } from '../kernel/ports/officeSave';
@@ -24,7 +31,29 @@ let profile = createEphemeralGuestProfile('guest:uninitialized');
 let world = createDefaultOfficeWorldState(true);
 let activeUser: SessionUser | null = null;
 let sessionRevision = 0;
-let commandSequence = 0;
+let projectionRevision = -1;
+let projectionTimestamp = 0;
+let latestRefresh: Promise<void> | undefined;
+let refreshRequested = false;
+const pendingCommands = new Map<string, Promise<EconomyCommandResult>>();
+const retryCommands = new Map<string, Pick<OfficeCommandRequest, 'idempotencyKey' | 'interactionId'>>();
+
+function resetCommandSession(): void {
+  pendingCommands.clear();
+  retryCommands.clear();
+}
+
+const retryable = new Set(['NETWORK_ERROR', 'INTERNAL_ERROR', 'INVALID_RESPONSE', 'WRITE_CONFLICT', 'PERSISTENCE_ERROR']);
+
+function projectOrdered(snapshot: OfficeSnapshot): void {
+  const revision = snapshot.revision ?? projectionRevision;
+  const time = snapshot.serverTimestamp ?? projectionTimestamp;
+  if (revision < projectionRevision || (revision === projectionRevision && time < projectionTimestamp)) return;
+  projectionRevision = revision;
+  projectionTimestamp = time;
+  syncOfficeBusinessClock(snapshot.serverTimestamp, snapshot.timeZone);
+  projectOfficeSnapshot(snapshot.profile, snapshot.world);
+}
 
 export function projectOfficeSnapshot(nextProfile: PlayerProfileState, nextWorld: OfficeWorldState): void {
   profile = nextProfile;
@@ -32,7 +61,8 @@ export function projectOfficeSnapshot(nextProfile: PlayerProfileState, nextWorld
   const { walletBalance, dailyCaps, transactions, inventory, equippedPet, claimedDeskId } = profile;
   const { activeBadgeId, unlockedAchievements, claimedAchievements, stats } = profile;
   const { quests, questsDateKey, collectedHiddenIdsDateKey, collectedHiddenIds } = profile;
-  const { deskLayouts, leaderboards, activeSeasonalEvent, communityGoal } = world;
+  const { deskLayouts, leaderboards, activeSeasonalEvent } = world;
+  const communityGoal = { ...world.communityGoal, claimedByPlayer: profile.communityClaimWeek === world.communityGoal.weekKey };
   const { announcementMessage, guestAccessEnabled, auditLogs } = world;
 
   useWalletStore.setState({ walletBalance, transactions, dailyCaps });
@@ -47,38 +77,89 @@ export function projectOfficeSnapshot(nextProfile: PlayerProfileState, nextWorld
   useWorldProjection.setState({ deskLayouts, claimedDeskId, activeSeasonalEvent, collectedHiddenIds, collectedHiddenIdsDateKey, equippedPet });
 }
 
-export async function hydrateOfficeSession(user: SessionUser): Promise<void> {
-  const revision = ++sessionRevision;
+async function readSnapshot(user: SessionUser): Promise<OfficeSnapshot> {
   const adapter = persistenceAdapter;
-  const [nextProfile, nextWorld] = await Promise.all([
-    user.accountType === 'guest'
-      ? Promise.resolve(createEphemeralGuestProfile(user.id))
-      : adapter.loadPlayerProfile(user.id),
+  if (adapter.loadSnapshot) return adapter.loadSnapshot(user.id);
+  const [profile, world] = await Promise.all([
+    user.accountType === 'guest' ? Promise.resolve(createEphemeralGuestProfile(user.id)) : adapter.loadPlayerProfile(user.id),
     adapter.loadOfficeWorldState(user.id),
   ]);
-  if (revision !== sessionRevision) return;
+  return { profile, world };
+}
+
+export async function hydrateOfficeSession(user: SessionUser): Promise<void> {
+  const generation = ++sessionRevision;
+  resetCommandSession();
+  projectionRevision = -1;
+  projectionTimestamp = 0;
+  const snapshot = await readSnapshot(user);
+  if (generation !== sessionRevision) return;
   activeUser = user;
-  projectOfficeSnapshot(nextProfile, nextWorld);
-  useWorldProjection.setState({ graphicsQuality: adapter.loadGraphicsQuality(user.id) });
+  projectOrdered(snapshot);
+  useWorldProjection.setState({ graphicsQuality: persistenceAdapter.loadGraphicsQuality(user.id) });
+}
+
+export function refreshOfficeSession(): Promise<void> {
+  const user = activeUser;
+  const generation = sessionRevision;
+  if (!user) return Promise.resolve();
+  if (latestRefresh) {
+    refreshRequested = true;
+    return latestRefresh;
+  }
+  const refresh = (async () => {
+    do {
+      refreshRequested = false;
+      const snapshot = await readSnapshot(user);
+      if (generation !== sessionRevision) return;
+      projectOrdered(snapshot);
+    } while (refreshRequested);
+  })();
+  latestRefresh = refresh;
+  return refresh.finally(() => { if (latestRefresh === refresh) latestRefresh = undefined; });
+}
+
+export async function recordLocalActivity(kind: ActivityKind, eventId: string): Promise<void> {
+  const generation = sessionRevision;
+  const actorId = activeUser?.id;
+  const adapter = persistenceAdapter;
+  if (!actorId || !(adapter instanceof LocalPersistenceAdapter)) return;
+  const result = await adapter.recordActivity(actorId, kind, eventId);
+  if (generation === sessionRevision && result.ok) projectOrdered(result);
 }
 
 export function clearOfficeSession(): void {
   sessionRevision += 1;
+  resetCommandSession();
   activeUser = null;
+  latestRefresh = undefined;
+  refreshRequested = false;
+  projectionRevision = -1;
+  projectionTimestamp = 0;
+  if (persistenceAdapter instanceof LocalPersistenceAdapter) persistenceAdapter.clearGames();
   projectOfficeSnapshot(createEphemeralGuestProfile('guest:logged-out'), world);
+  useQuestsStore.getState().resetQuestOperations();
   useNotificationStore.setState({ toasts: [] });
   useGiftsStore.setState({ recentGiftBurst: null });
 }
 
-export function applyLiveDeskLayout(layout: DeskLayout | null, deskId: string): void {
+export function applyLiveDeskLayout(layout: DeskLayout | null, deskId: string, revision?: number): void {
   if (!activeUser) return;
+  if (revision !== undefined) {
+    if (revision > projectionRevision) void refreshOfficeSession().catch(() => {});
+    return;
+  }
   const deskLayouts = { ...world.deskLayouts };
   if (layout) deskLayouts[deskId] = layout;
   else delete deskLayouts[deskId];
   projectOfficeSnapshot(profile, { ...world, deskLayouts, deskOwners: buildDeskOwnerRegistry(deskLayouts) });
 }
 
-export function applyLiveCommunityGoal(communityGoal: CommunityGoalState): void {
+export function applyLiveCommunityGoal(communityGoal: CommunityGoalState, revision?: number): void {
+  if (revision !== undefined) {
+    if (revision > projectionRevision) void refreshOfficeSession().catch(() => {});
+    return;
+  }
   if (activeUser) projectOfficeSnapshot(profile, { ...world, communityGoal });
 }
 
@@ -102,6 +183,11 @@ const customization: CustomizationPort = {
 const client: OfficeClientPort = {
   identity,
   clock,
+  games() {
+    const adapter = persistenceAdapter;
+    if (adapter instanceof LocalPersistenceAdapter || adapter instanceof CloudflarePersistenceAdapter) return adapter;
+    throw new Error('Trò chơi không khả dụng.');
+  },
   session: (actorId) => actorId === undefined ? activeUser : identity.getSession(actorId),
   profile: (actorId) => actorId === undefined || actorId === profile.playerId ? profile : createEphemeralGuestProfile(actorId),
   world: () => world,
@@ -109,27 +195,49 @@ const client: OfficeClientPort = {
   canEditDesk: (actorId, ownerId) => canEditDesk(identity.getSession(actorId), ownerId),
   permissionDeniedReason: getPermissionDeniedReason,
   async submit(command, actorId) {
-    const revision = sessionRevision;
-    let result: EconomyCommandResult;
+    const generation = sessionRevision;
+    const stale = (): EconomyCommandResult => ({ ok: false, errorCode: 'SESSION_CHANGED', profile, world });
+    if (activeUser?.id !== actorId) return stale();
+    const key = canonicalFingerprint(command.type, command.payload);
+    const pending = pendingCommands.get(key);
+    if (pending) {
+      const result = await pending;
+      return { ...result, deduplicated: true, errorVi: undefined };
+    }
+
+    const retried = retryCommands.get(key);
+    const request = retried ? { ...command, ...retried } : command;
+    const adapter = persistenceAdapter;
+    const operation: Promise<EconomyCommandResult> = (async () => {
+      let result: EconomyCommandResult;
+      try {
+        result = await adapter.submitCommand(request, actorId);
+      } catch (error) {
+        result = { ok: false, errorCode: error instanceof CloudflareApiError ? error.code : 'PERSISTENCE_ERROR',
+          errorVi: error instanceof Error ? error.message : 'Không thể lưu thay đổi.', profile, world };
+      }
+      if (generation !== sessionRevision || activeUser?.id !== actorId) return stale();
+      if (result.errorCode && retryable.has(result.errorCode)) {
+        if (retryCommands.size >= 128) retryCommands.delete(retryCommands.keys().next().value!);
+        retryCommands.set(key, { idempotencyKey: request.idempotencyKey, interactionId: request.interactionId });
+      } else retryCommands.delete(key);
+      if (result.ok) projectOrdered(result);
+      return result;
+    })();
+    pendingCommands.set(key, operation);
     try {
-      result = await persistenceAdapter.submitCommand(command, actorId);
-    } catch (error) {
-      if (persistenceAdapter.mode !== 'cloudflare-d1') throw error;
-      return { ok: false, errorVi: error instanceof Error ? error.message : 'Không thể lưu thay đổi.', profile, world };
+      return await operation;
+    } finally {
+      if (pendingCommands.get(key) === operation) pendingCommands.delete(key);
     }
-    if (revision === sessionRevision && activeUser?.id === actorId) {
-      projectOfficeSnapshot(result.profile, result.world);
-    }
-    return result;
   },
   async updateWorld(actorId, patch) {
-    const revision = sessionRevision;
+    const generation = sessionRevision;
     const nextWorld = await persistenceAdapter.updateOfficeWorldState(actorId, patch);
-    if (revision === sessionRevision && activeUser?.id === actorId) projectOfficeSnapshot(profile, nextWorld);
+    if (generation === sessionRevision && activeUser?.id === actorId) await refreshOfficeSession();
     return nextWorld;
   },
-  makeCommandKey: (prefix, actorId) =>
-    `${prefix}-${clock.now(actorId)}-${++commandSequence}-${Math.random().toString(36).slice(2, 7)}`,
+  makeCommandKey: (prefix) => `${prefix}:${crypto.randomUUID()}`,
   notify(actorId, message, tone) {
     if (actorId === profile.playerId) useNotificationStore.getState().pushToast(message, tone);
   },

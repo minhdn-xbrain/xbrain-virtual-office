@@ -21,7 +21,7 @@ export async function cloudApi(path: string, method = 'GET', body?: unknown): Pr
   let response: Response;
   try {
     response = await fetch(path, {
-      method, credentials: 'same-origin', cache: 'no-store',
+      method, credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(10_000),
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });

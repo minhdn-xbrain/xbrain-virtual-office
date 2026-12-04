@@ -1,10 +1,11 @@
+import { officeBusinessTime } from '../../../../app/officeBusinessClock';
 import { useOfficeOverlayStore } from '../../../../ui/overlay/useOfficeOverlayStore';
 import { useMinigamesStore } from '../store/useMinigamesStore';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Grid3X3, Trophy, X } from 'lucide-react';
 import { getMiniGameLabelVi } from '../domain/leaderboard';
 import type { DailyCapsState } from '../../../../kernel/types/economy';
-import type { GameResultProof, MiniGameId } from '../../../../kernel/types/activity';
+import type { MiniGameId } from '../../../../kernel/types/activity';
 import { FOCUS_RING } from '../../../../ui/hud/hudTheme';
 import { GomokuPanel } from './GomokuPanel';
 import { MemoryPanel } from './MemoryPanel';
@@ -28,7 +29,7 @@ function GameCooldownBadge({
   activeGameTab: MiniGameId | 'leaderboard';
   remainingCooldown: (caps: DailyCapsState, gameId: MiniGameId, at: number) => number;
 }) {
-  const [nowTick, setNowTick] = useState(() => Date.now());
+  const [nowTick, setNowTick] = useState(() => officeBusinessTime().now);
 
   const initialRemainingMs =
     activeGameTab === 'leaderboard'
@@ -37,7 +38,7 @@ function GameCooldownBadge({
 
   useEffect(() => {
     if (initialRemainingMs <= 0) return;
-    const id = window.setInterval(() => setNowTick(Date.now()), 1000);
+    const id = window.setInterval(() => setNowTick(officeBusinessTime().now), 1000);
     return () => window.clearInterval(id);
   }, [initialRemainingMs > 0, activeGameTab, dailyCaps]);
 
@@ -53,17 +54,16 @@ function GameCooldownBadge({
 }
 
 interface GameCenterProps {
-  nickname: string;
   canEarnOc: boolean;
   walletBalance: number;
   dailyCaps: DailyCapsState;
   dailyGameCoinCap: number;
-  normalizeDailyCaps: (caps: DailyCapsState) => DailyCapsState;
+  normalizeDailyCaps: (caps: DailyCapsState, at: number, timeZone: string) => DailyCapsState;
   remainingCooldown: (caps: DailyCapsState, gameId: MiniGameId, at: number) => number;
 }
 
 export const GameCenterModal: React.FC<GameCenterProps> = ({
-  nickname, canEarnOc, walletBalance, dailyCaps, dailyGameCoinCap, normalizeDailyCaps, remainingCooldown,
+  canEarnOc, walletBalance, dailyCaps, dailyGameCoinCap, normalizeDailyCaps, remainingCooldown,
 }) => {
   const closeActiveModal = useOfficeOverlayStore((s) => s.closeActiveModal);
 
@@ -75,22 +75,26 @@ export const GameCenterModal: React.FC<GameCenterProps> = ({
   const [rewardBanner, setRewardBanner] = useState<RewardBannerState | null>(null);
   const [boardFilter, setBoardFilter] = useState<MiniGameId>('gomoku');
 
-  const normalizedCaps = useMemo(() => normalizeDailyCaps(dailyCaps), [dailyCaps]);
+  const normalizedCaps = useMemo(() => {
+    const { now, timeZone } = officeBusinessTime();
+    return normalizeDailyCaps(dailyCaps, now, timeZone);
+  }, [dailyCaps, normalizeDailyCaps]);
 
-  const handleSubmitProof = useCallback(
-    async (proof: GameResultProof) => {
-      const res = await submitGameResult(proof, nickname || 'Bạn');
+  const completeGame = useCallback(
+    async (sessionId: string) => {
+      const res = await submitGameResult(sessionId);
       const evalMeta = res.meta?.rewardEvaluation as
         | { grantedOc: number; reasonVi: string }
         | undefined;
-      if (evalMeta) {
+      if (evalMeta && !res.deduplicated) {
         setRewardBanner({
           grantedOc: evalMeta.grantedOc,
           messageVi: evalMeta.reasonVi,
         });
       }
+      return res;
     },
-    [submitGameResult, nickname],
+    [submitGameResult],
   );
 
   const capPct = Math.min(100, Math.round((normalizedCaps.gameCoinsEarned / dailyGameCoinCap) * 100));
@@ -226,10 +230,10 @@ export const GameCenterModal: React.FC<GameCenterProps> = ({
 
         {/* Active Game or Leaderboard */}
         <div className="flex-1 overflow-y-auto px-5 py-3">
-          {activeGameTab === 'gomoku' && <GomokuPanel onSubmitProof={handleSubmitProof} />}
-          {activeGameTab === 'snake' && <SnakePanel onSubmitProof={handleSubmitProof} />}
-          {activeGameTab === 'tetris' && <TetrisPanel onSubmitProof={handleSubmitProof} />}
-          {activeGameTab === 'memory' && <MemoryPanel onSubmitProof={handleSubmitProof} />}
+          {activeGameTab === 'gomoku' && <GomokuPanel onComplete={completeGame} />}
+          {activeGameTab === 'snake' && <SnakePanel onComplete={completeGame} />}
+          {activeGameTab === 'tetris' && <TetrisPanel onComplete={completeGame} />}
+          {activeGameTab === 'memory' && <MemoryPanel onComplete={completeGame} />}
 
           {activeGameTab === 'leaderboard' && (
             <div className="space-y-3" data-testid="gamecenter-leaderboard">

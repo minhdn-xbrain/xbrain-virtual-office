@@ -35,5 +35,5 @@ jobs:
       - run: bun run build
       - run: bun run build:cloudflare
       - run: bunx wrangler d1 migrations apply DB --local
-      - run: bunx wrangler deploy --dry-run
+      - run: bunx wrangler deploy --dry-run --tag "$GITHUB_SHA"
       - run: bun run test:cloudflare

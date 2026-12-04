@@ -21,7 +21,7 @@ export function createCustomizationActions(resolveClient: () => OfficeClientPort
         payload: { deskId, playerName },
       };
       const res = await client.submit(cmd, actorId);
-      if (res.ok) {
+      if (res.ok && !res.deduplicated) {
         client.play(actorId, 'playItemPlace');
         client.notify(actorId, 'Đã nhận bàn làm việc của riêng bạn!', 'success');
       } else if (res.errorVi) {
@@ -47,7 +47,7 @@ export function createCustomizationActions(resolveClient: () => OfficeClientPort
         payload: { deskId: profile.claimedDeskId },
       };
       const res = await client.submit(cmd, actorId);
-      if (res.ok) {
+      if (res.ok && !res.deduplicated) {
         client.notify(actorId, 'Đã trả lại bàn làm việc.', 'info');
       }
       return res;
@@ -74,7 +74,7 @@ export function createCustomizationActions(resolveClient: () => OfficeClientPort
         payload: { deskId, slots },
       };
       const res = await client.submit(cmd, actorId);
-      if (res.ok) {
+      if (res.ok && !res.deduplicated) {
         client.play(actorId, 'playItemPlace');
         client.notify(actorId, 'Đã lưu trang trí bàn làm việc!', 'success');
       } else if (res.errorVi) {
