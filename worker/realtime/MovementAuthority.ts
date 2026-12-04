@@ -37,8 +37,7 @@ export function acceptMovement(player: NetworkPlayerSnapshot, requested: RoomTra
   const vx = (position.x - player.x) / elapsed;
   const vz = (position.z - player.z) / elapsed;
   const speed = Math.hypot(vx, vz);
-  // An idle checkpoint can also contain the last few centimeters of a completed walk.
-  const isMoving = speed > 0.05 && requested.animation !== 'idle' && requested.animation !== 'pickup';
+  const isMoving = speed > 0.05;
   const animation = isMoving
     ? requested.animation === 'run' && speed >= PLAYER_MOVE_SPEED * 0.85 ? 'run' : 'walk'
     : requested.animation === 'pickup' ? 'pickup' : 'idle';

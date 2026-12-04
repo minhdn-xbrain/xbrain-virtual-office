@@ -11,9 +11,15 @@ if (!existsSync('dist/index.html')) {
   console.error('Run bun run build:cloudflare before deployment.');
   process.exit(1);
 }
+const git = spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' });
+const commit = process.env.WORKERS_CI_COMMIT_SHA ?? process.env.GITHUB_SHA ?? git.stdout?.trim();
+if (!commit || !/^[a-f0-9]{40}$/i.test(commit)) {
+  console.error('A full Git commit SHA is required to tag the Worker version.');
+  process.exit(1);
+}
 for (const args of [
   ['d1', 'migrations', 'apply', 'DB', '--remote'],
-  ['deploy', '--keep-vars'],
+  ['deploy', '--keep-vars', '--tag', commit],
 ]) {
   const result = spawnSync('wrangler', args, { stdio: 'inherit' });
   if (result.error) console.error(result.error.message);

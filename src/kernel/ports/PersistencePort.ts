@@ -1,5 +1,5 @@
 import type { EmployeeId } from '../types/actor';
-import type { EconomyCommandEnvelope, EconomyCommandResult, OfficeWorldPatch, OfficeWorldState, PlayerProfileState } from './officeSave';
+import type { OfficeCommandRequest, OfficeSnapshot, EconomyCommandResult, OfficeWorldPatch, OfficeWorldState, PlayerProfileState } from './officeSave';
 import type { GraphicsQuality } from '../types/world';
 
 /**
@@ -10,11 +10,12 @@ import type { GraphicsQuality } from '../types/world';
 export interface PersistencePort {
   readonly mode: 'local-storage' | 'cloudflare-d1' | 'indexed-db';
 
+  loadSnapshot?(actorId: EmployeeId): Promise<OfficeSnapshot>;
   loadPlayerProfile(actorId?: EmployeeId): Promise<PlayerProfileState>;
   loadOfficeWorldState(actorId?: EmployeeId): Promise<OfficeWorldState>;
   saveOfficeWorldState(world: OfficeWorldState, actorId?: EmployeeId): Promise<void>;
   updateOfficeWorldState(actorId: EmployeeId, patch: OfficeWorldPatch): Promise<OfficeWorldState>;
-  submitCommand(command: EconomyCommandEnvelope, actorId?: EmployeeId): Promise<EconomyCommandResult>;
+  submitCommand(command: OfficeCommandRequest, actorId?: EmployeeId): Promise<EconomyCommandResult>;
 
   loadGraphicsQuality(actorId?: EmployeeId): GraphicsQuality;
   saveGraphicsQuality(quality: GraphicsQuality, actorId?: EmployeeId): void;

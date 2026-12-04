@@ -17,7 +17,7 @@ export async function upgradeRoom(request: Request, env: Env, roomId: string): P
     throw new ApiError(400, 'INVALID_WEBSOCKET_HANDSHAKE', 'The WebSocket handshake is invalid.');
   }
   const session = await requireSession(request, env.DB);
-  if (session.user.accountType === 'guest' && !(await loadWorld(env.DB)).world.guestAccessEnabled) {
+  if (session.user.accountType === 'guest' && !(await loadWorld(env.DB, env.OFFICE_BUSINESS_TIME_ZONE)).world.guestAccessEnabled) {
     throw new ApiError(403, 'GUEST_ACCESS_DISABLED', 'Guest access is currently disabled.');
   }
   const headers = new Headers(request.headers);

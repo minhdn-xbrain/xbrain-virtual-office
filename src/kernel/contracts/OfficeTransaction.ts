@@ -29,6 +29,7 @@ export interface GameRewardEvaluation {
 }
 
 export interface OfficeTransaction {
+  timeZone?: string;
   profile: PlayerProfileState;
   world: OfficeWorldState;
   economy: EconomyPort;

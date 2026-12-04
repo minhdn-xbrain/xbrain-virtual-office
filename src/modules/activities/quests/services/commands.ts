@@ -6,7 +6,7 @@ export const questsCommands = {
   COLLECT_HIDDEN_OBJECT: (tx, command, now) => {
     let { profile, world } = tx;
     const { hiddenId } = command.payload;
-    const todayKey = getLocalDateKey(now);
+    const todayKey = getLocalDateKey(now, tx.timeZone);
     const spawns = getDailyHiddenObjects(todayKey);
     const target = spawns.find((s) => s.id === hiddenId);
     if (!target) {
@@ -41,7 +41,10 @@ export const questsCommands = {
 
   CLAIM_QUEST: (tx, command, now) => {
     let { profile, world } = tx;
-    const { questId } = command.payload;
+    const { questId, dateKey } = command.payload;
+    if (dateKey && dateKey !== profile.questsDateKey) {
+      return { ok: false, errorVi: 'Nhiệm vụ ngày này đã hết hạn.', profile, world };
+    }
     const def = DAILY_QUEST_DEFINITIONS.find((q) => q.id === questId);
     const prog = profile.quests[questId];
     if (!def || !prog) {
@@ -75,21 +78,14 @@ export const questsCommands = {
 
   CLAIM_COMMUNITY_GOAL: (tx, command, now) => {
     let { profile, world } = tx;
-    if (world.communityGoal.claimedByPlayer) {
+    if (profile.communityClaimWeek === world.communityGoal.weekKey) {
       return { ok: false, errorVi: 'Bạn đã nhận thưởng mục tiêu tuần này rồi.', profile, world };
     }
     if (world.communityGoal.currentCount < world.communityGoal.targetCount) {
       return { ok: false, errorVi: 'Mục tiêu cộng đồng tuần này chưa hoàn thành.', profile, world };
     }
     const bonus = world.communityGoal.bonusOc;
-    world = {
-      ...world,
-      communityGoal: {
-        ...world.communityGoal,
-        claimedByPlayer: true,
-      },
-    };
-    tx.profile = profile;
+    tx.profile = { ...profile, communityClaimWeek: world.communityGoal.weekKey };
     tx.rewards.grant(command.playerId, {
       amount: bonus,
       source: 'community_goal',

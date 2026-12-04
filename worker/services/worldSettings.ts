@@ -10,12 +10,12 @@ const configuration = z.object({
   announcementMessage: z.string().trim().max(500).optional(),
 }).refine((settings) => settings.guestAccessEnabled !== undefined || settings.announcementMessage !== undefined);
 
-export async function updateSettings(db: D1Database, user: SessionUser, input: unknown): Promise<OfficeWorldState> {
+export async function updateSettings(db: D1Database, user: SessionUser, input: unknown, timeZone?: string): Promise<OfficeWorldState> {
   requireAdmin(user);
   const settings = configuration.parse(input);
   for (let attempt = 0; attempt < 4; attempt++) {
-    const { world, revision } = await loadWorld(db);
     const now = Date.now();
+    const { world, revision } = await loadWorld(db, timeZone, now);
     const updates = {
       guestAccessEnabled: settings.guestAccessEnabled ?? world.guestAccessEnabled,
       announcementMessage: settings.announcementMessage ?? world.announcementMessage,

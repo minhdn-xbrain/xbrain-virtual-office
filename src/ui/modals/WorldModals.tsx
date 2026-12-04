@@ -1,3 +1,4 @@
+import { officeBusinessTime } from '../../app/officeBusinessClock';
 import { useOfficeOverlayStore } from '../overlay/useOfficeOverlayStore';
 import { OfficeInfoModal } from './OfficeInfoModal';
 import { authAdapter } from '../../app/authAdapter';
@@ -15,20 +16,23 @@ import { Suspense, lazy } from 'react';
 const LazyShopInventoryModal = lazy(() => import('./ShopInventoryModal'));
 const LazyLivingOfficeModal = lazy(() => import('./LivingOfficeModal'));
 
+const remainingGameCooldown = (caps: Parameters<typeof getGameCooldownRemainingMs>[0],
+  gameId: Parameters<typeof getGameCooldownRemainingMs>[1], at: number) =>
+  getGameCooldownRemainingMs(caps, gameId, at, undefined, officeBusinessTime().timeZone);
+
 function GameCenterRoute() {
-  const nickname = useIdentityStore((s) => s.nickname);
   const sessionUser = useIdentityStore((s) => s.sessionUser);
   const walletBalance = useWalletStore((s) => s.walletBalance);
   const dailyCaps = useWalletStore((s) => s.dailyCaps);
   return (
     <LazyGameCenterModal
-      nickname={nickname}
+      key={sessionUser?.id}
       canEarnOc={hasPermission(sessionUser, 'economy.earn')}
       walletBalance={walletBalance}
       dailyCaps={dailyCaps}
       dailyGameCoinCap={DAILY_GAME_COIN_CAP}
       normalizeDailyCaps={normalizeDailyCaps}
-      remainingCooldown={getGameCooldownRemainingMs}
+      remainingCooldown={remainingGameCooldown}
     />
   );
 }

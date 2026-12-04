@@ -13,10 +13,10 @@ const MAX_ITEMS = 100;
 const INTERACT_DISTANCE = 2.5;
 
 type Mutation = { entity?: WorldEntity; removeEntity?: string; block?: WorldBlock; removeBlock?: string; chunk?: string };
-type Result = { ok: boolean; error?: string; inventoryChanged?: boolean };
+type Result = { ok: boolean; error?: string; inventoryChanged?: boolean; committed?: boolean };
 
 export class WorldAuthority {
-  constructor(private readonly db: D1Database, private readonly state: WorldState) {}
+  constructor(private readonly db: D1Database, private readonly state: WorldState, private readonly timeZone?: string) {}
 
   async load(): Promise<void> {
     const [entities, chunks, blocks] = await this.db.batch<{ payload: string; chunk_id: string; revision: number }>([
@@ -37,7 +37,7 @@ export class WorldAuthority {
       this.state.chunks.get(chunkKey(block))?.blocks.set(blockKey(block), new BlockState(block));
     }
     // Use the same monotonic revision as inventory transactions, including after a DO wake.
-    this.state.revision = (await loadWorld(this.db)).revision;
+    this.state.revision = (await loadWorld(this.db, this.timeZone)).revision;
   }
 
   async apply(user: SessionUser, player: NetworkPlayerSnapshot, key: string, action: WorldAction): Promise<Result> {
@@ -55,8 +55,8 @@ export class WorldAuthority {
       if (previous !== null) return previous === fingerprint
         ? { ok: true, inventoryChanged } : { ok: false, error: 'IDEMPOTENCY_CONFLICT' };
 
-      const snapshot = inventoryChanged ? await loadCommandSnapshot(this.db, user.id, 'world:' + key, now) : null;
-      const { world, revision } = snapshot ?? await loadWorld(this.db);
+      const snapshot = inventoryChanged ? await loadCommandSnapshot(this.db, user.id, 'world:' + key, now, this.timeZone) : null;
+      const { world, revision } = snapshot ?? await loadWorld(this.db, this.timeZone);
       const before = snapshot?.profile;
       let profile = before;
       const inventory = before && createInventoryPort({ read: () => profile!, write: (_, next) => { profile = next; } });
@@ -142,7 +142,7 @@ export class WorldAuthority {
         throw error;
       }
       this.commit(mutation, revision + 1);
-      return { ok: true, inventoryChanged };
+      return { ok: true, inventoryChanged, committed: true };
     }
     return { ok: false, error: 'WORLD_RETRY' };
   }

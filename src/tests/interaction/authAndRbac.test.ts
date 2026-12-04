@@ -413,17 +413,9 @@ test('Economy store rejects Guest mutations, skips OC payout for practice, and a
   const deniedGift = await useGiftsStore.getState().sendGiftToColleague('gift-iced-milk-coffee', guestUser.displayName, 'employee-b', 'Nhân viên B');
   assert.equal(deniedGift.result.ok, false);
 
-  const guestGameResult = await useMinigamesStore.getState().submitGameResult({
-    gameId: 'snake',
-    score: 100,
-    durationMs: 30_000,
-    movesCount: 12,
-    outcome: 'complete',
-    clientTimestamp: Date.now(),
-  }, guestUser.displayName);
-  assert.equal(guestGameResult.ok, true);
-  assert.equal(guestGameResult.coinsDelta, 0);
-  assert.equal(guestGameResult.meta?.guestPractice, true);
+  const practice = useMinigamesStore.getState().openGame('snake', 'guest-practice');
+  assert.equal(practice.ranked, false);
+  assert.equal((await practice.start()).gameId, 'snake');
   assert.equal(useWalletStore.getState().walletBalance, 0);
 
   await hydrateOfficeSession(employeeUser);

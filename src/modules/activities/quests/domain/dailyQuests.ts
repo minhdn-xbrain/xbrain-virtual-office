@@ -167,8 +167,9 @@ export function createInitialDailyQuests(): Record<DailyQuestId, DailyQuestProgr
 export function normalizeDailyQuestsAndHidden(
   profile: PlayerProfileState,
   nowMs = Date.now(),
+  timeZone?: string,
 ): PlayerProfileState {
-  const todayKey = getLocalDateKey(nowMs);
+  const todayKey = getLocalDateKey(nowMs, timeZone);
   let next = profile;
   if (profile.questsDateKey !== todayKey) {
     next = {

@@ -37,9 +37,9 @@ export interface NetworkEvents {
   onPositionCorrection?: (offset: { x: number; z: number }) => void;
   onNetworkError?: (code: string, message: string) => void;
   /** Real-time multiplayer events for room synchronization */
-  onDeskLayoutUpdated?: (deskLayout: DeskLayout | null, deskId: string) => void;
+  onDeskLayoutUpdated?: (deskLayout: DeskLayout | null, deskId: string, revision?: number) => void;
   onGiftReceived?: (gift: GiftEventPayload) => void;
-  onCommunityGoalUpdated?: (goal: CommunityGoalState) => void;
+  onCommunityGoalUpdated?: (goal: CommunityGoalState, revision?: number) => void;
 }
 
 /** Office facade composed of the capabilities consumed by the application. */
@@ -72,10 +72,11 @@ export interface RoomSimulationPort {
 
 export interface RoomOfficePort {
   requestSitChair(chairId: string, actorId?: EmployeeId): boolean;
+  confirmSitChair?(chairId: string, requestId: string): Promise<boolean>;
   releaseChair(chairId: string, actorId?: EmployeeId): void;
   requestTravel?(target: { zoneId: ZoneId } | { deskId: string }): boolean;
   setNpcEnabled?(enabled: boolean): Promise<{ ok: boolean; error?: string }>;
-  interactWithProp?(action: OfficePropAction): Promise<{ ok: boolean; error?: string }>;
+  interactWithProp?(action: OfficePropAction, key?: string): Promise<{ ok: boolean; error?: string }>;
   submitWorldAction?(action: WorldAction, key?: string): Promise<{ ok: boolean; error?: string }>;
   setHeldItem?(item: HeldItemType, actorId?: EmployeeId): void;
   updateLocalProfile?(

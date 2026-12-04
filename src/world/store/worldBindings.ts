@@ -1,3 +1,4 @@
+import type { InteractionActionResult } from '../engine/interaction/interactionTypes';
 import type { NetworkPort } from '../../kernel/ports/NetworkPort';
 import type { ActivityKind, HiddenObjectSpawn, MiniGameId } from '../../kernel/types/activity';
 import type { IdentityPort } from '../../kernel/contracts/IdentityPort';
@@ -12,9 +13,9 @@ interface WorldBindings {
   triggerContextualInteraction(): void;
   changeZone(zone: ZoneId | null, forceChannelUpdate?: boolean): void;
   getRemainingDailyHiddenObjects(): HiddenObjectSpawn[];
-  recordActivityEvent(kind: ActivityKind): void;
+  recordActivityEvent(kind: ActivityKind, eventId?: string): void;
   selectGame(gameId: MiniGameId): void;
-  collectHiddenObject(objectId: string): void;
+  collectHiddenObject(objectId: string, interactionId: string): Promise<InteractionActionResult>;
   inspectDesk(deskId: string): void;
   triggerEmote(emote: EmoteType): void;
   notify(message: string, tone: ToastTone): void;

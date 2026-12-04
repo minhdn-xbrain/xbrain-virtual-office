@@ -33,7 +33,7 @@ async function closeRevokedConnection(env: Env, tokenHash: string): Promise<void
 export async function createGuest(request: Request, env: Env): Promise<Response> {
   const { displayName, avatarPresetId, clothingColorId } = guestInput.parse(await readJson(request));
   await throttleAuth(request, env.DB, 'guest', 90);
-  if (!(await loadWorld(env.DB)).world.guestAccessEnabled) {
+  if (!(await loadWorld(env.DB, env.OFFICE_BUSINESS_TIME_ZONE)).world.guestAccessEnabled) {
     throw new ApiError(403, 'GUEST_ACCESS_DISABLED', 'Guest access is currently disabled.');
   }
   const user: SessionUser = {

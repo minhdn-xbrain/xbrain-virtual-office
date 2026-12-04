@@ -1,3 +1,4 @@
+import { getLocalDateKey } from '../kernel/types/dateKeys';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -1233,9 +1234,9 @@ test('LocalPersistenceAdapter enforces idempotency deduplication and persists ro
   const reloaded = await adapter2.loadPlayerProfile('local-player');
   assert.equal(reloaded.walletBalance, balanceAfterFirst);
   assert.ok(reloaded.inventory.some((e) => e.itemId === 'pet-corgi-gold'));
-  const savedProfile = mem.getItem('xbrain_office.profile.local-player');
-  assert.ok(savedProfile);
-  assert.equal(JSON.parse(savedProfile).schemaVersion, SCHEMA_VERSION);
+  const savedCommit = mem.getItem('xbrain_office.world.commit');
+  assert.ok(savedCommit);
+  assert.equal(JSON.parse(savedCommit).players['local-player'].schemaVersion, SCHEMA_VERSION);
   assert.equal(reloaded.schemaVersion, SCHEMA_VERSION);
 
   await adapter1.saveOfficeWorldState({ ...r1.world, announcementMessage: 'Thông báo hôm nay' });
@@ -1243,9 +1244,9 @@ test('LocalPersistenceAdapter enforces idempotency deduplication and persists ro
   const reloadedWorld = await adapter2.loadOfficeWorldState();
   assert.equal(reloadedWorld.schemaVersion, SCHEMA_VERSION);
   assert.equal(reloadedWorld.announcementMessage, 'Thông báo hôm nay');
-  const savedWorld = mem.getItem('xbrain_office.world');
-  assert.ok(savedWorld);
-  assert.equal(JSON.parse(savedWorld).schemaVersion, SCHEMA_VERSION);
+  const savedWorldCommit = mem.getItem('xbrain_office.world.commit');
+  assert.ok(savedWorldCommit);
+  assert.equal(JSON.parse(savedWorldCommit).world.schemaVersion, SCHEMA_VERSION);
   assert.equal(adapter2.loadGraphicsQuality(), 'high');
   const savedGraphics = mem.getItem('xbrain_office.graphics');
   assert.ok(savedGraphics);
@@ -1614,7 +1615,10 @@ test('Living Office daily hidden objects are 100% collision-free, quests/achieve
 
   // End-to-end persistence test: collect hidden object + claim quest + claim achievement + send gift + NPC thank-you
   const mem = createMemoryStorage();
-  const adapter = createLocalOfficePersistence({ supportsDemoNPCs: true, storage: mem });
+  const adapter = createLocalOfficePersistence({
+    supportsDemoNPCs: true, storage: mem,
+    position: () => ({ ...getDailyHiddenObjects(getLocalDateKey())[0], y: 0 }),
+  });
   const init = await adapter.loadPlayerProfile('local-player');
   const todayObjects = getDailyHiddenObjects(init.collectedHiddenIdsDateKey);
 

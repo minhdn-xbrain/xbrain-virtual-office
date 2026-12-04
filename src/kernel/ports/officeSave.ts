@@ -32,6 +32,7 @@ export interface PlayerProfileState {
   claimedAchievements: AchievementId[];
   stats: PlayerStatsCounters;
   processedIdempotencyKeys: string[];
+  communityClaimWeek?: string;
 }
 
 export interface OfficeWorldState {
@@ -61,7 +62,7 @@ export interface OfficeCommandPayloads {
   SAVE_DESK_LAYOUT: { deskId: DeskId; slots: Record<DeskSlotId, ItemId | null> };
   EQUIP_PET: EquippedPetLoadout | null;
   COLLECT_HIDDEN_OBJECT: { hiddenId: string };
-  CLAIM_QUEST: { questId: DailyQuestId };
+  CLAIM_QUEST: { questId: DailyQuestId; dateKey?: string };
   CLAIM_ACHIEVEMENT: { achievementId: AchievementId };
   EQUIP_BADGE: { achievementId: AchievementId | null };
   SEND_GIFT:
@@ -79,13 +80,32 @@ export interface EconomyCommandEnvelope<T extends EconomyCommandType = EconomyCo
   idempotencyKey: string;
   playerId: EmployeeId;
   clientTimestamp: number;
+  interactionId?: string;
   type: T;
   payload: P;
+}
+
+export type OfficeCommandRequest = EconomyCommandEnvelope | (Omit<EconomyCommandEnvelope, 'type' | 'payload'> & (
+  | { type: 'SUBMIT_GAME_SCORE'; payload: { sessionId: string } }
+  | { type: 'CLAIM_COMMUNITY_GOAL'; payload: { weekKey: string } }
+));
+
+export interface OfficeSnapshot {
+  profile: PlayerProfileState;
+  world: OfficeWorldState;
+  revision?: number;
+  serverTimestamp?: number;
+  timeZone?: string;
 }
 
 export interface EconomyCommandResult {
   ok: boolean;
   deduplicated?: boolean;
+  errorCode?: string;
+  revision?: number;
+  commandId?: string;
+  serverTimestamp?: number;
+  timeZone?: string;
   errorVi?: string;
   coinsDelta?: number;
   profile: PlayerProfileState;

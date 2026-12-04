@@ -15,7 +15,10 @@ export const CLOUDFLARE_REST_ENDPOINTS = {
   bootstrapAdmin: '/api/auth/bootstrap-admin',
   loadProfile: '/api/players/me/profile',
   world: '/api/office/world',
+  snapshot: '/api/office/snapshot',
   submitCommand: '/api/commands',
+  startGame: '/api/minigames/start',
+  playGame: '/api/minigames/play',
   employees: '/api/admin/employees',
   roomWebsocket: '/api/rooms/:roomId/ws',
 } as const;

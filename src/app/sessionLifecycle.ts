@@ -1,3 +1,5 @@
+import { LogicalOperations } from './logicalOperations';
+import { interactionCoordinator } from '../world/engine/interaction/officeInteractionRuntime';
 import { clearOfficeOverlays } from '../ui/overlay/useOfficeOverlayStore';
 import { setIdentitySession, useIdentityStore } from '../modules/identity';
 import { receiveChatMessage, resetSocialSession, useSocialStore } from '../modules/social';
@@ -14,7 +16,7 @@ import { OFFICE_MAP_DATA } from '../world/map/officeMapData';
 import { useWorldStore } from '../world/store/useWorldStore';
 import { networkAdapter } from '../world/store/worldBindings';
 import { authAdapter } from './authAdapter';
-import { applyLiveCommunityGoal, applyLiveDeskLayout, clearOfficeSession, hydrateOfficeSession } from './officeSession';
+import { applyLiveCommunityGoal, applyLiveDeskLayout, clearOfficeSession, hydrateOfficeSession, refreshOfficeSession } from './officeSession';
 import { useNotificationStore } from '../ui/hud/useNotificationStore';
 import { persistenceAdapter } from './persistenceAdapter';
 
@@ -47,8 +49,10 @@ async function enterOffice(): Promise<boolean> {
   const nickname = (user?.displayName ?? state.nickname).trim().slice(0, 24);
   if (!nickname || !user) return false;
   audioManager.unlockFromUserGesture();
+  const giftNotifications = new LogicalOperations();
   const refreshOffice = () => {
-    void hydrateOfficeSession(user).catch(() => {
+    void refreshOfficeSession().catch(() => {
+      if (useIdentityStore.getState().sessionUser?.id !== user.id) return;
       useNotificationStore.getState().pushToast('Không thể cập nhật dữ liệu văn phòng.', 'warning');
     });
   };
@@ -91,9 +95,11 @@ async function enterOffice(): Promise<boolean> {
       },
       onDeskLayoutUpdated: applyLiveDeskLayout,
       onCommunityGoalUpdated: applyLiveCommunityGoal,
-      onGiftReceived: (gift) => useNotificationStore.getState().pushToast(
-        `${gift.fromPlayerName} đã tặng bạn ${gift.itemNameVi}.`, 'success',
-      ),
+      onGiftReceived: (gift) => giftNotifications.terminal(gift.id, () => {
+        if (useIdentityStore.getState().sessionUser?.id === user.id) {
+          useNotificationStore.getState().pushToast(`${gift.fromPlayerName} đã tặng bạn ${gift.itemNameVi}.`, 'success');
+        }
+      }),
       onNetworkError: (_code, message) => useNotificationStore.getState().pushToast(message, 'warning'),
     } : {}),
   });
@@ -106,6 +112,7 @@ async function enterOffice(): Promise<boolean> {
     }
   } catch {
     networkAdapter.disconnect();
+    interactionCoordinator.reset();
     clearOfficeSession();
     useIdentityStore.setState({ sessionUser: null, nickname: '' });
     return false;
@@ -172,6 +179,7 @@ export async function logout(): Promise<void> {
   overlayManager.clearAll();
   useOverlayUiStore.getState().closeAllUiPopovers();
   networkAdapter.disconnect();
+  interactionCoordinator.reset();
   clearOfficeSession();
   useIdentityStore.setState({ sessionUser: null, nickname: '' });
   resetSocialSession();

@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react';
+import { interactionCoordinator } from '../../world/engine/interaction/officeInteractionRuntime';
 import {
   Armchair,
   Coffee,
@@ -12,6 +14,8 @@ import {
 import { useWorldStore } from '../../world/store/useWorldStore';
 import type { InteractionActionType } from '../../world/types/worldTypes';
 import { FOCUS_RING, getHudTheme } from './hudTheme';
+
+const subscribeInteraction = (listener: () => void) => interactionCoordinator.subscribe(listener);
 
 function ActionIcon({ type }: { type: InteractionActionType | null }) {
   switch (type) {
@@ -53,6 +57,8 @@ export function ContextActionPill() {
   const nearbyChairId = useWorldStore((s) => s.nearbyChairId);
   const executeContextualInteraction = useWorldStore((s) => s.executeContextualInteraction);
 
+  const targetId = activeInteraction?.targetId ?? sittingChairId ?? nearbyChairId ?? undefined;
+  const pending = useSyncExternalStore(subscribeInteraction, () => interactionCoordinator.isPending(targetId));
   const theme = getHudTheme(lightingMode);
 
   const fallbackHint = sittingChairId
@@ -97,6 +103,8 @@ export function ContextActionPill() {
         <button
           type="button"
           data-testid="contextual-interact-hint"
+          disabled={pending}
+          aria-busy={pending}
           onClick={(e) => {
             executeContextualInteraction();
             e.currentTarget.blur();
@@ -108,7 +116,7 @@ export function ContextActionPill() {
           }`}
         >
           <ActionIcon type={activeInteraction?.type ?? (sittingChairId ? 'StandFromChair' : 'SitOnChair')} />
-          <span>{formattedLabel}</span>
+          <span>{pending ? 'Đang xử lý…' : formattedLabel}</span>
           <kbd className="font-mono-num rounded bg-[#DF7138] px-1.5 py-0.5 text-[11px] font-bold text-white">
             E
           </kbd>

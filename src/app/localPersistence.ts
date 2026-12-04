@@ -12,7 +12,7 @@ export const clock: ClockPort = { now: () => Date.now() };
 
 export function createLocalOfficePersistence(options?: LocalPersistenceAdapterOptions): LocalPersistenceAdapter {
   return new LocalPersistenceAdapter({
-    clock,
+    clock: options?.clock ?? clock,
     deskOwners: buildDeskOwnerRegistry,
     createGuest: createEphemeralGuestProfile,
     createProfile: createDefaultPlayerProfile,
