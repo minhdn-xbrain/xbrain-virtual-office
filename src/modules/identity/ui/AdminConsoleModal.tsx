@@ -5,15 +5,20 @@ import { useOfficeAdminStore } from '../store/useOfficeAdminStore';
 import { useEffect, useState, type FormEvent } from 'react';
 import { CalendarDays, ClipboardList, Settings2, Users, X } from 'lucide-react';
 import { getEffectivePermissions, getPermissionDeniedReason, getRoleDisplayLabel, hasPermission } from '../domain/permissionPolicy';
+import type { EmployeeManagementService } from '../../../kernel/ports/AuthPort';
+import { EmployeeManagementPanel } from './EmployeeManagementPanel';
 import type { SessionUser } from '../../../kernel/types/identity';
 import { FOCUS_RING } from '../../../ui/hud/hudTheme';
 
 type AdminTab = 'config' | 'people' | 'events';
 
-export default function AdminConsoleModal({ activeSeasonalEvent, events, listEmployees }: {
+export default function AdminConsoleModal({ activeSeasonalEvent, events, listEmployees, employeeManagement, npcEnabled, updateNpcEnabled }: {
   activeSeasonalEvent: SeasonalEventId;
   events: ReadonlyArray<{ id: SeasonalEventId; nameVi: string; descriptionVi: string; accentColor: string }>;
   listEmployees: () => Promise<SessionUser[]>;
+  employeeManagement?: EmployeeManagementService;
+  npcEnabled: boolean | null;
+  updateNpcEnabled?: (enabled: boolean) => Promise<{ ok: boolean; error?: string }>;
 }) {
   const sessionUser = useIdentityStore((state) => state.sessionUser);
   const closeActiveModal = useOfficeOverlayStore((state) => state.closeActiveModal);
@@ -23,34 +28,58 @@ export default function AdminConsoleModal({ activeSeasonalEvent, events, listEmp
   const updateOfficeConfiguration = useOfficeAdminStore((state) => state.updateOfficeConfiguration);
   const broadcastAnnouncement = useOfficeAdminStore((state) => state.broadcastAnnouncement);
   const setSeasonalEvent = useOfficeAdminStore((state) => state.setSeasonalEvent);
+  const [npcSaving, setNpcSaving] = useState(false);
+  const [npcError, setNpcError] = useState('');
   const [activeTab, setActiveTab] = useState<AdminTab>('config');
   const [employees, setEmployees] = useState<SessionUser[]>([]);
   const [announcementDraft, setAnnouncementDraft] = useState(announcementMessage);
   const [loadingDirectory, setLoadingDirectory] = useState(true);
+  const [directoryError, setDirectoryError] = useState(false);
   const canConfigureOffice = hasPermission(sessionUser, 'admin.office.configure');
   const canBroadcast = hasPermission(sessionUser, 'admin.announcement.broadcast');
   const canTriggerEvents = hasPermission(sessionUser, 'admin.event.trigger');
   const canViewRoles = hasPermission(sessionUser, 'admin.roles.view');
+  const management = hasPermission(sessionUser, 'admin.employees.manage') ? employeeManagement : undefined;
 
   useEffect(() => {
     setAnnouncementDraft(announcementMessage);
   }, [announcementMessage]);
 
   useEffect(() => {
-    if (!canViewRoles) {
+    if (activeTab !== 'people' || !canViewRoles || management) {
       setLoadingDirectory(false);
       return;
     }
     let active = true;
+    setLoadingDirectory(true);
+    setDirectoryError(false);
     void listEmployees().then((entries) => {
       if (active) setEmployees(entries);
+    }).catch(() => {
+      if (active) setDirectoryError(true);
     }).finally(() => {
       if (active) setLoadingDirectory(false);
     });
     return () => { active = false; };
-  }, [canViewRoles, listEmployees]);
+  }, [activeTab, canViewRoles, listEmployees, management]);
 
   if (!hasPermission(sessionUser, 'admin.console.access')) return null;
+
+  const toggleNpcs = async () => {
+    if (!canConfigureOffice || npcEnabled === null || npcSaving || !updateNpcEnabled) return;
+    setNpcSaving(true);
+    setNpcError('');
+    try {
+      const result = await updateNpcEnabled(!npcEnabled);
+      if (!result.ok) setNpcError(result.error === 'FORBIDDEN'
+        ? 'Bạn cần quyền quản trị để thay đổi cấu hình NPC.'
+        : 'Không thể lưu cấu hình NPC. Vui lòng thử lại.');
+    } catch {
+      setNpcError('Không thể lưu cấu hình NPC. Vui lòng thử lại.');
+    } finally {
+      setNpcSaving(false);
+    }
+  };
 
   const handleAnnouncementSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -106,6 +135,32 @@ export default function AdminConsoleModal({ activeSeasonalEvent, events, listEmp
               <section className="rounded-xl border border-slate-200 bg-white p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
+                    <h3 className="text-sm font-bold text-slate-900">Quản lý NPC</h3>
+                    <p className="mt-1 text-xs text-slate-600" role="status" data-testid="admin-npc-status">
+                      {npcEnabled === null ? 'Đang kết nối với văn phòng…'
+                        : npcEnabled ? 'Đang bật · NPC hoạt động tự động.'
+                        : 'Đang tắt · NPC đã dừng hoạt động và được ẩn.'}
+                    </p>
+                    {!updateNpcEnabled && <p className="mt-1 text-xs text-slate-600">Cấu hình chung có trong chế độ trực tuyến.</p>}
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-label="Bật NPC"
+                    aria-checked={npcEnabled === true}
+                    disabled={!canConfigureOffice || !updateNpcEnabled || npcEnabled === null || npcSaving}
+                    data-testid="admin-npc-toggle"
+                    onClick={() => { void toggleNpcs(); }}
+                    className={`min-h-9 rounded-lg bg-[#DF7138] px-4 py-2 text-xs font-bold text-white hover:bg-[#c65f2d] disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+                  >
+                    {npcSaving ? 'Đang lưu…' : npcEnabled ? 'Tắt NPC' : 'Bật NPC'}
+                  </button>
+                </div>
+                {npcError && <p className="mt-2 text-xs font-medium text-red-700" role="alert">{npcError}</p>}
+              </section>
+              <section className="rounded-xl border border-slate-200 bg-white p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
                     <h3 className="text-sm font-bold text-slate-900">Quyền truy cập Khách</h3>
                     <p className="mt-1 text-xs text-slate-600">Cho phép hoặc tạm dừng tạo phiên Guest mới trên trình duyệt này.</p>
                   </div>
@@ -143,17 +198,21 @@ export default function AdminConsoleModal({ activeSeasonalEvent, events, listEmp
             </div>
           )}
 
-          {activeTab === 'people' && canViewRoles && (
+          {activeTab === 'people' && canViewRoles && (management && sessionUser ? (
+            <EmployeeManagementPanel currentUserId={sessionUser.id} management={management} />
+          ) : (
             <section className="space-y-3" data-testid="admin-people-tab">
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <h3 className="text-sm font-bold text-slate-900">Danh bạ tài khoản Nhân viên</h3>
-                  <p className="mt-1 text-xs text-slate-600">Thông tin chỉ đọc; mật khẩu không được hiển thị.</p>
+                  <p className="mt-1 text-xs text-slate-600">Danh bạ mẫu của chế độ cục bộ.</p>
                 </div>
                 <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">{employees.length} tài khoản</span>
               </div>
               {loadingDirectory ? (
                 <p className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-600">Đang tải danh bạ...</p>
+              ) : directoryError ? (
+                <p className="text-xs text-red-800" role="alert">Không thể tải danh bạ.</p>
               ) : (
                 <div className="space-y-2">
                   {employees.map((employee) => (
@@ -176,7 +235,7 @@ export default function AdminConsoleModal({ activeSeasonalEvent, events, listEmp
                 </div>
               )}
             </section>
-          )}
+          ))}
 
           {activeTab === 'events' && (
             <div className="space-y-5" data-testid="admin-events-tab">

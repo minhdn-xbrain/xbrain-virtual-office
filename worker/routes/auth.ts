@@ -4,23 +4,19 @@ import type { Env } from '../env';
 import { ApiError, json, readJson } from '../middleware/http';
 import { resolveOffice } from '../realtime/roomRegistry';
 import {
-  employeeUser, issueSession, matchesSecret, readSession, readTokenHash, requireAdmin, requireSession, sessionCookie,
+  employeeUser, issueSession, matchesSecret, readSession, readTokenHash, sessionCookie,
   throttleAuth, type EmployeeRow,
 } from '../services/auth';
 import { loadWorld } from '../database/officeRepository';
 
-const avatar = z.object({
-  avatarPresetId: z.string().regex(/^[a-z0-9_-]{1,32}$/),
-  clothingColorId: z.string().regex(/^[a-z0-9_-]{1,32}$/),
-});
-const displayName = z.string().trim().min(1).max(24).regex(/^[^\p{Cc}]+$/u);
-const username = z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{1,64}$/);
-const guestInput = avatar.extend({ displayName });
-const loginInput = avatar.extend({ username, password: z.string().min(1).max(256) });
-const bootstrapInput = loginInput.extend({ displayName, password: z.string().min(14).max(256) });
+import { avatar, displayName, username, employeePassword } from '../services/identityValidation';
 
-async function startSession(request: Request, env: Env, user: SessionUser): Promise<Response> {
-  const { cookie, previous } = await issueSession(request, env.DB, user);
+const guestInput = avatar.extend({ displayName });
+const loginInput = avatar.partial().extend({ username, password: z.string().min(1).max(256) });
+const bootstrapInput = avatar.extend({ username, displayName, password: employeePassword });
+
+async function startSession(request: Request, env: Env, user: SessionUser, employeeRevision?: number): Promise<Response> {
+  const { cookie, previous } = await issueSession(request, env.DB, user, employeeRevision);
   if (previous) await closeRevokedConnection(env, previous);
   return json({ user }, 200, { 'Set-Cookie': cookie });
 }
@@ -55,10 +51,14 @@ export async function login(request: Request, env: Env): Promise<Response> {
   await throttleAuth(request, env.DB, 'employee', 90, username);
   const account = await env.DB.prepare('SELECT * FROM employee_accounts WHERE username = ?')
     .bind(username).first<EmployeeRow & { password_hash: string }>();
-  if (!await resolveOffice(env).verifyEmployeePassword(password, account?.password_hash ?? null) || !account) {
+  if (!await resolveOffice(env).verifyEmployeePassword(password, account?.password_hash ?? null) || account?.status !== 'active') {
     throw invalid;
   }
-  return startSession(request, env, { ...employeeUser(account), avatarPresetId, clothingColorId });
+  return startSession(request, env, {
+    ...employeeUser(account),
+    avatarPresetId: avatarPresetId ?? account.avatar_preset_id,
+    clothingColorId: clothingColorId ?? account.clothing_color_id,
+  }, account.revision);
 }
 
 export async function logout(request: Request, env: Env): Promise<Response> {
@@ -72,16 +72,6 @@ export async function logout(request: Request, env: Env): Promise<Response> {
 
 export async function restoreSession(request: Request, env: Env): Promise<Response> {
   return json({ user: (await readSession(request, env.DB))?.user ?? null });
-}
-
-export async function employeeDirectory(request: Request, env: Env): Promise<Response> {
-  const { user } = await requireSession(request, env.DB);
-  requireAdmin(user);
-  const { results } = await env.DB.prepare(`
-    SELECT id, username, display_name, is_admin, avatar_preset_id, clothing_color_id, created_at
-    FROM employee_accounts ORDER BY username
-  `).all<EmployeeRow>();
-  return json({ employees: results.map(employeeUser) });
 }
 
 export async function bootstrapAdmin(request: Request, env: Env): Promise<Response> {

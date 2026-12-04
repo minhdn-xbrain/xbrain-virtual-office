@@ -47,6 +47,7 @@ export const WorldState = schema({
   revision: t.number().default(0), time: t.float64().default(0),
   players: t.map(PlayerState), entities: t.map(EntityState), chunks: t.map(ChunkState),
   slotRevision: t.number().default(0), slots: t.map(PropSlotState),
+  npcEnabled: t.boolean().default(true),
 }, 'WorldState');
 export type WorldState = SchemaType<typeof WorldState>;
 
@@ -94,26 +95,42 @@ export function writeEntity(state: WorldState, entity: WorldEntity): void {
 
 const FULL = 1;
 const PATCH = 2;
+const HEADER_BYTES = 5;
 
 export function createWorldWriter() {
   const state = new WorldState();
   const encoder = new Encoder(state);
+  let sequence = 0;
+
   function frame(full: boolean): Uint8Array<ArrayBuffer> {
-    // Leave a byte for the snapshot/patch discriminator. Colyseus owns the payload.
-    const offset = { offset: 1 };
-    const bytes = (full ? encoder.encodeAll(offset) : encoder.encode(offset)).slice();
+    const offset = { offset: HEADER_BYTES };
+    const bytes = (full ? encoder.encodeAll(offset) : encoder.encode(offset)).slice() as Uint8Array<ArrayBuffer>;
     bytes[0] = full ? FULL : PATCH;
-    return bytes as Uint8Array<ArrayBuffer>;
+    if (!full && bytes.length > HEADER_BYTES) sequence = (sequence + 1) >>> 0;
+    new DataView(bytes.buffer, bytes.byteOffset, HEADER_BYTES).setUint32(1, sequence);
+    return bytes;
   }
+
   return { state, changed: () => encoder.hasChanges, full: () => frame(true), patch: () => frame(false), discard: () => encoder.discardChanges() };
 }
 
 export function createWorldReader() {
   let decoder: Decoder<WorldState> | undefined;
+  let sequence = 0;
+
   return (bytes: Uint8Array) => {
-    if (bytes[0] === FULL) decoder = new Decoder(new WorldState());
+    if (bytes.length < HEADER_BYTES) throw new Error('Invalid world frame.');
+    const full = bytes[0] === FULL;
+    const next = new DataView(bytes.buffer, bytes.byteOffset, HEADER_BYTES).getUint32(1);
+    if (full) decoder = new Decoder(new WorldState());
     else if (bytes[0] !== PATCH || !decoder) throw new Error('An authoritative world snapshot is required.');
-    decoder.decode(bytes, { offset: 1 });
-    return { state: decoder.state, full: bytes[0] === FULL };
+    else {
+      const distance = (next - sequence) >>> 0;
+      if (distance === 0 || distance > 0x7fffffff) return { state: decoder.state, full, ignored: true };
+      if (distance !== 1) throw new Error('A world update is missing.');
+    }
+    decoder.decode(bytes, { offset: HEADER_BYTES });
+    sequence = next;
+    return { state: decoder.state, full, ignored: false };
   };
 }

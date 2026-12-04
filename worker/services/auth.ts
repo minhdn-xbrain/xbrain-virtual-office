@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import type { EmployeeStatus } from '../../src/kernel/types/employee';
 import type { SessionUser } from '../../src/kernel/types/identity';
 import { ApiError } from '../middleware/http';
 
@@ -13,6 +14,10 @@ export interface EmployeeRow {
   avatar_preset_id: string;
   clothing_color_id: string;
   created_at: number;
+  department: string | null;
+  job_title: string | null;
+  status: EmployeeStatus;
+  revision: number;
 }
 
 interface SessionRow extends EmployeeRow {
@@ -28,7 +33,7 @@ export interface AuthenticatedSession {
   expiresAt: number;
 }
 
-export function employeeUser(row: EmployeeRow): SessionUser {
+export function employeeUser(row: EmployeeRow): SessionUser & { accountType: 'employee'; username: string } {
   return {
     id: row.id, username: row.username, displayName: row.display_name, accountType: 'employee',
     roles: row.is_admin ? ['employee', 'admin'] : ['employee'],
@@ -71,12 +76,15 @@ export async function readTokenHash(request: Request): Promise<string | null> {
 
 export async function readSession(request: Request, db: D1Database): Promise<AuthenticatedSession | null> {
   const tokenHash = await readTokenHash(request);
-  if (!tokenHash) return null;
+  return tokenHash ? readSessionByHash(tokenHash, db) : null;
+}
+
+export async function readSessionByHash(tokenHash: string, db: D1Database): Promise<AuthenticatedSession | null> {
   const row = await db.prepare(`
     SELECT e.*, s.guest_json, s.expires_at,
       s.avatar_preset_id AS session_avatar, s.clothing_color_id AS session_clothing
     FROM auth_sessions s LEFT JOIN employee_accounts e ON e.id = s.employee_id
-    WHERE s.token_hash = ? AND s.expires_at > ?
+    WHERE s.token_hash = ? AND s.expires_at > ? AND (s.employee_id IS NULL OR e.status = 'active')
   `).bind(tokenHash, Date.now()).first<SessionRow>();
   if (!row) return null;
   const user: SessionUser = row.guest_json === null ? employeeUser(row) : JSON.parse(row.guest_json);
@@ -98,25 +106,27 @@ export function requireAdmin(user: SessionUser): void {
   }
 }
 
-export async function issueSession(request: Request, db: D1Database, user: SessionUser) {
+export async function issueSession(request: Request, db: D1Database, user: SessionUser, employeeRevision?: number) {
   const token = hex(crypto.getRandomValues(new Uint8Array(32)));
   const tokenHash = hex(await digest(token));
   const previous = await readTokenHash(request);
   const now = Date.now();
   const ttl = user.accountType === 'guest' ? GUEST_TTL : EMPLOYEE_TTL;
-  await db.batch([
-    db.prepare('DELETE FROM auth_sessions WHERE token_hash = ?').bind(previous),
+  const insert = user.accountType === 'employee'
+    ? db.prepare(`INSERT INTO auth_sessions (token_hash, employee_id, avatar_preset_id, clothing_color_id, expires_at)
+        SELECT ?, id, ?, ?, ? FROM employee_accounts WHERE id = ? AND status = 'active' AND revision = ?`)
+      .bind(tokenHash, user.avatarPresetId, user.clothingColorId, now + ttl, user.id, employeeRevision ?? -1)
+    : db.prepare(`INSERT INTO auth_sessions (token_hash, guest_json, avatar_preset_id, clothing_color_id, expires_at)
+        VALUES (?, ?, ?, ?, ?)`).bind(tokenHash, JSON.stringify(user), user.avatarPresetId, user.clothingColorId, now + ttl);
+  const [session] = await db.batch([
+    insert,
+    db.prepare('DELETE FROM auth_sessions WHERE token_hash = ? AND EXISTS (SELECT 1 FROM auth_sessions WHERE token_hash = ?)')
+      .bind(previous, tokenHash),
     db.prepare(`DELETE FROM auth_sessions WHERE token_hash IN (
       SELECT token_hash FROM auth_sessions WHERE expires_at <= ? LIMIT 32
     )`).bind(now),
-    db.prepare(`INSERT INTO auth_sessions
-      (token_hash, employee_id, guest_json, avatar_preset_id, clothing_color_id, expires_at)
-      VALUES (?, ?, ?, ?, ?, ?)`).bind(
-      tokenHash, user.accountType === 'employee' ? user.id : null,
-      user.accountType === 'guest' ? JSON.stringify(user) : null,
-      user.avatarPresetId, user.clothingColorId, now + ttl,
-    ),
   ]);
+  if (!session.meta.changes) throw new ApiError(401, 'INVALID_CREDENTIALS', 'The username or password is incorrect.');
   return { cookie: sessionCookie(request, token, ttl / 1000), previous };
 }
 

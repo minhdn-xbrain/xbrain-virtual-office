@@ -61,7 +61,6 @@ export function GameHud() {
   const hasHeadphones = useIdentityStore((s) => s.hasHeadphones);
   const workingStatus = useIdentityStore((s) => s.workingStatus);
   const onlineCount = useSocialStore((s) => s.onlineCount);
-  const remoteCount = useSocialStore((s) => s.remotePlayers.length);
   const lightingMode = useWorldStore((s) => s.lightingMode);
   const cameraMode = useWorldStore((s) => s.cameraMode);
   const profilePopoverOpen = useOfficeOverlayStore((s) => s.profilePopoverOpen);
@@ -79,7 +78,6 @@ export function GameHud() {
 
   const theme = getHudTheme(lightingMode);
   const statusDef = getWorkingStatusDefinition(workingStatus);
-  const totalPresent = onlineCount + remoteCount;
 
   const seasonalDef = useMemo(
     () => getSeasonalEventDefinition(activeSeasonalEvent),
@@ -132,8 +130,8 @@ export function GameHud() {
                 </div>
                 <div className={`flex items-center gap-1 text-[11px] whitespace-nowrap ${theme.textMuted}`}>
                   <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
-                  <span className={`font-mono-num font-semibold ${theme.textSecondary}`}>
-                    {totalPresent} hiện diện
+                  <span data-testid="human-presence-count" className={`font-mono-num font-semibold ${theme.textSecondary}`}>
+                    {onlineCount} người trực tuyến
                   </span>
                 </div>
               </div>

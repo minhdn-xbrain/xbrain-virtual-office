@@ -104,7 +104,6 @@ interface WorldStoreState {
   adjustCameraZoom: (delta: number) => void;
   adjustThirdPersonDistance: (delta: number) => void;
   resetCameraZoom: () => void;
-  tickNetworkSimulation: (dt: number) => void;
 }
 
 const initialSpawnZone = findZoneAtPosition(
@@ -226,7 +225,7 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
     const targetChair = OFFICE_MAP_DATA.chairs.find((c) => c.id === chairId);
     if (!targetChair) return false;
 
-    if (state.sittingChairId && state.sittingChairId !== chairId) {
+    if (networkAdapter.mode === 'local-mock' && state.sittingChairId && state.sittingChairId !== chairId) {
       networkAdapter.releaseChair(state.sittingChairId);
     }
 
@@ -238,8 +237,11 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
   applyNetworkChair: (chairId) => {
     const state = get();
     if (state.screen !== 'playing') return;
+    if (chairId === state.sittingChairId) return;
     if (chairId === null) {
-      if (state.sittingChairId) state.toggleSitChair();
+      Object.assign(playerRuntime, { sitting: false, isTyping: false, seatY: 0, y: 0, vx: 0, vz: 0, isMoving: false, speed: 0 });
+      audioManager.playChairStand();
+      set({ sittingChairId: null, activityStatus: 'idle' });
       return;
     }
     const targetChair = OFFICE_MAP_DATA.chairs.find((chair) => chair.id === chairId);
@@ -249,6 +251,8 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
     movementCoordinator.cancel('sit');
     playerRuntime.x = targetChair.x;
     playerRuntime.z = targetChair.z;
+    playerRuntime.y = 0;
+    playerRuntime.vx = playerRuntime.vz = 0;
     playerRuntime.rotationY = targetChair.facingYaw;
     playerRuntime.sitting = true;
     playerRuntime.seatY = targetChair.seatY;
@@ -265,7 +269,7 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
       sittingChairId: targetChair.id,
       activityStatus: 'sitting',
     });
-    worldBindings.recordActivityEvent('morning_start');
+    if (networkAdapter.mode === 'local-mock') worldBindings.recordActivityEvent('morning_start');
   },
 
   toggleSitChair: () => {
@@ -278,6 +282,7 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
     if (state.sittingChairId) {
       const chair = OFFICE_MAP_DATA.chairs.find((c) => c.id === state.sittingChairId);
       networkAdapter.releaseChair(state.sittingChairId);
+      if (networkAdapter.mode === 'multiplayer') return;
 
       if (chair) {
         const standPos = computeSafeStandPosition(chair, OFFICE_MAP_DATA);
@@ -407,7 +412,11 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
     const anchor = OFFICE_MAP_DATA.zoneAnchors.find((a) => a.zoneId === zoneId);
     const zone = OFFICE_MAP_DATA.zones.find((z) => z.id === zoneId) ?? null;
     if (!anchor || !zone) return false;
-    if (networkAdapter.mode === 'multiplayer' && !networkAdapter.requestTravel?.({ zoneId })) return false;
+    if (networkAdapter.mode === 'multiplayer') {
+      if (!networkAdapter.requestTravel?.({ zoneId })) return false;
+      useOfficeOverlayStore.getState().setZoneDropdownOpen(false);
+      return true;
+    }
 
     // 1. Release chair & stand up if currently seated
     if (state.sittingChairId) {
@@ -513,8 +522,4 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
       cameraZoom: DEFAULT_CAMERA_ZOOM,
       thirdPersonDistance: THIRD_PERSON_DEFAULT_DIST,
     }),
-
-  tickNetworkSimulation: (dt) => {
-    networkAdapter.tickSimulation?.(dt);
-  },
 }));

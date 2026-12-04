@@ -1,18 +1,35 @@
 import { z } from 'zod';
-import type { AuthAdapter } from '../../../kernel/ports/AuthPort';
-import { CLOUDFLARE_REST_ENDPOINTS as api } from '../../persistence/CloudflareAdapterContract';
+import { EMPLOYEE_STATUSES } from '../../../kernel/types/employee';
+import type { AuthAdapter, EmployeeManagementService } from '../../../kernel/ports/AuthPort';
+import { CLOUDFLARE_REST_ENDPOINTS as api, employeePath } from '../../persistence/CloudflareAdapterContract';
 import { cloudApi, CloudflareApiError, invalidResponse, sessionUserSchema } from '../api';
+
+const employeeSchema = z.intersection(sessionUserSchema, z.object({
+  accountType: z.literal('employee'), username: z.string(),
+  department: z.string().nullable(), jobTitle: z.string().nullable(),
+  status: z.enum(EMPLOYEE_STATUSES), revision: z.number().int().nonnegative(),
+}));
+const employeePageSchema = z.object({
+  employees: z.array(employeeSchema), departments: z.array(z.string()),
+  total: z.number().int().nonnegative(), page: z.number().int().positive(), pageSize: z.number().int().positive(),
+});
+
+function validated<T>(schema: z.ZodType<T>, payload: unknown): T {
+  const result = schema.safeParse(payload);
+  if (!result.success) throw invalidResponse();
+  return result.data;
+}
 
 export class CloudflareAuthAdapter implements AuthAdapter {
   createGuestSession(displayName: string, avatarPresetId: string, clothingColorId: string) {
     return this.signIn(api.guest, { displayName: displayName.trim().slice(0, 24), avatarPresetId, clothingColorId });
   }
 
-  authenticateEmployee(username: string, password: string, avatarPresetId: string, clothingColorId: string) {
+  authenticateEmployee(username: string, password: string, avatarPresetId?: string, clothingColorId?: string) {
     return this.signIn(api.login, { username, password, avatarPresetId, clothingColorId });
   }
 
-  private async signIn(path: string, body: Record<string, string>) {
+  private async signIn(path: string, body: Record<string, string | undefined>) {
     try {
       const result = sessionUserSchema.safeParse((await cloudApi(path, 'POST', body)).user);
       if (!result.success) throw invalidResponse();
@@ -43,6 +60,25 @@ export class CloudflareAuthAdapter implements AuthAdapter {
   async logout(): Promise<void> {
     if ((await cloudApi(api.logout, 'POST')).ok !== true) throw invalidResponse();
   }
+
+  readonly employeeManagement: EmployeeManagementService = {
+    async list(query) {
+      const search = new URLSearchParams();
+      for (const [key, value] of Object.entries(query)) {
+        if (value !== undefined && value !== '') search.set(key, String(value));
+      }
+      return validated(employeePageSchema, await cloudApi(`${api.employees}?${search}`));
+    },
+    async create(fields) {
+      return validated(employeeSchema, (await cloudApi(api.employees, 'POST', fields)).employee);
+    },
+    async update(id, fields) {
+      return validated(employeeSchema, (await cloudApi(employeePath(id), 'PATCH', fields)).employee);
+    },
+    async resetPassword(id, revision, password) {
+      return validated(employeeSchema, (await cloudApi(`${employeePath(id)}/reset-password`, 'POST', { revision, password })).employee);
+    },
+  };
 
   async listEmployees() {
     const result = z.array(sessionUserSchema).safeParse((await cloudApi(api.employees)).employees);

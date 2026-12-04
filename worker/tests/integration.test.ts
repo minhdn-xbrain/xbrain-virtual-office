@@ -14,16 +14,17 @@ import { createWorldReader, type WorldState } from '../../shared/multiplayer/sch
 import { blockKey, chunkKey } from '../../shared/multiplayer/types/world';
 import { MultiplayerEngine } from '../../src/multiplayer/MultiplayerEngine';
 import { PartySocketTransport } from '../../src/multiplayer/transport/PartySocketTransport';
+import type { EmployeeAccount, EmployeeFields, EmployeePage } from '../../src/kernel/types/employee';
 import type { SessionUser } from '../../src/kernel/types/identity';
 import type { EconomyCommandResult, OfficeWorldState, PlayerProfileState } from '../../src/kernel/ports/officeSave';
 import { getCatalogItemById } from '../../src/modules/inventory';
 import { OFFICE_MAP_DATA } from '../../src/world/map/officeMapData';
 import { hashPassword } from '../services/password';
 
-interface TestApiBody {
+interface TestApiBody extends EmployeePage {
+  employee: EmployeeAccount;
   error: { code: string };
   user: SessionUser;
-  employees: SessionUser[];
   world: OfficeWorldState;
   profile: PlayerProfileState;
   result: EconomyCommandResult;
@@ -56,13 +57,19 @@ class RoomSocket {
   readonly close: Promise<number>;
   closeInfo?: { code: number; reason: string };
   state?: WorldState;
+  frames = 0;
+  fullFrames = 0;
   constructor(origin: string, cookie: string) {
     const url = origin.replace(/^http/, 'ws') + '/api/rooms/office/ws';
     this.socket = new WebSocket(url, { headers: { Cookie: cookie, Origin: origin } });
     const read = createWorldReader();
     this.socket.on('message', (data, binary) => {
-      if (binary) this.state = read(new Uint8Array(data as Buffer)).state;
-      else this.messages.push(serverMessage.parse(JSON.parse(data.toString())));
+      if (binary) {
+        const frame = read(new Uint8Array(data as Buffer));
+        this.state = frame.state;
+        this.frames++;
+        if (frame.full) this.fullFrames++;
+      } else this.messages.push(serverMessage.parse(JSON.parse(data.toString())));
     });
     this.close = new Promise((resolve) => this.socket.once('close', (code, reason) => {
       this.closeInfo = { code, reason: reason.toString() };
@@ -70,9 +77,9 @@ class RoomSocket {
     }));
   }
 
-  async join() {
+  async join(profile: Record<string, string> = avatar) {
     await once(this.socket, 'open');
-    this.send({ type: 'JOIN_ROOM', profile: avatar, playerId: 'client-chosen-id', roles: ['admin'] });
+    this.send({ type: 'JOIN_ROOM', profile, playerId: 'client-chosen-id', roles: ['admin'] });
     const snapshot = await this.next('ROOM_SNAPSHOT');
     await until(() => this.state?.players.has(snapshot.playerId));
     return snapshot;
@@ -100,7 +107,7 @@ async function until(condition: () => unknown): Promise<void> {
   assert.ok(condition(), 'Timed out waiting for replicated state');
 }
 
-test('Local Wrangler serves static assets and runs D1, authentication, and real office WebSockets', { timeout: 60_000 }, async (t) => {
+test('Local Wrangler serves static assets and runs D1, authentication, and real office WebSockets', { timeout: 90_000 }, async (t) => {
   assert.ok(existsSync('dist/index.html'), 'Run bun run build:cloudflare before the Wrangler integration test.');
   const state = mkdtempSync(join(tmpdir(), 'xbrain-worker-'));
   const migrations = spawnSync(wrangler, [
@@ -113,7 +120,7 @@ test('Local Wrangler serves static assets and runs D1, authentication, and real 
   const testHash = await hashPassword(admin.password);
   const fixture = spawnSync(wrangler, [
     'd1', 'execute', 'DB', '--local', '--persist-to', state, '--command',
-    `INSERT INTO employee_accounts VALUES
+    `INSERT INTO employee_accounts (id, username, display_name, password_hash, is_admin, avatar_preset_id, clothing_color_id, created_at) VALUES
       ('employee-ownership-test', 'ownership-test', 'Ownership Test', '${testHash}', 0, 'minh', 'sky', 1)`,
   ], { env: bindings, encoding: 'utf8' });
   if (fixture.status !== 0) {
@@ -285,12 +292,74 @@ test('Local Wrangler serves static assets and runs D1, authentication, and real 
   assert.ok([...first.state!.players.values()].some((player) => player.isNpc));
   await until(() => first.state?.players.has(secondJoined.playerId) && second.state?.players.has(firstJoined.playerId));
 
+  const humans = (connection: RoomSocket) => [...connection.state!.players]
+    .filter(([, player]) => !player.isNpc).map(([id]) => id).sort();
+  assert.deepEqual(humans(first), humans(second));
+  assert.equal(humans(first).length, 2);
+  const initialFullFrames = first.fullFrames;
+  first.send({ type: 'JOIN_ROOM', profile: { ...avatar, hasGlasses: true } });
+  assert.equal((await first.next('ROOM_SNAPSHOT')).epoch, firstJoined.epoch);
+  await until(() => first.fullFrames > initialFullFrames);
+  assert.deepEqual(humans(first), humans(second));
+
+  const npcCount = (connection: RoomSocket) => [...connection.state!.players.values()].filter((player) => player.isNpc).length;
+  const setNpcs = (socket: RoomSocket, enabled: boolean, requestId: string) => {
+    socket.send({ type: 'SET_NPC_ENABLED', requestId, enabled, accountType: 'employee', roles: ['admin'] });
+  };
+  setNpcs(second, false, 'guest-denied');
+  assert.deepEqual(await second.next('NPC_SETTING_RESULT'), {
+    v: ROOM_PROTOCOL_VERSION, type: 'NPC_SETTING_RESULT', requestId: 'guest-denied', ok: false, error: 'FORBIDDEN',
+  });
+  setNpcs(first, false, 'disable');
+  assert.equal((await first.next('NPC_SETTING_RESULT')).ok, true);
+  await until(() => second.state?.npcEnabled === false && npcCount(first) === 0 && npcCount(second) === 0);
+  const joiningOff = new RoomSocket(origin, cookie(colleague));
+  sockets.push(joiningOff);
+  await joiningOff.join();
+  assert.equal(joiningOff.state?.npcEnabled, false);
+  assert.equal(npcCount(joiningOff), 0);
+  setNpcs(joiningOff, true, 'employee-denied');
+  assert.equal((await joiningOff.next('NPC_SETTING_RESULT')).error, 'FORBIDDEN');
+  joiningOff.socket.close(1000);
+  await until(() => humans(first).length === 2);
+  const pausedFrames = first.frames;
+  await delay(700);
+  assert.equal(first.frames, pausedFrames, 'NPCs disabled must leave an idle room without periodic world frames');
+  for (const [requestId, enabled] of [['enable', true], ['disable-again', false], ['enable-again', true], ['repeat-enable', true]] as const) {
+    setNpcs(first, enabled, requestId);
+  }
+  for (const requestId of ['enable', 'disable-again', 'enable-again', 'repeat-enable']) {
+    const result = await first.next('NPC_SETTING_RESULT');
+    assert.equal(result.requestId, requestId);
+    assert.equal(result.ok, true);
+  }
+  await until(() => first.state?.npcEnabled && second.state?.npcEnabled && npcCount(first) === 4 && npcCount(second) === 4);
+
   const spawnPoint = OFFICE_MAP_DATA.spawnPoint;
   first.send({ type: 'MOVEMENT', sequence: 1, transform: { ...spawnPoint, x: 1000, y: 0 } });
   assert.equal((await first.next('ERROR')).code, 'INVALID_TRANSFORM');
   await delay(175);
-  first.send({ type: 'MOVEMENT', sequence: 2, transform: { ...spawnPoint, x: spawnPoint.x - 0.25, y: 0 } });
-  await until(() => second.state?.players.get(firstJoined.playerId)?.transform.x === spawnPoint.x - 0.25);
+  first.send({ type: 'MOVEMENT', sequence: 2, transform: { ...spawnPoint, rotationY: 0.5, x: spawnPoint.x - 0.25, y: 0, animation: 'walk' } });
+  await until(() => second.state?.players.get(firstJoined.playerId)?.sequence === 2);
+  const moved = second.state!.players.get(firstJoined.playerId)!;
+  assert.equal(moved.transform.x, spawnPoint.x - 0.25);
+  assert.equal(moved.transform.rotationY, 0.5);
+  assert.equal(moved.transform.animation, 'walk');
+  assert.equal(moved.isMoving, true);
+  await delay(175);
+  first.send({ type: 'MOVEMENT', sequence: 3, transform: { ...spawnPoint, rotationY: 0.5, x: spawnPoint.x - 0.375, y: 0, animation: 'idle' } });
+  await until(() => second.state?.players.get(firstJoined.playerId)?.sequence === 3);
+  first.send({ type: 'MOVEMENT', sequence: 2, transform: { ...spawnPoint, y: 0, animation: 'walk' } });
+  await delay(175);
+  assert.equal(moved.transform.x, spawnPoint.x - 0.375);
+  assert.equal(moved.transform.animation, 'idle');
+  assert.equal(moved.isMoving, false);
+
+  first.send({ type: 'MOVEMENT', sequence: 4, transform: { ...spawnPoint, x: spawnPoint.x - 0.5, y: 0, animation: 'walk' } });
+  first.send({ type: 'MOVEMENT', sequence: 5, transform: { ...spawnPoint, x: spawnPoint.x - 0.625, y: 0, animation: 'idle' } });
+  await until(() => first.messages.some((message) =>
+    message.type === 'MOVEMENT_ACK' && message.sequence === 5 && message.retry === true));
+  await until(() => moved.transform.animation === 'idle' && moved.sequence === 4);
 
   const dropKey = crypto.randomUUID();
   first.send({ type: 'WORLD_ACTION', key: dropKey, action: { type: 'drop', itemId } });
@@ -356,12 +425,30 @@ test('Local Wrangler serves static assets and runs D1, authentication, and real 
   for (const socket of [first, second]) socket.send({ type: 'TRAVEL', target: { zoneId: 'A04' } });
   assert.equal((await first.next('TRAVEL_RESULT')).accepted, true);
   assert.equal((await second.next('TRAVEL_RESULT')).accepted, true);
+  first.send({ type: 'OFFICE_PROP', key: crypto.randomUUID(), action: { type: 'coffee' } });
+  assert.equal((await first.next('OFFICE_PROP_RESULT')).ok, true);
+  await until(() => second.state?.players.get(firstJoined.playerId)?.heldItem === 'coffee');
   const chairId = chair.id;
   first.send({ type: 'REQUEST_SIT', chairId, requestId: 'first' });
   assert.equal((await first.next('CHAIR_RESULT')).accepted, true);
   await until(() => second.state?.players.get(firstJoined.playerId)?.sittingChairId === chairId);
   second.send({ type: 'REQUEST_SIT', chairId, requestId: 'second' });
   assert.equal((await second.next('CHAIR_RESULT')).accepted, false);
+  const seated = second.state!.players.get(firstJoined.playerId)!;
+  assert.equal(seated.transform.y, 0, 'The seat height belongs to the rig and is not added to the actor root');
+  assert.equal(seated.transform.animation, 'sit');
+  first.send({ type: 'RELEASE_CHAIR', chairId });
+  await until(() => seated.sittingChairId === '' && seated.transform.animation === 'idle');
+  const stand = [seated.transform.x, seated.transform.z, seated.transform.rotationY];
+  await delay(175);
+  first.send({ type: 'MOVEMENT', sequence: 88, transform: {
+    x: chair.x, y: 0, z: chair.z, rotationY: chair.facingYaw, animation: 'work',
+  } });
+  await until(() => seated.sequence === 88);
+  assert.deepEqual([seated.transform.x, seated.transform.z, seated.transform.rotationY], stand);
+  assert.equal(seated.transform.animation, 'idle');
+  first.send({ type: 'REQUEST_SIT', chairId, requestId: 'first-again' });
+  assert.equal((await first.next('CHAIR_RESULT')).accepted, true);
   first.socket.close(1000);
   await until(() => !second.state?.players.has(firstJoined.playerId));
   const clientSockets: WebSocket[] = [];
@@ -377,10 +464,12 @@ test('Local Wrangler serves static assets and runs D1, authentication, and real 
   t.after(() => client.disconnect());
   let recovered = false;
   let receivedBlock = false;
+  let npcEnabled: boolean | null = null;
   await client.connect({
     playerId: 'forged', nickname: 'Office Admin', ...avatar, spawnX: spawnPoint.x, spawnZ: spawnPoint.z, spawnYaw: spawnPoint.rotationY,
   }, {
     onRoomReconnected: () => { recovered = true; },
+    onNpcEnabledChange: (enabled) => { npcEnabled = enabled; },
     onWorldChange: (world) => { receivedBlock = world.chunks[chunkKey(position)]?.blocks.some((block) => block.rotation === 2) ?? false; },
   });
   assert.equal(client.localPlayerId, firstJoined.playerId);
@@ -389,6 +478,8 @@ test('Local Wrangler serves static assets and runs D1, authentication, and real 
   clientSockets[0].terminate();
   await until(() => recovered);
   assert.ok(receivedBlock);
+  assert.equal(npcEnabled, true);
+  assert.equal(humans(second).filter((id) => id === client.localPlayerId).length, 1);
   assert.equal(client.requestTravel({ zoneId: 'A01' }), true);
   await until(() => client.getLocalPose()?.zoneId === 'A01');
   await delay(160);
@@ -397,6 +488,14 @@ test('Local Wrangler serves static assets and runs D1, authentication, and real 
   await until(() => Math.abs((second.state?.players.get(firstJoined.playerId)?.transform.x ?? 0) - (spawnPoint.x - 0.2)) < 0.001);
   assert.equal((await client.submitWorldAction({ type: 'remove-block', position })).ok, true);
   await until(() => second.state?.chunks.get(chunkKey(position))?.blocks.size === 0);
+  const replacement = new RoomSocket(origin, adminCookie);
+  sockets.push(replacement);
+  assert.equal((await replacement.join()).playerId, client.localPlayerId);
+  await until(() => clientSockets[1].readyState === WebSocket.CLOSED);
+  assert.deepEqual(humans(second), humans(replacement));
+  assert.equal(humans(second).filter((id) => id === firstJoined.playerId).length, 1);
+  replacement.socket.close();
+  await until(() => !second.state?.players.has(firstJoined.playerId));
   client.disconnect();
 
   second.send({ type: 'REQUEST_SIT', chairId, requestId: 'after-cleanup' });
@@ -410,6 +509,109 @@ test('Local Wrangler serves static assets and runs D1, authentication, and real 
   const coffee = await second.next('OFFICE_PROP_RESULT');
   assert.equal(coffee.key, coffeeKey);
   assert.equal(coffee.ok, Math.hypot(coffeeMachine.x - chair.x, coffeeMachine.z - chair.z) <= coffeeMachine.interactRadius + 0.25);
+
+  await t.test('administrators can manage employee accounts, avatars, roles, and active sessions', async () => {
+    const directory = '/api/admin/employees';
+    const fields: EmployeeFields & { password: string } = {
+      username: 'New.Analyst', displayName: 'Tú Analyst', department: 'Data Office', jobTitle: 'Data Analyst',
+      role: 'employee', status: 'active', avatarPresetId: 'thao', clothingColorId: 'coral',
+      password: 'new-analyst-initial-passphrase',
+    };
+    const create = (session?: string) => api(directory, { method: 'POST', cookie: session, body: fields });
+    assert.equal((await create()).status, 401);
+    assert.equal((await create(guest)).status, 403);
+    assert.equal((await create(cookie(colleague))).status, 403);
+    assert.equal((await api(directory, { method: 'POST', cookie: adminCookie, body: fields, headers: { Origin: 'https://other.test' } })).status, 403);
+    assert.equal((await api(directory, { method: 'POST', cookie: adminCookie, body: { ...fields, password: 'short' } })).status, 400);
+
+    const created = await create(adminCookie);
+    assert.equal(created.status, 201, JSON.stringify(created.data));
+    const { employee: record } = created.data;
+    assert.equal(record.username, 'new.analyst');
+    assert.equal(record.revision, 0);
+    assert.deepEqual(record.roles, ['employee']);
+    assert.equal((await create(adminCookie)).data.error.code, 'USERNAME_TAKEN');
+    const path = `${directory}/${encodeURIComponent(record.id)}`;
+    const patch = (body: object, session = adminCookie) => api(path, { method: 'PATCH', body, cookie: session });
+    const reset = (body: object, session = adminCookie) => api(path + '/reset-password', { method: 'POST', body, cookie: session });
+    assert.equal((await patch({ revision: 0, role: 'admin' }, guest)).status, 403);
+    assert.equal((await reset({ revision: 0, password: 'attempted-reset-passphrase' }, cookie(colleague))).status, 403);
+    assert.equal((await patch({ revision: 0, role: 'guest' })).status, 400);
+    const firstPage = await api(directory + '?page=1&pageSize=1', { cookie: adminCookie });
+    const secondPage = await api(directory + '?page=2&pageSize=1', { cookie: adminCookie });
+    assert.equal(firstPage.data.total, 3);
+    assert.notEqual(firstPage.data.employees[0].id, secondPage.data.employees[0].id);
+    const filtered = await api(directory + '?q=Analyst&role=employee&status=active&department=Data%20Office', { cookie: adminCookie });
+    assert.deepEqual(filtered.data.employees.map(({ id }) => id), [record.id]);
+    assert.deepEqual(filtered.data.departments, ['Data Office']);
+    assert.equal((await api(directory + '?q=%25', { cookie: adminCookie })).data.total, 0);
+    assert.equal((await api(directory + '?pageSize=51', { cookie: adminCookie })).status, 400);
+    assert.doesNotMatch(JSON.stringify({ created: created.data, list: filtered.data }), /password|pbkdf2/i);
+
+    const signIn = (username: string, password = fields.password) => api('/api/auth/login', { method: 'POST', body: { username, password } });
+    const signedIn = await signIn(record.username);
+    assert.equal(signedIn.status, 200);
+    assert.equal(signedIn.data.user.avatarPresetId, 'thao');
+    assert.equal(signedIn.data.user.clothingColorId, 'coral');
+    const accountCookie = cookie(signedIn);
+    const player = new RoomSocket(origin, accountCookie);
+    sockets.push(player);
+    assert.equal((await player.join({})).playerId, record.id);
+    await until(() => second.state?.players.get(record.id)?.avatarPresetId === 'thao');
+    assert.equal((await api('/api/players/me/profile', { cookie: accountCookie })).data.profile.playerId, record.id);
+
+    const renamed = await patch({ revision: 0, username: 'data.analyst', displayName: 'Tú Data', jobTitle: 'Senior Analyst' });
+    assert.equal(renamed.status, 200, JSON.stringify(renamed.data));
+    assert.equal(renamed.data.employee.revision, 1);
+    assert.equal(renamed.data.employee.jobTitle, 'Senior Analyst');
+    const [conflict, restore] = await Promise.all([
+      patch({ revision: 0, status: 'deactivated' }),
+      api('/api/auth/session', { cookie: accountCookie }),
+    ]);
+    assert.equal(restore.data.user.displayName, 'Tú Data');
+    assert.equal(conflict.data.error.code, 'EMPLOYEE_CONFLICT');
+    const own = `${directory}/${encodeURIComponent(firstJoined.playerId)}`;
+    assert.equal((await api(own, { method: 'PATCH', cookie: adminCookie, body: { revision: 0, role: 'employee' } })).data.error.code, 'OWN_ADMIN_ACCESS');
+    assert.equal((await api(own, { method: 'PATCH', cookie: adminCookie, body: { revision: 0, status: 'suspended' } })).data.error.code, 'OWN_ADMIN_ACCESS');
+
+    const promoted = await patch({ revision: 1, role: 'admin' });
+    assert.deepEqual(promoted.data.employee.roles, ['employee', 'admin']);
+    assert.equal(await player.close, 4401);
+    assert.deepEqual((await api('/api/auth/session', { cookie: accountCookie })).data, { user: null });
+    const promotedLogin = await signIn(renamed.data.employee.username);
+    const elevatedCookie = cookie(promotedLogin);
+    assert.equal((await api(directory + '?page=1', { cookie: elevatedCookie })).status, 200);
+    const elevated = new RoomSocket(origin, elevatedCookie);
+    sockets.push(elevated);
+    await elevated.join();
+
+    const suspended = await patch({ revision: 2, role: 'employee', status: 'suspended' });
+    assert.equal(suspended.data.employee.status, 'suspended');
+    assert.equal(await elevated.close, 4401);
+    assert.equal((await api(directory, { cookie: elevatedCookie })).status, 401);
+    assert.equal((await signIn('data.analyst')).status, 401);
+    assert.equal((await patch({ revision: 3, status: 'deactivated' })).data.employee.status, 'deactivated');
+    assert.equal((await signIn('data.analyst')).status, 401);
+    assert.equal((await patch({ revision: 4, status: 'active' })).data.employee.status, 'active');
+
+    const reactivatedCookie = cookie(await signIn('data.analyst'));
+    const reactivated = new RoomSocket(origin, reactivatedCookie);
+    sockets.push(reactivated);
+    await reactivated.join();
+    const password = 'new-analyst-replacement-passphrase';
+    assert.equal((await reset({ revision: 5, password })).status, 200);
+    assert.equal(await reactivated.close, 4401);
+    assert.equal((await api('/api/players/me/profile', { cookie: reactivatedCookie })).status, 401);
+    assert.equal((await signIn('data.analyst')).status, 401);
+    const newLogin = await signIn('data.analyst', password);
+    assert.equal(newLogin.status, 200);
+    assert.equal(newLogin.data.user.id, record.id);
+    assert.deepEqual(newLogin.data.user.roles, ['employee']);
+    const audit = (await api('/api/office/world', { cookie: adminCookie })).data.world.auditLogs;
+    assert.ok(audit.some((entry) => entry.action === 'admin.employee.create'));
+    assert.ok(audit.some((entry) => entry.action === 'admin.employee.password_reset' && entry.actorId === firstJoined.playerId));
+    assert.doesNotMatch(JSON.stringify(audit), /passphrase|pbkdf2/i);
+  });
 
   assert.equal((await api('/api/auth/logout', { method: 'POST', cookie: guest })).status, 200);
   assert.equal(await second.close, 4401);

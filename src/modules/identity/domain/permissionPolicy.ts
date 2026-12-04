@@ -28,6 +28,7 @@ const ADMIN_PERMISSIONS: readonly PermissionId[] = [
   'admin.announcement.broadcast',
   'admin.event.trigger',
   'admin.roles.view',
+  'admin.employees.manage',
 ];
 
 /** Central RBAC matrix: add future roles or permissions here, not in UI components. */
@@ -135,6 +136,7 @@ const DENIED_REASONS: Readonly<Record<string, string>> = {
   'admin.office.configure': 'Bạn không có quyền cấu hình văn phòng.',
   'admin.announcement.broadcast': 'Bạn không có quyền phát thông báo toàn văn phòng.',
   'admin.event.trigger': 'Bạn không có quyền điều khiển sự kiện văn phòng.',
+  'admin.employees.manage': 'Bạn không có quyền quản lý tài khoản nhân viên.',
   'admin.roles.view': 'Bạn không có quyền xem danh sách nhân sự và quyền hạn.',
 };
 

@@ -2,9 +2,10 @@ import { ZodError } from 'zod';
 import { CLOUDFLARE_REST_ENDPOINTS as api } from '../src/infrastructure/persistence/CloudflareAdapterContract';
 import type { Env } from './env';
 import { ApiError, errorResponse, json, requireOrigin } from './middleware/http';
-import { bootstrapAdmin, createGuest, employeeDirectory, login, logout, restoreSession } from './routes/auth';
+import { bootstrapAdmin, createGuest, login, logout, restoreSession } from './routes/auth';
 import { executeCommand, patchWorld, readProfile, readWorld } from './routes/office';
 import { upgradeRoom } from './routes/room';
+import { changeEmployee, createEmployee, decodeEmployeeId, employeeDirectory } from './routes/employees';
 
 type Handler = (request: Request, env: Env, context: ExecutionContext) => Response | Promise<Response>;
 
@@ -20,6 +21,7 @@ const routes = new Map<string, Handler>([
   [`PATCH ${api.world}`, patchWorld],
   [`POST ${api.submitCommand}`, executeCommand],
   [`GET ${api.employees}`, employeeDirectory],
+  [`POST ${api.employees}`, createEmployee],
 ]);
 
 export async function routeRequest(request: Request, env: Env, context: ExecutionContext): Promise<Response> {
@@ -28,6 +30,11 @@ export async function routeRequest(request: Request, env: Env, context: Executio
   try {
     const room = request.method === 'GET' && /^\/api\/rooms\/([^/]+)\/ws$/.exec(pathname);
     if (room) return await upgradeRoom(request, env, room[1]);
+    const employee = /^\/api\/admin\/employees\/([^/]+)(\/reset-password)?$/.exec(pathname);
+    if (employee && request.method === (employee[2] ? 'POST' : 'PATCH')) {
+      requireOrigin(request);
+      return await changeEmployee(request, env, context, decodeEmployeeId(employee[1]), Boolean(employee[2]));
+    }
     const handler = routes.get(`${request.method} ${pathname}`);
     if (!handler) throw new ApiError(404, 'NOT_FOUND', 'The requested API route does not exist.');
     if (request.method !== 'GET') requireOrigin(request);

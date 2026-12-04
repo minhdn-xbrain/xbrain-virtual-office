@@ -12,6 +12,7 @@ type RemoteClock = {
   receivedAt: number;
   sentAt: number;
   motion?: RoomTransform;
+  visualBlockedUntil?: number;
 };
 
 function readPlayer(id: string, player: PlayerState): NetworkPlayerSnapshot {
@@ -56,8 +57,9 @@ export class EntityReplicationAdapter {
     this.petMotion = new SnapshotInterpolationAdapter(interpolationMs);
   }
 
-  apply(bytes: Uint8Array, now = Date.now()): { full: boolean; world?: WorldProjectionSnapshot } {
-    const { state, full } = this.read(bytes);
+  apply(bytes: Uint8Array, now = Date.now()): { full: boolean; world?: WorldProjectionSnapshot; npcEnabled?: boolean } {
+    const { state, full, ignored } = this.read(bytes);
+    if (ignored) return { full };
     if (full) {
       this.world.clear();
       this.authority.clear();
@@ -70,16 +72,23 @@ export class EntityReplicationAdapter {
       const player = readPlayer(id, entry);
       const previous = this.world.player(id);
       const clock = this.clocks.get(id);
-      if (!clock || clock.epoch !== entry.epoch || previous?.sittingChairId !== player.sittingChairId ||
-        Boolean(previous && Math.hypot(previous.x - player.x, previous.z - player.z) > 2)) {
+      const newSession = !clock || clock.epoch !== entry.epoch;
+      const transition = Boolean(previous && (
+        previous.sittingChairId !== player.sittingChairId || Math.hypot(previous.x - player.x, previous.z - player.z) > 2
+      ));
+      if (newSession || transition) {
         this.authority.remove(id);
         this.visual.remove(id);
-        this.clocks.set(id, { epoch: entry.epoch, checkpoint: entry.sequence, visual: 0, streamSequence: 0, receivedAt: 0, sentAt: 0 });
+        this.clocks.set(id, {
+          epoch: entry.epoch, checkpoint: entry.sequence, visual: 0, receivedAt: 0,
+          streamSequence: newSession ? 0 : clock.streamSequence, sentAt: newSession ? 0 : clock.sentAt,
+          visualBlockedUntil: transition ? now + 300 : undefined,
+        });
       } else {
         if (entry.sequence > clock.checkpoint && clock.visual > clock.checkpoint && now - clock.receivedAt > 280) this.visualFallback();
         clock.checkpoint = entry.sequence;
       }
-      if (!previous || previous.x !== player.x || previous.y !== player.y || previous.z !== player.z ||
+      if (newSession || transition || !previous || previous.x !== player.x || previous.y !== player.y || previous.z !== player.z ||
         previous.rotationY !== player.rotationY || previous.headYaw !== player.headYaw || previous.headPitch !== player.headPitch ||
         previous.lookYaw !== player.lookYaw || previous.lookPitch !== player.lookPitch) this.authority.push(id, player, now);
       this.world.setPlayer(player);
@@ -124,13 +133,14 @@ export class EntityReplicationAdapter {
         slotId, currentItem: (slot.item || null) as OfficePropSlot['currentItem'], occupiedBy: slot.ownerId || null,
       }])) : this.snapshot.slots,
     };
-    return { full, world: worldChanged || slotsChanged ? this.snapshot : undefined };
+    return { full, world: worldChanged || slotsChanged ? this.snapshot : undefined, npcEnabled: state.npcEnabled };
   }
 
   acceptVisual(id: string, packet: VisualPacket, now: number): number | undefined {
     const clock = this.clocks.get(id);
     const player = this.world.player(id);
-    if (!clock || !player || player.sittingChairId || packet.epoch !== clock.epoch ||
+    if (!clock || !player || player.sittingChairId || player.isNpc || now < (clock.visualBlockedUntil ?? 0) ||
+      packet.transform.animation === 'sit' || packet.transform.animation === 'work' || packet.epoch !== clock.epoch ||
       packet.sequence <= Math.max(clock.checkpoint, clock.visual) || packet.at <= clock.sentAt ||
       packet.streamSequence <= clock.streamSequence || now - clock.receivedAt < 12 ||
       Math.abs(packet.transform.y - player.y) > 0.3 ||

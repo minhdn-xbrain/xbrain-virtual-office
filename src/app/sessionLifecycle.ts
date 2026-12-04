@@ -64,7 +64,8 @@ async function enterOffice(): Promise<boolean> {
     hasGlasses: state.hasGlasses,
     hasHeadphones: state.hasHeadphones,
   }, {
-    onOnlineCountChange: (count) => useSocialStore.setState({ onlineCount: Math.max(1, count) }),
+    onOnlineCountChange: (count) => useSocialStore.setState({ onlineCount: count }),
+    onNpcEnabledChange: (npcEnabled) => useWorldProjection.setState({ npcEnabled }),
     onChairOccupancyChange: (occupiedChairs) => useWorldStore.setState({ occupiedChairs }),
     onRemotePlayersChange: (remotePlayers) => useSocialStore.setState({ remotePlayers }),
     onChatMessage: receiveChatMessage,
@@ -81,7 +82,13 @@ async function enterOffice(): Promise<boolean> {
         playerRuntime.x += offset.x;
         playerRuntime.z += offset.z;
       },
-      onLocalChairChange: useWorldStore.getState().applyNetworkChair,
+      onLocalChairChange: (chairId, transform) => {
+        if (transform && (chairId || playerRuntime.sitting ||
+            (!playerRuntime.autoApproachActive && Math.hypot(transform.x - playerRuntime.x, transform.z - playerRuntime.z) > 0.05))) {
+          applyPosition(transform);
+        }
+        useWorldStore.getState().applyNetworkChair(chairId);
+      },
       onDeskLayoutUpdated: applyLiveDeskLayout,
       onCommunityGoalUpdated: applyLiveCommunityGoal,
       onGiftReceived: (gift) => useNotificationStore.getState().pushToast(
@@ -111,6 +118,7 @@ async function enterOffice(): Promise<boolean> {
     const pose = networkAdapter.getLocalPose?.();
     if (pose) {
       applyPosition(pose);
+      useWorldStore.getState().applyNetworkChair(pose.sittingChairId);
       useWorldStore.setState({ heldItem: pose.heldItem ?? null });
     }
     applyWorld(useWorldProjection.getState().replicatedWorld);
@@ -134,9 +142,11 @@ export async function loginGuest(displayName: string) {
   return await enterOffice() ? { ok: true } as const : enterError;
 }
 
-export async function loginEmployee(username: string, password: string) {
+export async function loginEmployee(username: string, password: string, useAccountAvatar = false) {
   const { avatarPresetId, clothingColorId } = useIdentityStore.getState();
-  const result = await authAdapter.authenticateEmployee(username, password, avatarPresetId, clothingColorId);
+  const result = await authAdapter.authenticateEmployee(
+    username, password, useAccountAvatar ? undefined : avatarPresetId, useAccountAvatar ? undefined : clothingColorId,
+  );
   if (!result.ok) return result;
   setIdentitySession(result.user);
   return await enterOffice() ? { ok: true } as const : enterError;

@@ -26,6 +26,7 @@ export interface VoxelCharacterMeshProps {
   hasHeadphones?: boolean;
   heldItem?: HeldItemType;
   visible?: boolean;
+  hitbox?: React.ReactNode;
   bodyRigRef: React.RefObject<THREE.Group | null>;
   headGroupRef: React.RefObject<THREE.Group | null>;
   leftArmRef: React.RefObject<THREE.Group | null>;
@@ -45,6 +46,7 @@ export function VoxelCharacterRig({
   hasHeadphones = false,
   heldItem = null,
   visible = true,
+  hitbox,
   bodyRigRef,
   headGroupRef,
   leftArmRef,
@@ -88,8 +90,9 @@ export function VoxelCharacterRig({
 
   return (
     <group ref={bodyRigRef} visible={visible}>
+      {hitbox}
       {/* LEFT LEG (hip at y = 0.625m) + Two-Tone Sneaker/Shoe */}
-      <group ref={leftLegRef} position={[-0.125, 0.625, 0]}>
+      <group ref={leftLegRef} name="avatar-left-leg" position={[-0.125, 0.625, 0]}>
         <mesh geometry={UNIT_BOX_GEO} material={mats.pants} position={[0, -0.25, 0]} scale={[0.1875, 0.5, 0.1875]} castShadow />
         <mesh geometry={UNIT_BOX_GEO} material={mats.shoe} position={[0, -0.545, 0.03]} scale={[0.195, 0.092, 0.25]} castShadow />
         <mesh geometry={UNIT_BOX_GEO} material={mats.shoeSole} position={[0, -0.608, 0.03]} scale={[0.202, 0.034, 0.26]} />

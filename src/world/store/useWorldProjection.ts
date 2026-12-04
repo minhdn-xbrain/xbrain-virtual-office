@@ -22,6 +22,7 @@ interface WorldProjection {
   remotePlayers: NetworkPlayerSnapshot[];
   chatOpen: boolean;
   replicatedWorld: WorldProjectionSnapshot;
+  npcEnabled: boolean | null;
 }
 
 export const useWorldProjection = create<WorldProjection>(() => ({
@@ -39,5 +40,6 @@ export const useWorldProjection = create<WorldProjection>(() => ({
   activeEmote: null,
   remotePlayers: [],
   chatOpen: false,
+  npcEnabled: null,
   replicatedWorld: { revision: -1, chunks: {}, entities: [], slots: {} },
 }));

@@ -95,8 +95,7 @@ export function PlayerController() {
     cameraRuntime.rotateLeft = camRot.rotateLeft;
     cameraRuntime.rotateRight = camRot.rotateRight;
 
-    // Advance transport, prediction, and local demo simulation on the existing frame loop.
-    store.tickNetworkSimulation(dt);
+    networkAdapter.tickPresentation?.(dt);
 
     // Reuse cached occupiedChairIds Set unless occupiedChairs reference changed
     if (occupiedObjRef.current !== store.occupiedChairs) {

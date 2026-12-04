@@ -162,8 +162,8 @@ export class LocalAuthAdapter implements AuthAdapter {
   async authenticateEmployee(
     username: string,
     password: string,
-    avatarPresetId: string,
-    clothingColorId: string,
+    avatarPresetId?: string,
+    clothingColorId?: string,
   ): Promise<{ ok: true; user: SessionUser } | { ok: false; errorVi: string }> {
     const normalizedUsername = username.trim().toLowerCase();
     const account = this.accounts.find(

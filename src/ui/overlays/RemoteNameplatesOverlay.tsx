@@ -1,13 +1,24 @@
 import { useOfficeOverlayStore } from '../overlay/useOfficeOverlayStore';
 import { useSocialStore } from '../../modules/social';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import { getWorkingStatusDefinition } from '../../world/config/officeContent';
 import { remoteScreenAnchors } from '../../world/engine/playerRuntime';
 import { SPEECH_BUBBLE_DURATION_MS } from '../../kernel/types/social';
 import type { NetworkPlayerSnapshot } from '../../kernel/types/world';
 import { FOCUS_RING } from '../hud/hudTheme';
 
-function RemotePlayerNameplateItem({ player }: { player: NetworkPlayerSnapshot }) {
+interface NameplateBinding {
+  anchor: RefObject<HTMLDivElement | null>;
+  bubble: RefObject<HTMLDivElement | null>;
+  expiresAt: RefObject<number>;
+  visible?: boolean;
+  x?: number;
+  y?: number;
+}
+
+type RegisterNameplate = (id: string, binding: NameplateBinding) => () => void;
+
+function RemotePlayerNameplateItem({ player, register }: { player: NetworkPlayerSnapshot; register: RegisterNameplate }) {
   const selectCharacter = useOfficeOverlayStore((s) => s.selectCharacter);
   const isSelected = useOfficeOverlayStore((s) => s.selectedCharacterId === player.id);
   const anchorRef = useRef<HTMLDivElement>(null);
@@ -25,44 +36,9 @@ function RemotePlayerNameplateItem({ player }: { player: NetworkPlayerSnapshot }
   const bubbleExpiry = useRef(0);
   bubbleExpiry.current = bubble?.expiresAt ?? 0;
 
-  useEffect(() => {
-    let rafId = 0;
-    let lastVisible: boolean | null = null;
-    let lastBubbleVisible: boolean | undefined;
-    let lastX = Number.NaN;
-    let lastY = Number.NaN;
-
-    const sync = () => {
-      const bubbleVisible = bubbleExpiry.current > Date.now();
-      if (bubbleRef.current && lastBubbleVisible !== bubbleVisible) {
-        bubbleRef.current.hidden = !bubbleVisible;
-        lastBubbleVisible = bubbleVisible;
-      }
-      const el = anchorRef.current;
-      const anchor = remoteScreenAnchors.get(player.id);
-      if (el) {
-        if (anchor && anchor.visible) {
-          const rx = Math.round(anchor.screenX * 2) / 2;
-          const ry = Math.round(anchor.screenY * 2) / 2;
-          if (lastVisible !== true) {
-            el.style.opacity = '1';
-            lastVisible = true;
-          }
-          if (rx !== lastX || ry !== lastY) {
-            lastX = rx;
-            lastY = ry;
-            el.style.transform = `translate3d(${rx}px, ${ry}px, 0) translate3d(-50%, -100%, 0)`;
-          }
-        } else if (lastVisible !== false) {
-          el.style.opacity = '0';
-          lastVisible = false;
-        }
-      }
-      rafId = window.requestAnimationFrame(sync);
-    };
-    rafId = window.requestAnimationFrame(sync);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [player.id]);
+  useEffect(() => register(player.id, {
+    anchor: anchorRef, bubble: bubbleRef, expiresAt: bubbleExpiry,
+  }), [player.id, register]);
 
   const statusDef = getWorkingStatusDefinition(player.workingStatus ?? 'available');
 
@@ -116,13 +92,43 @@ function RemotePlayerNameplateItem({ player }: { player: NetworkPlayerSnapshot }
  */
 export function RemoteNameplatesOverlay() {
   const remotePlayers = useSocialStore((s) => s.remotePlayers);
-  if (remotePlayers.length === 0) return null;
+  const bindings = useRef(new Map<string, NameplateBinding>());
+  const register = useCallback<RegisterNameplate>((id, binding) => {
+    bindings.current.set(id, binding);
+    return () => { bindings.current.delete(id); };
+  }, []);
+  const hasPlayers = remotePlayers.length > 0;
 
-  return (
-    <>
-      {remotePlayers.map((player) => (
-        <RemotePlayerNameplateItem key={player.id} player={player} />
-      ))}
-    </>
-  );
+  useEffect(() => {
+    if (!hasPlayers) return;
+    const sync = () => {
+      const now = Date.now();
+      for (const [id, binding] of bindings.current) {
+        const { anchor, bubble, expiresAt } = binding;
+        const bubbleHidden = expiresAt.current <= now;
+        if (bubble.current && bubble.current.hidden !== bubbleHidden) bubble.current.hidden = bubbleHidden;
+        if (!anchor.current) continue;
+        const projected = remoteScreenAnchors.get(id);
+        const visible = projected?.visible ?? false;
+        if (binding.visible !== visible) {
+          anchor.current.style.opacity = visible ? '1' : '0';
+          binding.visible = visible;
+        }
+        if (projected?.visible) {
+          const x = Math.round(projected.screenX * 2) / 2;
+          const y = Math.round(projected.screenY * 2) / 2;
+          if (x !== binding.x || y !== binding.y) {
+            anchor.current.style.transform = `translate3d(${x}px, ${y}px, 0) translate3d(-50%, -100%, 0)`;
+            binding.x = x;
+            binding.y = y;
+          }
+        }
+      }
+      frame = window.requestAnimationFrame(sync);
+    };
+    let frame = window.requestAnimationFrame(sync);
+    return () => window.cancelAnimationFrame(frame);
+  }, [hasPlayers]);
+
+  return remotePlayers.map((player) => <RemotePlayerNameplateItem key={player.id} player={player} register={register} />);
 }

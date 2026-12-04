@@ -28,6 +28,8 @@ export interface OfficeNpcAgent {
   lineCursor: number;
   path: GridPoint[];
   speed: number;
+  routeFailures?: number;
+  blockedFor?: number;
 }
 
 function getChairPose(
@@ -50,7 +52,7 @@ export function createInitialNpcAgents(): OfficeNpcAgent[] {
   const huyMeeting = getChairPose('chair-meeting-south-3', -11.0, 8.625, Math.PI);
   const huyManager = getChairPose('chair-manager-exec', -11.25, -10.5, 0);
 
-  return [
+  const agents: OfficeNpcAgent[] = [
     {
       snapshot: {
         id: 'npc-minh',
@@ -69,7 +71,6 @@ export function createInitialNpcAgents(): OfficeNpcAgent[] {
         hasHeadphones: true,
         isNpc: true,
         isMoving: false,
-        walkPhase: 0,
         actionLabelVi: 'Đang tập trung lập trình',
         zoneId: 'A02',
         speechBubble: null,
@@ -129,7 +130,6 @@ export function createInitialNpcAgents(): OfficeNpcAgent[] {
         hasHeadphones: false,
         isNpc: true,
         isMoving: false,
-        walkPhase: 0,
         actionLabelVi: 'Đang nghỉ giải lao ở Góc cà phê A04',
         zoneId: 'A04',
         speechBubble: null,
@@ -190,7 +190,6 @@ export function createInitialNpcAgents(): OfficeNpcAgent[] {
         hasHeadphones: false,
         isNpc: true,
         isMoving: false,
-        walkPhase: 0,
         actionLabelVi: 'Đang đón tiếp tại Lễ tân A01',
         zoneId: 'A01',
         speechBubble: null,
@@ -249,7 +248,6 @@ export function createInitialNpcAgents(): OfficeNpcAgent[] {
         hasHeadphones: false,
         isNpc: true,
         isMoving: false,
-        walkPhase: 0,
         actionLabelVi: 'Đang họp tại Phòng họp A03',
         zoneId: 'A03',
         speechBubble: null,
@@ -293,14 +291,33 @@ export function createInitialNpcAgents(): OfficeNpcAgent[] {
       speed: 2.15,
     },
   ];
+  for (const { snapshot } of agents) snapshot.animation = snapshot.sittingChairId ? 'sit' : 'idle';
+  return agents;
 }
 
-export function reserveNpcChairs(agents: OfficeNpcAgent[], occupiedChairs: Record<string, string>): void {
+export function reserveNpcChairs(
+  agents: OfficeNpcAgent[], occupiedChairs: Record<string, string>, map = OFFICE_MAP_DATA,
+): void {
   for (const { snapshot } of agents) {
-    const chair = snapshot.sittingChairId;
-    if (chair && !occupiedChairs[chair]) occupiedChairs[chair] = snapshot.id;
-    else snapshot.sittingChairId = null;
+    const chairId = snapshot.sittingChairId;
+    if (!chairId) continue;
+    if (!occupiedChairs[chairId] || occupiedChairs[chairId] === snapshot.id) {
+      occupiedChairs[chairId] = snapshot.id;
+      continue;
+    }
+    const chair = map.chairs.find((entry) => entry.id === chairId);
+    if (chair) Object.assign(snapshot, computeSafeStandPosition(chair, map));
+    snapshot.sittingChairId = null;
+    snapshot.animation = 'idle';
+    snapshot.actionLabelVi = 'Đang chờ gần bàn';
   }
+}
+
+function retryRoute(npc: OfficeNpcAgent): void {
+  npc.blockedFor = 0;
+  npc.routeFailures = Math.min((npc.routeFailures ?? 0) + 1, 4);
+  npc.dwellTimer = 2 ** npc.routeFailures;
+  npc.snapshot.actionLabelVi = 'Đang chờ lối đi';
 }
 
 export function advanceOfficeNpcs(
@@ -381,7 +398,8 @@ export function advanceOfficeNpcs(
           snap.actionLabelVi = `Đang đi tới ${nextStop.zoneId}`;
           stateChanged = true;
         } else {
-          npc.dwellTimer = 8;
+          retryRoute(npc);
+          stateChanged = true;
         }
       }
     } else if (npc.state === 'walking') {
@@ -395,6 +413,7 @@ export function advanceOfficeNpcs(
         snap.heldItem = stop.heldItem;
         npc.state = 'dwelling';
         npc.dwellTimer = stop.dwellSeconds;
+        npc.routeFailures = 0;
 
         if (stop.chairId) {
           const holder = occupiedChairs[stop.chairId];
@@ -421,20 +440,23 @@ export function advanceOfficeNpcs(
         const dist = Math.hypot(dx, dz);
         const step = npc.speed * dt;
 
-        if (dist <= step + 0.06) npc.path.shift();
         const delta = dist > step ? step / dist : 1;
         const next = resolveMovementWithCollision(snap.x, snap.z, dx * delta, dz * delta, PLAYER_RADIUS, map);
         const moved = Math.hypot(next.x - snap.x, next.z - snap.z);
         snap.x = next.x;
         snap.z = next.z;
         if (dist > 0.001) snap.rotationY = Math.atan2(dx, dz);
-        if (moved < 0.001 && dist > 0.06) {
+        const remaining = Math.hypot(waypoint.x - next.x, waypoint.z - next.z);
+        npc.blockedFor = remaining < dist - 0.001 ? 0 : (npc.blockedFor ?? 0) + dt;
+        if (remaining <= 0.035) {
+          npc.path.shift();
+        } else if (npc.blockedFor >= 0.35) {
           npc.path.length = 0;
           npc.state = 'dwelling';
-          npc.dwellTimer = 2;
+          npc.stopIndex = (npc.stopIndex + npc.stops.length - 1) % npc.stops.length;
+          retryRoute(npc);
         }
-        snap.isMoving = moved > 0.001;
-        snap.walkPhase = (snap.walkPhase ?? 0) + dt * 9.5;
+        snap.isMoving = npc.state === 'walking' && moved > 0.001;
         snap.zoneId = findZoneAtPosition(snap.x, snap.z, OFFICE_MAP_DATA.zones)?.id ?? snap.zoneId;
         stateChanged = true;
       }

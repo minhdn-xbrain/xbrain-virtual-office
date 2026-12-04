@@ -20,6 +20,10 @@ export function acceptMovement(player: NetworkPlayerSnapshot, requested: RoomTra
     },
     corrected: false, invalid: false,
   };
+  // A queued seated checkpoint can arrive after the reliable stand command.
+  if (requested.animation === 'sit' || requested.animation === 'work') {
+    return { player, corrected: false, invalid: false };
+  }
 
   const elapsed = Math.max(0.12, Math.min(0.35, elapsedMs / 1000));
   const dx = x - player.x;
@@ -33,13 +37,14 @@ export function acceptMovement(player: NetworkPlayerSnapshot, requested: RoomTra
   const vx = (position.x - player.x) / elapsed;
   const vz = (position.z - player.z) / elapsed;
   const speed = Math.hypot(vx, vz);
-  const isMoving = speed > 0.05;
+  // An idle checkpoint can also contain the last few centimeters of a completed walk.
+  const isMoving = speed > 0.05 && requested.animation !== 'idle' && requested.animation !== 'pickup';
   const animation = isMoving
     ? requested.animation === 'run' && speed >= PLAYER_MOVE_SPEED * 0.85 ? 'run' : 'walk'
     : requested.animation === 'pickup' ? 'pickup' : 'idle';
 
   const next: NetworkPlayerSnapshot = {
-    ...player, ...requested, ...position, y: 0, vx, vy: 0, vz, isMoving,
+    ...player, ...requested, ...position, y: 0, vx: isMoving ? vx : 0, vy: 0, vz: isMoving ? vz : 0, isMoving,
     animation,
     zoneId: zoneAt(position.x, position.z),
   };

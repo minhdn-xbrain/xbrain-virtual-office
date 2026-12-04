@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { getGraphicsPreset } from '../engine/graphicsSettings';
 import { getLightingPreset } from '../engine/lighting';
-import { isSoftwareGl } from '../engine/playerRuntime';
+import { isSoftwareGl, remoteHeadAnchors, remoteScreenAnchors } from '../engine/playerRuntime';
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { useWorldStore } from '../store/useWorldStore';
 import { ArcadeStations } from './ArcadeStations';
@@ -139,23 +139,21 @@ function SoftwareGlPacer() {
     if (!isSoftwareGl) return;
     let alive = true;
     let timerId = 0;
+    let sync: WebGLSync | null = null;
+    const ctx = gl.getContext() as WebGL2RenderingContext;
 
     const scheduleNext = () => {
-      if (!alive) return;
-      const ctx = gl.getContext() as WebGL2RenderingContext;
+      if (!alive || document.hidden) return;
       if (ctx && typeof ctx.fenceSync === 'function') {
-        const sync = ctx.fenceSync(ctx.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        sync = ctx.fenceSync(ctx.SYNC_GPU_COMMANDS_COMPLETE, 0);
         ctx.flush();
         const poll = () => {
-          if (!alive) {
-            if (sync) ctx.deleteSync(sync);
-            return;
-          }
           const status = sync && ctx.getSyncParameter(sync, ctx.SYNC_STATUS);
           if (status === ctx.UNSIGNALED) {
             timerId = window.setTimeout(poll, 8);
           } else {
             if (sync) ctx.deleteSync(sync);
+            sync = null;
             timerId = window.setTimeout(() => {
               if (!alive) return;
               invalidate();
@@ -173,12 +171,22 @@ function SoftwareGlPacer() {
       }
     };
 
-    invalidate();
-    scheduleNext();
+    const visibilityChanged = () => {
+      window.clearTimeout(timerId);
+      if (sync) ctx.deleteSync(sync);
+      sync = null;
+      if (document.hidden) return;
+      invalidate();
+      scheduleNext();
+    };
+    document.addEventListener('visibilitychange', visibilityChanged);
+    visibilityChanged();
 
     return () => {
       alive = false;
       window.clearTimeout(timerId);
+      if (sync) ctx.deleteSync(sync);
+      document.removeEventListener('visibilitychange', visibilityChanged);
     };
   }, [gl, invalidate]);
 
@@ -193,6 +201,7 @@ interface VoxelQaStats {
   geometries: number;
   textures: number;
   programs: number;
+  remoteActors: { id: string; position: number[]; legX?: number; head?: number[]; nameplate?: { screenX: number; screenY: number; visible: boolean } }[];
 }
 
 declare global {
@@ -210,7 +219,7 @@ function SceneLifecycleAndTelemetry({
 }: {
   onContextLostChange: (lost: boolean) => void;
 }) {
-  const { gl } = useThree();
+  const { gl, scene } = useThree();
 
   useEffect(() => {
     const canvas = gl.domElement;
@@ -233,6 +242,14 @@ function SceneLifecycleAndTelemetry({
         geometries: gl.info.memory.geometries,
         textures: gl.info.memory.textures,
         programs: gl.info.programs?.length ?? 0,
+        remoteActors: (scene.getObjectByName('remote-players-group')?.children ?? []).map((root) => {
+          const id = root.name.slice('remote-player-'.length);
+          const screen = remoteScreenAnchors.get(id);
+          return {
+            id, position: root.position.toArray(), legX: root.getObjectByName('avatar-left-leg')?.rotation.x,
+            head: remoteHeadAnchors.get(id)?.toArray(), nameplate: screen && { ...screen },
+          };
+        }),
       });
     }
 
@@ -243,7 +260,7 @@ function SceneLifecycleAndTelemetry({
         delete window.__VOXEL_QA_STATS__;
       }
     };
-  }, [gl, onContextLostChange]);
+  }, [gl, onContextLostChange, scene]);
 
   return null;
 }

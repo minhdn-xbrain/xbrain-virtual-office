@@ -38,13 +38,16 @@ export class LocalOfficeSimulation {
   private activeChannel: ChatChannel = 'proximity';
   private npcAgents: OfficeNpcAgent[] = [];
   private messageCounter = 0;
-  private emitThrottleAccum = 0;
+  private npcTimer?: ReturnType<typeof setInterval>;
+  private lastNpcTick = 0;
+  private npcRemainder = 0;
 
   constructor(private readonly social: LocalSocialRules, options?: LocalOfficeOptions) {
     this.supportsDemoNPCs = options?.supportsDemoNPCs ?? true;
   }
 
   connect(payload: NetworkJoinPayload, events?: NetworkEvents): void {
+    this.stopNpcClock();
     this.currentLocalPlayerId = payload.playerId;
     this.events = events ?? {};
     this.occupiedChairs = {};
@@ -74,6 +77,14 @@ export class LocalOfficeSimulation {
     if (this.supportsDemoNPCs) {
       this.npcAgents = createInitialNpcAgents();
       reserveNpcChairs(this.npcAgents, this.occupiedChairs);
+      this.lastNpcTick = performance.now();
+      this.npcTimer = setInterval(() => {
+        const now = performance.now();
+        this.tickSimulation((now - this.lastNpcTick) / 1000);
+        this.lastNpcTick = now;
+      }, 100);
+      // The in-process transport also runs in the Node test runner.
+      if (typeof this.npcTimer === 'object') this.npcTimer.unref?.();
     } else {
       this.npcAgents = [];
     }
@@ -83,7 +94,14 @@ export class LocalOfficeSimulation {
     this.events.onRemotePlayersChange?.(this.getRemotePlayers());
   }
 
+  private stopNpcClock(): void {
+    clearInterval(this.npcTimer);
+    this.npcTimer = undefined;
+    this.npcRemainder = 0;
+  }
+
   disconnect(): void {
+    this.stopNpcClock();
     this.localPlayer = null;
     this.currentLocalPlayerId = 'unbound-local-player';
     this.occupiedChairs = {};
@@ -262,29 +280,23 @@ export class LocalOfficeSimulation {
     }));
   }
 
-  /**
-   * Advances demo NPC AI (A* pathfinding, chair reservation, coffee visits, and filtered Vietnamese dialogue).
-   * Called from PlayerController's simulation tick; no-op when `supportsDemoNPCs` is false.
-   */
   tickSimulation(rawDt: number): void {
-    if (!this.supportsDemoNPCs || !this.localPlayer || this.npcAgents.length === 0) {
-      return;
-    }
-
-    const dt = Math.min(Math.max(rawDt, 0), 0.1);
+    if (!this.npcAgents.length) return;
+    const step = 0.05;
+    this.npcRemainder += Math.min(Math.max(rawDt, 0), 0.25);
     const now = Date.now();
-    const { stateChanged, occupancyChanged } = advanceOfficeNpcs(
-      this.npcAgents, this.occupiedChairs, dt, now, (npc, line, time) => this.emitNpcDialogue(npc, line, time),
-    );
-    if (occupancyChanged) {
-      this.events.onChairOccupancyChange?.({ ...this.occupiedChairs });
+    let changed = false;
+    let occupancy = false;
+    while (this.npcRemainder >= step) {
+      this.npcRemainder -= step;
+      const result = advanceOfficeNpcs(
+        this.npcAgents, this.occupiedChairs, step, now, (npc, line, time) => this.emitNpcDialogue(npc, line, time),
+      );
+      changed ||= result.stateChanged;
+      occupancy ||= result.occupancyChanged;
     }
-
-    this.emitThrottleAccum += dt;
-    if (stateChanged && (this.emitThrottleAccum >= 0.08 || occupancyChanged)) {
-      this.emitThrottleAccum = 0;
-      this.events.onRemotePlayersChange?.(this.getRemotePlayers());
-    }
+    if (occupancy) this.events.onChairOccupancyChange?.({ ...this.occupiedChairs });
+    else if (changed) this.events.onRemotePlayersChange?.(this.getRemotePlayers());
   }
 
   private emitNpcDialogue(npc: OfficeNpcAgent, text: string, now: number): void {
