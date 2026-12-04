@@ -132,6 +132,7 @@ export const cameraRuntime: CameraRuntimeState = {
  * High-frequency 2D projected screen coordinates for NPC / remote player DOM nameplates.
  */
 export const remoteScreenAnchors = new Map<string, RemoteScreenAnchor>();
+export const remoteHeadAnchors = new Map<string, import('three').Vector3>();
 
 export function clearAutoApproachRuntime(): void {
   playerRuntime.autoApproachActive = false;
@@ -177,6 +178,7 @@ export function resetPlayerRuntime(): void {
   cameraRuntime.lodTier = 'mid';
 
   remoteScreenAnchors.clear();
+  remoteHeadAnchors.clear();
 }
 
 /**

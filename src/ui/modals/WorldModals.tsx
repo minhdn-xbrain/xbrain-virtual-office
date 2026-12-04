@@ -1,6 +1,8 @@
 import { useOfficeOverlayStore } from '../overlay/useOfficeOverlayStore';
 import { OfficeInfoModal } from './OfficeInfoModal';
 import { authAdapter } from '../../app/authAdapter';
+import { networkAdapter } from '../../world/store/worldBindings';
+import { useWorldProjection } from '../../world/store/useWorldProjection';
 import { LazyGameCenterModal } from '../../modules/activities/minigames';
 import { SEASONAL_EVENTS, useQuestsStore } from '../../modules/activities/quests';
 import { useCommerceStore } from '../../modules/commerce';
@@ -52,7 +54,14 @@ const listEmployees = () => authAdapter.listEmployees();
 
 function AdminConsoleRoute() {
   const activeSeasonalEvent = useQuestsStore((s) => s.activeSeasonalEvent);
-  return <LazyAdminConsoleModal activeSeasonalEvent={activeSeasonalEvent} events={SEASONAL_EVENTS} listEmployees={listEmployees} />;
+  const npcEnabled = useWorldProjection((s) => s.npcEnabled);
+  return <LazyAdminConsoleModal
+    activeSeasonalEvent={activeSeasonalEvent}
+    events={SEASONAL_EVENTS}
+    listEmployees={listEmployees}
+    npcEnabled={npcEnabled}
+    updateNpcEnabled={networkAdapter.mode === 'multiplayer' ? networkAdapter.setNpcEnabled?.bind(networkAdapter) : undefined}
+  />;
 }
 
 function ModalLoadingFallback() {

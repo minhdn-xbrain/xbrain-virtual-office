@@ -7,6 +7,7 @@ import { SnapshotInterpolationAdapter } from '../multiplayer/interpolation/Snaps
 import { EntityReplicationAdapter } from '../multiplayer/replication/EntityReplicationAdapter';
 import { HybridTransport } from '../multiplayer/transport/HybridTransport';
 import { OfficeProfile } from '../multiplayer/profiles/NetworkProfile';
+import { ROOM_PROTOCOL_VERSION } from '../../shared/multiplayer/protocol/version';
 
 const player: NetworkPlayerSnapshot = {
   id: 'player', nickname: 'Player', avatarPresetId: 'minh', clothingColorId: 'sky',
@@ -87,4 +88,49 @@ test('hybrid transport sends coalesced checkpoints while SFU is unavailable', ()
   sfu.ready = false;
   transport.tick({ ...player, x: 4 }, 'epoch', 40, 1400);
   assert.deepEqual(checkpoints, [0, 2, 4]);
+});
+
+test('world frames ignore duplicate and stale patches and require a rebase after a gap', () => {
+  const writer = createWorldWriter();
+  const replica = new EntityReplicationAdapter(100);
+  writePlayer(writer.state, player, 'first');
+  const full = writer.full();
+  writer.discard();
+  const update = (x: number, sequence: number) => {
+    writePlayer(writer.state, { ...player, x }, 'first', sequence);
+    const patch = writer.patch();
+    writer.discard();
+    return patch;
+  };
+  const one = update(1, 1);
+  const two = update(2, 2);
+  assert.equal(replica.apply(full).npcEnabled, true);
+  assert.throws(() => replica.apply(two), /update is missing/);
+  replica.apply(one);
+  replica.apply(two);
+  replica.apply(two);
+  replica.apply(one);
+  assert.equal(replica.player(player.id)?.x, 2);
+  replica.apply(writer.full());
+  assert.equal(replica.players().length, 1);
+});
+
+test('delayed SFU visuals cannot replace seat transitions or poses from a new session', () => {
+  const writer = createWorldWriter();
+  const replica = new EntityReplicationAdapter(100);
+  const publish = (snapshot: NetworkPlayerSnapshot, epoch: string, sequence: number, now: number, full = false) => {
+    writePlayer(writer.state, snapshot, epoch, sequence);
+    replica.apply(full ? writer.full() : writer.patch(), now);
+    writer.discard();
+  };
+  const visual = { v: ROOM_PROTOCOL_VERSION, epoch: 'session-1', sequence: 5, streamSequence: 1, at: 1200, transform: { ...player, x: 1 } } as const;
+  publish(player, 'session-1', 1, 1000, true);
+  assert.equal(replica.acceptVisual(player.id, visual, 1200), 0);
+  publish({ ...player, sittingChairId: 'chair-1', x: 1, animation: 'sit' }, 'session-1', 2, 1300);
+  assert.equal(replica.player(player.id, 1300)?.animation, 'sit');
+  publish({ ...player, x: 1.7 }, 'session-1', 2, 1450);
+  assert.equal(replica.acceptVisual(player.id, { ...visual, sequence: 6, streamSequence: 2, at: 1300 }, 1500), undefined);
+  publish(player, 'session-2', 0, 1800);
+  assert.equal(replica.acceptVisual(player.id, visual, 1900), undefined);
+  assert.equal(replica.player(player.id, 1900)?.x, 0);
 });

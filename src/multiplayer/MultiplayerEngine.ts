@@ -48,10 +48,13 @@ export class MultiplayerEngine implements NetworkPort {
   private lastPet = '';
   private heldItem: HeldItemType = null;
   private pendingChair?: string;
+  private travelDeadline = 0;
   private chairs: Record<string, string> = {};
   private chairFingerprint = '';
   private remoteFingerprint = '';
   private count = 0;
+  private npcEnabled: boolean | null = null;
+  private localChair: string | null = null;
   private lastPong = 0;
   private initial?: Pending<void>;
   private handshake?: ReturnType<typeof setTimeout>;
@@ -65,7 +68,7 @@ export class MultiplayerEngine implements NetworkPort {
   private readonly prediction: ClientPrediction;
   private readonly sfu?: CloudflareSfuTransport;
   private readonly hybrid: HybridTransport;
-  private renderedAt = 0;
+  private readonly npcSettings = new Map<string, Pending<{ ok: boolean; error?: string }>>();
 
   constructor(
     private readonly reliable: ReliableRoomTransport,
@@ -130,9 +133,6 @@ export class MultiplayerEngine implements NetworkPort {
     this.initial = undefined;
     clearTimeout(this.handshake);
     this.replication.clear();
-    this.events.onRemotePlayersChange?.([]);
-    this.events.onChairOccupancyChange?.({});
-    this.events.onOnlineCountChange?.(0);
     this.events.onWorldChange?.({ revision: -1, chunks: {}, entities: [], slots: {} });
     this.events = {};
     this.chairs = {};
@@ -164,24 +164,23 @@ export class MultiplayerEngine implements NetworkPort {
   }
 
   tickSimulation(dt: number): void {
-    const now = Date.now();
-    this.renderedAt = now;
     this.local?.tick(dt);
+    this.tickPresentation(dt);
+  }
+
+  tickPresentation(dt: number): void {
+    const now = Date.now();
     if (!this.ready) return;
-    if (this.latest && !this.local) this.hybrid.tick(this.latest, this.epoch, this.sfuHz, now);
+    if (this.latest && !this.local && now >= this.travelDeadline) this.hybrid.tick(this.latest, this.epoch, this.sfuHz, now);
     const correction = this.prediction.consume(dt);
     if (correction) this.events.onPositionCorrection?.(correction);
     this.sfu?.tick(now);
-    if (now - this.lastPong > ROOM_HEARTBEAT_MS * 3 && this.reliable.reconnect) {
-      this.lastPong = now;
-      this.reliable.reconnect();
-    }
   }
 
   getLocalPose(): NetworkPlayerSnapshot | undefined { return this.replication.player(this.localPlayerId); }
 
   getRemotePose(id: string): NetworkPlayerSnapshot | undefined {
-    return id === this.localPlayerId ? undefined : this.replication.player(id, this.renderedAt || Date.now());
+    return id === this.localPlayerId ? undefined : this.replication.player(id, Date.now());
   }
 
   getRemotePlayers(): NetworkPlayerSnapshot[] {
@@ -198,8 +197,11 @@ export class MultiplayerEngine implements NetworkPort {
   }
 
   requestTravel(target: Extract<RoomCommand, { type: 'TRAVEL' }>['target']): boolean {
+    const now = Date.now();
+    if (now < this.travelDeadline) return false;
     const accepted = this.send({ type: 'TRAVEL', target });
     if (accepted && !this.local) {
+      this.travelDeadline = now + 10_000;
       this.prediction.reset();
       this.hybrid.invalidateCheckpoint();
     }
@@ -267,6 +269,16 @@ export class MultiplayerEngine implements NetworkPort {
     }
   }
 
+  async setNpcEnabled(enabled: boolean): Promise<{ ok: boolean; error?: string }> {
+    if (this.local) return { ok: false, error: 'NPC_SETTING_UNAVAILABLE' };
+    const requestId = crypto.randomUUID();
+    try {
+      return await this.request(this.npcSettings, requestId, { type: 'SET_NPC_ENABLED', requestId, enabled });
+    } catch {
+      return { ok: false, error: 'ROOM_RETRY' };
+    }
+  }
+
   async interactWithProp(action: OfficePropAction): Promise<{ ok: boolean; error?: string }> {
     const key = crypto.randomUUID();
     try {
@@ -298,14 +310,27 @@ export class MultiplayerEngine implements NetworkPort {
     this.epoch = '';
     this.sfuHz = 0;
     this.pendingChair = undefined;
+    this.travelDeadline = 0;
     this.lastPet = '';
     this.sfu?.close();
     this.hybrid.reset();
     this.prediction.reset();
     clearInterval(this.heartbeat);
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.resumeHeartbeat);
     if (!this.initial) clearTimeout(this.handshake);
     for (const pending of this.signals.values()) pending.reject(new Error('SFU disconnected'));
     for (const pending of this.worldActions.values()) pending.reject(new Error('Room disconnected'));
+    for (const pending of this.npcSettings.values()) pending.reject(new Error('Room disconnected'));
+    this.replication.clear();
+    this.localChair = null;
+    this.chairs = {};
+    this.chairFingerprint = this.remoteFingerprint = '';
+    if (this.count) this.events.onOnlineCountChange?.(0);
+    if (this.count) this.events.onChairOccupancyChange?.({});
+    if (this.count) this.events.onRemotePlayersChange?.([]);
+    this.count = 0;
+    if (this.npcEnabled !== null) this.events.onNpcEnabledChange?.(null);
+    this.npcEnabled = null;
     if (code === 4001 || code === 4401) {
       this.initial?.reject(new Error('Room session ended'));
       this.events.onNetworkError?.('ROOM_SESSION_ENDED', 'Phiên kết nối văn phòng đã kết thúc.');
@@ -315,7 +340,19 @@ export class MultiplayerEngine implements NetworkPort {
   private beginHeartbeat(): void {
     clearInterval(this.heartbeat);
     this.lastPong = Date.now();
-    this.heartbeat = setInterval(() => this.send({ type: 'PING', at: Date.now() }), ROOM_HEARTBEAT_MS);
+    this.heartbeat = setInterval(() => this.ping(), ROOM_HEARTBEAT_MS);
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.resumeHeartbeat);
+  }
+
+  private readonly resumeHeartbeat = () => {
+    if (!document.hidden) this.ping();
+  };
+
+  private ping(): void {
+    if (!this.ready) return;
+    const now = Date.now();
+    if (now - this.lastPong > ROOM_HEARTBEAT_MS * 3) this.reliable.reconnect?.();
+    else this.send({ type: 'PING', at: now });
   }
 
   private receive(data: string | Uint8Array): void {
@@ -324,7 +361,8 @@ export class MultiplayerEngine implements NetworkPort {
     if (typeof data === 'string') {
       try {
         const parsed = serverMessage.safeParse(JSON.parse(data));
-        if (parsed.success) this.handle(parsed.data);
+        if (!parsed.success) throw new Error('Unknown room event');
+        this.handle(parsed.data);
       } catch {
         this.events.onNetworkError?.('INVALID_MESSAGE', 'The room sent an invalid message.');
       }
@@ -332,16 +370,20 @@ export class MultiplayerEngine implements NetworkPort {
     }
     if (!this.epoch) return;
     try {
-      const { full, world } = this.replication.apply(data);
+      const { full, world, npcEnabled } = this.replication.apply(data);
+      if (npcEnabled === undefined) return;
+      if (npcEnabled !== this.npcEnabled) {
+        this.npcEnabled = npcEnabled;
+        this.events.onNpcEnabledChange?.(npcEnabled);
+      }
       this.diagnostics.snapshot();
       if (world) this.events.onWorldChange?.(world);
       this.projectPlayers(full);
       if (full && !this.ready) this.finishJoin();
-    } catch {
-      const wasReady = this.ready;
-      this.ready = false;
-      this.replication.clear();
-      if (wasReady) this.reliable.reconnect?.();
+    } catch (error) {
+      console.error('Unable to apply authoritative room state', error);
+      if (this.reliable.reconnect) this.reliable.reconnect();
+      else this.initial?.reject(error instanceof Error ? error : new Error('Invalid room state'));
     }
   }
 
@@ -366,20 +408,21 @@ export class MultiplayerEngine implements NetworkPort {
         this.ready = false;
         break;
       case 'TRAVEL_RESULT':
+        this.travelDeadline = 0;
         this.latest = undefined;
         this.prediction.reset();
         this.hybrid.invalidateCheckpoint();
         this.events.onPositionReset?.(event.transform);
         break;
       case 'MOVEMENT_ACK':
-        this.diagnostics.positionError = this.prediction.acknowledge(event.sequence, event.transform, event.corrected);
-        if (event.corrected) this.hybrid.invalidateCheckpoint();
+        if (!event.retry) this.diagnostics.positionError = this.prediction.acknowledge(event.sequence, event.transform, event.corrected);
+        if (event.corrected || event.retry) this.hybrid.invalidateCheckpoint();
         break;
       case 'CHAIR_RESULT':
         if (this.pendingChair !== event.requestId) break;
         this.pendingChair = undefined;
-        if (event.accepted) this.events.onLocalChairChange?.(event.chairId);
-        else this.events.onNetworkError?.('CHAIR_UNAVAILABLE', 'Không thể ngồi vào ghế này.');
+        if (event.accepted && this.local) this.events.onLocalChairChange?.(event.chairId);
+        if (!event.accepted) this.events.onNetworkError?.('CHAIR_UNAVAILABLE', 'Không thể ngồi vào ghế này.');
         break;
       case 'CHAT_MESSAGE': this.events.onChatMessage?.(event.message); break;
       case 'DESK_LAYOUT_UPDATED':
@@ -394,6 +437,9 @@ export class MultiplayerEngine implements NetworkPort {
           this.communityRevision = event.revision;
           this.events.onCommunityGoalUpdated?.(event.goal);
         }
+        break;
+      case 'NPC_SETTING_RESULT':
+        this.npcSettings.get(event.requestId)?.resolve(event);
         break;
       case 'OFFICE_PROP_RESULT':
         this.worldActions.get(event.key)?.resolve(event);
@@ -429,8 +475,8 @@ export class MultiplayerEngine implements NetworkPort {
     this.initial = undefined;
     this.latest = undefined;
     if (!initial) {
-      this.events.onLocalChairChange?.(player.sittingChairId);
       this.events.onPositionReset?.(player);
+      this.events.onLocalChairChange?.(player.sittingChairId, player);
       this.events.onRoomReconnected?.();
     }
     this.sfu?.start(this.sfuHz);
@@ -441,7 +487,15 @@ export class MultiplayerEngine implements NetworkPort {
 
   private projectPlayers(force: boolean): void {
     const players = this.replication.players();
-    const held = players.find((player) => player.id === this.localPlayerId)?.heldItem ?? null;
+    const self = players.find((player) => player.id === this.localPlayerId);
+    if (self && !this.local && self.sittingChairId !== this.localChair) {
+      this.localChair = self.sittingChairId;
+      this.latest = undefined;
+      this.prediction.reset();
+      this.hybrid.invalidateCheckpoint();
+      if (this.ready) this.events.onLocalChairChange?.(self.sittingChairId, self);
+    }
+    const held = self?.heldItem ?? null;
     if (held !== this.heldItem) {
       this.heldItem = held;
       this.events.onLocalHeldItemChange?.(held);

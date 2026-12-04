@@ -10,6 +10,7 @@ export interface RoomIdentity {
 
 export interface RoomConnection {
   identity: RoomIdentity;
+  protocolVersion: number;
   player: NetworkPlayerSnapshot | null;
   epoch: string;
   sequence: number;

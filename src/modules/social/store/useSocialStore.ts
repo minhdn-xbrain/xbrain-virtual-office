@@ -48,7 +48,7 @@ interface SocialState {
 }
 
 export const useSocialStore = create<SocialState>((set, get) => ({
-  onlineCount: 1,
+  onlineCount: 0,
 
   remotePlayers: [],
 
@@ -198,6 +198,6 @@ export function resetSocialSession(): void {
     speechBubble: null,
     activeEmote: null,
     activeChatChannel: 'proximity',
-    onlineCount: 1,
+    onlineCount: 0,
   });
 }

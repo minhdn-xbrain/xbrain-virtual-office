@@ -36,6 +36,7 @@ const community = z.object({
 
 export const clientMessage = z.discriminatedUnion('type', [
   z.object({ v: version, type: z.literal('JOIN_ROOM'), profile }),
+  z.object({ v: version, type: z.literal('SET_NPC_ENABLED'), requestId: id, enabled: z.boolean() }),
   z.object({ v: version, type: z.literal('MOVEMENT'), sequence: z.number().int().positive(), transform }),
   z.object({ v: version, type: z.literal('TRAVEL'), target: z.union([z.object({ zoneId: z.enum(['A01', 'A02', 'A03', 'A04', 'A05', 'A06']) }), z.object({ deskId: id })]) }),
   z.object({ v: version, type: z.literal('OFFICE_PROP'), key: z.string().uuid(), action: officePropAction }),
@@ -63,8 +64,9 @@ export const serverMessage = z.discriminatedUnion('type', [
     v: version, type: z.literal('ROOM_SNAPSHOT'), roomId: z.literal(PRIMARY_OFFICE_ROOM_ID),
     playerId: id, epoch: z.string(), visibilityRadius: z.number(), sfuHz: z.number(),
   }),
+  z.object({ v: version, type: z.literal('NPC_SETTING_RESULT'), requestId: id, ok: z.boolean(), error: z.string().optional() }),
   z.object({ v: version, type: z.literal('TRAVEL_RESULT'), accepted: z.boolean(), transform }),
-  z.object({ v: version, type: z.literal('MOVEMENT_ACK'), sequence: z.number().int(), transform, corrected: z.boolean() }),
+  z.object({ v: version, type: z.literal('MOVEMENT_ACK'), sequence: z.number().int(), transform, corrected: z.boolean(), retry: z.boolean().optional() }),
   z.object({ v: version, type: z.literal('OFFICE_PROP_RESULT'), key: id, ok: z.boolean(), error: z.string().optional() }),
   z.object({ v: version, type: z.literal('WORLD_RESULT'), key: id, ok: z.boolean(), error: z.string().optional(), inventoryChanged: z.boolean().optional() }),
   z.object({ v: version, type: z.literal('SFU_RESULT'), requestId: id, ok: z.boolean(),

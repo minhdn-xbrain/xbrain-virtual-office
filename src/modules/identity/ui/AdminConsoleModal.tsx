@@ -10,10 +10,12 @@ import { FOCUS_RING } from '../../../ui/hud/hudTheme';
 
 type AdminTab = 'config' | 'people' | 'events';
 
-export default function AdminConsoleModal({ activeSeasonalEvent, events, listEmployees }: {
+export default function AdminConsoleModal({ activeSeasonalEvent, events, listEmployees, npcEnabled, updateNpcEnabled }: {
   activeSeasonalEvent: SeasonalEventId;
   events: ReadonlyArray<{ id: SeasonalEventId; nameVi: string; descriptionVi: string; accentColor: string }>;
   listEmployees: () => Promise<SessionUser[]>;
+  npcEnabled: boolean | null;
+  updateNpcEnabled?: (enabled: boolean) => Promise<{ ok: boolean; error?: string }>;
 }) {
   const sessionUser = useIdentityStore((state) => state.sessionUser);
   const closeActiveModal = useOfficeOverlayStore((state) => state.closeActiveModal);
@@ -23,6 +25,8 @@ export default function AdminConsoleModal({ activeSeasonalEvent, events, listEmp
   const updateOfficeConfiguration = useOfficeAdminStore((state) => state.updateOfficeConfiguration);
   const broadcastAnnouncement = useOfficeAdminStore((state) => state.broadcastAnnouncement);
   const setSeasonalEvent = useOfficeAdminStore((state) => state.setSeasonalEvent);
+  const [npcSaving, setNpcSaving] = useState(false);
+  const [npcError, setNpcError] = useState('');
   const [activeTab, setActiveTab] = useState<AdminTab>('config');
   const [employees, setEmployees] = useState<SessionUser[]>([]);
   const [announcementDraft, setAnnouncementDraft] = useState(announcementMessage);
@@ -51,6 +55,22 @@ export default function AdminConsoleModal({ activeSeasonalEvent, events, listEmp
   }, [canViewRoles, listEmployees]);
 
   if (!hasPermission(sessionUser, 'admin.console.access')) return null;
+
+  const toggleNpcs = async () => {
+    if (!canConfigureOffice || npcEnabled === null || npcSaving || !updateNpcEnabled) return;
+    setNpcSaving(true);
+    setNpcError('');
+    try {
+      const result = await updateNpcEnabled(!npcEnabled);
+      if (!result.ok) setNpcError(result.error === 'FORBIDDEN'
+        ? 'Bạn cần quyền quản trị để thay đổi cấu hình NPC.'
+        : 'Không thể lưu cấu hình NPC. Vui lòng thử lại.');
+    } catch {
+      setNpcError('Không thể lưu cấu hình NPC. Vui lòng thử lại.');
+    } finally {
+      setNpcSaving(false);
+    }
+  };
 
   const handleAnnouncementSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -103,6 +123,32 @@ export default function AdminConsoleModal({ activeSeasonalEvent, events, listEmp
         <div className="min-h-0 flex-1 overflow-y-auto p-5">
           {activeTab === 'config' && (
             <div className="space-y-5" data-testid="admin-config-tab">
+              <section className="rounded-xl border border-slate-200 bg-white p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">Quản lý NPC</h3>
+                    <p className="mt-1 text-xs text-slate-600" role="status" data-testid="admin-npc-status">
+                      {npcEnabled === null ? 'Đang kết nối với văn phòng…'
+                        : npcEnabled ? 'Đang bật · NPC hoạt động tự động.'
+                        : 'Đang tắt · NPC đã dừng hoạt động và được ẩn.'}
+                    </p>
+                    {!updateNpcEnabled && <p className="mt-1 text-xs text-slate-600">Cấu hình chung có trong chế độ trực tuyến.</p>}
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-label="Bật NPC"
+                    aria-checked={npcEnabled === true}
+                    disabled={!canConfigureOffice || !updateNpcEnabled || npcEnabled === null || npcSaving}
+                    data-testid="admin-npc-toggle"
+                    onClick={() => { void toggleNpcs(); }}
+                    className={`min-h-9 rounded-lg bg-[#DF7138] px-4 py-2 text-xs font-bold text-white hover:bg-[#c65f2d] disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+                  >
+                    {npcSaving ? 'Đang lưu…' : npcEnabled ? 'Tắt NPC' : 'Bật NPC'}
+                  </button>
+                </div>
+                {npcError && <p className="mt-2 text-xs font-medium text-red-700" role="alert">{npcError}</p>}
+              </section>
               <section className="rounded-xl border border-slate-200 bg-white p-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>

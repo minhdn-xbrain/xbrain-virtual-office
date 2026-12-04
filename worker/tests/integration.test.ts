@@ -56,13 +56,19 @@ class RoomSocket {
   readonly close: Promise<number>;
   closeInfo?: { code: number; reason: string };
   state?: WorldState;
+  frames = 0;
+  fullFrames = 0;
   constructor(origin: string, cookie: string) {
     const url = origin.replace(/^http/, 'ws') + '/api/rooms/office/ws';
     this.socket = new WebSocket(url, { headers: { Cookie: cookie, Origin: origin } });
     const read = createWorldReader();
     this.socket.on('message', (data, binary) => {
-      if (binary) this.state = read(new Uint8Array(data as Buffer)).state;
-      else this.messages.push(serverMessage.parse(JSON.parse(data.toString())));
+      if (binary) {
+        const frame = read(new Uint8Array(data as Buffer));
+        this.state = frame.state;
+        this.frames++;
+        if (frame.full) this.fullFrames++;
+      } else this.messages.push(serverMessage.parse(JSON.parse(data.toString())));
     });
     this.close = new Promise((resolve) => this.socket.once('close', (code, reason) => {
       this.closeInfo = { code, reason: reason.toString() };
@@ -285,12 +291,74 @@ test('Local Wrangler serves static assets and runs D1, authentication, and real 
   assert.ok([...first.state!.players.values()].some((player) => player.isNpc));
   await until(() => first.state?.players.has(secondJoined.playerId) && second.state?.players.has(firstJoined.playerId));
 
+  const humans = (connection: RoomSocket) => [...connection.state!.players]
+    .filter(([, player]) => !player.isNpc).map(([id]) => id).sort();
+  assert.deepEqual(humans(first), humans(second));
+  assert.equal(humans(first).length, 2);
+  const initialFullFrames = first.fullFrames;
+  first.send({ type: 'JOIN_ROOM', profile: { ...avatar, hasGlasses: true } });
+  assert.equal((await first.next('ROOM_SNAPSHOT')).epoch, firstJoined.epoch);
+  await until(() => first.fullFrames > initialFullFrames);
+  assert.deepEqual(humans(first), humans(second));
+
+  const npcCount = (connection: RoomSocket) => [...connection.state!.players.values()].filter((player) => player.isNpc).length;
+  const setNpcs = (socket: RoomSocket, enabled: boolean, requestId: string) => {
+    socket.send({ type: 'SET_NPC_ENABLED', requestId, enabled, accountType: 'employee', roles: ['admin'] });
+  };
+  setNpcs(second, false, 'guest-denied');
+  assert.deepEqual(await second.next('NPC_SETTING_RESULT'), {
+    v: ROOM_PROTOCOL_VERSION, type: 'NPC_SETTING_RESULT', requestId: 'guest-denied', ok: false, error: 'FORBIDDEN',
+  });
+  setNpcs(first, false, 'disable');
+  assert.equal((await first.next('NPC_SETTING_RESULT')).ok, true);
+  await until(() => second.state?.npcEnabled === false && npcCount(first) === 0 && npcCount(second) === 0);
+  const joiningOff = new RoomSocket(origin, cookie(colleague));
+  sockets.push(joiningOff);
+  await joiningOff.join();
+  assert.equal(joiningOff.state?.npcEnabled, false);
+  assert.equal(npcCount(joiningOff), 0);
+  setNpcs(joiningOff, true, 'employee-denied');
+  assert.equal((await joiningOff.next('NPC_SETTING_RESULT')).error, 'FORBIDDEN');
+  joiningOff.socket.close(1000);
+  await until(() => humans(first).length === 2);
+  const pausedFrames = first.frames;
+  await delay(700);
+  assert.equal(first.frames, pausedFrames, 'NPCs disabled must leave an idle room without periodic world frames');
+  for (const [requestId, enabled] of [['enable', true], ['disable-again', false], ['enable-again', true], ['repeat-enable', true]] as const) {
+    setNpcs(first, enabled, requestId);
+  }
+  for (const requestId of ['enable', 'disable-again', 'enable-again', 'repeat-enable']) {
+    const result = await first.next('NPC_SETTING_RESULT');
+    assert.equal(result.requestId, requestId);
+    assert.equal(result.ok, true);
+  }
+  await until(() => first.state?.npcEnabled && second.state?.npcEnabled && npcCount(first) === 4 && npcCount(second) === 4);
+
   const spawnPoint = OFFICE_MAP_DATA.spawnPoint;
   first.send({ type: 'MOVEMENT', sequence: 1, transform: { ...spawnPoint, x: 1000, y: 0 } });
   assert.equal((await first.next('ERROR')).code, 'INVALID_TRANSFORM');
   await delay(175);
-  first.send({ type: 'MOVEMENT', sequence: 2, transform: { ...spawnPoint, x: spawnPoint.x - 0.25, y: 0 } });
-  await until(() => second.state?.players.get(firstJoined.playerId)?.transform.x === spawnPoint.x - 0.25);
+  first.send({ type: 'MOVEMENT', sequence: 2, transform: { ...spawnPoint, rotationY: 0.5, x: spawnPoint.x - 0.25, y: 0, animation: 'walk' } });
+  await until(() => second.state?.players.get(firstJoined.playerId)?.sequence === 2);
+  const moved = second.state!.players.get(firstJoined.playerId)!;
+  assert.equal(moved.transform.x, spawnPoint.x - 0.25);
+  assert.equal(moved.transform.rotationY, 0.5);
+  assert.equal(moved.transform.animation, 'walk');
+  assert.equal(moved.isMoving, true);
+  await delay(175);
+  first.send({ type: 'MOVEMENT', sequence: 3, transform: { ...spawnPoint, rotationY: 0.5, x: spawnPoint.x - 0.375, y: 0, animation: 'idle' } });
+  await until(() => second.state?.players.get(firstJoined.playerId)?.sequence === 3);
+  first.send({ type: 'MOVEMENT', sequence: 2, transform: { ...spawnPoint, y: 0, animation: 'walk' } });
+  await delay(175);
+  assert.equal(moved.transform.x, spawnPoint.x - 0.375);
+  assert.equal(moved.transform.animation, 'idle');
+  assert.equal(moved.isMoving, false);
+
+  first.send({ type: 'MOVEMENT', sequence: 4, transform: { ...spawnPoint, x: spawnPoint.x - 0.5, y: 0, animation: 'walk' } });
+  first.send({ type: 'MOVEMENT', sequence: 5, transform: { ...spawnPoint, x: spawnPoint.x - 0.625, y: 0, animation: 'idle' } });
+  await until(() => first.messages.some((message) =>
+    message.type === 'MOVEMENT_ACK' && message.sequence === 5 && message.retry === true));
+  await until(() => moved.transform.animation === 'idle' && moved.sequence === 4);
 
   const dropKey = crypto.randomUUID();
   first.send({ type: 'WORLD_ACTION', key: dropKey, action: { type: 'drop', itemId } });
@@ -356,12 +424,30 @@ test('Local Wrangler serves static assets and runs D1, authentication, and real 
   for (const socket of [first, second]) socket.send({ type: 'TRAVEL', target: { zoneId: 'A04' } });
   assert.equal((await first.next('TRAVEL_RESULT')).accepted, true);
   assert.equal((await second.next('TRAVEL_RESULT')).accepted, true);
+  first.send({ type: 'OFFICE_PROP', key: crypto.randomUUID(), action: { type: 'coffee' } });
+  assert.equal((await first.next('OFFICE_PROP_RESULT')).ok, true);
+  await until(() => second.state?.players.get(firstJoined.playerId)?.heldItem === 'coffee');
   const chairId = chair.id;
   first.send({ type: 'REQUEST_SIT', chairId, requestId: 'first' });
   assert.equal((await first.next('CHAIR_RESULT')).accepted, true);
   await until(() => second.state?.players.get(firstJoined.playerId)?.sittingChairId === chairId);
   second.send({ type: 'REQUEST_SIT', chairId, requestId: 'second' });
   assert.equal((await second.next('CHAIR_RESULT')).accepted, false);
+  const seated = second.state!.players.get(firstJoined.playerId)!;
+  assert.equal(seated.transform.y, 0, 'The seat height belongs to the rig and is not added to the actor root');
+  assert.equal(seated.transform.animation, 'sit');
+  first.send({ type: 'RELEASE_CHAIR', chairId });
+  await until(() => seated.sittingChairId === '' && seated.transform.animation === 'idle');
+  const stand = [seated.transform.x, seated.transform.z, seated.transform.rotationY];
+  await delay(175);
+  first.send({ type: 'MOVEMENT', sequence: 88, transform: {
+    x: chair.x, y: 0, z: chair.z, rotationY: chair.facingYaw, animation: 'work',
+  } });
+  await until(() => seated.sequence === 88);
+  assert.deepEqual([seated.transform.x, seated.transform.z, seated.transform.rotationY], stand);
+  assert.equal(seated.transform.animation, 'idle');
+  first.send({ type: 'REQUEST_SIT', chairId, requestId: 'first-again' });
+  assert.equal((await first.next('CHAIR_RESULT')).accepted, true);
   first.socket.close(1000);
   await until(() => !second.state?.players.has(firstJoined.playerId));
   const clientSockets: WebSocket[] = [];
@@ -377,10 +463,12 @@ test('Local Wrangler serves static assets and runs D1, authentication, and real 
   t.after(() => client.disconnect());
   let recovered = false;
   let receivedBlock = false;
+  let npcEnabled: boolean | null = null;
   await client.connect({
     playerId: 'forged', nickname: 'Office Admin', ...avatar, spawnX: spawnPoint.x, spawnZ: spawnPoint.z, spawnYaw: spawnPoint.rotationY,
   }, {
     onRoomReconnected: () => { recovered = true; },
+    onNpcEnabledChange: (enabled) => { npcEnabled = enabled; },
     onWorldChange: (world) => { receivedBlock = world.chunks[chunkKey(position)]?.blocks.some((block) => block.rotation === 2) ?? false; },
   });
   assert.equal(client.localPlayerId, firstJoined.playerId);
@@ -389,6 +477,8 @@ test('Local Wrangler serves static assets and runs D1, authentication, and real 
   clientSockets[0].terminate();
   await until(() => recovered);
   assert.ok(receivedBlock);
+  assert.equal(npcEnabled, true);
+  assert.equal(humans(second).filter((id) => id === client.localPlayerId).length, 1);
   assert.equal(client.requestTravel({ zoneId: 'A01' }), true);
   await until(() => client.getLocalPose()?.zoneId === 'A01');
   await delay(160);
@@ -397,6 +487,14 @@ test('Local Wrangler serves static assets and runs D1, authentication, and real 
   await until(() => Math.abs((second.state?.players.get(firstJoined.playerId)?.transform.x ?? 0) - (spawnPoint.x - 0.2)) < 0.001);
   assert.equal((await client.submitWorldAction({ type: 'remove-block', position })).ok, true);
   await until(() => second.state?.chunks.get(chunkKey(position))?.blocks.size === 0);
+  const replacement = new RoomSocket(origin, adminCookie);
+  sockets.push(replacement);
+  assert.equal((await replacement.join()).playerId, client.localPlayerId);
+  await until(() => clientSockets[1].readyState === WebSocket.CLOSED);
+  assert.deepEqual(humans(second), humans(replacement));
+  assert.equal(humans(second).filter((id) => id === firstJoined.playerId).length, 1);
+  replacement.socket.close();
+  await until(() => !second.state?.players.has(firstJoined.playerId));
   client.disconnect();
 
   second.send({ type: 'REQUEST_SIT', chairId, requestId: 'after-cleanup' });

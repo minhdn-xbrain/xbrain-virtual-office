@@ -19,14 +19,16 @@ export function createLocalOfficeNetwork(options?: LocalOfficeOptions): Multipla
     if (!player || !receive) return;
     writePlayer(writer.state, player, 'local');
     for (const npc of demo.getRemotePlayers()) writePlayer(writer.state, npc);
+    if (!full && !writer.changed()) return;
     writer.state.time = Date.now();
     const frame = full ? writer.full() : writer.patch();
     writer.discard();
-    if (frame.length > 1) receive(frame);
+    receive(frame);
   };
   const transport = new InProcessTransport({
     open(join, listener) {
       writer = createWorldWriter();
+      writer.state.npcEnabled = demo.supportsDemoNPCs;
       demo.connect(join, {
         onChatMessage: (message) => receive?.({ type: 'CHAT_MESSAGE', message: {
           ...message, channel: message.channel ?? 'proximity', senderX: message.senderX ?? 0, senderZ: message.senderZ ?? 0,

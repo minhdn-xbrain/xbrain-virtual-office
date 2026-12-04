@@ -2,7 +2,7 @@ import { Server, type Connection, type ConnectionContext } from 'partyserver';
 import {
   messageText, type RoomClientMessage, type RoomEvent, type RoomProfile, type SfuOperation,
 } from '../../shared/multiplayer/protocol/messages';
-import { DEFAULT_VISIBILITY_RADIUS, PRIMARY_OFFICE_ROOM_ID } from '../../shared/multiplayer/protocol/version';
+import { DEFAULT_VISIBILITY_RADIUS, PRIMARY_OFFICE_ROOM_ID, ROOM_PROTOCOL_VERSION } from '../../shared/multiplayer/protocol/version';
 import { createWorldWriter, writeEntity, writePlayer } from '../../shared/multiplayer/schema/WorldState';
 import { canAccessChatChannel, hasPermission } from '../../src/modules/identity';
 import { getChannelForZone, sanitizeChatMessage, shouldDeliverChatMessage } from '../../src/modules/social';
@@ -16,6 +16,8 @@ import type { Env } from '../env';
 import { loadProfile, loadWorld } from '../database/officeRepository';
 import { ApiError, errorResponse } from '../middleware/http';
 import { hashPassword, verifyPassword } from '../services/password';
+import { readSessionByHash, requireAdmin } from '../services/auth';
+import { officeMapWithDoor } from '../../src/world/engine/officeDoors';
 import { acceptMovement, movementAck, zoneAt } from './MovementAuthority';
 import { RoomNpcs } from './RoomNpcs';
 import { OfficeProps } from './OfficeProps';
@@ -23,7 +25,7 @@ import { WorldAuthority } from './WorldAuthority';
 import { QuotaController } from './QuotaController';
 import {
   CHAT_INTERVAL_MS, JOIN_TIMEOUT_MS, MAX_CONNECTIONS, MAX_ROOM_MESSAGE_RATE,
-  MESSAGE_RATE_WINDOW_MS, MIN_TRANSFORM_INTERVAL_MS, ROOM_IDLE_MS, ROOM_SWEEP_MS,
+  MESSAGE_RATE_WINDOW_MS, MIN_TRANSFORM_INTERVAL_MS, MOVEMENT_IDLE_MS, NPC_TICK_INTERVAL_MS, ROOM_IDLE_MS, ROOM_SWEEP_MS, WORLD_PATCH_INTERVAL_MS,
 } from './roomConstants';
 import type { RoomConnection } from './roomTypes';
 import { parseClientMessage, readRoomIdentity } from './roomValidation';
@@ -39,7 +41,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
   static options = { hibernate: true };
 
   private readonly writer = createWorldWriter();
-  private readonly npcs = new RoomNpcs(this.ctx.storage.sql, this.writer.state);
+  private readonly npcs = new RoomNpcs(this.ctx.storage, this.writer.state);
   private readonly props = new OfficeProps(this.ctx.storage.sql, this.writer.state);
   private readonly authority = new WorldAuthority(this.env.DB, this.writer.state);
   private readonly sfu = new SfuSessionAdapter(this.env);
@@ -49,12 +51,26 @@ export class OfficeRoomDurableObject extends Server<Env> {
   private readonly sfuBusy = new WeakSet<Socket>();
   private sfuFingerprint = '';
   private worldQueue: Promise<unknown> = Promise.resolve();
+  private npcTimer?: ReturnType<typeof setTimeout>;
+  private patchTimer?: ReturnType<typeof setTimeout>;
+  private movementIdleTimer?: ReturnType<typeof setTimeout>;
 
   async onStart(): Promise<void> {
     await this.authority.load();
     this.props.load();
+    const now = Date.now();
     for (const socket of this.connections()) {
-      if (socket.state?.player) this.writeMember(socket.state);
+      const state = socket.state;
+      if (!state?.player) continue;
+      if (state.protocolVersion !== ROOM_PROTOCOL_VERSION) {
+        this.disconnect(socket, 4401, 'Refresh to update the office client', true, false);
+      } else if (socket.readyState === WebSocket.OPEN && state.identity.expiresAt > now && now - state.lastSeenAt < ROOM_IDLE_MS) {
+        this.writeMember(state);
+        if (state.player.isMoving) this.scheduleMovementIdle(now, state.lastMoveAt);
+      } else {
+        const expired = state.identity.expiresAt <= now;
+        this.disconnect(socket, expired ? 4401 : 4408, expired ? 'Session expired' : 'Connection stale', !expired, false);
+      }
     }
     this.npcs.load();
     this.writer.state.time = Date.now();
@@ -62,6 +78,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
     const snapshot = this.writer.full();
     this.writer.discard();
     for (const socket of this.members()) this.write(socket, snapshot);
+    this.startNpcClock();
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -83,12 +100,17 @@ export class OfficeRoomDurableObject extends Server<Env> {
     const others = [...this.connections()].filter((other) =>
       other !== socket && other.state && other.readyState === WebSocket.OPEN);
     for (const other of others) {
-      if (other.state?.identity.user.id === identity.user.id) this.disconnect(other, 4001, 'Session replaced');
+      if (other.state?.identity.user.id === identity.user.id && !other.state.player) {
+        this.disconnect(other, 4001, 'Session replaced');
+      }
     }
-    if (others.filter((other) => other.state).length >= MAX_CONNECTIONS) return socket.close(4408, 'Room full');
+    const remaining = others.filter((other) => other.state);
+    if (remaining.length >= MAX_CONNECTIONS && !remaining.some((other) => other.state?.identity.user.id === identity.user.id)) {
+      return socket.close(4408, 'Room full');
+    }
     const now = Date.now();
     socket.setState({
-      identity, player: null, epoch: crypto.randomUUID(), sequence: 0,
+      identity, protocolVersion: ROOM_PROTOCOL_VERSION, player: null, epoch: crypto.randomUUID(), sequence: 0,
       openedAt: now, lastSeenAt: now, lastMoveAt: now, lastChatAt: 0, lastTravelAt: 0,
       lastSfuAt: 0, lastWorldActionAt: 0, lastPetAt: 0, messagesInWindow: 0, windowStartedAt: now,
     });
@@ -157,7 +179,8 @@ export class OfficeRoomDurableObject extends Server<Env> {
       const player = socket.state?.player;
       if (!player) return this.fail(socket, 'JOIN_REQUIRED', 'Join the room first.');
       await this.handleMessage(socket, player, message, now);
-    } catch {
+    } catch (error) {
+      console.error('Room command failed', message.type, error);
       this.fail(socket, 'ROOM_UNAVAILABLE', 'The room could not process the request.');
     }
   }
@@ -196,6 +219,9 @@ export class OfficeRoomDurableObject extends Server<Env> {
       const profile = user.accountType === 'employee' ? await loadProfile(this.env.DB, user.id) : undefined;
       const state = socket.state;
       if (!state || state.player || socket.readyState !== WebSocket.OPEN) return;
+      for (const other of this.members(socket)) {
+        if (other.state?.player?.id === user.id) this.disconnect(other, 4001, 'Session replaced', true, false);
+      }
       const { x, z, rotationY } = OFFICE_MAP_DATA.spawnPoint;
       const previous = this.resume(tokenHash);
       const player: NetworkPlayerSnapshot = {
@@ -211,6 +237,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
       socket.setState(next);
       this.writeMember(next);
       this.flush(socket);
+      this.startNpcClock();
     }
     this.send(socket, {
       type: 'ROOM_SNAPSHOT', roomId: PRIMARY_OFFICE_ROOM_ID, playerId: socket.state!.identity.user.id,
@@ -225,12 +252,40 @@ export class OfficeRoomDurableObject extends Server<Env> {
     const state = socket.state!;
     const user = state.identity.user;
     switch (message.type) {
+      case 'SET_NPC_ENABLED': {
+        const change = this.worldQueue.then(async () => {
+          const auth = await readSessionByHash(state.identity.tokenHash, this.env.DB);
+          if (!auth || !socket.state?.player) return { ok: false, error: 'FORBIDDEN' };
+          try { requireAdmin(auth.user); }
+          catch (error) {
+            if (error instanceof ApiError) return { ok: false, error: error.code };
+            throw error;
+          }
+          this.npcs.setEnabled(message.enabled);
+          if (message.enabled) this.startNpcClock();
+          else this.stopNpcClock();
+          this.flush();
+          return { ok: true };
+        });
+        this.worldQueue = change.catch(() => {});
+        const result = await change.catch((error) => {
+          console.error('Unable to change the NPC setting', error);
+          return { ok: false, error: 'ROOM_UNAVAILABLE' };
+        });
+        this.send(socket, { type: 'NPC_SETTING_RESULT', requestId: message.requestId, ...result });
+        break;
+      }
       case 'MOVEMENT': {
-        if (message.sequence <= state.sequence || now - state.lastMoveAt < MIN_TRANSFORM_INTERVAL_MS) return;
+        if (message.sequence <= state.sequence) return;
+        if (now - state.lastMoveAt < MIN_TRANSFORM_INTERVAL_MS) {
+          this.send(socket, { type: 'MOVEMENT_ACK', sequence: message.sequence, transform: movementAck(player), corrected: false, retry: true });
+          return;
+        }
         const door = this.writer.state.entities.get(OFFICE_MEETING_DOOR.id);
         const movement = acceptMovement(player, message.transform, now - state.lastMoveAt, door?.active === false);
         if (movement.invalid) this.fail(socket, 'INVALID_TRANSFORM', 'The position is outside the office bounds.');
-        this.setPlayer(socket, movement.player, { lastMoveAt: now, sequence: message.sequence });
+        this.setPlayer(socket, movement.player, { lastMoveAt: now, sequence: message.sequence }, true);
+        if (movement.player.isMoving) this.scheduleMovementIdle(now, now);
         this.send(socket, { type: 'MOVEMENT_ACK', sequence: message.sequence, transform: movementAck(movement.player), corrected: movement.corrected });
         break;
       }
@@ -262,7 +317,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
           Math.hypot(chair.x - player.x, chair.z - player.z) <= 2.4 && !this.npcs.hasChair(chair.id) &&
           !this.members().some((other) => other !== socket && other.state!.player!.sittingChairId === message.chairId));
         if (accepted && chair) this.setPlayer(socket, {
-          ...player, sittingChairId: chair.id, x: chair.x, y: chair.seatY, z: chair.z,
+          ...player, sittingChairId: chair.id, x: chair.x, y: 0, z: chair.z,
           rotationY: chair.facingYaw, zoneId: chair.zoneId, isMoving: false, vx: 0, vy: 0, vz: 0, animation: 'sit',
         });
         this.send(socket, { type: 'CHAIR_RESULT', chairId: message.chairId, requestId: message.requestId, accepted });
@@ -271,8 +326,12 @@ export class OfficeRoomDurableObject extends Server<Env> {
       case 'RELEASE_CHAIR': {
         const chair = chairs.get(message.chairId);
         if (chair && player.sittingChairId === chair.id) {
-          const stand = computeSafeStandPosition(chair, OFFICE_MAP_DATA);
-          this.setPlayer(socket, { ...player, ...stand, y: 0, sittingChairId: null, animation: 'idle' });
+          const doorClosed = this.writer.state.entities.get(OFFICE_MEETING_DOOR.id)?.active === false;
+          const stand = computeSafeStandPosition(chair, officeMapWithDoor(doorClosed));
+          this.setPlayer(socket, {
+            ...player, ...stand, y: 0, sittingChairId: null, animation: 'idle',
+            zoneId: zoneAt(stand.x, stand.z), vx: 0, vy: 0, vz: 0, isMoving: false,
+          });
         }
         break;
       }
@@ -300,7 +359,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
           Math.hypot(player.x - prior[0], player.z - prior[2]) < 7) break;
         this.setPlayer(socket, {
           ...player, equippedPet: { ...current, position: [x, 0, z], yaw: rotationY, behavior: message.behavior },
-        }, { lastPetAt: now });
+        }, { lastPetAt: now }, true);
         break;
       }
       case 'DESK_LAYOUT_UPDATE': {
@@ -361,7 +420,6 @@ export class OfficeRoomDurableObject extends Server<Env> {
       }
       case 'PING':
         this.send(socket, { type: 'PONG', at: message.at });
-        this.flush();
         if (this.sfu.enabled) this.refreshSfu();
     }
   }
@@ -400,17 +458,18 @@ export class OfficeRoomDurableObject extends Server<Env> {
     });
   }
 
-  private setPlayer(socket: Socket, player: NetworkPlayerSnapshot, fields: Partial<RoomConnection> = {}): void {
+  private setPlayer(socket: Socket, player: NetworkPlayerSnapshot, fields: Partial<RoomConnection> = {}, batch = false): void {
     if (!socket.state?.player) return;
     const state = { ...socket.state, ...fields, player };
     socket.setState(state);
     this.writeMember(state);
-    this.flush();
+    if (batch) this.schedulePatch();
+    else this.flush();
   }
 
   private writeMember(state: Pick<RoomConnection, 'player' | 'epoch' | 'sequence'>): void {
     const player = state.player!;
-    writePlayer(this.writer.state, player, state.epoch, state.sequence);
+    writePlayer(this.writer.state, player.sittingChairId && player.y !== 0 ? { ...player, y: 0 } : player, state.epoch, state.sequence);
     const pet = player.equippedPet;
     const id = `pet:${player.id}`;
     if (pet) {
@@ -453,14 +512,16 @@ export class OfficeRoomDurableObject extends Server<Env> {
     )`);
   }
 
-  private disconnect(socket: Socket, code?: number, reason?: string, resume = true): void {
+  private disconnect(socket: Socket, code?: number, reason?: string, resume = true, publish = true): void {
     const state = socket.state;
     socket.setState(null);
     if (code && socket.readyState < WebSocket.CLOSING) socket.close(code, reason);
     if (!state?.player) return;
     this.props.release(state.player, state.heldSlotOrigin);
-    this.writer.state.players.delete(state.player.id);
-    this.writer.state.entities.delete(`pet:${state.player.id}`);
+    if (this.writer.state.players.get(state.player.id)?.epoch === state.epoch) {
+      this.writer.state.players.delete(state.player.id);
+      this.writer.state.entities.delete(`pet:${state.player.id}`);
+    }
     if (resume) {
       this.createResumeTable();
       const now = Date.now();
@@ -470,22 +531,70 @@ export class OfficeRoomDurableObject extends Server<Env> {
       this.ctx.storage.sql.exec('INSERT OR REPLACE INTO interrupted_players VALUES (?, ?, ?)',
         state.identity.tokenHash, now + ROOM_IDLE_MS, JSON.stringify(player));
     }
-    if (!this.members().length) this.npcs.save();
-    this.flush();
+    if (!this.members().length && this.npcTimer !== undefined) {
+      this.stopNpcClock();
+      this.npcs.save();
+    }
+    if (publish) this.flush();
     if (state.sfu) {
       this.closeSfu(state.sfu);
-      this.refreshSfu();
+      if (publish) this.refreshSfu();
     }
   }
 
+  private scheduleMovementIdle(now: number, lastMoveAt: number): void {
+    this.movementIdleTimer ??= setTimeout(() => {
+      this.movementIdleTimer = undefined;
+      const current = Date.now();
+      let earliest = Infinity;
+      for (const socket of this.members()) {
+        const { player, lastMoveAt: movedAt } = socket.state!;
+        if (!player?.isMoving) continue;
+        if (current - movedAt >= MOVEMENT_IDLE_MS) {
+          this.setPlayer(socket, { ...player, vx: 0, vz: 0, isMoving: false, animation: 'idle' }, {}, true);
+        } else {
+          earliest = Math.min(earliest, movedAt);
+        }
+      }
+      if (earliest !== Infinity) this.scheduleMovementIdle(current, earliest);
+    }, Math.max(1, lastMoveAt + MOVEMENT_IDLE_MS - now));
+  }
+
+  private startNpcClock(): void {
+    if (this.npcTimer !== undefined || !this.writer.state.npcEnabled || !this.members().length) return;
+    this.npcs.resetClock();
+    const tick = () => {
+      this.npcTimer = undefined;
+      if (!this.writer.state.npcEnabled || !this.members().length) return;
+      try {
+        this.npcs.step(Date.now());
+        this.flush();
+      } catch (error) {
+        console.error('NPC simulation tick failed', error);
+      } finally {
+        this.npcTimer = setTimeout(tick, NPC_TICK_INTERVAL_MS);
+      }
+    };
+    this.npcTimer = setTimeout(tick, NPC_TICK_INTERVAL_MS);
+  }
+
+  private stopNpcClock(): void {
+    clearTimeout(this.npcTimer);
+    this.npcTimer = undefined;
+  }
+
+  private schedulePatch(): void {
+    this.patchTimer ??= setTimeout(() => this.flush(), WORLD_PATCH_INTERVAL_MS);
+  }
+
   private flush(except?: Socket): void {
-    const now = Date.now();
-    if (this.members().length) this.npcs.step(now);
+    clearTimeout(this.patchTimer);
+    this.patchTimer = undefined;
     if (!this.writer.changed()) return;
-    this.writer.state.time = now;
+    this.writer.state.time = Date.now();
     const frame = this.writer.patch();
     this.writer.discard();
-    if (frame.length > 1) for (const socket of this.members(except)) this.write(socket, frame);
+    for (const socket of this.members(except)) this.write(socket, frame);
   }
 
   private emit(event: RoomEvent): void {

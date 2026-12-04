@@ -1,5 +1,4 @@
 import { useOfficeOverlayStore } from '../../ui/overlay/useOfficeOverlayStore';
-import { networkAdapter } from '../store/worldBindings';
 import { useWorldProjection } from '../store/useWorldProjection';
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -23,7 +22,7 @@ import {
   DEFAULT_FIRST_PERSON_PITCH,
   DEFAULT_THIRD_PERSON_PITCH,
   playerRuntime,
-  remoteScreenAnchors,
+  remoteHeadAnchors, remoteScreenAnchors,
 } from '../engine/playerRuntime';
 import { resolveCameraLodTier } from '../engine/visualLod';
 import { useWorldStore } from '../store/useWorldStore';
@@ -636,11 +635,8 @@ export function IsometricCameraRig() {
     playerRuntime.screenVisible = inFront && store.screen === 'playing' && mode !== 'firstPerson';
 
     // 8. Project NPC / remote player head anchors for DOM nameplates & speech bubbles
-    const remotes = useWorldProjection.getState().remotePlayers;
-    for (let i = 0; i < remotes.length; i++) {
-      const rp = networkAdapter.getRemotePose?.(remotes[i].id) ?? remotes[i];
-      const rpAnchorY = rp.sittingChairId ? 1.84 : 1.98;
-      _headProj.set(rp.x, rpAnchorY, rp.z).project(liveCam);
+    for (const [id, anchor] of remoteHeadAnchors) {
+      _headProj.copy(anchor).project(liveCam);
       const rpInFront = _headProj.z >= -1 && _headProj.z <= 1;
       const sx = (_headProj.x * 0.5 + 0.5) * size.width;
       const sy = (-_headProj.y * 0.5 + 0.5) * size.height;
@@ -651,14 +647,14 @@ export function IsometricCameraRig() {
         sx <= size.width + 80 &&
         sy >= -60 &&
         sy <= size.height + 60;
-      const existingAnchor = remoteScreenAnchors.get(rp.id);
+      const existingAnchor = remoteScreenAnchors.get(id);
       if (existingAnchor) {
         existingAnchor.screenX = sx;
         existingAnchor.screenY = sy;
         existingAnchor.visible = onScreen;
       } else {
-        remoteScreenAnchors.set(rp.id, {
-          id: rp.id,
+        remoteScreenAnchors.set(id, {
+          id,
           screenX: sx,
           screenY: sy,
           visible: onScreen,

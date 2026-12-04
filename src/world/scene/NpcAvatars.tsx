@@ -3,7 +3,8 @@ import { EMOTE_DURATION_MS } from '../../kernel/types/social';
 import { useOfficeOverlayStore } from '../../ui/overlay/useOfficeOverlayStore';
 import { networkAdapter } from '../store/worldBindings';
 import { useWorldProjection } from '../store/useWorldProjection';
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import { remoteHeadAnchors, remoteScreenAnchors } from '../engine/playerRuntime';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { sharedPointerGesture } from '../engine/camera/pointerGesture';
@@ -24,8 +25,7 @@ import {
   UNIT_RING_GEO,
 } from './voxelMaterials';
 
-const _npcQuat = new THREE.Quaternion();
-const _yAxis = new THREE.Vector3(0, 1, 0);
+const chairs = new Map(OFFICE_MAP_DATA.chairs.map((chair) => [chair.id, chair]));
 
 interface RemoteCharacterProps {
   player: NetworkPlayerSnapshot;
@@ -45,19 +45,17 @@ function RemoteCharacterInstance({ player, isSelected }: RemoteCharacterProps) {
   const snapshotRef = useRef(player);
   snapshotRef.current = player;
 
-  const initializedRef = useRef(false);
-
-  const chairMeta = useMemo(() => {
-    if (!player.sittingChairId) return null;
-    return OFFICE_MAP_DATA.chairs.find((c) => c.id === player.sittingChairId) ?? null;
-  }, [player.sittingChairId]);
-
-  const chairMetaRef = useRef(chairMeta);
-  chairMetaRef.current = chairMeta;
+  const headAnchor = useMemo(() => new THREE.Vector3(), []);
+  useEffect(() => {
+    return () => {
+      remoteHeadAnchors.delete(player.id);
+      remoteScreenAnchors.delete(player.id);
+    };
+  }, [player.id]);
 
   useFrame(({ clock }, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05);
-    const t = clock.getElapsedTime();
+    const t = clock.elapsedTime;
     const snap = networkAdapter.getRemotePose?.(player.id) ?? snapshotRef.current;
 
     const root = rootRef.current;
@@ -69,26 +67,11 @@ function RemoteCharacterInstance({ player, isSelected }: RemoteCharacterProps) {
     const rLeg = rightLegRef.current;
     if (!root || !bodyRig || !head || !lArm || !rArm || !lLeg || !rLeg) return;
 
-    if (!initializedRef.current) {
-      root.position.set(snap.x, snap.y, snap.z);
-      _npcQuat.setFromAxisAngle(_yAxis, snap.rotationY);
-      root.quaternion.copy(_npcQuat);
-      initializedRef.current = true;
-    } else if (networkAdapter.mode === 'multiplayer') {
-      root.position.set(snap.x, snap.y, snap.z);
-      root.rotation.y = snap.rotationY;
-    } else {
-      const posDamp = 1 - Math.exp(-14 * dt);
-      root.position.x += (snap.x - root.position.x) * posDamp;
-      root.position.y += (snap.y - root.position.y) * posDamp;
-      root.position.z += (snap.z - root.position.z) * posDamp;
-      _npcQuat.setFromAxisAngle(_yAxis, snap.rotationY);
-      root.quaternion.slerp(_npcQuat, 1 - Math.exp(-12 * dt));
-    }
-
+    root.position.set(snap.x, snap.y, snap.z);
+    root.rotation.y = snap.rotationY;
     const damp = 1 - Math.exp(-12 * dt);
-    const sittingChair = chairMetaRef.current;
-    const isSitting = Boolean(snap.sittingChairId && sittingChair);
+    const sittingChair = snap.sittingChairId ? chairs.get(snap.sittingChairId) : undefined;
+    const isSitting = Boolean(sittingChair);
 
     let rigY = 0;
     let rigZ = 0;
@@ -118,7 +101,7 @@ function RemoteCharacterInstance({ player, isSelected }: RemoteCharacterProps) {
         headRotX = Math.sin(t * 1.5) * 0.04;
       }
     } else if (snap.isMoving) {
-      const phase = snap.walkPhase ?? t * (snap.animation === 'run' ? 13 : 9);
+      const phase = t * (snap.animation === 'run' ? 13 : 9);
       const swing = Math.sin(phase);
       rigY = Math.abs(Math.cos(phase)) * 0.05;
       lLegX = swing * 0.64;
@@ -165,10 +148,13 @@ function RemoteCharacterInstance({ player, isSelected }: RemoteCharacterProps) {
     lLeg.rotation.x += (lLegX - lLeg.rotation.x) * damp;
     rLeg.rotation.x += (rLegX - rLeg.rotation.x) * damp;
 
+    head.localToWorld(headAnchor.set(0, 0.48, 0));
+    remoteHeadAnchors.set(player.id, headAnchor);
+
     if (shadowRef.current) {
       shadowRef.current.visible = !isSitting;
     }
-  });
+  }, -1);
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
     if (sharedPointerGesture.shouldIgnoreWorldClick()) return;
@@ -211,14 +197,6 @@ function RemoteCharacterInstance({ player, isSelected }: RemoteCharacterProps) {
         />
       )}
 
-      {/* Generous transparent raycast hitbox so clicking NPCs is responsive across all camera modes */}
-      <mesh
-        geometry={UNIT_BOX_GEO}
-        material={INVISIBLE_HITBOX_MAT}
-        position={[0, 0.9, 0]}
-        scale={[0.85, 1.85, 0.85]}
-      />
-
       <VoxelCharacterRig
         avatarPresetId={player.avatarPresetId}
         clothingColorId={player.clothingColorId}
@@ -226,6 +204,7 @@ function RemoteCharacterInstance({ player, isSelected }: RemoteCharacterProps) {
         hasHeadphones={player.hasHeadphones}
         heldItem={player.heldItem ?? null}
         visible={true}
+        hitbox={<mesh geometry={UNIT_BOX_GEO} material={INVISIBLE_HITBOX_MAT} position={[0, 0.9, 0]} scale={[0.85, 1.85, 0.85]} />}
         bodyRigRef={bodyRigRef}
         headGroupRef={headGroupRef}
         leftArmRef={leftArmRef}

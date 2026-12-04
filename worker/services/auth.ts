@@ -71,7 +71,10 @@ export async function readTokenHash(request: Request): Promise<string | null> {
 
 export async function readSession(request: Request, db: D1Database): Promise<AuthenticatedSession | null> {
   const tokenHash = await readTokenHash(request);
-  if (!tokenHash) return null;
+  return tokenHash ? readSessionByHash(tokenHash, db) : null;
+}
+
+export async function readSessionByHash(tokenHash: string, db: D1Database): Promise<AuthenticatedSession | null> {
   const row = await db.prepare(`
     SELECT e.*, s.guest_json, s.expires_at,
       s.avatar_preset_id AS session_avatar, s.clothing_color_id AS session_clothing

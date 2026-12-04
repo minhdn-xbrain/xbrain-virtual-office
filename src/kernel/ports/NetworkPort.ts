@@ -27,7 +27,8 @@ export interface NetworkEvents {
   onChatMessage?: (message: ChatMessage) => void;
   onChairOccupancyChange?: (occupiedByChairId: Record<string, string>) => void;
   onRemotePlayersChange?: (players: NetworkPlayerSnapshot[]) => void;
-  onLocalChairChange?: (chairId: string | null) => void;
+  onLocalChairChange?: (chairId: string | null, transform?: RoomTransform) => void;
+  onNpcEnabledChange?: (enabled: boolean | null) => void;
   onRoomReconnected?: () => void;
   onLocalHeldItemChange?: (item: HeldItemType) => void;
   onWorldChange?: (world: WorldProjectionSnapshot) => void;
@@ -66,12 +67,14 @@ export interface RoomSimulationPort {
   getRemotePose?(id: string): NetworkPlayerSnapshot | undefined;
   getWorldEntities?(): WorldEntity[];
   tickSimulation?(dt: number, actorId?: EmployeeId): void;
+  tickPresentation?(dt: number): void;
 }
 
 export interface RoomOfficePort {
   requestSitChair(chairId: string, actorId?: EmployeeId): boolean;
   releaseChair(chairId: string, actorId?: EmployeeId): void;
   requestTravel?(target: { zoneId: ZoneId } | { deskId: string }): boolean;
+  setNpcEnabled?(enabled: boolean): Promise<{ ok: boolean; error?: string }>;
   interactWithProp?(action: OfficePropAction): Promise<{ ok: boolean; error?: string }>;
   submitWorldAction?(action: WorldAction, key?: string): Promise<{ ok: boolean; error?: string }>;
   setHeldItem?(item: HeldItemType, actorId?: EmployeeId): void;
