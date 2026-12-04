@@ -78,16 +78,17 @@ test('hybrid transport sends coalesced checkpoints while SFU is unavailable', ()
     checkpoint: (_sequence, transform) => { checkpoints.push(transform.x); return true; },
   }, sfu, OfficeProfile);
   transport.tick(player, 'epoch', 40, 1000);
-  transport.tick({ ...player, x: 1 }, 'epoch', 40, 1100);
-  transport.tick({ ...player, x: 2 }, 'epoch', 40, 1200);
+  transport.tick({ ...player, x: 1 }, 'epoch', 40, 1024);
+  transport.tick({ ...player, x: 2 }, 'epoch', 40, 1025);
   assert.deepEqual(checkpoints, [0, 2]);
   assert.deepEqual(visual, []);
   sfu.ready = true;
-  transport.tick({ ...player, x: 3 }, 'epoch', 40, 1230);
+  transport.tick({ ...player, x: 3 }, 'epoch', 40, 1050);
+  assert.deepEqual(checkpoints, [0, 2, 3]);
   assert.equal(visual.length, 1);
   sfu.ready = false;
-  transport.tick({ ...player, x: 4 }, 'epoch', 40, 1400);
-  assert.deepEqual(checkpoints, [0, 2, 4]);
+  transport.tick({ ...player, x: 4 }, 'epoch', 40, 1075);
+  assert.deepEqual(checkpoints, [0, 2, 3, 4]);
 });
 
 test('world frames ignore duplicate and stale patches and require a rebase after a gap', () => {

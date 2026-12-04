@@ -494,6 +494,28 @@ test('Local Wrangler serves static assets and runs D1, authentication, and real 
   await until(() => clientSockets[1].readyState === WebSocket.CLOSED);
   assert.deepEqual(humans(second), humans(replacement));
   assert.equal(humans(second).filter((id) => id === firstJoined.playerId).length, 1);
+  await t.test('the WebSocket relays a sustained 40 Hz checkpoint stream', async () => {
+    const player = replacement.state!.players.get(firstJoined.playerId)!;
+    const initial = { x: player.transform.x, y: player.transform.y, z: player.transform.z, rotationY: player.transform.rotationY };
+    const count = 180;
+    const observed = new Set<number>();
+    const record = (_data: WebSocket.RawData, binary: boolean) => {
+      const sequence = second.state?.players.get(firstJoined.playerId)?.sequence;
+      if (binary && sequence) observed.add(sequence);
+    };
+    second.socket.on('message', record);
+    try {
+      for (let sequence = 1; sequence <= count; sequence++) {
+        await delay(25);
+        replacement.send({ type: 'MOVEMENT', sequence, transform: { ...initial, headYaw: sequence % 2 ? 0.25 : 0.5 } });
+      }
+      await until(() => observed.has(count));
+      assert.ok(observed.size >= 135, `Only ${observed.size} of ${count} checkpoints were relayed`);
+      assert.equal(replacement.socket.readyState, WebSocket.OPEN);
+    } finally {
+      second.socket.off('message', record);
+    }
+  });
   replacement.socket.close();
   await until(() => !second.state?.players.has(firstJoined.playerId));
   client.disconnect();
