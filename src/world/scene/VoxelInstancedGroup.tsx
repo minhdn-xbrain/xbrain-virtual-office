@@ -1,16 +1,20 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { UNIT_BOX_GEO } from './voxelMaterials';
+import type { GraphicsQuality } from '../../kernel/types/world';
+import type { VoxelBoxSpecData, VoxelMaterial, VoxelPrimitive } from '../../kernel/types/voxel';
+import { areMicroDetailsVisible } from '../engine/visualLod';
+import { useWorldProjection } from '../store/useWorldProjection';
+import { cameraRuntime } from '../engine/playerRuntime';
+import { getBatchGeometry, getSoftVoxelDepthMaterial, isSoftBox, softenInstances } from './softVoxelGeometry';
+import { getSharedVoxelSurface, voxelMaterialPresets } from './voxelMaterialPresets';
 
-export interface VoxelBoxSpec {
-  pos: [number, number, number];
-  scale: [number, number, number];
-  rotY?: number;
-  color: string;
-}
+export type VoxelBoxSpec = VoxelBoxSpecData;
 
 interface VoxelInstancedGroupProps {
-  boxes: VoxelBoxSpec[];
+  boxes: readonly VoxelBoxSpec[];
+  primitive?: VoxelPrimitive;
+  material?: VoxelMaterial;
   roughness?: number;
   metalness?: number;
   castShadow?: boolean;
@@ -21,83 +25,100 @@ interface VoxelInstancedGroupProps {
   opacity?: number;
   depthWrite?: boolean;
   renderOrder?: number;
+  cull?: boolean;
 }
 
-const _dummy = new THREE.Object3D();
-const _color = new THREE.Color();
+const dummy = new THREE.Object3D();
+const color = new THREE.Color();
 
-/**
- * Renders hundreds of static voxel blocks in a single InstancedMesh draw call.
- * Explicitly disposes instance GPU buffers when unmounted or resized.
- */
-export function VoxelInstancedGroup({
-  boxes,
-  roughness = 0.78,
-  metalness = 0.04,
-  castShadow = true,
-  receiveShadow = true,
-  emissive = '#000000',
-  emissiveIntensity = 0,
-  transparent = false,
-  opacity = 1,
-  depthWrite = true,
-  renderOrder = 0,
-}: VoxelInstancedGroupProps) {
-  const meshRef = useRef<THREE.InstancedMesh>(null);
+function VoxelDetail({ quality, children }: { quality: GraphicsQuality; children: ReactNode }) {
+  const ref = useRef<THREE.Group>(null);
+  useFrame(() => {
+    if (ref.current) ref.current.visible = areMicroDetailsVisible(quality, cameraRuntime.lodTier);
+  });
+  return <group ref={ref}>{children}</group>;
+}
+
+function VoxelBatch({
+  boxes, primitive = 'box', material, roughness = 0.78, metalness = 0.04,
+  castShadow = true, receiveShadow = true, emissive = '#000000', emissiveIntensity = 0,
+  transparent = false, opacity = 1, depthWrite = true, renderOrder = 0, cull = true,
+  smooth, detail, quality,
+}: VoxelInstancedGroupProps & { smooth: boolean; detail: boolean; quality: GraphicsQuality }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const geometry = getBatchGeometry(primitive, smooth);
+  const preset = material && voxelMaterialPresets[material];
+  const shared = Boolean(material && !transparent && opacity === 1 && depthWrite && emissiveIntensity === 0);
+  const appearance = useMemo(() => {
+    if (material && shared) return getSharedVoxelSurface(material, primitive);
+    const instanceMaterial = new THREE.MeshStandardMaterial({
+      color: '#ffffff', roughness: preset ? preset.roughness : roughness,
+      metalness: preset ? preset.metalness : metalness,
+      emissive, emissiveIntensity, transparent, opacity, depthWrite,
+    });
+    if (isSoftBox(primitive)) softenInstances(instanceMaterial, primitive);
+    return instanceMaterial;
+  }, [material, shared, primitive, preset, roughness, metalness, emissive, emissiveIntensity, transparent, opacity, depthWrite]);
 
   useLayoutEffect(() => {
-    const mesh = meshRef.current;
-    if (!mesh || boxes.length === 0) return;
-
-    for (let i = 0; i < boxes.length; i++) {
-      const b = boxes[i];
-      _dummy.position.set(b.pos[0], b.pos[1], b.pos[2]);
-      _dummy.rotation.set(0, b.rotY ?? 0, 0);
-      _dummy.scale.set(b.scale[0], b.scale[1], b.scale[2]);
-      _dummy.updateMatrix();
-      mesh.setMatrixAt(i, _dummy.matrix);
-
-      _color.set(b.color);
-      mesh.setColorAt(i, _color);
-    }
-
+    const mesh = ref.current;
+    if (!mesh) return;
+    boxes.forEach((box, index) => {
+      dummy.position.set(...box.pos);
+      dummy.rotation.set(box.rotX ?? 0, box.rotY ?? 0, box.rotZ ?? 0, 'YXZ');
+      dummy.scale.set(...box.scale);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(index, dummy.matrix);
+      mesh.setColorAt(index, color.set(box.color));
+    });
     mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) {
-      mesh.instanceColor.needsUpdate = true;
-    }
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
-  }, [boxes]);
+  }, [boxes, geometry]);
 
-  useEffect(() => {
-    const mesh = meshRef.current;
-    return () => {
-      if (mesh) {
-        mesh.dispose();
-      }
-    };
-  }, [boxes.length]);
-
-  if (boxes.length === 0) return null;
-
-  return (
-    <instancedMesh
-      ref={meshRef}
-      args={[UNIT_BOX_GEO, undefined, boxes.length]}
-      castShadow={castShadow}
-      receiveShadow={receiveShadow}
-      frustumCulled={false}
-      renderOrder={renderOrder}
-    >
-      <meshStandardMaterial
-        color="#ffffff"
-        roughness={roughness}
-        metalness={metalness}
-        emissive={emissive}
-        emissiveIntensity={emissiveIntensity}
-        transparent={transparent}
-        opacity={opacity}
-        depthWrite={depthWrite}
-      />
-    </instancedMesh>
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    return () => mesh?.dispose();
+  }, [boxes.length, geometry, appearance]);
+  useLayoutEffect(() => {
+    if (!shared) return () => appearance.dispose();
+  }, [appearance, shared]);
+  const mesh = (
+    <instancedMesh ref={ref} args={[geometry, appearance, boxes.length]} dispose={null}
+      customDepthMaterial={isSoftBox(primitive) ? getSoftVoxelDepthMaterial(primitive) : undefined}
+      castShadow={castShadow} receiveShadow={receiveShadow} frustumCulled={cull && !transparent}
+      renderOrder={renderOrder} />
   );
+  return detail ? <VoxelDetail quality={quality}>{mesh}</VoxelDetail> : mesh;
+}
+
+/** Batches by compatible geometry and surface, keeping color and dimensions per instance. */
+export function VoxelInstancedGroup({
+  boxes, primitive = 'box', material, ...props
+}: VoxelInstancedGroupProps) {
+  const quality = useWorldProjection((state) => state.graphicsQuality);
+  const detailsEnabled = quality !== 'low';
+  const smooth = quality === 'high';
+  const batches = useMemo(() => {
+    const result = new Map<string, { primitive: VoxelPrimitive; material?: VoxelMaterial; detail: boolean; boxes: VoxelBoxSpec[] }>();
+    for (const box of boxes) {
+      const detail = box.detail === true;
+      if (detail && !detailsEnabled) continue;
+      const shape = box.primitive ?? primitive;
+      const surface = box.material ?? material;
+      const key = `${shape}|${surface ?? ''}|${detail}`;
+      let batch = result.get(key);
+      if (!batch) {
+        batch = { primitive: shape, material: surface, detail, boxes: [] };
+        result.set(key, batch);
+      }
+      batch.boxes.push(box);
+    }
+    return [...result];
+  }, [boxes, primitive, material, detailsEnabled]);
+
+  return batches.map(([key, batch]) => (
+    <VoxelBatch key={key} {...props} {...batch}
+      smooth={smooth && batch.primitive === 'soft'} quality={quality} />
+  ));
 }

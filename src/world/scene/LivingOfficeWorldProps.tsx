@@ -5,20 +5,25 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getSeasonalWorldProps } from '../config/seasonalProps';
 import { getVoxelAssetBoxes, transformVoxelBoxesToWorld } from '../engine/voxelAssetFactory';
+import { getAmbientAnimationScale } from '../engine/visualLod';
 import type { HiddenObjectSpawn } from '../../kernel/types/activity';
 import { VoxelInstancedGroup, type VoxelBoxSpec } from './VoxelInstancedGroup';
-import { getSharedBasicMaterial, UNIT_BOX_GEO, UNIT_RING_THIN_GEO } from './voxelMaterials';
+import { SoftVoxelMesh } from './SoftVoxelMesh';
+import { getSharedBasicMaterial, UNIT_RING_THIN_GEO } from './voxelMaterials';
 
 function FloatingHiddenObject({ item, index }: { item: HiddenObjectSpawn; index: number }) {
+  const quality = useWorldProjection((s) => s.graphicsQuality);
+  const motion = getAmbientAnimationScale(quality, 'collectible');
+  const time = useRef(index * 1.3);
   const groupRef = useRef<THREE.Group>(null);
   const ringMat = useMemo(() => getSharedBasicMaterial(item.color, 0.75, true, false), [item.color]);
 
-  useFrame(({ clock }) => {
+  useFrame((_state, dt) => {
     const g = groupRef.current;
     if (!g) return;
-    const t = clock.getElapsedTime();
-    g.position.y = 0.28 + Math.sin(t * 2.8 + index * 1.3) * 0.08;
-    g.rotation.y = t * 1.4 + index;
+    time.current += Math.min(dt, 0.1) * (0.28 + motion * 0.45);
+    g.position.y = 0.28 + Math.sin(time.current * 2.2) * (0.024 + motion * 0.041);
+    g.rotation.y = time.current;
   });
 
   return (
@@ -34,22 +39,22 @@ function FloatingHiddenObject({ item, index }: { item: HiddenObjectSpawn; index:
 
       {/* Spinning glowing voxel crystal / parcel */}
       <group ref={groupRef} position={[0, 0.28, 0]}>
-        <mesh geometry={UNIT_BOX_GEO} scale={[0.22, 0.22, 0.22]}>
+        <SoftVoxelMesh primitive="bevel" scale={[0.22, 0.22, 0.22]}>
           <meshStandardMaterial
             color={item.color}
             emissive={item.color}
-            emissiveIntensity={0.85}
+            emissiveIntensity={0.54}
             roughness={0.28}
           />
-        </mesh>
-        <mesh geometry={UNIT_BOX_GEO} position={[0, 0.14, 0]} scale={[0.1, 0.08, 0.1]}>
+        </SoftVoxelMesh>
+        <SoftVoxelMesh primitive="bevel" position={[0, 0.14, 0]} scale={[0.1, 0.08, 0.1]}>
           <meshStandardMaterial
             color={item.accentColor}
             emissive={item.accentColor}
-            emissiveIntensity={1.1}
+            emissiveIntensity={0.78}
             roughness={0.2}
           />
-        </mesh>
+        </SoftVoxelMesh>
       </group>
     </group>
   );

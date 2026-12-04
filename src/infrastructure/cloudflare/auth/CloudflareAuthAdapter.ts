@@ -80,6 +80,10 @@ export class CloudflareAuthAdapter implements AuthAdapter {
     },
   };
 
+  async listGiftRecipients() {
+    return validated(z.array(z.strictObject({ id: z.string(), displayName: z.string() })), (await cloudApi(api.giftDirectory)).recipients);
+  }
+
   async listEmployees() {
     const result = z.array(sessionUserSchema).safeParse((await cloudApi(api.employees)).employees);
     if (!result.success) throw invalidResponse();

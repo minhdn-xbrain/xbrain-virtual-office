@@ -1,9 +1,11 @@
+import { isInventoryAsset } from '../../src/infrastructure/persistence/officeSaveValidation';
+import type { InventoryAsset } from '../../src/kernel/types/inventoryAsset';
 import type { NetworkPlayerSnapshot } from '../../src/kernel/types/world';
 import type { SessionUser } from '../../src/kernel/types/identity';
 import type { WorldAction, WorldBlock, WorldEntity } from '../../shared/multiplayer/types/world';
 import { blockKey, chunkKey } from '../../shared/multiplayer/types/world';
 import { BlockState, ChunkState, writeEntity, type WorldState } from '../../shared/multiplayer/schema/WorldState';
-import { createInventoryPort, getCatalogItemById } from '../../src/modules/inventory';
+import { createInventoryPort, getItemDefinition } from '../../src/modules/inventory';
 import { hasPermission } from '../../src/modules/identity';
 import { OFFICE_MAP_DATA, OFFICE_MEETING_DOOR, VOXEL_SIZE } from '../../src/world/map/officeMapData';
 import { isRevisionConflict, loadCommandSnapshot, loadWorld, profileWrites, worldWrites } from '../database/officeRepository';
@@ -12,7 +14,7 @@ const MAX_BLOCKS = 256;
 const MAX_ITEMS = 100;
 const INTERACT_DISTANCE = 2.5;
 
-type Mutation = { entity?: WorldEntity; removeEntity?: string; block?: WorldBlock; removeBlock?: string; chunk?: string };
+type Mutation = { entity?: WorldEntity; heldAsset?: InventoryAsset; removeEntity?: string; block?: WorldBlock; removeBlock?: string; chunk?: string };
 type Result = { ok: boolean; error?: string; inventoryChanged?: boolean; committed?: boolean };
 
 export class WorldAuthority {
@@ -59,7 +61,7 @@ export class WorldAuthority {
       const { world, revision } = snapshot ?? await loadWorld(this.db, this.timeZone);
       const before = snapshot?.profile;
       let profile = before;
-      const inventory = before && createInventoryPort({ read: () => profile!, write: (_, next) => { profile = next; } });
+      const inventory = before && createInventoryPort({ read: () => profile!, write: (_, next) => { profile = next; } }, world.catalogRevisions, world);
       let mutation: Mutation;
       switch (action.type) {
         case 'drop': {
@@ -67,25 +69,36 @@ export class WorldAuthority {
           const reserved = Number(equipped?.petId === action.itemId || equipped?.accessoryId === action.itemId) +
             Object.values(world.deskLayouts).filter((layout) => layout.ownerId === user.id).flatMap((layout) =>
               Object.values(layout.slots)).filter((id) => id === action.itemId).length;
-          if (!getCatalogItemById(action.itemId) || !inventory ||
-            inventory.quantity(user.id, action.itemId) <= reserved || !inventory.consumeItem(user.id, action.itemId, 1).ok) {
-            return { ok: false, error: 'ITEM_NOT_OWNED' };
-          }
           if ([...this.state.entities.values()].filter((entity) => entity.kind === 'item').length >= MAX_ITEMS) {
             return { ok: false, error: 'WORLD_ITEM_LIMIT' };
           }
-          mutation = { entity: {
+          const heldAsset = inventory?.takeWorldItem(user.id, action.itemId, reserved);
+          if (!heldAsset) return { ok: false, error: 'ITEM_NOT_OWNED' };
+          mutation = { heldAsset, entity: {
             id: `item:${crypto.randomUUID()}`, kind: 'item', itemId: action.itemId, ownerId: user.id, quantity: 1,
+            itemEnhancement: Math.min(10, heldAsset.enhancement), itemDefinitionVersion: heldAsset.definitionVersion,
             x: player.x, y: 0.12, z: player.z, rotationY: player.rotationY,
           } };
           break;
         }
         case 'pickup': {
           const entity = this.state.entities.get(action.entityId);
-          if (!entity || entity.kind !== 'item' || !getCatalogItemById(entity.itemId)) return { ok: false, error: 'ITEM_UNAVAILABLE' };
+          if (!entity || entity.kind !== 'item' || !getItemDefinition(entity.itemId, world.catalogRevisions)) return { ok: false, error: 'ITEM_UNAVAILABLE' };
           if (entity.ownerId && entity.ownerId !== user.id) return { ok: false, error: 'ITEM_NOT_OWNED' };
           if (!this.near(player, entity.transform.x, entity.transform.z)) return { ok: false, error: 'OUT_OF_REACH' };
-          for (let index = 0; index < entity.quantity; index++) inventory!.addItem(user.id, entity.itemId, now);
+          const hold = await this.db.prepare('SELECT owner_id, asset_id, payload FROM multiplayer_asset_holds WHERE entity_id = ?')
+            .bind(action.entityId).first<{ owner_id: string; asset_id: string; payload: string }>();
+          if (hold) {
+            const asset: unknown = JSON.parse(hold.payload);
+            if (hold.owner_id !== user.id || !isInventoryAsset(asset) || hold.asset_id !== asset.assetId ||
+                asset.itemId !== entity.itemId || asset.quantity !== entity.quantity) return { ok: false, error: 'ITEM_UNAVAILABLE' };
+            inventory!.restoreWorldItem(user.id, asset);
+          } else {
+            const item = getItemDefinition(entity.itemId, world.catalogRevisions);
+            if (item?.category === 'avatar_style' &&
+                (entity.quantity !== 1 || inventory!.quantity(user.id, entity.itemId) > 0)) return { ok: false, error: 'ITEM_UNAVAILABLE' };
+            inventory!.addItem(user.id, entity.itemId, now, entity.quantity, 'pickup');
+          }
           mutation = { removeEntity: action.entityId };
           break;
         }
@@ -156,6 +169,10 @@ export class WorldAuthority {
     const statements: D1PreparedStatement[] = [];
     if (mutation.entity) statements.push(db.prepare('INSERT OR REPLACE INTO multiplayer_entities VALUES (?, ?)')
       .bind(mutation.entity.id, JSON.stringify(mutation.entity)));
+    if (mutation.entity?.kind === 'item' && mutation.heldAsset && mutation.entity.ownerId) {
+      statements.push(db.prepare('INSERT INTO multiplayer_asset_holds (entity_id, owner_id, asset_id, payload) VALUES (?, ?, ?, ?)')
+        .bind(mutation.entity.id, mutation.entity.ownerId, mutation.heldAsset.assetId, JSON.stringify(mutation.heldAsset)));
+    }
     if (mutation.removeEntity) statements.push(db.prepare('DELETE FROM multiplayer_entities WHERE entity_id = ?').bind(mutation.removeEntity));
     if (mutation.chunk) {
       statements.push(db.prepare('INSERT OR REPLACE INTO multiplayer_chunks VALUES (?, ?)').bind(mutation.chunk, revision));

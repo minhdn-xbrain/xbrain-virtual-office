@@ -355,11 +355,20 @@ test('Local Wrangler serves static assets and runs D1, authentication, and real 
   assert.equal(moved.transform.animation, 'idle');
   assert.equal(moved.isMoving, false);
 
-  first.send({ type: 'MOVEMENT', sequence: 4, transform: { ...spawnPoint, x: spawnPoint.x - 0.5, y: 0, animation: 'walk' } });
-  first.send({ type: 'MOVEMENT', sequence: 5, transform: { ...spawnPoint, x: spawnPoint.x - 0.625, y: 0, animation: 'idle' } });
-  await until(() => first.messages.some((message) =>
-    message.type === 'MOVEMENT_ACK' && message.sequence === 5 && message.retry === true));
-  await until(() => moved.transform.animation === 'idle' && moved.sequence === 4);
+  const burstStart = 4;
+  const burstSize = 8;
+  for (let offset = 0; offset < burstSize; offset++) {
+    first.send({ type: 'MOVEMENT', sequence: burstStart + offset,
+      transform: { ...spawnPoint, x: spawnPoint.x - 0.5 - offset * 0.025, y: 0, animation: 'walk' } });
+  }
+  const burstAcks = () => first.messages.filter((message): message is Envelope<'MOVEMENT_ACK'> =>
+    message.type === 'MOVEMENT_ACK' && message.sequence >= burstStart && message.sequence < burstStart + burstSize);
+  await until(() => burstAcks().length === burstSize);
+  const acknowledged = burstAcks();
+  assert.ok(acknowledged.some((message) => message.retry === true), 'A movement burst should produce a retry acknowledgement');
+  const lastAccepted = acknowledged.filter((message) => !message.retry).at(-1);
+  assert.ok(lastAccepted, 'A movement burst should accept an eligible checkpoint');
+  await until(() => moved.transform.animation === 'idle' && moved.sequence === lastAccepted.sequence);
 
   const dropKey = crypto.randomUUID();
   first.send({ type: 'WORLD_ACTION', key: dropKey, action: { type: 'drop', itemId } });

@@ -6,11 +6,13 @@ import { networkAdapter } from '../../world/store/worldBindings';
 import { useWorldProjection } from '../../world/store/useWorldProjection';
 import { LazyGameCenterModal } from '../../modules/activities/minigames';
 import { SEASONAL_EVENTS, useQuestsStore } from '../../modules/activities/quests';
-import { useCommerceStore } from '../../modules/commerce';
+import { EconomyAdminPanel, MarketModerationPanel, OFFICE_COLLECTIONS, useCommerceStore } from '../../modules/commerce';
 import { LazyDeskEditorModal } from '../../modules/customization';
 import { DAILY_GAME_COIN_CAP, getGameCooldownRemainingMs, normalizeDailyCaps, useWalletStore } from '../../modules/economy';
 import { hasPermission, LazyAdminConsoleModal, useIdentityStore } from '../../modules/identity';
-import { getCatalogItemById, useInventoryStore } from '../../modules/inventory';
+import { GiftCampaignPanel } from '../../modules/social';
+import { refreshOfficeSession } from '../../app/officeSession';
+import { AdminAssetPanel, CatalogManagerPanel, ITEM_CATALOG, getCatalogItemById, getItemDefinition, useInventoryStore } from '../../modules/inventory';
 import { Suspense, lazy } from 'react';
 
 const LazyShopInventoryModal = lazy(() => import('./ShopInventoryModal'));
@@ -41,6 +43,8 @@ function DeskEditorRoute() {
   const playerId = useIdentityStore((s) => s.sessionUser?.id ?? '');
   const nickname = useIdentityStore((s) => s.nickname);
   const inventory = useInventoryStore((s) => s.inventory);
+  const assets = useInventoryStore((s) => s.inventoryAssets);
+  const revisions = useInventoryStore((s) => s.catalogRevisions);
   const setActiveModal = useOfficeOverlayStore((s) => s.setActiveModal);
   const setActiveShopTab = useCommerceStore((s) => s.setActiveShopTab);
   return (
@@ -48,7 +52,8 @@ function DeskEditorRoute() {
       playerId={playerId}
       nickname={nickname}
       inventory={inventory}
-      getCatalogItemById={getCatalogItemById}
+      assets={assets}
+      getCatalogItemById={(id) => getItemDefinition(id, revisions)}
       openShop={() => { setActiveShopTab('shop'); setActiveModal('shop'); }}
     />
   );
@@ -57,6 +62,7 @@ function DeskEditorRoute() {
 const listEmployees = () => authAdapter.listEmployees();
 
 function AdminConsoleRoute() {
+  const sessionUser = useIdentityStore((s) => s.sessionUser);
   const activeSeasonalEvent = useQuestsStore((s) => s.activeSeasonalEvent);
   const npcEnabled = useWorldProjection((s) => s.npcEnabled);
   return <LazyAdminConsoleModal
@@ -64,6 +70,15 @@ function AdminConsoleRoute() {
     events={SEASONAL_EVENTS}
     listEmployees={listEmployees}
     employeeManagement={authAdapter.employeeManagement}
+    assetAdministration={<div key={sessionUser?.id} className="space-y-3">
+      {hasPermission(sessionUser, 'admin.catalog.manage') && <CatalogManagerPanel collections={OFFICE_COLLECTIONS} />}
+      {hasPermission(sessionUser, 'admin.economy.manage') && <EconomyAdminPanel refresh={refreshOfficeSession} />}
+      {hasPermission(sessionUser, 'admin.market.moderate') && <MarketModerationPanel />}
+      {hasPermission(sessionUser, 'admin.employees.manage') && <AdminAssetPanel />}
+      {sessionUser && hasPermission(sessionUser, 'admin.gift.campaign') &&
+        <GiftCampaignPanel actorId={sessionUser.id} catalog={ITEM_CATALOG} refresh={refreshOfficeSession}
+          now={() => officeBusinessTime().now} timeZone={officeBusinessTime().timeZone} />}
+    </div>}
     npcEnabled={npcEnabled}
     updateNpcEnabled={networkAdapter.mode === 'multiplayer' ? networkAdapter.setNpcEnabled?.bind(networkAdapter) : undefined}
   />;

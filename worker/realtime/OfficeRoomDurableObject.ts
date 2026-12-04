@@ -7,6 +7,8 @@ import { createWorldWriter, writeEntity, writePlayer } from '../../shared/multip
 import { canAccessChatChannel, hasPermission } from '../../src/modules/identity';
 import { getChannelForZone, sanitizeChatMessage, shouldDeliverChatMessage } from '../../src/modules/social';
 import { findSafePetSpot, PET_FOLLOW_TARGET_DIST } from '../../src/world/engine/petBehavior';
+import { PET_RADIUS } from '../../src/world/engine/petNavigation';
+import { isPointBlocked } from '../../src/world/engine/navigation';
 import { OFFICE_MAP_DATA, OFFICE_MEETING_DOOR } from '../../src/world/map/officeMapData';
 import { computeSafeStandPosition } from '../../src/world/engine/interaction';
 import type { NetworkPlayerSnapshot } from '../../src/kernel/types/world';
@@ -16,11 +18,14 @@ import type { Env } from '../env';
 import { getLocalDateKey, getOfficeHour } from '../../src/kernel/types/dateKeys';
 import type { ActivityKind } from '../../src/kernel/types/activity';
 import { recordVerifiedActivity } from '../services/officeCommands';
-import { loadProfile, loadWorld } from '../database/officeRepository';
+import { loadCommandSnapshot, loadWorld } from '../database/officeRepository';
+import { equippedAvatarAppearance } from '../../src/modules/customization';
+import { getItemDefinition } from '../../src/modules/inventory';
+import { CLOTHING_COLORS, getAvatarPresetById } from '../../src/world/config/avatars';
 import { ApiError, errorResponse } from '../middleware/http';
 import { hashPassword, verifyPassword } from '../services/password';
 import { readSessionByHash, requireAdmin } from '../services/auth';
-import { officeMapWithDoor } from '../../src/world/engine/officeDoors';
+import { officeMapWithDoor, petMapWithDoor } from '../../src/world/engine/officeDoors';
 import { acceptMovement, movementAck, zoneAt } from './MovementAuthority';
 import { RoomNpcs } from './RoomNpcs';
 import { OfficeProps } from './OfficeProps';
@@ -35,7 +40,12 @@ import { parseClientMessage, readRoomIdentity } from './roomValidation';
 import { SfuSessionAdapter, type SfuSession } from './sfu/SfuSessionAdapter';
 
 export type PersistenceEvent = Extract<RoomEvent, { type: 'DESK_LAYOUT_UPDATED' | 'GIFT_RECEIVED' | 'COMMUNITY_GOAL_UPDATED' }>;
-type OfficeMetadata = Pick<PlayerProfileState, 'claimedDeskId' | 'activeBadgeId' | 'equippedPet'>;
+type OfficeMetadata = Pick<PlayerProfileState, 'claimedDeskId' | 'activeBadgeId' | 'equippedPet'> & {
+  equippedAppearance: NonNullable<RoomConnection['equippedAppearance']>;
+};
+const freeShirt = (clothingColorId: string | undefined, avatarPresetId: string) =>
+  CLOTHING_COLORS.some((entry) => entry.id === clothingColorId) && clothingColorId
+    ? clothingColorId : getAvatarPresetById(avatarPresetId).defaultShirtId;
 // Read connection attachments as domain records. All changes use setState with a new record.
 type Socket = Omit<Connection<RoomConnection>, 'state'> & { readonly state: Readonly<RoomConnection> | null };
 const chairs = new Map(OFFICE_MAP_DATA.chairs.map((chair) => [chair.id, chair]));
@@ -213,6 +223,20 @@ export class OfficeRoomDurableObject extends Server<Env> {
     if (socket && this.recordRevision(`profile:${playerId}`, revision)) this.setMetadata(socket, metadata);
   }
 
+  async invalidatePrivateProfile(playerId: string, revision: number): Promise<void> {
+    await this.setName(PRIMARY_OFFICE_ROOM_ID);
+    const targets = this.members().filter((member) => member.state!.player!.id === playerId);
+    if (!targets.length) return; // Offline clients load the current snapshot on reconnect.
+    this.ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS office_event_revision (event_key TEXT PRIMARY KEY, revision INTEGER NOT NULL)');
+    const snapshot = await loadCommandSnapshot(this.env.DB, playerId, '@snapshot', Date.now(), this.env.OFFICE_BUSINESS_TIME_ZONE);
+    if (!this.recordRevision(`private-profile:${playerId}`, revision)) return;
+    if (this.recordRevision(`profile:${playerId}`, snapshot.revision)) {
+      const equippedAppearance = equippedAvatarAppearance(snapshot.profile, (id) => getItemDefinition(id, snapshot.world.catalogRevisions));
+      for (const target of targets) this.setMetadata(target, { ...snapshot.profile, equippedAppearance });
+    }
+    for (const target of targets) this.send(target, { type: 'OFFICE_PROFILE_UPDATED', revision });
+  }
+
   private recordRevision(key: string, revision: number): boolean {
     return this.ctx.storage.sql.exec(`
       INSERT INTO office_event_revision VALUES (?, ?) ON CONFLICT(event_key) DO UPDATE SET revision = excluded.revision
@@ -280,7 +304,9 @@ export class OfficeRoomDurableObject extends Server<Env> {
     const current = socket.state!;
     if (!current.player) {
       const { user, tokenHash } = current.identity;
-      const profile = user.accountType === 'employee' ? await loadProfile(this.env.DB, user.id, Date.now(), this.env.OFFICE_BUSINESS_TIME_ZONE) : undefined;
+      const snapshot = user.accountType === 'employee'
+        ? await loadCommandSnapshot(this.env.DB, user.id, '@snapshot', Date.now(), this.env.OFFICE_BUSINESS_TIME_ZONE) : undefined;
+      const profile = snapshot?.profile;
       const state = socket.state;
       if (!state || state.player || socket.readyState !== WebSocket.OPEN) return;
       for (const other of this.members(socket)) {
@@ -288,10 +314,17 @@ export class OfficeRoomDurableObject extends Server<Env> {
       }
       const { x, z, rotationY } = OFFICE_MAP_DATA.spawnPoint;
       const previous = this.resume(tokenHash);
+      const avatarPresetId = cosmetics.avatarPresetId ?? user.avatarPresetId;
+      const freeAppearance = {
+        clothingColorId: freeShirt(cosmetics.clothingColorId ?? user.clothingColorId, avatarPresetId),
+        hasGlasses: cosmetics.hasGlasses ?? getAvatarPresetById(avatarPresetId).hasGlasses,
+        hasHeadphones: cosmetics.hasHeadphones ?? false,
+      };
+      const equippedAppearance = snapshot
+        ? equippedAvatarAppearance(snapshot.profile, (id) => getItemDefinition(id, snapshot.world.catalogRevisions)) : {};
       const player: NetworkPlayerSnapshot = {
         x, y: 0, z, rotationY, ...previous, ...cosmetics, id: user.id, nickname: user.displayName,
-        avatarPresetId: cosmetics.avatarPresetId ?? user.avatarPresetId,
-        clothingColorId: cosmetics.clothingColorId ?? user.clothingColorId,
+        avatarPresetId, ...freeAppearance, ...equippedAppearance,
         sittingChairId: null, emote: null, emoteUntil: 0, isMoving: false, animation: 'idle', heldItem: null,
         zoneId: zoneAt(previous?.x ?? x, previous?.z ?? z),
         claimedDeskId: profile?.claimedDeskId, activeBadgeId: profile?.activeBadgeId,
@@ -299,7 +332,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
       };
       const now = Date.now();
       const next = {
-        ...state, player, joinedAt: now, lastMoveAt: now - MIN_TRANSFORM_INTERVAL_MS,
+        ...state, player, freeAppearance, equippedAppearance, joinedAt: now, lastMoveAt: now - MIN_TRANSFORM_INTERVAL_MS,
         lastDisplacementAt: previous ? now : undefined,
       };
       socket.setState(next);
@@ -378,7 +411,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
           animation: 'idle', isMoving: false, sittingChairId: null, zoneId: anchor.zoneId,
           equippedPet: player.equippedPet ? { ...player.equippedPet, position: undefined, yaw: undefined } : null,
         };
-        this.setPlayer(socket, next, { lastTravelAt: now, lastMoveAt: now, lastDisplacementAt: undefined });
+        this.setPlayer(socket, next, { lastTravelAt: now, lastMoveAt: now, lastDisplacementAt: undefined, lastPetAt: 0 });
         this.send(socket, { type: 'TRAVEL_RESULT', accepted: true, transform: movementAck(next) });
         break;
       }
@@ -417,15 +450,27 @@ export class OfficeRoomDurableObject extends Server<Env> {
         if (message.emote === 'wave') await this.recordActivity(socket, 'friendly', `wave:${state.epoch}:${now}`);
         break;
       }
-      case 'UPDATE_PROFILE':
-        this.setPlayer(socket, { ...player, ...message.profile, heldItem: player.heldItem });
+      case 'UPDATE_PROFILE': {
+        const avatarPresetId = message.profile.avatarPresetId ?? player.avatarPresetId;
+        const freeAppearance = {
+          clothingColorId: freeShirt(message.profile.clothingColorId ?? state.freeAppearance?.clothingColorId ?? player.clothingColorId, avatarPresetId),
+          hasGlasses: message.profile.hasGlasses ?? state.freeAppearance?.hasGlasses ?? player.hasGlasses,
+          hasHeadphones: message.profile.hasHeadphones ?? state.freeAppearance?.hasHeadphones ?? player.hasHeadphones,
+        };
+        this.setPlayer(socket, {
+          ...player, ...message.profile, ...freeAppearance, ...state.equippedAppearance, heldItem: player.heldItem,
+        }, { freeAppearance });
         break;
+      }
       case 'PET_STATE': {
         const current = player.equippedPet;
         if (!current || !hasPermission(user, 'pet.manage') || now - state.lastPetAt < 200) break;
         const { x, z, rotationY } = message.transform;
         if (Math.abs(x) > OFFICE_MAP_DATA.halfWidth || Math.abs(z) > OFFICE_MAP_DATA.halfDepth ||
           Math.hypot(player.x - x, player.z - z) > 3.5) break;
+        const map = petMapWithDoor(this.writer.state.entities.get(OFFICE_MEETING_DOOR.id)?.active === false);
+        // Allow for checkpoint coordinate quantization at a collider edge.
+        if (isPointBlocked(x, z, PET_RADIUS - 0.015, map)) break;
         const prior = current.position;
         const elapsed = Math.max(0.2, Math.min(0.7, (now - state.lastPetAt) / 1000));
         if (prior && Math.hypot(x - prior[0], z - prior[2]) > 4.6 * elapsed + 0.25 &&
@@ -533,12 +578,13 @@ export class OfficeRoomDurableObject extends Server<Env> {
     const player = socket.state?.player;
     if (!player) return;
     this.setPlayer(socket, {
-      ...player, claimedDeskId: metadata.claimedDeskId, activeBadgeId: metadata.activeBadgeId,
+      ...player, ...socket.state?.freeAppearance, ...metadata.equippedAppearance,
+      claimedDeskId: metadata.claimedDeskId, activeBadgeId: metadata.activeBadgeId,
       equippedPet: metadata.equippedPet ? {
         ...(player.equippedPet?.petId === metadata.equippedPet.petId ? player.equippedPet : undefined),
         ...metadata.equippedPet, behavior: player.equippedPet?.behavior ?? 'follow',
       } : null,
-    });
+    }, { equippedAppearance: metadata.equippedAppearance });
   }
 
   private setPlayer(socket: Socket, player: NetworkPlayerSnapshot, fields: Partial<RoomConnection> = {}, batch = false): void {
@@ -556,8 +602,16 @@ export class OfficeRoomDurableObject extends Server<Env> {
     const pet = player.equippedPet;
     const id = `pet:${player.id}`;
     if (pet) {
-      const initial = findSafePetSpot(player.x, player.z, player.rotationY, PET_FOLLOW_TARGET_DIST, OFFICE_MAP_DATA);
-      const [x, , z] = pet.position ?? [initial.x, 0, initial.z];
+      const map = petMapWithDoor(this.writer.state.entities.get(OFFICE_MEETING_DOOR.id)?.active === false);
+      const position = pet.position ?? (() => {
+        const initial = findSafePetSpot(player.x, player.z, player.rotationY, PET_FOLLOW_TARGET_DIST, map);
+        return initial && [initial.x, 0, initial.z];
+      })();
+      if (!position) {
+        this.writer.state.entities.delete(id);
+        return;
+      }
+      const [x, , z] = position;
       const previous = this.writer.state.entities.get(id)?.transform;
       const distance = previous ? Math.hypot(x - previous.x, z - previous.z) : 0;
       writeEntity(this.writer.state, {

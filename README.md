@@ -10,24 +10,24 @@ XBrain Office is a browser-based voxel office with shared spaces, chat, desk cus
 
 ## Local development
 
-Install dependencies using the checked-in Bun lockfile.
+Use Bun 1.4.5 and Node.js 24.22.1, as configured in CI. Install dependencies using the checked-in Bun lockfile.
 
 ```sh
 bun install --frozen-lockfile
 bun run dev
 ```
 
-Run the checks from the repository root.
-
-```sh
-bun run typecheck
-bun run test
-bun run build
-```
+| Command | Purpose |
+| --- | --- |
+| `bun run check:source` | Type-check the app and Worker, then run the app tests. |
+| `bun run build` | Build the frontend with the default runtime. |
+| `bun run check` | Run source checks, build the Cloudflare frontend, validate assets, and package the Worker in dry-run mode. |
+| `bun run check:ci` | Run the same checks as GitHub Actions, including both builds and Worker integration tests. |
+| `bun run clean` | Remove generated build outputs `dist/` and `server.js`. |
 
 ## Cloudflare runtime
 
-`bun run dev:cloudflare` builds the Cloudflare frontend, applies D1 migrations locally, and starts the Worker with its simulated D1 and SQLite-backed office room. Use `bun run check` for build validation and `bun run test:cloudflare` for the local Worker integration suite.
+`bun run dev:cloudflare` builds the Cloudflare frontend, applies D1 migrations locally via `bun run db:migrate:local`, and starts Wrangler. Use `bun run test:cloudflare` to build the frontend and run the Cloudflare adapter and Worker tests against disposable local state. Use `bun run test:worker` to rerun the Worker tests with an existing Cloudflare build.
 
 See the [Cloudflare Free deployment guide](docs/deployment/cloudflare-free-gitops.md) for account setup, administrator provisioning, CI/CD, and isolated previews.
 

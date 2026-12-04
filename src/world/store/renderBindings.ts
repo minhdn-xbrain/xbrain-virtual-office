@@ -13,7 +13,7 @@ interface WorldItemAppearance {
 }
 
 interface RenderBindings {
-  getItemAppearance(itemId: string): WorldItemAppearance | undefined;
+  getItemAppearance(itemId: string, version?: number): WorldItemAppearance | undefined;
   deskSurfaceY: number;
   deskSlotIds: readonly DeskSlotId[];
   deskVariantMeta: Record<DeskVariantId, DeskVariantStyleMeta>;

@@ -87,6 +87,7 @@ function addLocalBox(
   sy: number,
   sz: number,
   color: string,
+  finish: Pick<VoxelBoxSpec, 'primitive' | 'material' | 'detail'> = {},
 ) {
   const cos = Math.cos(rotY);
   const sin = Math.sin(rotY);
@@ -97,6 +98,7 @@ function addLocalBox(
     scale: [sx, sy, sz],
     rotY,
     color,
+    ...finish,
   });
 }
 
@@ -514,9 +516,9 @@ function buildDeskVoxels(desk: DeskUnit, buckets: VoxelBuckets) {
   if (isExecutive) {
     // A05 Executive Desk: dark charcoal pedestal body + layered warm oak desktop + silver pulls
     addLocalBox(buckets.wood, x, z, rotY, 0, height - 0.02, 0, width, 0.04, depth, OFFICE_PALETTE.woodOakLight);
-    addLocalBox(buckets.wood, x, z, rotY, 0, height - 0.055, 0, width - 0.02, 0.032, depth - 0.02, OFFICE_PALETTE.woodOakGrain);
+    addLocalBox(buckets.wood, x, z, rotY, 0, height - 0.055, 0, width - 0.02, 0.032, depth - 0.02, OFFICE_PALETTE.woodOakGrain, { material: 'walnut' });
     // Executive leather blotter pad
-    addLocalBox(buckets.matte, x, z, rotY, 0, height + 0.004, 0.08, 0.86, 0.008, 0.36, '#23272e');
+    addLocalBox(buckets.matte, x, z, rotY, 0, height + 0.004, 0.08, 0.86, 0.008, 0.36, '#23272e', { primitive: 'panel', material: 'leather' });
     // Left & right matte dark pedestal drawers with brushed silver handles
     for (const sx of [-width / 2 + 0.24, width / 2 - 0.24]) {
       addLocalBox(buckets.matte, x, z, rotY, sx, (height - 0.07) / 2, 0, 0.44, height - 0.07, depth - 0.08, OFFICE_PALETTE.metalDark);
@@ -535,7 +537,7 @@ function buildDeskVoxels(desk: DeskUnit, buckets: VoxelBuckets) {
     addLocalBox(buckets.wood, x, z, rotY, 0, height - 0.012, depth / 2 - 0.008, width - 0.02, 0.016, 0.016, OFFICE_PALETTE.woodOakLight);
 
     // Recessed cable grommet at back edge of desktop
-    addLocalBox(buckets.metal, x, z, rotY, 0, height + 0.003, -depth / 2 + 0.075, 0.16, 0.008, 0.055, OFFICE_PALETTE.metalDark);
+    addLocalBox(buckets.metal, x, z, rotY, 0, height + 0.003, -depth / 2 + 0.075, 0.16, 0.008, 0.055, OFFICE_PALETTE.metalDark, { primitive: 'panel' });
 
     // Dark slate metal under-frame beam & rear modesty crossbar
     addLocalBox(buckets.metal, x, z, rotY, 0, height - 0.084, 0, width - 0.12, 0.045, depth - 0.22, OFFICE_PALETTE.metalDark);
@@ -568,10 +570,10 @@ function buildDeskVoxels(desk: DeskUnit, buckets: VoxelBuckets) {
     addLocalBox(buckets.metal, x, z, rotY, 0, height + 0.125, -0.183, 0.026, 0.14, 0.01, OFFICE_PALETTE.metalSilver);
 
     // Layered dark bezel casing + subtle lower chin
-    addLocalBox(buckets.metal, x, z, rotY, 0, height + 0.285, -0.175, 0.58, 0.33, 0.034, OFFICE_PALETTE.matteBlack);
+    addLocalBox(buckets.metal, x, z, rotY, 0, height + 0.285, -0.175, 0.58, 0.33, 0.043, OFFICE_PALETTE.matteBlack, { primitive: 'panel', material: 'mattePlastic' });
     addLocalBox(buckets.metal, x, z, rotY, 0, height + 0.132, -0.165, 0.58, 0.028, 0.036, OFFICE_PALETTE.metalDark);
     // Micro green power LED on bottom-right bezel
-    addLocalBox(buckets.emissive, x, z, rotY, 0.24, height + 0.132, -0.145, 0.016, 0.012, 0.008, CORPORATE_COZY_PALETTE.screens.ledGreen);
+    addLocalBox(buckets.emissive, x, z, rotY, 0.24, height + 0.132, -0.145, 0.016, 0.012, 0.008, CORPORATE_COZY_PALETTE.screens.ledGreen, { detail: true });
 
     // Monitor screen canvas (instanced in buckets.screens)
     addLocalBox(buckets.screens, x, z, rotY, 0, height + 0.292, -0.154, 0.52, 0.27, 0.012, OFFICE_PALETTE.laptopScreen);
@@ -608,15 +610,21 @@ function buildDeskVoxels(desk: DeskUnit, buckets: VoxelBuckets) {
     }
 
     // Mechanical keyboard body + keycap clusters + spacebar + orange Esc/Enter accents
-    addLocalBox(buckets.metal, x, z, rotY, -0.05, height + 0.017, 0.1, 0.37, 0.02, 0.135, '#2b3038');
-    addLocalBox(buckets.matte, x, z, rotY, -0.06, height + 0.029, 0.085, 0.28, 0.01, 0.075, '#e5e2dc');
+    addLocalBox(buckets.metal, x, z, rotY, -0.05, height + 0.017, 0.1, 0.37, 0.02, 0.135, '#2b3038', { primitive: 'panel', material: 'mattePlastic' });
+    addLocalBox(buckets.matte, x, z, rotY, -0.06, height + 0.029, 0.085, 0.28, 0.01, 0.075, '#dedbd3');
+    for (const keyRow of [0.061, 0.085, 0.109]) {
+      for (let key = 0; key < 9; key++) {
+        addLocalBox(buckets.matte, x, z, rotY, -0.184 + key * 0.031, height + 0.034, keyRow,
+          0.026, 0.009, 0.018, key === 8 ? '#c7c9c6' : '#eeeae2', { primitive: 'box', detail: true });
+      }
+    }
     addLocalBox(buckets.matte, x, z, rotY, -0.06, height + 0.029, 0.142, 0.14, 0.01, 0.022, '#d5d1c8');
     // Orange Esc key & Enter accent
     addLocalBox(buckets.matte, x, z, rotY, -0.205, height + 0.03, 0.058, 0.026, 0.012, 0.024, OFFICE_PALETTE.burntOrange);
     addLocalBox(buckets.matte, x, z, rotY, 0.095, height + 0.03, 0.1, 0.038, 0.012, 0.026, OFFICE_PALETTE.burntOrange);
     // Sculpted voxel mouse + scroll wheel accent
-    addLocalBox(buckets.metal, x, z, rotY, 0.235, height + 0.019, 0.105, 0.066, 0.024, 0.102, OFFICE_PALETTE.metalDark);
-    addLocalBox(buckets.matte, x, z, rotY, 0.235, height + 0.032, 0.082, 0.014, 0.008, 0.024, OFFICE_PALETTE.metalSilver);
+    addLocalBox(buckets.metal, x, z, rotY, 0.235, height + 0.019, 0.105, 0.066, 0.025, 0.102, OFFICE_PALETTE.metalDark, { primitive: 'soft', material: 'mattePlastic' });
+    addLocalBox(buckets.matte, x, z, rotY, 0.235, height + 0.032, 0.082, 0.014, 0.008, 0.024, OFFICE_PALETTE.metalSilver, { detail: true });
   } else if (hasLaptop) {
     const offsets =
       laptopOffsets && laptopOffsets.length > 0
@@ -627,11 +635,11 @@ function buildDeskVoxels(desk: DeskUnit, buckets: VoxelBuckets) {
       const wx = x + off.x;
       const wz = z + off.z;
       // Laptop keyboard base + metallic hinge + keycap cluster
-      addLocalBox(buckets.metal, wx, wz, lyaw, 0, height + 0.016, 0, 0.38, 0.03, 0.26, OFFICE_PALETTE.laptopBody);
+      addLocalBox(buckets.metal, wx, wz, lyaw, 0, height + 0.016, 0, 0.38, 0.03, 0.26, OFFICE_PALETTE.laptopBody, { primitive: 'panel', material: 'brushedMetal' });
       addLocalBox(buckets.matte, wx, wz, lyaw, 0, height + 0.033, 0.01, 0.31, 0.008, 0.14, '#242930');
       addLocalBox(buckets.metal, wx, wz, lyaw, 0, height + 0.032, -0.115, 0.28, 0.018, 0.024, OFFICE_PALETTE.metalSilver);
       // Laptop lid frame
-      addLocalBox(buckets.metal, wx, wz, lyaw, 0, height + 0.14, -0.12, 0.38, 0.23, 0.028, OFFICE_PALETTE.laptopBody);
+      addLocalBox(buckets.metal, wx, wz, lyaw, 0, height + 0.14, -0.12, 0.38, 0.23, 0.031, OFFICE_PALETTE.laptopBody, { primitive: 'panel', material: 'brushedMetal' });
       // Screen surface
       addLocalBox(buckets.screens, wx, wz, lyaw, 0, height + 0.14, -0.102, 0.33, 0.185, 0.012, OFFICE_PALETTE.laptopScreen);
     }
@@ -653,14 +661,21 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
       buckets.matte.push({
         pos: [x, height + 0.02, z],
         scale: [width + 0.04, 0.04, depth + 0.04],
-        color: '#f8f7f4',
+        color: '#f8f3e9', primitive: 'panel', material: 'stone',
       });
       // Warm light-oak recessed front accent panel facing South entrance (+Z)
       buckets.wood.push({
         pos: [x, height * 0.44, z + depth / 2 + 0.015],
         scale: [width * 0.72, height * 0.46, 0.03],
-        color: OFFICE_PALETTE.woodOak,
+        color: OFFICE_PALETTE.woodOak, primitive: 'panel',
       });
+      for (let index = 1; index < 10; index++) {
+        buckets.wood.push({
+          pos: [x + width * 0.072 * (index - 5), height * 0.44, z + depth / 2 + 0.033],
+          scale: [0.013, height * 0.42, 0.008], color: OFFICE_PALETTE.woodOakGrain,
+          material: 'walnut', primitive: 'box', detail: true,
+        });
+      }
       // Dark recessed toe-kick base
       buckets.matte.push({
         pos: [x, 0.05, z],
@@ -754,8 +769,19 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
       buckets.matte.push({
         pos: [x, 0.875, z],
         scale: [width + 0.04, 0.07, depth + 0.04],
-        color: OFFICE_PALETTE.stoneLight,
+        color: '#d9d6cb', primitive: 'panel', material: 'stone',
       });
+      for (const side of [-1, 1]) {
+        buckets.matte.push({
+          pos: [x + width * 0.22 * side, 0.45, z + depth / 2 + 0.011],
+          scale: [width * 0.42, 0.66, 0.026], color: '#dfddd1',
+          primitive: 'panel', material: 'paintedWood',
+        });
+        buckets.metal.push({
+          pos: [x + width * 0.128 * side, 0.69, z + depth / 2 + 0.035],
+          scale: [0.145, 0.016, 0.021], color: '#a28a67', material: 'brushedMetal',
+        });
+      }
       // Clean white tile backsplash
       buckets.matte.push({
         pos: [x, 1.28, z - depth / 2 + 0.02],
@@ -953,7 +979,8 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
 
     case 'sofa-3seat': {
       // A09: 3-Seat Light-Grey Upholstered Sofa (#C9C7C1) facing North (-Z)
-      const col = OFFICE_PALETTE.softWarmGrey;
+      const col = '#a8b5a6';
+      const seam = '#7c8c80';
       for (const sx of [-width / 2 + 0.14, width / 2 - 0.14]) {
         for (const sz of [-depth / 2 + 0.14, depth / 2 - 0.14]) {
           buckets.wood.push({
@@ -967,28 +994,47 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
       buckets.matte.push({
         pos: [x, 0.24, z],
         scale: [width, 0.16, depth],
-        color: '#bab8b2',
+        color: '#7c8b80', primitive: 'bevel', material: 'fabric',
       });
       const cushionW = (width - 0.38) / 3;
       for (let i = -1; i <= 1; i++) {
         buckets.matte.push({
           pos: [x + i * (cushionW + 0.02), 0.37, z - 0.04],
           scale: [cushionW - 0.02, 0.13, depth - 0.24],
-          color: col,
+          color: col, primitive: 'soft', material: 'fabric',
         });
       }
       // Backrest (on +Z side since sofa backs against Z06 South wall)
       buckets.matte.push({
-        pos: [x, 0.62, z + depth / 2 - 0.13],
-        scale: [width, 0.48, 0.24],
-        color: col,
+        pos: [x, 0.62, z + depth / 2 - 0.11],
+        scale: [width, 0.48, 0.18],
+        color: seam, primitive: 'soft', material: 'fabric',
       });
+      for (let i = -1; i <= 1; i++) {
+        const center = x + i * (cushionW + 0.02);
+        buckets.matte.push({
+          pos: [center, 0.65, z + depth / 2 - 0.23],
+          scale: [cushionW - 0.025, 0.40, 0.16],
+          color: col, primitive: 'soft', material: 'fabric',
+        }, {
+          pos: [center, 0.35, z - depth / 2 + 0.076],
+          scale: [cushionW - 0.10, 0.008, 0.008],
+          color: seam, material: 'fabric', primitive: 'box', detail: true,
+        });
+      }
+      for (const [side, color] of [[-1, '#b9876d'], [1, '#e0d3bd']] as const) {
+        buckets.matte.push({
+          pos: [x + side * (width / 2 - 0.37), 0.565, z + depth / 2 - 0.37],
+          scale: [0.29, 0.29, 0.105], rotX: -0.25, rotZ: side * 0.16,
+          color, primitive: 'soft', material: 'fabric',
+        });
+      }
       // Side armrests
       for (const sx of [-width / 2 + 0.1, width / 2 - 0.1]) {
         buckets.matte.push({
           pos: [x + sx, 0.5, z - 0.03],
           scale: [0.18, 0.36, depth - 0.08],
-          color: col,
+          color: col, primitive: 'soft', material: 'fabric',
         });
       }
       break;
@@ -1013,16 +1059,14 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
         scale: [0.12, 0.05, 0.52],
         color: OFFICE_PALETTE.woodOakDark,
       });
-      // Octagonal round pale-oak tabletop
       buckets.wood.push({
-        pos: [x, topY - 0.028, z],
-        scale: [width, 0.055, depth * 0.72],
-        color: OFFICE_PALETTE.woodOakLight,
-      });
-      buckets.wood.push({
-        pos: [x, topY - 0.028, z],
-        scale: [width * 0.72, 0.055, depth],
-        color: OFFICE_PALETTE.woodOakLight,
+        pos: [x, topY - 0.045, z],
+        scale: [width * 0.97, 0.055, depth * 0.97],
+        color: OFFICE_PALETTE.woodOakGrain, primitive: 'cylinder',
+      }, {
+        pos: [x, topY - 0.020, z],
+        scale: [width, 0.04, depth],
+        color: OFFICE_PALETTE.woodOakLight, primitive: 'cylinder',
       });
       // Raised 9x9 Gomoku Bamboo Board + Black & White Voxel Stones
       buckets.wood.push({
@@ -1052,7 +1096,7 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
         buckets.matte.push({
           pos: [x + sx, topY + 0.048, z + sz],
           scale: [0.048, 0.02, 0.048],
-          color: col,
+          color: col, primitive: 'cylinder', material: 'ceramic',
         });
       }
       break;
@@ -1392,9 +1436,9 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
       const potH = 0.38;
       const potW = 0.38;
       // Stepped planter pot + rim + soil bed
-      buckets.matte.push({ pos: [x, potH * 0.45, z], scale: [potW * 0.9, potH * 0.9, potW * 0.9], color: potCol });
-      buckets.matte.push({ pos: [x, potH - 0.03, z], scale: [potW, 0.065, potW], color: potCol });
-      buckets.matte.push({ pos: [x, potH + 0.015, z], scale: [potW - 0.08, 0.03, potW - 0.08], color: OFFICE_PALETTE.plantSoil });
+      buckets.matte.push({ pos: [x, potH * 0.45, z], scale: [potW * 0.9, potH * 0.9, potW * 0.9], color: potCol, primitive: 'cylinder', material: 'ceramic' });
+      buckets.matte.push({ pos: [x, potH - 0.03, z], scale: [potW, 0.065, potW], color: potCol, primitive: 'cylinder', material: 'ceramic' });
+      buckets.matte.push({ pos: [x, potH + 0.015, z], scale: [potW - 0.08, 0.03, potW - 0.08], color: OFFICE_PALETTE.plantSoil, primitive: 'cylinder', material: 'soil' });
       // Multi-branch woody trunk
       buckets.wood.push({ pos: [x, potH + 0.26, z], scale: [0.075, 0.52, 0.075], color: '#6b4f38' });
       buckets.wood.push({ pos: [x + 0.09, potH + 0.46, z - 0.06], scale: [0.045, 0.24, 0.045], color: '#7a5a40' });
@@ -1411,8 +1455,8 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
       } else if (variantType === 1) {
         // Broad monstera-style stepped fronds
         buckets.foliage.push({ pos: [x, leafY + 0.1, z], scale: [0.52, 0.26, 0.52], color: OFFICE_PALETTE.leafDark });
-        buckets.foliage.push({ pos: [x + 0.18, leafY + 0.24, z + 0.08], scale: [0.32, 0.18, 0.26], rotY: 0.4, color: OFFICE_PALETTE.leafMid });
-        buckets.foliage.push({ pos: [x - 0.18, leafY + 0.28, z - 0.09], scale: [0.3, 0.18, 0.28], rotY: -0.35, color: OFFICE_PALETTE.leafLight });
+        buckets.foliage.push({ pos: [x + 0.18, leafY + 0.24, z + 0.08], scale: [0.32, 0.18, 0.26], rotY: 0.4, rotZ: 0.31, color: OFFICE_PALETTE.leafMid });
+        buckets.foliage.push({ pos: [x - 0.18, leafY + 0.28, z - 0.09], scale: [0.3, 0.18, 0.28], rotY: -0.35, rotZ: -0.37, color: OFFICE_PALETTE.leafLight });
         buckets.foliage.push({ pos: [x, leafY + 0.38, z + 0.04], scale: [0.28, 0.2, 0.28], rotY: 0.2, color: OFFICE_PALETTE.leafHighlight });
       } else {
         // Tall sculpted snake-leaf blades
@@ -1433,8 +1477,8 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
       ];
       const potH = 0.3;
       const potW = 0.34;
-      buckets.matte.push({ pos: [x, potH / 2, z], scale: [potW, potH, potW], color: potColors[styleHash % potColors.length] });
-      buckets.matte.push({ pos: [x, potH + 0.012, z], scale: [potW - 0.06, 0.024, potW - 0.06], color: OFFICE_PALETTE.plantSoil });
+      buckets.matte.push({ pos: [x, potH / 2, z], scale: [potW, potH, potW], color: potColors[styleHash % potColors.length], primitive: 'cylinder', material: 'ceramic' });
+      buckets.matte.push({ pos: [x, potH + 0.012, z], scale: [potW - 0.06, 0.024, potW - 0.06], color: OFFICE_PALETTE.plantSoil, primitive: 'cylinder', material: 'soil' });
       buckets.foliage.push({ pos: [x, potH + 0.15, z], scale: [0.42, 0.26, 0.42], color: OFFICE_PALETTE.leafDark });
       buckets.foliage.push({ pos: [x + 0.08, potH + 0.26, z - 0.06], scale: [0.28, 0.2, 0.28], color: OFFICE_PALETTE.leafMid });
       buckets.foliage.push({ pos: [x - 0.07, potH + 0.3, z + 0.05], scale: [0.2, 0.16, 0.2], color: OFFICE_PALETTE.leafHighlight });
@@ -1614,7 +1658,7 @@ function PlantFoliageSwayGroup({ boxes }: { boxes: VoxelBoxSpec[] }) {
 
   return (
     <group ref={groupRef} name="plant-foliage-sway">
-      <VoxelInstancedGroup boxes={boxes} roughness={0.82} metalness={0.02} />
+      <VoxelInstancedGroup boxes={boxes} primitive="soft" material="foliage" />
     </group>
   );
 }
@@ -1716,6 +1760,7 @@ function DefaultDeskVariantsLayer() {
           m.scale[1],
           m.scale[2],
           m.color,
+          { primitive: 'panel', material: 'leather' },
         );
       }
 
@@ -1734,6 +1779,7 @@ function DefaultDeskVariantsLayer() {
           const wx = desk.x + box.pos[0] * cos + box.pos[2] * sin;
           const wz = desk.z - box.pos[0] * sin + box.pos[2] * cos;
           targetBucket.push({
+            ...box,
             pos: [wx, topY + box.pos[1], wz],
             scale: [box.scale[0], box.scale[1], box.scale[2]],
             rotY: rotY + (box.rotY ?? 0),
@@ -1769,7 +1815,7 @@ function DefaultDeskVariantsLayer() {
 
   return (
     <group name="default-desk-variants-layer">
-      <VoxelInstancedGroup boxes={standardBoxes} roughness={0.76} metalness={0.08} />
+      <VoxelInstancedGroup boxes={standardBoxes} primitive="bevel" material="mattePlastic" />
       <group ref={microGroupRef}>
         <VoxelInstancedGroup
           boxes={microBoxes}
@@ -1938,8 +1984,11 @@ export function OfficeEnvironment() {
 
     const plinthShape = createOfficeFootprintShape(-0.22);
     const pGeo = new THREE.ExtrudeGeometry(plinthShape, {
-      depth: 0.44,
-      bevelEnabled: false,
+      depth: 0.39,
+      bevelEnabled: true,
+      bevelThickness: 0.025,
+      bevelSize: 0.035,
+      bevelSegments: 1,
       curveSegments: 24,
     });
     return { floorGeo: fGeo, plinthGeo: pGeo };
@@ -1969,6 +2018,7 @@ export function OfficeEnvironment() {
     for (const wall of OFFICE_MAP_DATA.walls) {
       buildWallVoxels(wall, b);
     }
+    b.matte = b.matte.map((part) => ({ ...part, primitive: 'chamfer', material: 'paintedWood' }));
     for (const desk of OFFICE_MAP_DATA.desks) {
       buildDeskVoxels(desk, b);
     }
@@ -2018,11 +2068,11 @@ export function OfficeEnvironment() {
       <mesh
         geometry={plinthGeo}
         rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, -0.44, 0]}
+        position={[0, -0.415, 0]}
         receiveShadow
       >
         <meshStandardMaterial
-          color={OFFICE_PALETTE.plinthBase}
+          color="#64564c"
           roughness={0.86}
           metalness={0.08}
         />
@@ -2105,9 +2155,9 @@ export function OfficeEnvironment() {
       <ContactShadowInstances />
 
       {/* Instanced Static Voxel Geometry Batches */}
-      <VoxelInstancedGroup boxes={buckets.matte} roughness={0.86} metalness={0.03} />
-      <VoxelInstancedGroup boxes={buckets.wood} roughness={0.62} metalness={0.04} />
-      <VoxelInstancedGroup boxes={buckets.metal} roughness={0.34} metalness={0.62} />
+      <VoxelInstancedGroup boxes={buckets.matte} primitive="bevel" material="mattePlastic" />
+      <VoxelInstancedGroup boxes={buckets.wood} primitive="bevel" material="oak" />
+      <VoxelInstancedGroup boxes={buckets.metal} primitive="chamfer" material="powderCoat" />
       {/* Stylized indoor plant foliage with subtle AC breeze sway (disabled on low quality) */}
       <PlantFoliageSwayGroup boxes={buckets.foliage} />
       {/* 6 Deterministic Corporate Cozy Desk Variants (respects My Desk 8-slot & SnapSlot priority + LOD) */}
@@ -2115,8 +2165,8 @@ export function OfficeEnvironment() {
       {/* Powered-off matte dark grey displays by default (emissiveIntensity = 0 in day, subtle glow in overtime) */}
       <VoxelInstancedGroup
         boxes={buckets.screens}
-        roughness={0.28}
-        metalness={0.12}
+        primitive="panel"
+        material="screen"
         emissive={lightingPreset.screenEmissiveColor}
         emissiveIntensity={lightingPreset.screenBaseIntensity}
         castShadow={false}
@@ -2134,8 +2184,7 @@ export function OfficeEnvironment() {
       {/* Architectural Glazing & Curved NW Curtain Wall Glass Panes (Single Instanced Draw Call) */}
       <VoxelInstancedGroup
         boxes={glassBoxes}
-        roughness={0.1}
-        metalness={0.18}
+        material="glass"
         transparent
         opacity={0.24}
         depthWrite={false}

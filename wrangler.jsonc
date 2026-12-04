@@ -5,6 +5,7 @@
   "compatibility_date": "2026-07-15",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
+  "triggers": { "crons": ["*/15 * * * *"] },
   "preview_urls": false,
   "vars": { "OFFICE_BUSINESS_TIME_ZONE": "Asia/Ho_Chi_Minh" },
   "version_metadata": { "binding": "CF_VERSION_METADATA" },

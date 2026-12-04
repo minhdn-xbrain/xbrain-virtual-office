@@ -4,6 +4,7 @@ import { CloudflarePersistenceAdapter } from '../infrastructure/cloudflare/persi
 import { CloudflareApiError } from '../infrastructure/cloudflare/api';
 import { syncOfficeBusinessClock } from './officeBusinessClock';
 import type { OfficeCommandRequest, OfficeSnapshot } from '../kernel/ports/officeSave';
+import { DEFAULT_COMMERCE_POLICY } from '../kernel/types/economy';
 import type { ActivityKind } from '../kernel/types/activity';
 import type { OfficeClientPort } from '../kernel/contracts/OfficeClientPort';
 import type { CustomizationPort } from '../kernel/contracts/CustomizationPort';
@@ -14,11 +15,11 @@ import type { SessionUser } from '../kernel/types/identity';
 import { connectAchievementsClient, useAchievementsStore } from '../modules/activities/achievements';
 import { connectMinigamesClient, useMinigamesStore } from '../modules/activities/minigames';
 import { connectQuestsClient, useQuestsStore } from '../modules/activities/quests';
-import { connectCommerceClient } from '../modules/commerce';
-import { connectCustomizationClient, useCustomizationStore } from '../modules/customization';
+import { connectCommerceClient, useCommerceStore } from '../modules/commerce';
+import { connectCustomizationClient, ownedAvatarCosmetics, useCustomizationStore } from '../modules/customization';
 import { useWalletStore } from '../modules/economy';
 import { canEditDesk, connectOfficeAdminClient, createIdentityPort, getPermissionDeniedReason, useOfficeAdminStore } from '../modules/identity';
-import { buildDeskOwnerRegistry, connectInventoryClient, getCatalogItemById, useInventoryStore } from '../modules/inventory';
+import { buildDeskOwnerRegistry, connectInventoryClient, getItemDefinition, reservedInventoryAssets, useInventoryStore } from '../modules/inventory';
 import { connectGiftsClient, useGiftsStore } from '../modules/social';
 import { useNotificationStore } from '../ui/hud/useNotificationStore';
 import { audioManager } from '../world/engine/audioManager';
@@ -32,6 +33,7 @@ let world = createDefaultOfficeWorldState(true);
 let activeUser: SessionUser | null = null;
 let sessionRevision = 0;
 let projectionRevision = -1;
+let wishlistProjectionActor: string | null = null;
 let projectionTimestamp = 0;
 let latestRefresh: Promise<void> | undefined;
 let refreshRequested = false;
@@ -66,15 +68,40 @@ export function projectOfficeSnapshot(nextProfile: PlayerProfileState, nextWorld
   const { announcementMessage, guestAccessEnabled, auditLogs } = world;
 
   useWalletStore.setState({ walletBalance, transactions, dailyCaps });
-  useInventoryStore.setState({ inventory, equippedPet });
-  useCustomizationStore.setState({ claimedDeskId, deskLayouts });
+  if (wishlistProjectionActor === nextProfile.playerId) {
+    useGiftsStore.setState({ assetGifts: nextProfile.assetGifts ?? [], acceptsAssetGifts: nextProfile.acceptsAssetGifts ?? true,
+      ...(nextProfile.campaignSchedules ? { campaignSchedules: nextProfile.campaignSchedules } : {}) });
+    useCommerceStore.setState({
+      commercePolicy: world.commercePolicy ?? DEFAULT_COMMERCE_POLICY,
+      ...(world.commerceMetrics ? { commerceMetrics: world.commerceMetrics } : {}),
+      showcase: nextProfile.showcase ?? null,
+      ...(world.publicShowcases ? { publicShowcases: world.publicShowcases } : {}),
+      wishlistItemIds: nextProfile.wishlistItemIds ?? [], recentShopOrders: nextProfile.recentShopOrders ?? [],
+      discoveredCatalogItemIds: nextProfile.discoveredCatalogItemIds ?? [], claimedCollectionIds: nextProfile.claimedCollectionIds ?? [], marketListings: nextProfile.marketListings ?? [], shopOffers: nextProfile.shopOffers ?? [],
+    });
+  }
+  useInventoryStore.setState({ inventory, equippedPet, catalogRevisions: world.catalogRevisions ?? [],
+    catalogDrafts: wishlistProjectionActor === nextProfile.playerId ? nextProfile.catalogDrafts ?? [] : [],
+    inventoryAssets: wishlistProjectionActor === nextProfile.playerId ? nextProfile.inventoryAssets ?? [] : [],
+    protectedCatalogItemIds: wishlistProjectionActor === nextProfile.playerId ? nextProfile.protectedCatalogItemIds ?? [] : [],
+    favoriteCatalogItemIds: wishlistProjectionActor === nextProfile.playerId ? nextProfile.favoriteCatalogItemIds ?? [] : [],
+    reservations: wishlistProjectionActor === nextProfile.playerId ? reservedInventoryAssets(profile, world) : new Map(),
+  });
+  const ownProfile = wishlistProjectionActor === nextProfile.playerId;
+  useCustomizationStore.setState({
+    claimedDeskId, deskLayouts,
+    avatarCosmetics: ownProfile ? ownedAvatarCosmetics(profile, (id) => getItemDefinition(id, world.catalogRevisions)) : {},
+    avatarLoadouts: ownProfile ? profile.avatarLoadouts ?? [] : [],
+    deskPresets: ownProfile ? profile.deskPresets ?? [] : [],
+    deskPlacementAssetIds: ownProfile ? profile.deskPlacementAssetIds ?? {} : {},
+  });
   useAchievementsStore.setState({ activeBadgeId, unlockedAchievements, claimedAchievements, stats });
   useQuestsStore.setState({
     quests, questsDateKey, collectedHiddenIdsDateKey, collectedHiddenIds, activeSeasonalEvent, communityGoal,
   });
   useMinigamesStore.setState({ leaderboards });
   useOfficeAdminStore.setState({ announcementMessage, guestAccessEnabled, auditLogs });
-  useWorldProjection.setState({ deskLayouts, claimedDeskId, activeSeasonalEvent, collectedHiddenIds, collectedHiddenIdsDateKey, equippedPet });
+  useWorldProjection.setState({ deskLayouts, catalogVisualRevision: world.catalogRevisions?.length ?? 0, claimedDeskId, activeSeasonalEvent, collectedHiddenIds, collectedHiddenIdsDateKey, equippedPet });
 }
 
 async function readSnapshot(user: SessionUser): Promise<OfficeSnapshot> {
@@ -89,9 +116,20 @@ async function readSnapshot(user: SessionUser): Promise<OfficeSnapshot> {
 
 export async function hydrateOfficeSession(user: SessionUser): Promise<void> {
   const generation = ++sessionRevision;
+  const switchingActor = profile.playerId !== user.id;
+  activeUser = null;
+  latestRefresh = undefined;
+  refreshRequested = false;
+  wishlistProjectionActor = user.id;
+  useCommerceStore.setState({ marketListings: [], shopOffers: [], showcase: null, publicShowcases: [], commerceMetrics: null, commercePolicy: DEFAULT_COMMERCE_POLICY });
+  useGiftsStore.setState({ assetGifts: [], acceptsAssetGifts: true, draftGiftRecipient: null, campaignSchedules: [] });
+  useInventoryStore.setState({ protectedCatalogItemIds: [], favoriteCatalogItemIds: [], inventoryAssets: [], reservations: new Map() });
+  useCustomizationStore.setState({ avatarCosmetics: {}, avatarLoadouts: [], deskPresets: [], deskPlacementAssetIds: {} });
+  useCommerceStore.setState({ wishlistItemIds: [], recentShopOrders: [], discoveredCatalogItemIds: [], claimedCollectionIds: [] });
   resetCommandSession();
   projectionRevision = -1;
   projectionTimestamp = 0;
+  if (switchingActor) projectOfficeSnapshot(createEphemeralGuestProfile(user.id), createDefaultOfficeWorldState(true));
   const snapshot = await readSnapshot(user);
   if (generation !== sessionRevision) return;
   activeUser = user;
@@ -130,6 +168,10 @@ export async function recordLocalActivity(kind: ActivityKind, eventId: string): 
 
 export function clearOfficeSession(): void {
   sessionRevision += 1;
+  wishlistProjectionActor = null;
+  useCommerceStore.setState({ marketListings: [], shopOffers: [], showcase: null, publicShowcases: [], commerceMetrics: null, commercePolicy: DEFAULT_COMMERCE_POLICY });
+  useInventoryStore.setState({ protectedCatalogItemIds: [], favoriteCatalogItemIds: [], inventoryAssets: [] });
+  useCommerceStore.setState({ wishlistItemIds: [], recentShopOrders: [], discoveredCatalogItemIds: [], claimedCollectionIds: [] });
   resetCommandSession();
   activeUser = null;
   latestRefresh = undefined;
@@ -140,7 +182,7 @@ export function clearOfficeSession(): void {
   projectOfficeSnapshot(createEphemeralGuestProfile('guest:logged-out'), world);
   useQuestsStore.getState().resetQuestOperations();
   useNotificationStore.setState({ toasts: [] });
-  useGiftsStore.setState({ recentGiftBurst: null });
+  useGiftsStore.setState({ recentGiftBurst: null, assetGifts: [], acceptsAssetGifts: true, draftGiftRecipient: null, campaignSchedules: [] });
 }
 
 export function applyLiveDeskLayout(layout: DeskLayout | null, deskId: string, revision?: number): void {
@@ -244,7 +286,7 @@ const client: OfficeClientPort = {
   play(actorId, sound) {
     if (actorId === profile.playerId) audioManager[sound]();
   },
-  getItemName: (_actorId, itemId) => getCatalogItemById(itemId)?.nameVi,
+  getItemName: (_actorId, itemId) => getItemDefinition(itemId, world.catalogRevisions)?.nameVi,
 };
 
 export function wireOfficeSession(): void {

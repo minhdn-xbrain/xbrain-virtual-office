@@ -80,6 +80,9 @@ async function enterOffice(): Promise<boolean> {
       onLocalHeldItemChange: (heldItem: HeldItemType) => useWorldStore.setState({ heldItem }),
       onPositionReset: (transform: RoomTransform) => {
         useWorldStore.getState().applyNetworkChair(null);
+        if (Math.hypot(playerRuntime.x - transform.x, playerRuntime.z - transform.z) > 0.24) {
+          playerRuntime.positionRevision += 1;
+        }
         applyPosition(transform);
       },
       onPositionCorrection: (offset: { x: number; z: number }) => {

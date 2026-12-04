@@ -1,3 +1,17 @@
+import { prepareAssetAdminOperation } from '../../app/assetAdminOperation';
+import { isShopOfferCommand, offerGiftRelease, prepareShopOfferOperation, projectShopOffers } from '../../app/shopOfferOperation';
+import type { ShopOffer } from '../../kernel/types/shopOffer';
+import { isMarketCommand, prepareMarketOperation, projectMarket } from '../../app/marketOperation';
+import { inventoryFromAssets, migrateInventoryAssets } from '../../modules/inventory';
+import type { MarketListing } from '../../kernel/types/marketplace';
+import { hasPermission } from '../../modules/identity';
+import { computeLocalCommerceMetrics, localShowcases } from '../../modules/commerce';
+import { prepareCampaignSchedule } from '../../app/giftCampaignScheduleOperation';
+import { campaignScheduleSummary, type GiftCampaignSchedule } from '../../kernel/types/giftCampaignSchedule';
+import { isGiftCampaignSchedule } from './officeSaveValidation';
+import { prepareGiftCampaign } from '../../app/giftCampaignOperation';
+import { isAssetCommand, prepareAssetGiftOperation, projectGiftBox } from '../../app/assetGiftOperation';
+import type { AssetGift, AssetGiftParty } from '../../kernel/types/assetGift';
 import { canonicalFingerprint, businessKeyForClaim, validateEvidence, verifyActivity, verifyCommunityGoal, verifyGame, verifyHiddenObject, type CommandContext, type CommandEvidence, type InteractionPose } from '../../app/commandEvidence';
 import { canRunOfficeCommand, isOfficeCommand, runtimeCommandPolicies } from '../../app/runtimeCommandPolicy';
 import { normalizeCommunityGoal } from '../../modules/activities/quests';
@@ -15,7 +29,7 @@ import type { AchievementId } from '../../kernel/types/activity';
 import type { EmployeeId } from '../../kernel/types/actor';
 import type { DailyCapsState } from '../../kernel/types/economy';
 import type { GraphicsQuality } from '../../kernel/types/world';
-import { isOfficeWorld, isPlayerProfile } from './officeSaveValidation';
+import { isAssetGift, isMarketListing, isOfficeWorld, isPlayerProfile } from './officeSaveValidation';
 import { GRAPHICS_STORAGE_KEY, PROFILE_STORAGE_PREFIX, readSchemaRecord, isRecord, withBrandStorageKeys, WORLD_STORAGE_KEY } from './storageSchema';
 
 const COMMIT_KEY = `${WORLD_STORAGE_KEY}.commit`;
@@ -25,6 +39,11 @@ interface LocalCommit {
   revision: number;
   world?: OfficeWorldState;
   players: Record<string, PlayerProfileState>;
+  assetGifts?: Record<string, AssetGift>;
+  giftCampaignSchedules?: Record<string, GiftCampaignSchedule>;
+  marketListings?: Record<string, MarketListing>;
+  shopOffers?: Record<string, ShopOffer>;
+  shopOfferUsage?: Record<string, number>;
   receipts: Record<string, Record<string, Receipt>>;
   entitlements: Record<string, Record<string, true>>;
 }
@@ -50,6 +69,9 @@ export interface LocalPersistenceAdapterOptions {
   clock?: ClockPort;
   timeZone?: string;
   currentSession?: () => SessionUser | null;
+  findAssetGiftRecipient?: (username: string) => Promise<AssetGiftParty | null>;
+  findAssetGiftRecipientById?: (id: string) => Promise<AssetGiftParty | null>;
+  isMarketSellerActive?: (id: string) => Promise<boolean>;
   position?: (actorId: string) => InteractionPose | null;
   currentActorId?: () => EmployeeId | undefined;
   /** Optional custom storage backend for deterministic unit tests */
@@ -105,7 +127,11 @@ export class LocalPersistenceAdapter implements PersistencePort, GameSessionPort
     const saved = readSchemaRecord(this.readRaw(COMMIT_KEY));
     if (!saved) return emptyCommit();
     if (!isRecord(saved.players) || !isRecord(saved.receipts) || !isRecord(saved.entitlements) ||
-        typeof saved.revision !== 'number' || (saved.world && !isOfficeWorld(saved.world))) {
+        typeof saved.revision !== 'number' || (saved.world && !isOfficeWorld(saved.world)) ||
+        (saved.giftCampaignSchedules !== undefined && (!isRecord(saved.giftCampaignSchedules) ||
+          !Object.entries(saved.giftCampaignSchedules).every(([id, row]) => isGiftCampaignSchedule(row) && row.id === id))) ||
+        (saved.assetGifts !== undefined && (!isRecord(saved.assetGifts) || !Object.entries(saved.assetGifts).every(([id, gift]) => isAssetGift(gift) && gift.id === id))) ||
+        (saved.marketListings !== undefined && (!isRecord(saved.marketListings) || !Object.entries(saved.marketListings).every(([id, listing]) => isMarketListing(listing) && listing.id === id)))) {
       throw new Error('Invalid local office commit');
     }
     return saved as unknown as LocalCommit;
@@ -146,22 +172,28 @@ export class LocalPersistenceAdapter implements PersistencePort, GameSessionPort
     }
     const key = `${PROFILE_STORAGE_PREFIX}${playerId}`;
     const now = this.rules.clock.now(playerId);
-    const records = this.readCommit().players;
+    const commit = this.readCommit();
+    const records = commit.players;
+    const assetGifts = projectGiftBox(Object.values(commit.assetGifts ?? {}), playerId);
+    const marketListings = projectMarket(Object.values(commit.marketListings ?? {}), playerId);
+    const shopOffers = projectShopOffers(Object.values(commit.shopOffers ?? {}), now);
     const saved = Object.hasOwn(records, playerId) ? records[playerId] : readSchemaRecord(this.readRaw(key));
     if (!isPlayerProfile(saved, playerId)) {
       const profile = this.rules.createProfile(playerId, now, this.timeZone);
-      this.writeRaw(key, JSON.stringify(profile));
-      return profile;
+      const inventoryAssets = migrateInventoryAssets(playerId, profile.inventory, 'starter');
+      this.writeRaw(key, JSON.stringify({ ...profile, inventoryAssets }));
+      return { ...profile, inventoryAssets, assetGifts, marketListings, shopOffers };
     }
 
+    const inventoryAssets = saved.inventoryAssets ?? migrateInventoryAssets(playerId, saved.inventory);
     const profile = this.rules.normalizeQuests({
-      ...saved,
+      ...saved, inventoryAssets, inventory: inventoryFromAssets(inventoryAssets),
       walletBalance: Math.max(0, Math.floor(saved.walletBalance)),
       dailyCaps: this.rules.normalizeCaps(saved.dailyCaps, now, this.timeZone),
     }, now, this.timeZone);
     const previousClaim = profile.transactions.find(({ source }) => source === 'community_goal');
     const communityClaimWeek = profile.communityClaimWeek ?? (previousClaim && getIsoWeekKey(previousClaim.createdAt, this.timeZone));
-    return { ...profile, ...(communityClaimWeek ? { communityClaimWeek } : {}), unlockedAchievements: this.rules.evaluateAchievements(profile) };
+    return { ...profile, assetGifts, marketListings, shopOffers, ...(communityClaimWeek ? { communityClaimWeek } : {}), unlockedAchievements: this.rules.evaluateAchievements(profile) };
   }
 
   async loadOfficeWorldState(actorId: EmployeeId = this.getActorId()): Promise<OfficeWorldState> {
@@ -174,11 +206,58 @@ export class LocalPersistenceAdapter implements PersistencePort, GameSessionPort
     return world;
   }
 
+  private campaignSummaries(commit: LocalCommit, owner: string) {
+    return Object.values(commit.giftCampaignSchedules ?? {}).filter((row) => row.ownerId === owner)
+      .sort((a, b) => Number(b.status === 'scheduled') - Number(a.status === 'scheduled') || b.at - a.at)
+      .slice(0, 100).map(campaignScheduleSummary);
+  }
+
   loadSnapshot(actorId: EmployeeId) {
-    return this.enqueue(async () => ({
-      profile: await this.loadPlayerProfile(actorId), world: await this.loadOfficeWorldState(actorId),
-      revision: this.readCommit().revision, serverTimestamp: this.rules.clock.now(actorId), timeZone: this.timeZone,
-    }));
+    return this.enqueue(async () => {
+      const user = this.options?.currentSession?.();
+      const at = this.rules.clock.now(actorId);
+      if (user?.id === actorId && user.accountType === 'employee') {
+        const commit = this.readCommit();
+        if (hasPermission(user, 'admin.gift.campaign')) {
+          const due = Object.values(commit.giftCampaignSchedules ?? {}).filter((row) => row.ownerId === actorId && row.status === 'scheduled' && row.at <= at)
+            .sort((a, b) => a.at - b.at).slice(0, 10);
+          for (const row of due) {
+            if (this.options?.currentActorId && this.getActorId() !== actorId) break;
+            await this.execute({ type: 'MANAGE_GIFT_CAMPAIGN', playerId: actorId, clientTimestamp: at,
+              idempotencyKey: `campaign:deliver:${row.id}`, payload: { action: 'deliver', id: row.id } }, actorId);
+          }
+        }
+        const dueGifts = Object.values(commit.assetGifts ?? {}).filter((gift) => gift.status === 'pending' &&
+          gift.expiresAt <= at && (gift.sender.id === actorId || gift.recipient.id === actorId)).slice(0, 10);
+        const dueListings = Object.values(commit.marketListings ?? {}).filter((listing) => listing.status === 'open' &&
+          listing.expiresAt <= at && listing.sellerId === actorId).slice(0, 10);
+        for (const gift of dueGifts) {
+          if (this.options?.currentActorId && this.getActorId() !== actorId) break;
+          await this.execute({ type: 'SETTLE_ASSET_GIFT', playerId: actorId, clientTimestamp: at,
+            idempotencyKey: `expire:gift:${gift.id}`, payload: { giftId: gift.id, decision: 'reclaim-expired' } }, actorId);
+        }
+        for (const listing of dueListings) {
+          if (this.options?.currentActorId && this.getActorId() !== actorId) break;
+          await this.execute({ type: 'SETTLE_MARKET_ITEM', playerId: actorId, clientTimestamp: at,
+            idempotencyKey: `expire:market:${listing.id}`, payload: { listingId: listing.id, decision: 'reclaim-expired' } }, actorId);
+        }
+      }
+      const profile = await this.loadPlayerProfile(actorId);
+      const world = await this.loadOfficeWorldState(actorId);
+      const commerceData = this.readCommit();
+      return {
+        profile: hasPermission(user ?? null, 'admin.gift.campaign') && user?.id === actorId
+          ? { ...profile, campaignSchedules: this.campaignSummaries(commerceData, actorId) } : profile,
+        world: { ...world,
+          ...(hasPermission(user ?? null, 'admin.economy.manage') && user?.id === actorId ? { commerceMetrics: computeLocalCommerceMetrics(
+            [profile, ...Object.values(commerceData.players).filter((player) => player.playerId !== actorId)],
+            Object.values(commerceData.assetGifts ?? {}), Object.values(commerceData.marketListings ?? {}), at,
+          ) } : {}), publicShowcases: user?.accountType !== 'employee' ? [] : localShowcases([
+          profile, ...Object.values(this.readCommit().players).filter((entry) => entry.playerId !== actorId),
+        ]) },
+        revision: this.readCommit().revision, serverTimestamp: at, timeZone: this.timeZone,
+      };
+    });
   }
 
   saveOfficeWorldState(world: OfficeWorldState, _actorId: EmployeeId = this.getActorId()): Promise<void> {
@@ -203,8 +282,9 @@ export class LocalPersistenceAdapter implements PersistencePort, GameSessionPort
   }
 
   private writeWorld(world: OfficeWorldState): void {
+    const { publicShowcases: _derived, commerceMetrics: _metrics, ...persisted } = world;
     const normalized: OfficeWorldState = {
-      ...world,
+      ...persisted,
       deskOwners: this.rules.deskOwners(world.deskLayouts),
       auditLogs: world.auditLogs.slice(-250),
     };
@@ -306,22 +386,122 @@ export class LocalPersistenceAdapter implements PersistencePort, GameSessionPort
     }
     if (this.options?.currentActorId && this.getActorId() !== actorId) return reject('SESSION_CHANGED', 'Phiên đăng nhập đã thay đổi.');
     const businessKey = evidence?.businessKey ?? businessKeyForClaim(command.type, profile,
+      verified.payload && 'collectionId' in verified.payload ? verified.payload.collectionId :
       verified.payload && 'questId' in verified.payload ? verified.payload.questId :
       verified.payload && 'achievementId' in verified.payload ? verified.payload.achievementId ?? '' : '');
     const entitlements = Object.hasOwn(commit.entitlements, actorId) ? commit.entitlements[actorId] : {};
     if (businessKey && Object.hasOwn(entitlements, businessKey)) {
       return reject('ENTITLEMENT_CONSUMED', 'Hoạt động này đã được ghi nhận.');
     }
-    const result = this.rules.applyCommand(profile, world, verified, now, this.timeZone);
+    const giftOperation = isAssetCommand(verified) && user?.id === actorId
+      ? await prepareAssetGiftOperation({
+          command: verified, actor: user, profile, world, now, canBuy: canRunOfficeCommand(user, 'PURCHASE_ITEM'),
+          findRecipient: async (username) => await this.options?.findAssetGiftRecipient?.(username) ?? null,
+          findRecipientById: async (id) => await this.options?.findAssetGiftRecipientById?.(id) ?? null,
+          isActiveTradeParty: async (id) => await this.options?.isMarketSellerActive?.(id) ?? false,
+          pendingSentCount: async (id) => Object.values(commit.assetGifts ?? {}).filter((gift) => gift.sender.id === id && gift.status === 'pending').length,
+          findGift: async (id) => Object.hasOwn(commit.assetGifts ?? {}, id) ? commit.assetGifts![id] : null,
+          loadProfile: (id) => this.loadPlayerProfile(id),
+        })
+      : null;
+    if (this.options?.currentActorId && this.getActorId() !== actorId) return reject('SESSION_CHANGED', 'Phiên đăng nhập đã thay đổi.');
+    const marketOperation = isMarketCommand(verified) && user?.id === actorId
+      ? await prepareMarketOperation({
+          command: verified, actor: user, profile, world, now, canBuy: canRunOfficeCommand(user, 'PURCHASE_ITEM'),
+          openCount: async (id) => Object.values(commit.marketListings ?? {}).filter((listing) => listing.sellerId === id && listing.status === 'open').length,
+          findListing: async (id) => Object.hasOwn(commit.marketListings ?? {}, id) ? commit.marketListings![id] : null,
+          loadProfile: (id) => this.loadPlayerProfile(id),
+          isActiveSeller: async (id) => await this.options?.isMarketSellerActive?.(id) ?? false,
+        })
+      : null;
+    if (this.options?.currentActorId && this.getActorId() !== actorId) return reject('SESSION_CHANGED', 'Phiên đăng nhập đã thay đổi.');
+    if (giftOperation && !giftOperation.ok) return reject('COMMAND_REJECTED', giftOperation.errorVi);
+    if (marketOperation && !marketOperation.ok) return reject('COMMAND_REJECTED', marketOperation.errorVi);
+    const findOffer = async (id: string) => Object.hasOwn(commit.shopOffers ?? {}, id) ? commit.shopOffers![id] : null;
+    const redeemedBy = async (id: string, player: string) => commit.shopOfferUsage?.[JSON.stringify([id, player])] ?? 0;
+    const release = await offerGiftRelease(giftOperation?.gift, findOffer, redeemedBy);
+    const offerOperation = isShopOfferCommand(verified) && user?.id === actorId ? await prepareShopOfferOperation({
+      command: verified, profile, world, now, timeZone: this.timeZone,
+      findOffer, redeemedBy,
+      gifting: {
+        sender: { id: user.id, displayName: user.displayName },
+        findRecipient: async (name) => await this.options?.findAssetGiftRecipient?.(name) ?? null,
+        loadProfile: (id) => this.loadPlayerProfile(id),
+        pendingSentCount: async (id) => Object.values(commit.assetGifts ?? {}).filter((gift) => gift.sender.id === id && gift.status === 'pending').length,
+      },
+    }) : null;
+    if (this.options?.currentActorId && this.getActorId() !== actorId) return reject('SESSION_CHANGED', 'Phiên đăng nhập đã thay đổi.');
+    const adminAsset = verified.type === 'ADMIN_ASSET_ACTION' && user?.id === actorId ? await prepareAssetAdminOperation({
+      command: verified as EconomyCommandEnvelope<'ADMIN_ASSET_ACTION'>, profile, world, now,
+      findAccount: async (username) => await this.options?.findAssetGiftRecipient?.(username) ?? null,
+      loadProfile: (id) => this.loadPlayerProfile(id),
+    }) : null;
+    if (this.options?.currentActorId && this.getActorId() !== actorId) return reject('SESSION_CHANGED', 'Phiên đăng nhập đã thay đổi.');
+    if (adminAsset && !adminAsset.ok) return reject('COMMAND_REJECTED', adminAsset.errorVi);
+    if (offerOperation && !offerOperation.ok) return reject('COMMAND_REJECTED', offerOperation.errorVi);
+    const findSchedule = async (id: string) => Object.hasOwn(commit.giftCampaignSchedules ?? {}, id) ? commit.giftCampaignSchedules![id] : null;
+    const campaignContext = {
+      sender: { id: actorId, displayName: user?.displayName ?? '' }, profile, world, now,
+      campaignExists: async (id: string) => Object.values(commit.assetGifts ?? {}).some((gift) => gift.campaignId === id),
+      findRecipient: async (username: string) => await this.options?.findAssetGiftRecipient?.(username) ?? null,
+      loadProfile: (id: string) => this.loadPlayerProfile(id),
+    };
+    const schedule = verified.type === 'MANAGE_GIFT_CAMPAIGN' && user?.id === actorId ? await prepareCampaignSchedule({
+      ...campaignContext, command: verified as EconomyCommandEnvelope<'MANAGE_GIFT_CAMPAIGN'>,
+      findSchedule, listSchedules: async (owner) => this.campaignSummaries(commit, owner),
+    }) : null;
+    if (schedule && !schedule.ok) return reject('COMMAND_REJECTED', schedule.errorVi);
+    const campaign = verified.type === 'LAUNCH_GIFT_CAMPAIGN' && user?.id === actorId ? await prepareGiftCampaign({
+      ...campaignContext, command: verified as EconomyCommandEnvelope<'LAUNCH_GIFT_CAMPAIGN'>,
+      campaignExists: async (id) => Boolean(await findSchedule(id)) || campaignContext.campaignExists(id),
+    }) : null;
+    if (this.options?.currentActorId && this.getActorId() !== actorId) return reject('SESSION_CHANGED', 'Phiên đăng nhập đã thay đổi.');
+    if (campaign && !campaign.ok) return reject('COMMAND_REJECTED', campaign.errorVi);
+    const stateOperation = giftOperation ?? marketOperation;
+    const peerChange = adminAsset?.peerChange ?? stateOperation?.peerChange;
+    const result: EconomyCommandResult = adminAsset
+      ? { ok: true, profile: adminAsset.profile, world: adminAsset.world, meta: adminAsset.inspection ? { assetInspection: adminAsset.inspection } : undefined }
+      : schedule
+      ? { ok: true, profile: schedule.profile, world: schedule.world }
+      : campaign
+      ? { ok: true, profile: campaign.profile, world: campaign.world }
+      : offerOperation
+      ? { ok: true, profile: offerOperation.profile, world: offerOperation.world, coinsDelta: offerOperation.coinsDelta }
+      : stateOperation
+      ? { ok: true, profile: stateOperation.profile, world: marketOperation?.world ?? world, coinsDelta: stateOperation.coinsDelta }
+      : this.rules.applyCommand(profile, world, verified, now, this.timeZone);
     if (!result.ok) return { ...result, errorCode: result.errorCode ?? 'COMMAND_REJECTED' };
     if (result.deduplicated) return result;
-    const nextProfile = { ...result.profile, unlockedAchievements: this.rules.evaluateAchievements(result.profile) };
+    const nextProfile = { ...result.profile, unlockedAchievements: this.rules.evaluateAchievements(result.profile),
+      ...(release ? { shopOffers: projectShopOffers([
+        ...(result.profile.shopOffers ?? []).filter((offer) => offer.id !== release.offer.id), release.offer,
+      ], now) } : {}),
+    };
+    const offerChange = offerOperation ? { ...offerOperation, buyerId: actorId } : release;
     const nextWorld = { ...result.world, auditLogs: result.world.auditLogs.slice(-250) };
     const next = {
       ...commit, revision: commit.revision + 1, world: nextWorld,
-      players: { ...commit.players, [actorId]: nextProfile },
+      players: {
+        ...commit.players,
+        ...(peerChange ? { [peerChange.after.playerId]: { ...peerChange.after, assetGifts: undefined, marketListings: undefined, shopOffers: undefined } } : {}),
+        [actorId]: { ...nextProfile, assetGifts: undefined, marketListings: undefined, shopOffers: undefined, campaignSchedules: undefined },
+      },
+      ...(schedule ? { giftCampaignSchedules: { ...commit.giftCampaignSchedules, [schedule.row.id]: schedule.row },
+        ...(schedule.gifts.length ? { assetGifts: { ...commit.assetGifts, ...Object.fromEntries(schedule.gifts.map((gift) => [gift.id, gift])) } } : {}),
+      } : {}),
+      ...(campaign ? { assetGifts: { ...commit.assetGifts, ...Object.fromEntries(campaign.gifts.map((gift) => [gift.id, gift])) } } : {}),
+      ...(offerOperation?.gift ? { assetGifts: { ...commit.assetGifts, [offerOperation.gift.id]: offerOperation.gift } } : {}),
+      ...(giftOperation ? { assetGifts: { ...commit.assetGifts, [giftOperation.gift.id]: giftOperation.gift } } : {}),
+      ...(marketOperation ? { marketListings: { ...commit.marketListings, [marketOperation.listing.id]: marketOperation.listing } } : {}),
+      ...(offerChange ? {
+        shopOffers: { ...commit.shopOffers, [offerChange.offer.id]: offerChange.offer },
+        ...(offerChange.quantity ? { shopOfferUsage: {
+          ...commit.shopOfferUsage,
+          [JSON.stringify([offerChange.offer.id, offerChange.buyerId])]: await redeemedBy(offerChange.offer.id, offerChange.buyerId) + offerChange.quantity,
+        } } : {}),
+      } : {}),
       receipts: { ...commit.receipts, [actorId]: {
-        ...receipts, [command.idempotencyKey]: { fingerprint, coinsDelta: result.coinsDelta, meta: result.meta },
+        ...receipts, [command.idempotencyKey]: { fingerprint, coinsDelta: result.coinsDelta, meta: adminAsset?.inspection ? undefined : result.meta },
       } },
       entitlements: businessKey ? { ...commit.entitlements, [actorId]: { ...entitlements, [businessKey]: true as const } } : commit.entitlements,
     };

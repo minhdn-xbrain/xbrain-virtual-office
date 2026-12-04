@@ -14,11 +14,13 @@ import { FOCUS_RING, getHudTheme } from '../../../ui/hud/hudTheme';
  * Click-to-Interact Character Profile Card for NPCs / remote colleagues.
  * Anchored cleanly below top-right controls and workspace bar so zero overlap occurs at 1280×720 or 1440×900.
  */
-export function CharacterProfileCard({ nickname, inventory, getCatalogItemById, openShop }: {
+export function CharacterProfileCard({ nickname, inventory, getCatalogItemById, openShop, composeGift, canSendPersistentGift }: {
   nickname: string;
   inventory: InventoryEntry[];
   getCatalogItemById: (itemId: string) => CatalogItem | undefined;
   openShop: () => void;
+  composeGift: (recipient: { id: string; displayName: string }) => void;
+  canSendPersistentGift: boolean;
 }) {
   const selectedCharacterId = useOfficeOverlayStore((s) => s.selectedCharacterId);
   const remotePlayers = useSocialStore((s) => s.remotePlayers);
@@ -48,7 +50,7 @@ export function CharacterProfileCard({ nickname, inventory, getCatalogItemById, 
   const character = remotePlayers.find((p) => p.id === selectedCharacterId) ?? null;
   if (!character) return null;
 
-  const canGift = !character.isNpc || networkAdapter.supportsDemoNPCs;
+  const canGift = !character.isNpc ? canSendPersistentGift : networkAdapter.supportsDemoNPCs;
   const statusDef = getWorkingStatusDefinition(character.workingStatus ?? 'available');
   const zoneLabel = character.zoneId ? ZONE_SHORT_LABELS_VI[character.zoneId] : 'Hành lang văn phòng';
 
@@ -151,7 +153,8 @@ export function CharacterProfileCard({ nickname, inventory, getCatalogItemById, 
           type="button"
           data-testid="character-gift-btn"
           onClick={(e) => {
-            setGiftPickerOpen((o) => !o);
+            if (character.isNpc) setGiftPickerOpen((o) => !o);
+            else { composeGift({ id: character.id, displayName: character.nickname }); selectCharacter(null); }
             e.currentTarget.blur();
           }}
           className={`flex min-h-[36px] items-center justify-center gap-1 rounded-lg border px-2 py-2 text-[11px] font-semibold transition-colors ${FOCUS_RING} ${

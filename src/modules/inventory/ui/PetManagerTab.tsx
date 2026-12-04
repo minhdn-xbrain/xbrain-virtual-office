@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { getCatalogItemById } from '../domain/itemCatalog';
 import type { CatalogItem, EquippedPetLoadout } from '../../../kernel/types/inventory';
+import type { InventoryAsset } from '../../../kernel/types/inventoryAsset';
 import { FOCUS_RING } from '../../../ui/hud/hudTheme';
 
 export function ItemVoxelBadge({ item }: { item: CatalogItem }) {
@@ -20,15 +21,17 @@ export function ItemVoxelBadge({ item }: { item: CatalogItem }) {
 
 interface PetManagerTabProps {
   equippedPet: EquippedPetLoadout | null;
+  assets: readonly InventoryAsset[];
   ownedPets: Array<{ item: CatalogItem }>;
   ownedPetAccessories: Array<{ item: CatalogItem }>;
   onEquipPet: (next: EquippedPetLoadout | null) => Promise<unknown>;
-  onSelectAccessory: (accessoryId: string | null) => Promise<void>;
+  onSelectAccessory: (accessoryId: string | null, assetId?: string) => Promise<void>;
   onOpenShopPets: () => void;
 }
 
 export const PetManagerTab: React.FC<PetManagerTabProps> = ({
   equippedPet,
+  assets,
   ownedPets,
   ownedPetAccessories,
   onEquipPet,
@@ -41,12 +44,13 @@ export const PetManagerTab: React.FC<PetManagerTabProps> = ({
     setPetNicknameInput(equippedPet?.nickname ?? '');
   }, [equippedPet?.petId, equippedPet?.nickname]);
 
-  const handleSelectPet = async (petItem: CatalogItem) => {
+  const handleSelectPet = async (petItem: CatalogItem, petAssetId?: string) => {
     const nextNick =
       petNicknameInput.trim() ||
       (equippedPet?.petId === petItem.id ? equippedPet.nickname : petItem.nameVi);
     await onEquipPet({
       petId: petItem.id,
+      ...(petAssetId ? { petAssetId } : {}),
       accessoryId: equippedPet?.accessoryId ?? null,
       nickname: nextNick,
     });
@@ -144,13 +148,13 @@ export const PetManagerTab: React.FC<PetManagerTabProps> = ({
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
             {ownedPets.map(({ item }) => {
               const active = equippedPet?.petId === item.id;
-              return (
+              const instances = assets.filter((asset) => asset.itemId === item.id && asset.kind === 'instance');
+              return <div key={item.id}>
                 <button
-                  key={item.id}
                   type="button"
                   onClick={() => void handleSelectPet(item)}
                   data-testid={`equip-pet-${item.id}`}
-                  className={`flex min-h-[64px] items-center gap-3 rounded-xl border p-3 text-left transition-colors ${FOCUS_RING} ${
+                  className={`flex min-h-[64px] w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors ${FOCUS_RING} ${
                     active
                       ? 'border-orange-500 bg-orange-50'
                       : 'border-slate-200 bg-white hover:bg-slate-50'
@@ -164,7 +168,9 @@ export const PetManagerTab: React.FC<PetManagerTabProps> = ({
                     </div>
                   </div>
                 </button>
-              );
+                {instances.length > 1 && <InstancePicker name={item.nameVi} assets={instances}
+                  selected={active ? equippedPet.petAssetId : undefined} select={(id) => handleSelectPet(item, id)} />}
+              </div>;
             })}
           </div>
         )}
@@ -189,9 +195,9 @@ export const PetManagerTab: React.FC<PetManagerTabProps> = ({
           </button>
           {ownedPetAccessories.map(({ item }) => {
             const active = equippedPet?.accessoryId === item.id;
-            return (
+            const instances = assets.filter((asset) => asset.itemId === item.id && asset.kind === 'instance');
+            return <div key={item.id}>
               <button
-                key={item.id}
                 type="button"
                 onClick={() => void onSelectAccessory(item.id)}
                 data-testid={`equip-pet-acc-${item.id}`}
@@ -203,10 +209,24 @@ export const PetManagerTab: React.FC<PetManagerTabProps> = ({
               >
                 {item.nameVi}
               </button>
-            );
+              {instances.length > 1 && <InstancePicker name={item.nameVi} assets={instances}
+                selected={active ? equippedPet.accessoryAssetId : undefined} select={(id) => onSelectAccessory(item.id, id)} />}
+            </div>;
           })}
         </div>
       </div>
     </div>
   );
 };
+
+function InstancePicker({ name, assets, selected, select }: {
+  name: string; assets: readonly InventoryAsset[]; selected?: string; select: (id: string) => Promise<void>;
+}) {
+  return <label className="block pt-1 text-xs">Bản thể {name}
+    <select className={`ml-1 rounded border border-slate-300 bg-white p-1 ${FOCUS_RING}`} value={selected ?? ''}
+      onChange={(event) => { if (event.target.value) void select(event.target.value); }}>
+      <option value="">Chọn bản thể</option>
+      {assets.map((asset) => <option key={asset.assetId} value={asset.assetId}>+{asset.enhancement} · {asset.assetId.slice(-8)}</option>)}
+    </select>
+  </label>;
+}

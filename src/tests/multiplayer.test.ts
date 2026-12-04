@@ -135,3 +135,31 @@ test('delayed SFU visuals cannot replace seat transitions or poses from a new se
   assert.equal(replica.acceptVisual(player.id, visual, 1900), undefined);
   assert.equal(replica.player(player.id, 1900)?.x, 0);
 });
+
+test('remote pets interpolate checkpoints and discard stale poses after travel or equipment changes', () => {
+  const writer = createWorldWriter();
+  const replica = new EntityReplicationAdapter(100);
+  const id = `pet:${player.id}`;
+  const publish = (x: number, petId: string, at: number, full = false) => {
+    writePlayer(writer.state, {
+      ...player, equippedPet: { petId, nickname: 'Companion', accessoryId: null, behavior: 'follow' },
+    });
+    writeEntity(writer.state, { id, kind: 'pet', ownerId: player.id, itemId: petId, x, y: 0, z: 0, rotationY: 0 });
+    replica.apply(full ? writer.full() : writer.patch(), at);
+    writer.discard();
+  };
+
+  publish(0, 'pet-corgi-gold', 1000, true);
+  publish(1, 'pet-corgi-gold', 1200);
+  assert.deepEqual(replica.player(player.id, 1200)?.equippedPet?.position, [0.5, 0, 0]);
+  publish(7, 'pet-corgi-gold', 1400);
+  assert.deepEqual(replica.player(player.id, 1400)?.equippedPet?.position, [7, 0, 0]);
+  publish(6.7, 'pet-duck-plush', 1600);
+  const switched = replica.player(player.id, 1600)?.equippedPet;
+  assert.equal(switched?.petId, 'pet-duck-plush');
+  assert.ok(Math.abs((switched?.position?.[0] ?? 0) - 6.7) < 0.001);
+  writePlayer(writer.state, { ...player, equippedPet: null });
+  writer.state.entities.delete(id);
+  replica.apply(writer.patch(), 1800);
+  assert.equal(replica.player(player.id, 1800)?.equippedPet, null);
+});

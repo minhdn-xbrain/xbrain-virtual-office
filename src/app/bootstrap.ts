@@ -4,11 +4,11 @@ import type { ActiveModalType } from '../kernel/types/world';
 import { useMinigamesStore } from '../modules/activities/minigames';
 import { useQuestsStore } from '../modules/activities/quests';
 import {
-  DESK_SLOT_IDS, DESK_SURFACE_Y, DESK_VARIANT_META, getDeskDisplayLabelVi, getDeskMatSpecForVariant,
+  avatarCosmeticAppearance, DESK_SLOT_IDS, DESK_SURFACE_Y, DESK_VARIANT_META, getDeskDisplayLabelVi, getDeskMatSpecForVariant,
   getDeskSlotWorldTransform, getDeskVariantForId, isClaimableA02Desk, resolveVisibleDefaultDeskProps, useCustomizationStore,
 } from '../modules/customization';
 import { connectIdentityNetwork, createIdentityPort, getPermissionDeniedReason, getWorldActionPermission, permissionEvaluator, useIdentityStore } from '../modules/identity';
-import { getCatalogItemById } from '../modules/inventory';
+import { getCatalogItemById, getItemDefinition, useInventoryStore } from '../modules/inventory';
 import { configureSocialStore, syncChatChannel, useSocialStore } from '../modules/social';
 import { useNotificationStore } from '../ui/hud/useNotificationStore';
 import { audioManager } from '../world/engine/audioManager';
@@ -37,7 +37,7 @@ export function bootstrapOffice(network: NetworkPort = createOfficeNetwork()): v
     getDeskDisplayLabelVi, getPermissionDeniedReason, getWorldActionPermission, isClaimableA02Desk, permissionEvaluator,
   });
   configureRenderBindings({
-    getItemAppearance: getCatalogItemById,
+    getItemAppearance: (id, version) => getItemDefinition(id, useInventoryStore.getState().catalogRevisions, version),
     deskSlotIds: DESK_SLOT_IDS,
     deskSurfaceY: DESK_SURFACE_Y,
     deskVariantMeta: DESK_VARIANT_META,
@@ -150,11 +150,17 @@ export function bootstrapOffice(network: NetworkPort = createOfficeNetwork()): v
     recordFriendlyActivity: (eventId) => recordActivity('friendly', eventId),
   });
 
-  const projectIdentity = ({ avatarPresetId, clothingColorId, hasGlasses, hasHeadphones }: ReturnType<typeof useIdentityStore.getState>) => {
-    useWorldProjection.setState({ avatarPresetId, clothingColorId, hasGlasses, hasHeadphones });
+  const projectIdentity = () => {
+    const { avatarPresetId, clothingColorId, hasGlasses, hasHeadphones } = useIdentityStore.getState();
+    const appearance = avatarCosmeticAppearance(useCustomizationStore.getState().avatarCosmetics,
+      (id) => getItemDefinition(id, useInventoryStore.getState().catalogRevisions));
+    useWorldProjection.setState({ avatarPresetId, clothingColorId, hasGlasses, hasHeadphones, ...appearance });
   };
-  projectIdentity(useIdentityStore.getState());
+  projectIdentity();
   useIdentityStore.subscribe(projectIdentity);
+  useCustomizationStore.subscribe((current, previous) => {
+    if (current.avatarCosmetics !== previous.avatarCosmetics) projectIdentity();
+  });
   useSocialStore.subscribe(({ remotePlayers, chatOpen, activeEmote }) => {
     useWorldProjection.setState({ remotePlayers, chatOpen, activeEmote });
   });

@@ -24,6 +24,7 @@ export interface AuthSessionService {
 
 export interface EmployeeDirectoryService {
   listEmployees(actorId?: EmployeeId): Promise<SessionUser[]>;
+  listGiftRecipients?(): Promise<{ id: string; displayName: string }[]>;
 }
 
 export interface EmployeeManagementService {

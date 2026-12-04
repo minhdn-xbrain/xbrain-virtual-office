@@ -32,7 +32,7 @@ export interface InteractionDomainServices {
   inspectDesk: (deskId: string) => void;
   selectCharacter: (npcId: string) => void;
   approachCharacter: (npcId: string) => boolean;
-  interactWithPet: (petId: string, petNameVi: string) => void;
+  interactWithPet: (petId: string, petNameVi: string) => InteractionActionResult;
 }
 
 /**
@@ -133,7 +133,6 @@ export function registerDefaultActionHandlers(
 
   register('PetInteract', (res) => {
     const petId = res.metadata?.petId ?? res.targetId.replace(/^pet:/, '');
-    services.interactWithPet(petId, res.targetLabelVi);
-    return { ok: true };
+    return services.interactWithPet(petId, res.targetLabelVi);
   });
 }

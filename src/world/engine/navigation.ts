@@ -8,14 +8,15 @@ export interface GridPoint {
 }
 
 export const NAV_CELL_SIZE = 0.5;
-const NAV_CLEARANCE = PLAYER_RADIUS;
+type NavigationMap = Pick<OfficeMapData, 'halfWidth' | 'halfDepth' | 'colliders' | 'curvedCorner'>;
 
 export function isPointBlocked(
   x: number,
   z: number,
   radius: number,
-  map: Pick<OfficeMapData, 'halfWidth' | 'halfDepth' | 'colliders' | 'curvedCorner'>,
+  map: NavigationMap,
 ): boolean {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return true;
   const minXBound = -map.halfWidth + radius + 0.28;
   const maxXBound = map.halfWidth - radius - 0.28;
   const minZBound = -map.halfDepth + radius + 0.28;
@@ -42,14 +43,15 @@ interface GridMeta {
   walkable: Uint8Array;
 }
 
-const gridCache = new WeakMap<OfficeMapData, GridMeta>();
+const gridCache = new WeakMap<NavigationMap, Map<number, GridMeta>>();
 
-function buildNavGrid(map: OfficeMapData): GridMeta {
-  const cached = gridCache.get(map);
+function buildNavGrid(map: NavigationMap, clearance: number): GridMeta {
+  const variants = gridCache.get(map) ?? new Map<number, GridMeta>();
+  const cached = variants.get(clearance);
   if (cached) return cached;
 
-  const cols = Math.floor(map.width / NAV_CELL_SIZE);
-  const rows = Math.floor(map.depth / NAV_CELL_SIZE);
+  const cols = Math.floor(map.halfWidth * 2 / NAV_CELL_SIZE);
+  const rows = Math.floor(map.halfDepth * 2 / NAV_CELL_SIZE);
   const originX = -map.halfWidth;
   const originZ = -map.halfDepth;
   const walkable = new Uint8Array(cols * rows);
@@ -58,12 +60,13 @@ function buildNavGrid(map: OfficeMapData): GridMeta {
     const wz = originZ + (r + 0.5) * NAV_CELL_SIZE;
     for (let c = 0; c < cols; c += 1) {
       const wx = originX + (c + 0.5) * NAV_CELL_SIZE;
-      walkable[r * cols + c] = isPointBlocked(wx, wz, NAV_CLEARANCE, map) ? 0 : 1;
+      walkable[r * cols + c] = isPointBlocked(wx, wz, clearance, map) ? 0 : 1;
     }
   }
 
   const meta: GridMeta = { cols, rows, originX, originZ, walkable };
-  gridCache.set(map, meta);
+  variants.set(clearance, meta);
+  gridCache.set(map, variants);
   return meta;
 }
 
@@ -110,14 +113,14 @@ function findNearestWalkableCell(
   return null;
 }
 
-function hasLineOfSight(a: GridPoint, b: GridPoint, map: OfficeMapData): boolean {
+export function hasWalkableLine(a: GridPoint, b: GridPoint, map: NavigationMap, clearance = PLAYER_RADIUS): boolean {
   const dist = Math.hypot(b.x - a.x, b.z - a.z);
   const steps = Math.max(2, Math.ceil(dist / 0.22));
   for (let i = 1; i < steps; i += 1) {
     const t = i / steps;
     const px = a.x + (b.x - a.x) * t;
     const pz = a.z + (b.z - a.z) * t;
-    if (isPointBlocked(px, pz, NAV_CLEARANCE, map)) {
+    if (isPointBlocked(px, pz, clearance, map)) {
       return false;
     }
   }
@@ -133,20 +136,21 @@ export function findWalkablePath(
   startZ: number,
   goalX: number,
   goalZ: number,
-  map: OfficeMapData,
+  map: NavigationMap,
+  clearance = PLAYER_RADIUS,
 ): GridPoint[] {
   const startPt: GridPoint = { x: startX, z: startZ };
   const goalPt: GridPoint = { x: goalX, z: goalZ };
 
   // Fast path: direct collision-free line of sight
   if (
-    !isPointBlocked(goalX, goalZ, NAV_CLEARANCE, map) &&
-    hasLineOfSight(startPt, goalPt, map)
+    !isPointBlocked(goalX, goalZ, clearance, map) &&
+    hasWalkableLine(startPt, goalPt, map, clearance)
   ) {
     return [goalPt];
   }
 
-  const meta = buildNavGrid(map);
+  const meta = buildNavGrid(map, clearance);
   const rawStart = worldToCell(startX, startZ, meta);
   const rawGoal = worldToCell(goalX, goalZ, meta);
 
@@ -159,7 +163,7 @@ export function findWalkablePath(
   const goalIdx = goalCell.r * meta.cols + goalCell.c;
 
   if (startIdx === goalIdx) {
-    return [isPointBlocked(goalX, goalZ, NAV_CLEARANCE, map) ? cellToWorld(goalCell.c, goalCell.r, meta) : goalPt];
+    return [isPointBlocked(goalX, goalZ, clearance, map) ? cellToWorld(goalCell.c, goalCell.r, meta) : goalPt];
   }
 
   const gScore = new Float32Array(total);
@@ -260,7 +264,7 @@ export function findWalkablePath(
   rawPoints.reverse();
 
   // Replace final waypoint with exact goal if walkable
-  if (rawPoints.length > 0 && !isPointBlocked(goalX, goalZ, NAV_CLEARANCE, map)) {
+  if (rawPoints.length > 0 && !isPointBlocked(goalX, goalZ, clearance, map)) {
     rawPoints[rawPoints.length - 1] = goalPt;
   }
 
@@ -271,7 +275,7 @@ export function findWalkablePath(
   while (i < rawPoints.length) {
     let farthest = i;
     for (let j = rawPoints.length - 1; j > i; j -= 1) {
-      if (hasLineOfSight(anchor, rawPoints[j], map)) {
+      if (hasWalkableLine(anchor, rawPoints[j], map, clearance)) {
         farthest = j;
         break;
       }
@@ -308,7 +312,7 @@ export function findSafeApproachPoint(
       const angle = baseAngle + offset;
       const cx = targetX + Math.cos(angle) * radius;
       const cz = targetZ + Math.sin(angle) * radius;
-      if (isPointBlocked(cx, cz, NAV_CLEARANCE, map)) continue;
+      if (isPointBlocked(cx, cz, PLAYER_RADIUS, map)) continue;
       const d = Math.hypot(cx - fromX, cz - fromZ);
       if (d < bestDist) {
         bestDist = d;
@@ -353,8 +357,8 @@ export function validateOfficeMapData(map: OfficeMapData): MapValidationReport {
     }
   };
 
-  checkInBounds('spawnPoint', map.spawnPoint.x, map.spawnPoint.z, NAV_CLEARANCE);
-  if (isPointBlocked(map.spawnPoint.x, map.spawnPoint.z, NAV_CLEARANCE, map)) {
+  checkInBounds('spawnPoint', map.spawnPoint.x, map.spawnPoint.z, PLAYER_RADIUS);
+  if (isPointBlocked(map.spawnPoint.x, map.spawnPoint.z, PLAYER_RADIUS, map)) {
     issues.push(
       `Blocked spawnPoint (${map.spawnPoint.x.toFixed(2)}, ${map.spawnPoint.z.toFixed(2)})`,
     );
@@ -369,8 +373,8 @@ export function validateOfficeMapData(map: OfficeMapData): MapValidationReport {
 
   // Check all 6 zone navigation anchors are collision-free
   for (const anchor of map.zoneAnchors) {
-    checkInBounds(`zoneAnchor-${anchor.zoneId}`, anchor.x, anchor.z, NAV_CLEARANCE);
-    if (isPointBlocked(anchor.x, anchor.z, NAV_CLEARANCE, map)) {
+    checkInBounds(`zoneAnchor-${anchor.zoneId}`, anchor.x, anchor.z, PLAYER_RADIUS);
+    if (isPointBlocked(anchor.x, anchor.z, PLAYER_RADIUS, map)) {
       issues.push(`Blocked zone anchor: ${anchor.zoneId}`);
     }
   }
@@ -405,7 +409,7 @@ export function validateOfficeMapData(map: OfficeMapData): MapValidationReport {
       { x: chair.x + sinY * 0.85, z: chair.z + cosY * 0.85 },
       { x: chair.x - sinY * 1.05, z: chair.z - cosY * 1.05 },
     ];
-    const hasFreeStand = candidates.some((pt) => !isPointBlocked(pt.x, pt.z, NAV_CLEARANCE, map));
+    const hasFreeStand = candidates.some((pt) => !isPointBlocked(pt.x, pt.z, PLAYER_RADIUS, map));
     if (!hasFreeStand) {
       issues.push(`Chair has no safe stand-up position: ${chair.id}`);
     }

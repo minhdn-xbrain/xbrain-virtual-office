@@ -26,9 +26,21 @@ export interface VoxelModelPalette {
   accent: string;
 }
 
+export type VoxelPrimitive = 'box' | 'chamfer' | 'bevel' | 'soft' | 'panel' | 'cylinder' | 'cone';
+
+export type VoxelMaterial =
+  | 'oak' | 'walnut' | 'paintedWood' | 'powderCoat' | 'brushedMetal'
+  | 'mattePlastic' | 'glossyPlastic' | 'fabric' | 'ceramic'
+  | 'stone' | 'paper' | 'foliage' | 'soil' | 'screen' | 'glass' | 'frostedGlass' | 'leather' | 'fur';
+
 export interface VoxelBoxSpecData {
   pos: [number, number, number];
   scale: [number, number, number];
   rotY?: number;
   color: string;
+  primitive?: VoxelPrimitive;
+  material?: VoxelMaterial;
+  detail?: boolean;
+  rotX?: number;
+  rotZ?: number;
 }

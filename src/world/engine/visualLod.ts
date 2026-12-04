@@ -181,7 +181,7 @@ export function shouldRenderVisualObject(
  */
 export function getAmbientAnimationScale(
   quality: GraphicsQuality,
-  kind: 'steam' | 'led' | 'screen' | 'clock' | 'pet' | 'plant_sway',
+  kind: 'steam' | 'led' | 'screen' | 'clock' | 'pet' | 'plant_sway' | 'collectible',
 ): number {
   const preset = getGraphicsPreset(quality);
   if (kind === 'plant_sway' && quality === 'low') {

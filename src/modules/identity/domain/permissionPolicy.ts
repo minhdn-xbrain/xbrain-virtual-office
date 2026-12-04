@@ -25,6 +25,10 @@ const EMPLOYEE_PERMISSIONS: readonly PermissionId[] = [
 const ADMIN_PERMISSIONS: readonly PermissionId[] = [
   'admin.console.access',
   'admin.office.configure',
+  'admin.catalog.manage',
+  'admin.gift.campaign',
+  'admin.market.moderate',
+  'admin.economy.manage',
   'admin.announcement.broadcast',
   'admin.event.trigger',
   'admin.roles.view',

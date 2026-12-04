@@ -4,7 +4,14 @@ import { createEphemeralGuestProfile } from '../../src/app/persistenceDefaults';
 import type { Env } from '../env';
 import { requireSession } from '../services/auth';
 import { ApiError, json, readJson } from '../middleware/http';
+import { hasPermission } from '../../src/modules/identity';
+import { equippedAvatarAppearance } from '../../src/modules/customization';
+import { getItemDefinition } from '../../src/modules/inventory';
+import { listCampaignSchedules } from '../database/giftCampaignScheduleRepository';
+import { loadCommerceMetrics } from '../database/commerceMetricsRepository';
+import { loadPublicShowcases } from '../database/showcaseRepository';
 import { loadCommandSnapshot, loadProfile, loadWorld } from '../database/officeRepository';
+import { flushPrivateProfileOutbox } from '../services/privateProfileOutbox';
 import { submitCommand, visibleWorld } from '../services/officeCommands';
 import { updateSettings } from '../services/worldSettings';
 import type { PersistenceEvent } from '../realtime/OfficeRoomDurableObject';
@@ -37,8 +44,12 @@ export async function readSnapshot(request: Request, env: Env): Promise<Response
   const snapshot = user.accountType === 'guest'
     ? { ...await loadWorld(env.DB, timeZone, serverTimestamp), profile: createEphemeralGuestProfile(user.id, serverTimestamp, timeZone) }
     : await loadCommandSnapshot(env.DB, user.id, '@snapshot', serverTimestamp, timeZone);
-  const world = { ...snapshot.world, communityGoal: normalizeCommunityGoal(snapshot.world.communityGoal, serverTimestamp, timeZone) };
-  return json({ profile: snapshot.profile, world: visibleWorld(world, user), revision: snapshot.revision, serverTimestamp, timeZone });
+  const commerceMetrics = hasPermission(user, 'admin.economy.manage') ? await loadCommerceMetrics(env.DB, serverTimestamp) : undefined;
+  const world = { ...snapshot.world, commerceMetrics, publicShowcases: user.accountType === 'employee' ? await loadPublicShowcases(env.DB) : [],
+    communityGoal: normalizeCommunityGoal(snapshot.world.communityGoal, serverTimestamp, timeZone) };
+  const profile = hasPermission(user, 'admin.gift.campaign')
+    ? { ...snapshot.profile, campaignSchedules: await listCampaignSchedules(env.DB, user.id) } : snapshot.profile;
+  return json({ profile, world: visibleWorld(world, user), revision: snapshot.revision, serverTimestamp, timeZone });
 }
 
 export async function executeCommand(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -105,7 +116,13 @@ export async function executeCommand(request: Request, env: Env, ctx: ExecutionC
       } });
     }
     const { claimedDeskId, activeBadgeId, equippedPet } = result.profile;
-    ctx.waitUntil(resolveOffice(env).publishOfficeChanges(events, user.id, { claimedDeskId, activeBadgeId, equippedPet }, revision)
+    if (commandType && ['SEND_ASSET_GIFT', 'SEND_OFFER_GIFT', 'THANK_ASSET_GIFT', 'SETTLE_ASSET_GIFT', 'LAUNCH_GIFT_CAMPAIGN',
+      'MANAGE_GIFT_CAMPAIGN', 'LIST_MARKET_ITEM', 'SETTLE_MARKET_ITEM', 'MODERATE_MARKET_LISTING', 'ADMIN_ASSET_ACTION'].includes(commandType)) {
+      const room = resolveOffice(env);
+      ctx.waitUntil(flushPrivateProfileOutbox(env.DB, (id, version) => room.invalidatePrivateProfile(id, version)));
+    }
+    const equippedAppearance = equippedAvatarAppearance(result.profile, (id) => getItemDefinition(id, result.world.catalogRevisions));
+    ctx.waitUntil(resolveOffice(env).publishOfficeChanges(events, user.id, { claimedDeskId, activeBadgeId, equippedPet, equippedAppearance }, revision)
       .catch(() => { console.error('Unable to publish committed office changes'); }));
   }
   return json({ result: { ...result, world: visibleWorld(result.world, user) }, serverTimestamp: now, timeZone });

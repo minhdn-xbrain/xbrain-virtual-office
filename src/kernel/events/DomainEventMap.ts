@@ -7,7 +7,7 @@ interface ActorEvent {
 }
 
 export interface DomainEventMap {
-  'commerce.itemPurchased': ActorEvent & { itemId: ItemId };
+  'commerce.itemPurchased': ActorEvent & { itemId: ItemId; quantity: number };
   'minigame.completed': ActorEvent & { won: boolean };
   'social.giftSent': ActorEvent & { itemId: ItemId; recipientId: EmployeeId };
   'customization.deskClaimed': ActorEvent & { deskId: DeskId };

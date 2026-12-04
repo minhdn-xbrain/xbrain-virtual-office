@@ -16,18 +16,21 @@ import { OFFICE_MAP_DATA } from '../../../world/map/officeMapData';
 import { useWorldStore } from '../../../world/store/useWorldStore';
 import type { CatalogItem, InventoryEntry } from '../../../kernel/types/inventory';
 import type { DeskSlotId } from '../../../kernel/types/customization';
+import type { InventoryAsset } from '../../../kernel/types/inventoryAsset';
 import { FOCUS_RING } from '../../../ui/hud/hudTheme';
+import { SavedPresets } from './SavedPresets';
 
 interface DeskEditorProps {
   playerId: string;
   nickname: string;
   inventory: InventoryEntry[];
+  assets: readonly InventoryAsset[];
   getCatalogItemById: (itemId: string) => CatalogItem | undefined;
   openShop: () => void;
 }
 
 export const DeskEditorModal: React.FC<DeskEditorProps> = ({
-  playerId, nickname, inventory, getCatalogItemById, openShop,
+  playerId, nickname, inventory, assets, getCatalogItemById, openShop,
 }) => {
   const closeActiveModal = useOfficeOverlayStore((s) => s.closeActiveModal);
   const teleportToZone = useWorldStore((s) => s.teleportToZone);
@@ -37,6 +40,9 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
   const claimDesk = useCustomizationStore((s) => s.claimDesk);
   const releaseDesk = useCustomizationStore((s) => s.releaseDesk);
   const saveDeskLayout = useCustomizationStore((s) => s.saveDeskLayout);
+  const deskPresets = useCustomizationStore((s) => s.deskPresets);
+  const manageDeskPreset = useCustomizationStore((s) => s.manageDeskPreset);
+  const placementAssets = useCustomizationStore((s) => s.deskPlacementAssetIds);
 
   const claimableDesks = useMemo(() => getClaimableA02Desks(OFFICE_MAP_DATA.desks), []);
 
@@ -93,18 +99,18 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
     }
   };
 
-  const handleAssignItem = async (itemId: string | null) => {
+  const handleAssignItem = async (itemId: string | null, assetId?: string) => {
     if (!claimedDeskId) return;
     const nextSlots: Record<DeskSlotId, string | null> = {
       ...draftSlots,
       [selectedSlotId]: itemId,
     };
     setDraftSlots(nextSlots);
-    const res = await saveDeskLayout(claimedDeskId, nextSlots);
+    const res = await saveDeskLayout(claimedDeskId, nextSlots, undefined, assetId ? { [selectedSlotId]: assetId } : undefined);
     if (res.ok) {
       const updated = res.world.deskLayouts[claimedDeskId] ?? null;
       networkAdapter.broadcastDeskLayout?.(updated, claimedDeskId);
-    }
+    } else setDraftSlots({ ...(activeClaimedLayout?.slots ?? createEmptyDeskSlots()) });
   };
 
   const handleClearAll = async () => {
@@ -115,7 +121,7 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
     if (res.ok) {
       const updated = res.world.deskLayouts[claimedDeskId] ?? null;
       networkAdapter.broadcastDeskLayout?.(updated, claimedDeskId);
-    }
+    } else setDraftSlots({ ...(activeClaimedLayout?.slots ?? createEmptyDeskSlots()) });
   };
 
   const handleTeleportToMyDesk = () => {
@@ -253,6 +259,24 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
                 </button>
               </div>
             </div>
+
+            {(claimedDeskId || deskPresets.length > 0) && <SavedPresets
+              title="Bố cục bàn đã lưu" entries={deskPresets} canSave={Boolean(claimedDeskId)} canApply={Boolean(claimedDeskId)}
+              update={async (request) => {
+                const result = await manageDeskPreset(request);
+                if (result?.ok && request.action === 'apply' && claimedDeskId) {
+                  networkAdapter.broadcastDeskLayout?.(result.world.deskLayouts[claimedDeskId] ?? null, claimedDeskId);
+                }
+                return result?.ok ?? false;
+              }}
+              preview={(preset) => <dl className="grid grid-cols-2 gap-1 pt-1">
+                {DESK_SLOT_DEFINITIONS.map((slot) => {
+                  const id = preset.slots[slot.id];
+                  return <div key={slot.id}><dt className="font-medium">{slot.labelVi}</dt>
+                    <dd>{id ? getCatalogItemById(id)?.nameVi ?? id : 'Trống'}</dd></div>;
+                })}
+              </dl>}
+            />}
 
             {/* Visual 8-Slot Top-Down Desk Schematic */}
             <div className="rounded-xl border border-slate-200 bg-white p-4">
@@ -393,9 +417,9 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
                 ) : (
                   ownedDecorItems.map((item) => {
                     const isPlacedHere = draftSlots[selectedSlotId] === item.id;
-                    return (
+                    const instances = assets.filter((asset) => asset.itemId === item.id && asset.kind === 'instance');
+                    return <div key={item.id}>
                       <button
-                        key={item.id}
                         type="button"
                         data-testid={`assign-decor-${item.id}`}
                         onClick={() => void handleAssignItem(item.id)}
@@ -417,7 +441,19 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
                         </div>
                         {isPlacedHere && <Check className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />}
                       </button>
-                    );
+                      {instances.length > 1 && <label className="block px-2 py-1 text-xs">
+                        Đặt bản thể {item.nameVi}
+                        <select className={`mt-1 w-full rounded border border-slate-300 bg-white p-1 ${FOCUS_RING}`}
+                          value={isPlacedHere ? placementAssets[selectedSlotId] ?? '' : ''}
+                          onChange={(event) => { if (event.target.value) void handleAssignItem(item.id, event.target.value); }}>
+                          <option value="">Chọn bản thể</option>
+                          {instances.map((asset) => <option key={asset.assetId} value={asset.assetId}
+                            disabled={Object.entries(placementAssets).some(([slot, id]) => slot !== selectedSlotId && id === asset.assetId)}>
+                            +{asset.enhancement} · {asset.assetId.slice(-8)}
+                          </option>)}
+                        </select>
+                      </label>}
+                    </div>;
                   })
                 )}
               </div>

@@ -7,7 +7,7 @@ import { useQuestsStore, getSeasonalEventDefinition } from '../../modules/activi
 import { useCommerceStore } from '../../modules/commerce';
 import { useWalletStore } from '../../modules/economy';
 import { useIdentityStore, canAccessChatChannel, hasPermission, ProfilePopover } from '../../modules/identity';
-import { useSocialStore, OfficeChatPanel, CharacterProfileCard } from '../../modules/social';
+import { useGiftsStore, useSocialStore, OfficeChatPanel, CharacterProfileCard } from '../../modules/social';
 import { useMemo } from 'react';
 import {
   Camera,
@@ -94,6 +94,8 @@ export function GameHud() {
         inventory={inventory}
         getCatalogItemById={getCatalogItemById}
         openShop={() => { setActiveShopTab('shop'); setActiveModal('shop'); }}
+        canSendPersistentGift={hasPermission(sessionUser, 'gift.send')}
+        composeGift={(recipient) => { useGiftsStore.getState().setDraftGiftRecipient(recipient); setActiveShopTab('gifts'); setActiveModal('shop'); }}
       />
       <WorldModals />
 

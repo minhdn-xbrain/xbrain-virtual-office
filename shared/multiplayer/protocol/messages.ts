@@ -18,7 +18,10 @@ const chat = z.object({
   channel, senderX: z.number(), senderZ: z.number(),
 });
 const slot = id.nullable();
+const deskSlots = z.enum(['slot_01','slot_02','slot_03','slot_04','slot_05','slot_06','slot_07','slot_08']);
 export const deskLayoutSchema = z.object({
+  slotEnhancements: z.partialRecord(deskSlots, z.number().int().min(0).max(10)).optional(),
+  slotDefinitionVersions: z.partialRecord(deskSlots, z.number().int().nonnegative()).optional(),
   deskId: id, ownerId: id, ownerName: z.string().max(24), version: z.number(), updatedAt: z.number(),
   slots: z.object({
     slot_01: slot, slot_02: slot, slot_03: slot, slot_04: slot,

@@ -3,10 +3,11 @@ import type { ThreeEvent } from '@react-three/fiber';
 import { blockKey, type WorldAction } from '../../../shared/multiplayer/types/world';
 import { OFFICE_MEETING_DOOR, VOXEL_SIZE } from '../map/officeMapData';
 import { sharedPointerGesture } from '../engine/camera/pointerGesture';
-import { getVoxelAssetBoxes } from '../engine/voxelAssetFactory';
+import { enhancedVoxelParts } from '../engine/enhancedVoxelAssets';
 import { renderBindings } from '../store/renderBindings';
 import { useWorldProjection } from '../store/useWorldProjection';
 import { networkAdapter, worldBindings } from '../store/worldBindings';
+import { SoftVoxelMesh } from './SoftVoxelMesh';
 import { VoxelInstancedGroup } from './VoxelInstancedGroup';
 import { OFFICE_PALETTE, UNIT_BOX_GEO } from './voxelMaterials';
 
@@ -20,17 +21,20 @@ function handleAction(event: ThreeEvent<MouseEvent>, action: WorldAction): void 
   });
 }
 
-function DroppedItem({ itemId, id, x, y, z, yaw, owned }: {
-  itemId: string; id: string; x: number; y: number; z: number; yaw: number; owned: boolean;
+function DroppedItem({ itemId, id, x, y, z, yaw, owned, level, version }: {
+  itemId: string; id: string; x: number; y: number; z: number; yaw: number; owned: boolean; level?: number; version?: number;
 }) {
-  const boxes = useMemo(() => {
-    const item = renderBindings.getItemAppearance(itemId);
-    return item ? [...getVoxelAssetBoxes(item)] : [];
-  }, [itemId]);
-  if (!boxes.length) return null;
+  const catalogVisualRevision = useWorldProjection((s) => s.catalogVisualRevision);
+  const parts = useMemo(() => {
+    const item = renderBindings.getItemAppearance(itemId, version);
+    return item ? enhancedVoxelParts(item, level) : null;
+  }, [itemId, level, version, catalogVisualRevision]);
+  if (!parts?.body.length) return null;
   return (
     <group position={[x, y, z]} rotation={[0, yaw, 0]} onClick={owned ? (event) => handleAction(event, { type: 'pickup', entityId: id }) : undefined}>
-      <VoxelInstancedGroup boxes={boxes} roughness={0.8} metalness={0.05} />
+      <VoxelInstancedGroup boxes={parts.body} primitive="bevel" />
+      {parts.effects.length > 0 && <VoxelInstancedGroup boxes={parts.effects} roughness={0.36}
+        emissive="#9271b3" emissiveIntensity={0.18} castShadow={false} />}
     </group>
   );
 }
@@ -54,14 +58,18 @@ export function ReplicatedWorldObjects() {
       ))}
       {entities.map((entity) => entity.kind === 'item' && entity.itemId ? (
         <DroppedItem key={entity.id} id={entity.id} itemId={entity.itemId} x={entity.x} y={entity.y} z={entity.z}
-          yaw={entity.rotationY} owned={!entity.ownerId || entity.ownerId === networkAdapter.localPlayerId} />
+          yaw={entity.rotationY} level={entity.itemEnhancement} version={entity.itemDefinitionVersion} owned={!entity.ownerId || entity.ownerId === networkAdapter.localPlayerId} />
       ) : null)}
       {doorState && (
         <group position={[door.x, door.y, door.z - door.depth / 2]} rotation={[0, doorState.rotationY, 0]}>
-          <mesh geometry={UNIT_BOX_GEO} position={[0, 0, door.depth / 2]} scale={[door.width, door.height, door.depth]}
-            onClick={(event) => handleAction(event, { type: 'interact', entityId: door.id, active: !doorState.active })}>
-            <meshStandardMaterial color="#96bcca" transparent opacity={0.55} roughness={0.23} />
-          </mesh>
+          <group onClick={(event) => handleAction(event, { type: 'interact', entityId: door.id, active: !doorState.active })}>
+            <SoftVoxelMesh primitive="panel" position={[0, 0, door.depth / 2]} scale={[door.width, door.height, door.depth]}>
+              <meshStandardMaterial color="#aac5c8" transparent opacity={0.47} roughness={0.39} depthWrite={false} />
+            </SoftVoxelMesh>
+            <SoftVoxelMesh position={[door.width * 0.35, -0.12, door.depth + 0.018]} scale={[0.034, 0.20, 0.032]}>
+              <meshStandardMaterial color="#a68b65" roughness={0.36} metalness={0.65} />
+            </SoftVoxelMesh>
+          </group>
         </group>
       )}
     </group>

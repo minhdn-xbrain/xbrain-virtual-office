@@ -1,7 +1,8 @@
 import { renderBindings } from '../store/renderBindings';
 import { useWorldProjection } from '../store/useWorldProjection';
 import { useMemo } from 'react';
-import { getVoxelAssetBoxes, transformVoxelBoxesToWorld } from '../engine/voxelAssetFactory';
+import { enhancedVoxelParts } from '../engine/enhancedVoxelAssets';
+import { transformVoxelBoxesToWorld } from '../engine/voxelAssetFactory';
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { VoxelInstancedGroup, type VoxelBoxSpec } from './VoxelInstancedGroup';
 
@@ -11,6 +12,7 @@ import { VoxelInstancedGroup, type VoxelBoxSpec } from './VoxelInstancedGroup';
  * Recomputes geometry strictly when `world.deskLayouts` changes (zero per-frame React overhead).
  */
 export function VoxelDeskDecorations() {
+  const catalogVisualRevision = useWorldProjection((s) => s.catalogVisualRevision);
   const deskLayouts = useWorldProjection((s) => s.deskLayouts);
 
   const deskById = useMemo(
@@ -18,9 +20,10 @@ export function VoxelDeskDecorations() {
     [],
   );
 
-  const { decorBoxes, nameplateBoxes } = useMemo(() => {
+  const { decorBoxes, effectBoxes, nameplateBoxes } = useMemo(() => {
     const decor: VoxelBoxSpec[] = [];
     const plates: VoxelBoxSpec[] = [];
+    const effects: VoxelBoxSpec[] = [];
 
     for (const layout of Object.values(deskLayouts)) {
       const desk = deskById.get(layout.deskId);
@@ -39,13 +42,14 @@ export function VoxelDeskDecorations() {
           pos: [px, renderBindings.deskSurfaceY + 0.014, pz],
           scale: [0.22, 0.028, 0.06],
           rotY: desk.rotationY,
-          color: '#78350f',
+          color: '#80614a',
+          material: 'walnut',
         },
         {
           pos: [px, renderBindings.deskSurfaceY + 0.048, pz],
           scale: [0.2, 0.055, 0.024],
           rotY: desk.rotationY,
-          color: '#f59e0b',
+          color: '#bd9c67',
         },
       );
 
@@ -53,13 +57,14 @@ export function VoxelDeskDecorations() {
       for (const slotId of renderBindings.deskSlotIds) {
         const itemId = layout.slots[slotId];
         if (!itemId) continue;
-        const item = renderBindings.getItemAppearance(itemId);
+        const item = renderBindings.getItemAppearance(itemId, layout.slotDefinitionVersions?.[slotId]);
         if (!item) continue;
 
         const tf = renderBindings.getDeskSlotWorldTransform(desk, slotId);
-        const localBoxes = getVoxelAssetBoxes(item);
+        const { body, effects: extras } = enhancedVoxelParts(item, layout.slotEnhancements?.[slotId]);
+        if (extras.length) effects.push(...transformVoxelBoxesToWorld(extras, tf.x, tf.y, tf.z, tf.rotationY));
         const worldBoxes = transformVoxelBoxesToWorld(
-          localBoxes,
+          body,
           tf.x,
           tf.y,
           tf.z,
@@ -71,8 +76,8 @@ export function VoxelDeskDecorations() {
       }
     }
 
-    return { decorBoxes: decor, nameplateBoxes: plates };
-  }, [deskLayouts, deskById]);
+    return { decorBoxes: decor, effectBoxes: effects, nameplateBoxes: plates };
+  }, [deskLayouts, deskById, catalogVisualRevision]);
 
   if (decorBoxes.length === 0 && nameplateBoxes.length === 0) {
     return null;
@@ -81,10 +86,12 @@ export function VoxelDeskDecorations() {
   return (
     <group name="my-desk-decorations">
       {decorBoxes.length > 0 && (
-        <VoxelInstancedGroup boxes={decorBoxes} roughness={0.72} metalness={0.08} />
+        <VoxelInstancedGroup boxes={decorBoxes} primitive="bevel" />
       )}
+      {effectBoxes.length > 0 && <VoxelInstancedGroup boxes={effectBoxes} roughness={0.36} metalness={0.18}
+        emissive="#9271b3" emissiveIntensity={0.18} castShadow={false} />}
       {nameplateBoxes.length > 0 && (
-        <VoxelInstancedGroup boxes={nameplateBoxes} roughness={0.42} metalness={0.45} />
+        <VoxelInstancedGroup boxes={nameplateBoxes} primitive="chamfer" material="brushedMetal" />
       )}
     </group>
   );

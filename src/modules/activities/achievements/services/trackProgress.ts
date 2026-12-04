@@ -10,7 +10,7 @@ export function trackAchievements(events: DomainEventBus, tx: Pick<OfficeTransac
     tx.profile = { ...next, unlockedAchievements: evaluateUnlockedAchievements(next) };
   };
 
-  events.subscribe('commerce.itemPurchased', () => progress((stats) => ({ itemsPurchased: stats.itemsPurchased + 1 })));
+  events.subscribe('commerce.itemPurchased', ({ quantity }) => progress((stats) => ({ itemsPurchased: stats.itemsPurchased + quantity })));
   events.subscribe('minigame.completed', ({ won }) =>
     progress((stats) => ({ gamesPlayed: stats.gamesPlayed + 1, gamesWon: stats.gamesWon + Number(won) })));
   events.subscribe('customization.deskUpdated', ({ placedCount }) =>

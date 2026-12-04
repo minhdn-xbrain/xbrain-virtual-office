@@ -24,6 +24,7 @@ import {
   resolveWorldContextualInteraction,
 } from './interactionResolver';
 import type {
+  InteractionActionResult,
   InteractionExecutionOutcome,
   InteractionResolution,
   InteractionWorldSnapshot,
@@ -38,10 +39,20 @@ export const interactionCoordinator = new InteractionCoordinator(
 
 let initialized = false;
 let lastDynamicSig = '';
-let localPetPos: { id: string; nameVi: string; x: number; y: number; z: number } | null = null;
+interface LocalPetTarget {
+  id: string;
+  nameVi: string;
+  x: number;
+  y: number;
+  z: number;
+  react: () => InteractionActionResult;
+}
+
+let localPetPos: LocalPetTarget | null = null;
+export const LOCAL_PET_INTERACT_RADIUS = 2.2;
 
 export function updateLocalPetTargetAnchor(
-  pet: { id: string; nameVi: string; x: number; y: number; z: number } | null,
+  pet: LocalPetTarget | null,
 ): void {
   localPetPos = pet;
   if (!pet) {
@@ -58,7 +69,7 @@ export function updateLocalPetTargetAnchor(
     worldX: pet.x,
     worldY: pet.y + 0.35,
     worldZ: pet.z,
-    interactRadius: 2.2,
+    interactRadius: LOCAL_PET_INTERACT_RADIUS,
     clickPolicy: 'approach-then-interact',
     metadata: { petId: pet.id },
   });
@@ -180,10 +191,16 @@ export function ensureOfficeInteractionRuntimeInitialized(): void {
     approachCharacter: (npcId) => {
       return useWorldStore.getState().approachCharacter(npcId);
     },
-    interactWithPet: (_petId, petNameVi) => {
+    interactWithPet: (petId, petNameVi) => {
+      if (localPetPos?.id !== petId || useWorldProjection.getState().equippedPet?.petId !== petId) {
+        return { ok: false, reasonVi: 'Thú cưng này hiện không có mặt.' };
+      }
+      const result = localPetPos.react();
+      if (!result.ok) return result;
       audioManager.playWave();
       worldBindings.triggerEmote('happy');
       worldBindings.notify(`Bạn đã vuốt ve ${petNameVi}!`, 'success');
+      return { ok: true };
     },
   });
 }
@@ -243,10 +260,6 @@ export function syncDynamicWorldTargets(): void {
       zoneId: npc.zoneId ?? undefined,
       metadata: { npcId: npc.id },
     });
-  }
-
-  if (localPetPos) {
-    updateLocalPetTargetAnchor(localPetPos);
   }
 }
 

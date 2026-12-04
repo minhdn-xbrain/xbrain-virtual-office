@@ -48,6 +48,7 @@ export class EntityReplicationAdapter {
   private readonly clocks = new Map<string, RemoteClock>();
   private readonly entities = new Set<string>();
   private readonly petMotion: SnapshotInterpolationAdapter;
+  private readonly petSamples = new Map<string, { x: number; z: number; itemId: string }>();
   private slotRevision = -1;
   private snapshot: WorldProjectionSnapshot = { revision: -1, chunks: {}, entities: [], slots: {} };
 
@@ -65,6 +66,7 @@ export class EntityReplicationAdapter {
       this.authority.clear();
       this.visual.clear();
       this.petMotion.clear();
+      this.petSamples.clear();
       this.clocks.clear();
       this.entities.clear();
     }
@@ -104,10 +106,20 @@ export class EntityReplicationAdapter {
     const worldChanged = full || state.revision !== this.snapshot.revision;
     for (const [id, entry] of state.entities) {
       const kind = entry.kind as WorldEntity['kind'];
-      if (kind === 'pet') this.petMotion.push(id, readPose(entry.transform), now);
+      if (kind === 'pet') {
+        const pose = readPose(entry.transform);
+        const last = this.petSamples.get(id);
+        if (last && (entry.itemId !== last.itemId || Math.hypot(pose.x - last.x, pose.z - last.z) > 1.8)) {
+          this.petMotion.remove(id);
+        }
+        this.petMotion.push(id, pose, now);
+        this.petSamples.set(id, { x: pose.x, z: pose.z, itemId: entry.itemId });
+      }
       if (worldChanged || kind === 'pet' || kind === 'moving') this.world.setEntity({
         id, kind, ...readPose(entry.transform), ownerId: entry.ownerId || undefined,
         itemId: entry.itemId || undefined, quantity: entry.quantity || undefined,
+        itemDefinitionVersion: entry.kind === 'item' ? entry.itemDefinitionVersion || undefined : undefined,
+        itemEnhancement: entry.kind === 'item' ? Math.min(10, entry.itemEnhancement) : undefined,
         durability: entry.durability < 0 ? undefined : entry.durability, active: entry.active, behavior: entry.behavior || undefined,
       });
       this.entities.add(id);
@@ -116,6 +128,7 @@ export class EntityReplicationAdapter {
       if (state.entities.has(id)) continue;
       this.entities.delete(id);
       this.petMotion.remove(id);
+      this.petSamples.delete(id);
       this.world.remove(id);
     }
     const slotsChanged = full || state.slotRevision !== this.slotRevision;
@@ -163,7 +176,10 @@ export class EntityReplicationAdapter {
       ? this.visual.sample(id, now) : undefined;
     const pose = now === undefined ? undefined : visual ?? this.authority.sample(id, now);
     const motion = visual ? clock?.motion : undefined;
-    const pet = player.equippedPet && now !== undefined ? this.petMotion.sample(`pet:${id}`, now) : undefined;
+    const petId = `pet:${id}`;
+    const pet = player.equippedPet && now !== undefined
+      ? this.petMotion.sample(petId, now) ?? this.petMotion.sample(petId, now, 0)
+      : undefined;
     return {
       ...player, ...motion, ...pose,
       isMoving: motion ? motion.animation === 'walk' || motion.animation === 'run' : player.isMoving,
@@ -185,6 +201,7 @@ export class EntityReplicationAdapter {
     this.authority.clear();
     this.visual.clear();
     this.petMotion.clear();
+    this.petSamples.clear();
     this.slotRevision = -1;
     this.snapshot = { revision: -1, chunks: {}, entities: [], slots: {} };
   }
