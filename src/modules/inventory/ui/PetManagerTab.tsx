@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { getCatalogItemById } from '../domain/itemCatalog';
+import { getItemDefinition } from '../domain/itemCatalog';
+import { useInventoryStore } from '../store/useInventoryStore';
 import type { CatalogItem, EquippedPetLoadout } from '../../../kernel/types/inventory';
 import type { InventoryAsset } from '../../../kernel/types/inventoryAsset';
 import { FOCUS_RING } from '../../../ui/hud/hudTheme';
@@ -38,6 +39,7 @@ export const PetManagerTab: React.FC<PetManagerTabProps> = ({
   onSelectAccessory,
   onOpenShopPets,
 }) => {
+  const catalogRevisions = useInventoryStore((state) => state.catalogRevisions);
   const [petNicknameInput, setPetNicknameInput] = useState<string>(equippedPet?.nickname ?? '');
 
   useEffect(() => {
@@ -77,7 +79,7 @@ export const PetManagerTab: React.FC<PetManagerTabProps> = ({
             <div className="mt-0.5 text-sm font-bold text-slate-900">
               {equippedPet
                 ? `${equippedPet.nickname} (${
-                    getCatalogItemById(equippedPet.petId)?.nameVi ?? ''
+                    getItemDefinition(equippedPet.petId, catalogRevisions)?.nameVi ?? equippedPet.petId
                   })`
                 : 'Chưa chọn thú cưng đi cùng'}
             </div>

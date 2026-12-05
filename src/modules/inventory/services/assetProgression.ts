@@ -57,7 +57,12 @@ export const assetProgressionCommands = {
     if (!Number.isSafeInteger(tx.inventory.quantity(playerId, POLISHING_MATERIAL_ID) + yieldCount)) {
       return { ok: false, profile, world, errorVi: 'Kho không chứa thêm nguyên liệu.' };
     }
-    tx.profile = withInventory(profile, choice.assets.filter((asset) => asset.assetId !== assetId));
+    const discovered = new Set(profile.discoveredCatalogItemIds ?? profile.inventory.filter((entry) => entry.quantity > 0).map((entry) => entry.itemId));
+    discovered.add(choice.target.itemId);
+    tx.profile = {
+      ...withInventory(profile, choice.assets.filter((asset) => asset.assetId !== assetId)),
+      discoveredCatalogItemIds: [...discovered],
+    };
     tx.inventory.addItem(playerId, POLISHING_MATERIAL_ID, now, yieldCount, 'recycle');
     return { ok: true, world, profile: { ...tx.profile,
       processedIdempotencyKeys: tx.recordCommand(playerId, idempotencyKey) } };

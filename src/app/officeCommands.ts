@@ -49,7 +49,7 @@ const handlers: OfficeCommandHandlers<EconomyCommandType> = {
     const commercePolicy = { marketFeePercent: requested.marketFeePercent, giftLifetimeDays: requested.giftLifetimeDays ?? previous.giftLifetimeDays ?? 30,
       gestureReward: requested.gestureReward,
       rewardedGesturesPerDay: requested.rewardedGesturesPerDay, revision: previous.revision + 1 };
-    return { ok: true, profile, world: { ...world, commercePolicy, auditLogs: [...world.auditLogs, {
+    return { ok: true, profile: { ...profile, processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey) }, world: { ...world, commercePolicy, auditLogs: [...world.auditLogs, {
       id: JSON.stringify(['commerce-policy', command.playerId, command.idempotencyKey]), timestamp: now, actorId: command.playerId,
       action: command.type, detail: JSON.stringify({ previous, next: commercePolicy }),
     }].slice(-250) } };

@@ -205,7 +205,11 @@ export const ShopInventoryModal: React.FC = () => {
         </div>
 
         {/* Main Tabs */}
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 bg-white px-5 py-2.5">
+        <div
+          role="tablist"
+          aria-label="Các mục cửa hàng và kho đồ"
+          className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 bg-white px-5 py-2.5"
+        >
           {(
             [
               { id: 'shop', label: `Cửa hàng (${shopCatalog.length})` },
@@ -220,8 +224,16 @@ export const ShopInventoryModal: React.FC = () => {
           ).map((tab) => (
             <button
               key={tab.id}
+              id={`shop-tab-trigger-${tab.id}`}
               type="button"
-              onClick={() => { setShopGift(undefined); setActiveShopTab(tab.id); }}
+              role="tab"
+              aria-selected={activeShopTab === tab.id}
+              aria-controls="shop-modal-tabpanel"
+              onClick={() => {
+                setShopGift(undefined);
+                setCollectionShopQuery('');
+                setActiveShopTab(tab.id);
+              }}
               data-testid={`shop-tab-${tab.id}`}
               className={`min-h-[36px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${FOCUS_RING} ${
                 activeShopTab === tab.id
@@ -235,7 +247,12 @@ export const ShopInventoryModal: React.FC = () => {
         </div>
 
         {/* Tab Body */}
-        <div className="flex-1 overflow-y-auto p-5">
+        <div
+          id="shop-modal-tabpanel"
+          role="tabpanel"
+          aria-labelledby={`shop-tab-trigger-${activeShopTab}`}
+          className="flex-1 overflow-y-auto p-5"
+        >
           {activeShopTab === 'shop' && (
             <div className="space-y-4">
             <ShopOffersPanel key={`offers-${sessionUser?.id}`} catalog={catalog} canBuy={canPurchase} walletBalance={walletBalance}

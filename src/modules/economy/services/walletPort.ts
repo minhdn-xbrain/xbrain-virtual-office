@@ -6,9 +6,17 @@ import { appendTransaction } from '../domain/wallet';
 
 export function createEconomyPort(draft: ProfileDraft): EconomyPort {
   function apply(actorId: EmployeeId, transaction: WalletTransaction, delta: number): void {
+    if (!Number.isSafeInteger(transaction.amount) || transaction.amount < 0) {
+      throw new Error('Wallet transaction amount must be a non-negative safe integer');
+    }
     const profile = draft.read(actorId);
-    const balance = Math.floor(profile.walletBalance + delta);
-    if (balance < 0) throw new Error('Wallet debit exceeds available balance');
+    if (!Number.isSafeInteger(profile.walletBalance) || profile.walletBalance < 0) {
+      throw new Error('Wallet balance is invalid');
+    }
+    const balance = profile.walletBalance + delta;
+    if (!Number.isSafeInteger(balance) || balance < 0) {
+      throw new Error(balance < 0 ? 'Wallet debit exceeds available balance' : 'Wallet balance exceeds safe integer range');
+    }
     draft.write(actorId, {
       ...profile,
       walletBalance: balance,

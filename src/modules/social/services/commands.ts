@@ -32,6 +32,11 @@ export const socialCommands = {
         idempotencyKey: command.idempotencyKey, occurredAt: now,
       });
       tx.profile = { ...tx.profile, gestureRewardDay: { dateKey, recipientIds: [...recipients, toPlayerId] } };
+    } else {
+      tx.profile = {
+        ...tx.profile,
+        processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey),
+      };
     }
     profile = tx.profile;
     tx.publish('social.giftSent', { actorId: command.playerId, occurredAt: now, itemId, recipientId: toPlayerId });

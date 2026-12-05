@@ -11,8 +11,9 @@ import { useCommerceStore } from '../store/useCommerceStore';
 const rotationLabels = { permanent: 'Không hạn', once: 'Một lần', weekend: 'Cuối tuần', 'month-start': '7 ngày đầu tháng' } as const;
 const eventLabels = { tet: 'Tết', christmas: 'Giáng Sinh', birthday: 'Sinh nhật công ty' } as const;
 const sections = { featured: 'Nổi bật', seasonal: 'Theo mùa', collection: 'Sưu tầm' } as const;
-const button = `rounded border border-slate-300 px-2 py-1 text-xs disabled:opacity-50 ${FOCUS_RING}`;
-const field = `block w-full rounded border border-slate-300 p-1.5 text-sm ${FOCUS_RING}`;
+const button = `min-h-9 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 ${FOCUS_RING}`;
+const primaryButton = `min-h-9 rounded-lg bg-[#223042] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#192433] disabled:opacity-50 ${FOCUS_RING}`;
+const field = `block min-h-9 w-full rounded-lg border border-slate-300 bg-white p-1.5 text-sm ${FOCUS_RING}`;
 const initial: PublishShopOffer = {
   itemId: '', section: 'featured', unitPrice: 30, stockLimit: 20, perBuyerLimit: 2, startsInMinutes: 0, lastsMinutes: 1440,
 };
@@ -109,27 +110,33 @@ export function ShopOffersPanel({ catalog, canAdmin, canBuy, canGift, walletBala
           </div>
         );
       })}
-      {choice && <div className="space-y-2 rounded border p-2 text-sm">
-        <p>{bundleLabel(choice) ?? catalog.find((item) => item.id === choice.itemId)?.nameVi} · {choice.unitPrice} OC/{choice.bundleLines ? 'gói' : 'món'}</p>
-        <label>Số lượng<input className={field} type="number" value={quantity} min={1} max={limit} onChange={(event) => setQuantity(Number(event.target.value))} /></label>
+      {choice && <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-sm text-slate-800">
+        <p className="font-semibold">{bundleLabel(choice) ?? catalog.find((item) => item.id === choice.itemId)?.nameVi} · {choice.unitPrice.toLocaleString('vi-VN')} OC/{choice.bundleLines ? 'gói' : 'món'}</p>
+        <label className="block text-xs font-semibold">Số lượng<input className={field} type="number" value={quantity} min={1} max={Math.max(1, limit)} onChange={(event) => setQuantity(Number(event.target.value))} /></label>
+        <p className="text-xs text-slate-700">
+          Tổng: <strong>{(quantity * choice.unitPrice).toLocaleString('vi-VN')} OC</strong> · Số dư hiện tại: <strong>{walletBalance.toLocaleString('vi-VN')} OC</strong> · Còn lại dự kiến:{' '}
+          <strong>{Math.max(0, walletBalance - quantity * choice.unitPrice).toLocaleString('vi-VN')} OC</strong>
+        </p>
         {giftMode && <div className="space-y-2">
-          <label>Tên đăng nhập người nhận<input className={field} maxLength={80} required value={recipient}
+          <label className="block text-xs font-semibold">Tên đăng nhập người nhận<input className={field} maxLength={80} required value={recipient}
             onChange={(event) => setRecipient(event.target.value)} /></label>
-          <label>Ghi nhận riêng<select className={field} value={recognition}
+          <label className="block text-xs font-semibold">Ghi nhận riêng<select className={field} value={recognition}
             onChange={(event) => setRecognition(event.target.value as GiftRecognition | '')}>
             <option value="">Không chọn</option>{GIFT_RECOGNITION.map((key) => <option key={key} value={key}>{GIFT_RECOGNITION_VI[key]}</option>)}
           </select></label>
-          <label>Lời nhắn riêng<textarea className={field} maxLength={ASSET_GIFT_MESSAGE_LIMIT} value={message}
+          <label className="block text-xs font-semibold">Lời nhắn riêng<textarea className={field} maxLength={ASSET_GIFT_MESSAGE_LIMIT} value={message}
             onChange={(event) => setMessage(event.target.value)} /></label>
-          <label>Gói quà<select className={field} value={wrapping} onChange={(event) => setWrapping(event.target.value as AssetGiftWrapping)}>
+          <label className="block text-xs font-semibold">Gói quà<select className={field} value={wrapping} onChange={(event) => setWrapping(event.target.value as AssetGiftWrapping)}>
             <option value="celebration">Lễ hội</option><option value="classic">Cổ điển</option>
           </select></label>
-          <p className="text-xs">Quà chờ trong hộp thư riêng. Nếu bị hủy, bị từ chối hoặc hết hạn, số xu đã trả được hoàn lại.</p>
+          <p className="text-xs text-slate-600">Quà chờ trong hộp thư riêng. Nếu bị hủy, bị từ chối hoặc hết hạn, số xu đã trả được hoàn lại.</p>
         </div>}
-        <button className={button} type="button" disabled={busy || !Number.isInteger(quantity) || quantity < 1 || quantity > limit ||
-          quantity * choice.unitPrice > walletBalance || (giftMode && (!canGift || !/^[\w.-]{1,80}$/.test(recipient.trim())))}
-          onClick={() => void buy()}>{giftMode ? 'Xác nhận gửi quà · ' : 'Xác nhận trả '}{quantity * choice.unitPrice} OC</button>
-        <button className={button} type="button" disabled={busy} onClick={() => setChoice(null)}>Hủy</button>
+        <div className="flex flex-wrap gap-2">
+          <button className={primaryButton} type="button" disabled={busy || !Number.isInteger(quantity) || quantity < 1 || quantity > limit ||
+            quantity * choice.unitPrice > walletBalance || (giftMode && (!canGift || !/^[\w.-]{1,80}$/.test(recipient.trim())))}
+            onClick={() => void buy()}>{giftMode ? 'Xác nhận gửi quà · ' : 'Xác nhận trả '}{(quantity * choice.unitPrice).toLocaleString('vi-VN')} OC</button>
+          <button className={button} type="button" disabled={busy} onClick={() => setChoice(null)}>Hủy</button>
+        </div>
       </div>}
       {canAdmin && <details>
         <summary className="cursor-pointer text-sm font-semibold">Quản lý ưu đãi</summary>

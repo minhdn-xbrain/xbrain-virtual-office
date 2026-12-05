@@ -89,7 +89,18 @@ export function InventoryTab({
           <button type="button" onClick={() => setSelectedIds([])} className={`min-h-9 px-2 ${FOCUS_RING}`}>Bỏ chọn tất cả</button>
         </div>}
       </>}
-      {ownedItems.length > 0 && visibleItems.length === 0 && <p role="status" className="text-sm text-slate-600">Không tìm thấy vật phẩm phù hợp.</p>}
+      {ownedItems.length > 0 && visibleItems.length === 0 && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-slate-300 bg-white p-4 text-sm text-slate-600">
+          <span>Không tìm thấy vật phẩm phù hợp.</span>
+          <button
+            type="button"
+            onClick={() => { setQuery(''); setRank('all'); setSort('default'); setCategory('all'); setFavoritesOnly(false); }}
+            className={`min-h-9 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 ${FOCUS_RING}`}
+          >
+            Xóa bộ lọc
+          </button>
+        </div>
+      )}
       {ownedItems.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center">
           <p className="text-sm font-medium text-slate-600">
@@ -98,7 +109,7 @@ export function InventoryTab({
           <button
             type="button"
             onClick={openShop}
-            className={`min-h-[36px] rounded-lg bg-[#223042] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#192433] ${FOCUS_RING}`}
+            className={`min-h-9 rounded-lg bg-[#223042] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#192433] ${FOCUS_RING}`}
           >
             Mở Cửa hàng
           </button>
@@ -133,6 +144,7 @@ export function InventoryTab({
                     <p className="mt-1 text-xs text-slate-600">{item.descriptionVi}</p>
                   </div>
                   <input type="checkbox" aria-label={`Chọn ${item.nameVi}`} checked={selectedIds.includes(item.id)}
+                    className={`h-5 w-5 shrink-0 cursor-pointer accent-slate-800 ${FOCUS_RING}`}
                     disabled={savingFavorites || (selectedIds.length >= MAX_INVENTORY_FAVORITES && !selectedIds.includes(item.id))}
                     onChange={(event) => {
                       const checked = event.currentTarget.checked;
@@ -141,7 +153,7 @@ export function InventoryTab({
                 </div>
 
                 {ownedAssets.length > 0 && <details className="mt-2 text-xs">
-                  <summary className="cursor-pointer">Chi tiết sở hữu ({ownedAssets.length})</summary>
+                  <summary className="cursor-pointer font-medium text-slate-700">Chi tiết sở hữu ({ownedAssets.length})</summary>
                   <p className="mt-1 text-slate-600">{item.edition && `${item.edition} · `}{item.binding === 'account' ? 'Gắn với tài khoản' : 'Có thể sở hữu độc lập'}
                     {item.capabilities.gift && ' · Có thể tặng'}{item.capabilities.trade && ' · Có thể trao đổi'}</p>
                   <ul className="mt-1 space-y-1">
@@ -158,12 +170,12 @@ export function InventoryTab({
                   <button type="button" aria-pressed={isProtected} disabled={savingProtection !== null}
                     aria-label={`Bảo vệ ${item.nameVi}`}
                     onClick={() => void toggleProtection(item.id)}
-                    className={`min-h-[34px] rounded-lg border border-slate-300 px-2 text-xs font-semibold ${FOCUS_RING}`}>
+                    className={`min-h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 ${FOCUS_RING}`}>
                     {isProtected ? 'Đang bảo vệ' : 'Bảo vệ'}
                   </button>
                   <button type="button" aria-pressed={isFavorite} aria-label={`Yêu thích ${item.nameVi}`}
                     disabled={savingFavorites} onClick={() => void updateFavorites([item.id], !isFavorite)}
-                    className={`min-h-[34px] rounded-lg border border-slate-300 px-2 text-xs font-semibold ${FOCUS_RING}`}>
+                    className={`min-h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 ${FOCUS_RING}`}>
                     {isFavorite ? '★' : '☆'}
                   </button>
                   {slot && (
@@ -172,7 +184,7 @@ export function InventoryTab({
                       data-testid={`equip-style-${item.id}`}
                       disabled={Boolean(droppingItemId)}
                       onClick={() => void handleEquipAvatarStyle(item, slot)}
-                      className={`min-h-[34px] rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${FOCUS_RING} ${
+                      className={`min-h-9 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${FOCUS_RING} ${
                         isEquippedAvatarStyle
                           ? 'bg-emerald-700 text-white hover:bg-emerald-800'
                           : 'bg-[#223042] text-white hover:bg-[#192433]'
@@ -185,7 +197,7 @@ export function InventoryTab({
                     <button
                       type="button"
                       onClick={openDeskEditor}
-                      className={`min-h-[34px] rounded-lg bg-blue-600 px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-blue-700 ${FOCUS_RING}`}
+                      className={`min-h-9 rounded-lg bg-blue-600 px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-blue-700 ${FOCUS_RING}`}
                     >
                       Đặt lên bàn
                     </button>
@@ -194,7 +206,7 @@ export function InventoryTab({
                     <button
                       type="button"
                       onClick={() => void handleSelectPetFromInventory(item)}
-                      className={`min-h-[34px] rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${FOCUS_RING} ${
+                      className={`min-h-9 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${FOCUS_RING} ${
                         isEquippedPet
                           ? 'bg-emerald-700 text-white'
                           : 'bg-orange-700 text-white hover:bg-orange-800'
@@ -207,14 +219,14 @@ export function InventoryTab({
                     <button
                       type="button"
                       onClick={() => void handleSelectPetAccessory(item.id)}
-                      className={`min-h-[34px] rounded-lg bg-amber-700 px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-amber-800 ${FOCUS_RING}`}
+                      className={`min-h-9 rounded-lg bg-amber-700 px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-amber-800 ${FOCUS_RING}`}
                     >
                       Gắn cho Pet
                     </button>
                   )}
                   {dropItem && item.capabilities.drop && !isProtected && inUse < entry.quantity && (
                     <button type="button" disabled={Boolean(droppingItemId)} onClick={() => void dropItem(item)}
-                      className={`min-h-[34px] rounded-lg border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 ${FOCUS_RING}`}>
+                      className={`min-h-9 rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 ${FOCUS_RING}`}>
                       Thả xuống
                     </button>
                   )}

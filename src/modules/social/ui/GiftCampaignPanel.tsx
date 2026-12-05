@@ -6,8 +6,9 @@ import type { CatalogItem } from '../../../kernel/types/inventory';
 import { FOCUS_RING } from '../../../ui/hud/hudTheme';
 import { useGiftsStore } from '../store/useGiftsStore';
 
-const button = `rounded border px-2 py-1 disabled:opacity-50 ${FOCUS_RING}`;
-const field = `block w-full rounded border p-1.5 ${FOCUS_RING}`;
+const button = `min-h-9 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 ${FOCUS_RING}`;
+const primaryButton = `min-h-9 rounded-lg bg-[#223042] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#192433] disabled:opacity-50 ${FOCUS_RING}`;
+const field = `mt-1 block min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 ${FOCUS_RING}`;
 const labels: Record<AssetGiftStatus, string> = {
   pending: 'Chờ nhận', claimed: 'Đã nhận', declined: 'Đã từ chối', cancelled: 'Đã hủy', expired: 'Hết hạn',
 };
@@ -50,52 +51,54 @@ export function GiftCampaignPanel({ actorId, catalog, refresh, now, timeZone }: 
       setPending(null); setDraft(blank); setTargets(''); setDelay(0);
     } finally { setBusy(false); }
   };
-  return <section className="space-y-2 rounded border p-3 text-sm" aria-label="Chiến dịch quà">
-    <h3 className="font-semibold">Chiến dịch quà</h3>
-    <p>Tối đa {GIFT_CAMPAIGN_MAX_RECIPIENTS} tài khoản trong một lần phát. Quà vào hộp thư riêng và không trừ Office Coins.</p>
-    {!pending ? <form className="space-y-2" onSubmit={review}>
-      <label>Mẫu lời nhắn<select className={field} defaultValue="" onChange={(event) => {
+  return <section className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3.5 text-sm" aria-label="Chiến dịch quà">
+    <h3 className="font-semibold text-slate-900">Chiến dịch quà</h3>
+    <p className="text-xs text-slate-600">Tối đa {GIFT_CAMPAIGN_MAX_RECIPIENTS} tài khoản trong một lần phát. Quà vào hộp thư riêng và không trừ Office Coins.</p>
+    {!pending ? <form className="space-y-2.5" onSubmit={review}>
+      <label className="block text-xs font-semibold text-slate-700">Mẫu lời nhắn<select className={field} defaultValue="" onChange={(event) => {
         const key = event.target.value as keyof typeof CAMPAIGN_TEMPLATES;
         const template = CAMPAIGN_TEMPLATES[key];
         if (template) setDraft({ ...draft, message: template.message, wrapping: template.wrapping });
       }}><option value="">Tự soạn</option>{Object.entries(CAMPAIGN_TEMPLATES).map(([key, template]) =>
         <option key={key} value={key}>{template.labelVi}</option>)}</select></label>
-      <label>Phát sau bao nhiêu phút (0 = phát ngay)<input className={field} type="number" min={0}
+      <label className="block text-xs font-semibold text-slate-700">Phát sau bao nhiêu phút (0 = phát ngay)<input className={field} type="number" min={0}
         max={MAX_CAMPAIGN_DELAY_MS / 60_000} value={delay} onChange={(event) => setDelay(Number(event.target.value))} /></label>
-      <label>Mã chiến dịch<input className={field} required pattern="[a-z][a-z0-9-]{2,39}" value={draft.campaignId}
+      <label className="block text-xs font-semibold text-slate-700">Mã chiến dịch<input className={field} required pattern="[a-z][a-z0-9-]{2,39}" value={draft.campaignId}
         onChange={(event) => setDraft({ ...draft, campaignId: event.target.value })} /></label>
-      <label>Danh sách tên đăng nhập<textarea className={field} required maxLength={900} value={targets}
+      <label className="block text-xs font-semibold text-slate-700">Danh sách tên đăng nhập<textarea className={field} required maxLength={900} value={targets}
         placeholder="Mỗi tên một dòng" onChange={(event) => setTargets(event.target.value)} /></label>
-      <label>Quà<select className={field} required value={draft.itemId} onChange={(event) => setDraft({ ...draft, itemId: event.target.value })}>
+      <label className="block text-xs font-semibold text-slate-700">Quà<select className={field} required value={draft.itemId} onChange={(event) => setDraft({ ...draft, itemId: event.target.value })}>
         <option value="">Chọn quà tiêu hao</option>{catalog.filter((item) => item.consumable && item.category === 'gift')
           .map((item) => <option key={item.id} value={item.id}>{item.nameVi}</option>)}
       </select></label>
-      <label>Số lượng mỗi người<input className={field} required type="number" min={1} max={GIFT_CAMPAIGN_MAX_QUANTITY} value={draft.quantity}
+      <label className="block text-xs font-semibold text-slate-700">Số lượng mỗi người<input className={field} required type="number" min={1} max={GIFT_CAMPAIGN_MAX_QUANTITY} value={draft.quantity}
         onChange={(event) => setDraft({ ...draft, quantity: Number(event.target.value) })} /></label>
-      <label>Gói quà<select className={field} value={draft.wrapping}
+      <label className="block text-xs font-semibold text-slate-700">Gói quà<select className={field} value={draft.wrapping}
         onChange={(event) => setDraft({ ...draft, wrapping: event.target.value as GiftCampaignRequest['wrapping'] })}>
         <option value="celebration">Lễ hội</option><option value="classic">Cổ điển</option>
       </select></label>
-      <label>Lời nhắn<textarea className={field} maxLength={ASSET_GIFT_MESSAGE_LIMIT} value={draft.message}
+      <label className="block text-xs font-semibold text-slate-700">Lời nhắn<textarea className={field} maxLength={ASSET_GIFT_MESSAGE_LIMIT} value={draft.message}
         onChange={(event) => setDraft({ ...draft, message: event.target.value })} /></label>
-      <button type="submit" className={button} disabled={busy}>Xem lại trước khi phát</button>
-    </form> : <div className="space-y-1 rounded border p-2">
-      <p>{pending.campaignId} · {pending.quantity} × {catalog.find((item) => item.id === pending.itemId)?.nameVi} mỗi người.</p>
+      <button type="submit" className={primaryButton} disabled={busy}>Xem lại trước khi phát</button>
+    </form> : <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+      <p className="font-semibold text-slate-900">{pending.campaignId} · {pending.quantity} × {catalog.find((item) => item.id === pending.itemId)?.nameVi} mỗi người.</p>
       <p>Người nhận: {pending.usernames.join(', ')}</p>
       <p>{scheduledAt === null ? 'Phát ngay' : `Dự kiến phát ${displayDate(scheduledAt)} (giờ văn phòng).`}</p>
       <p className="whitespace-pre-wrap">{pending.message}</p>
-      <button type="button" className={button} disabled={busy} onClick={() => void send()}>{scheduledAt === null ? 'Xác nhận phát quà riêng tư' : 'Xác nhận đặt lịch'}</button>
-      <button type="button" className={button} disabled={busy} onClick={() => setPending(null)}>Quay lại</button>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={primaryButton} disabled={busy} onClick={() => void send()}>{scheduledAt === null ? 'Xác nhận phát quà riêng tư' : 'Xác nhận đặt lịch'}</button>
+        <button type="button" className={button} disabled={busy} onClick={() => setPending(null)}>Quay lại</button>
+      </div>
     </div>}
-    <p aria-live="polite">{feedback}</p>
+    <p aria-live="polite" className="text-xs text-slate-700">{feedback}</p>
     <button type="button" className={button} disabled={busy} onClick={() => void refresh().catch(() => setFeedback('Chưa tải lại được trạng thái.'))}>Làm mới trạng thái</button>
-    {schedules.length > 0 && <ul className="space-y-1">{schedules.map((row) => <li key={row.id} className="rounded border p-1">
+    {schedules.length > 0 && <ul className="space-y-1.5">{schedules.map((row) => <li key={row.id} className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs">
       <p>{row.id} · {displayDate(row.at)} · {row.recipientCount} người · {({ scheduled: 'Chờ tới giờ', sent: 'Đã phát', cancelled: 'Đã hủy', failed: 'Không phát được' })[row.status]}</p>
-      {row.errorVi && <p>{row.errorVi}</p>}
+      {row.errorVi && <p className="text-rose-700">{row.errorVi}</p>}
       {row.status === 'scheduled' && <button type="button" className={button} disabled={busy || Boolean(pending)} onClick={() => {
         setBusy(true); void manage({ action: 'cancel', id: row.id }).then((ok) => { if (ok) setFeedback('Đã hủy lịch phát.'); }).finally(() => setBusy(false));
       }}>Hủy lịch này</button>}
     </li>)}</ul>}
-    {list.length > 0 && <ul>{list.map((gift) => <li key={gift.id}>{gift.campaignId} · {gift.recipient.displayName} · {labels[gift.status]}</li>)}</ul>}
+    {list.length > 0 && <ul className="space-y-1 text-xs text-slate-700">{list.map((gift) => <li key={gift.id}>{gift.campaignId} · {gift.recipient.displayName} · {labels[gift.status]}</li>)}</ul>}
   </section>;
 }

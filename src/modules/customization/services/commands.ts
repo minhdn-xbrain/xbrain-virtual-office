@@ -143,7 +143,11 @@ export const customizationCommands = {
     }
     const next = editPresets<DeskPreset>(presets, request, (name) => layout?.ownerId === command.playerId
       ? { id: crypto.randomUUID(), name, slots: { ...layout.slots } } : undefined);
-    return next ? { ok: true, profile: { ...profile, deskPresets: next }, world } : failure;
+    return next ? {
+      ok: true,
+      profile: { ...profile, deskPresets: next, processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey) },
+      world,
+    } : failure;
   },
 
   SET_AVATAR_COSMETIC: (tx, command) => {
@@ -154,7 +158,11 @@ export const customizationCommands = {
     if (itemId === null) delete cosmetics[slot];
     else if (tx.inventory.quantity(command.playerId, itemId) > 0 && avatarCosmeticItemMatches(catalog(itemId), slot)) cosmetics[slot] = itemId;
     else return { ok: false, errorVi: 'Bạn chưa sở hữu trang phục phù hợp.', profile, world };
-    return { ok: true, profile: { ...profile, avatarCosmetics: cosmetics }, world };
+    return {
+      ok: true,
+      profile: { ...profile, avatarCosmetics: cosmetics, processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey) },
+      world,
+    };
   },
 
   MANAGE_AVATAR_LOADOUT: (tx, command) => {
@@ -168,11 +176,19 @@ export const customizationCommands = {
       if (!loadout) return failure;
       const cosmetics = ownedAvatarCosmetics({ ...profile, avatarCosmetics: loadout.cosmetics }, catalog);
       if (Object.keys(cosmetics).length !== Object.keys(loadout.cosmetics).length) return failure;
-      return { ok: true, profile: { ...profile, avatarCosmetics: cosmetics }, world };
+      return {
+        ok: true,
+        profile: { ...profile, avatarCosmetics: cosmetics, processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey) },
+        world,
+      };
     }
     const next = editPresets<AvatarLoadout>(loadouts, request, (name) => ({
       id: crypto.randomUUID(), name, cosmetics: ownedAvatarCosmetics(profile, catalog),
     }));
-    return next ? { ok: true, profile: { ...profile, avatarLoadouts: next }, world } : failure;
+    return next ? {
+      ok: true,
+      profile: { ...profile, avatarLoadouts: next, processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey) },
+      world,
+    } : failure;
   },
 } satisfies OfficeCommandHandlers<'CLAIM_DESK' | 'RELEASE_DESK' | 'SAVE_DESK_LAYOUT' | 'MANAGE_DESK_PRESET' | 'SET_AVATAR_COSMETIC' | 'MANAGE_AVATAR_LOADOUT'>;

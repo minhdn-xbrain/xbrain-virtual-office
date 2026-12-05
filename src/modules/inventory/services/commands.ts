@@ -88,7 +88,11 @@ export const inventoryCommands = {
       else ids.delete(id);
     }
     if (ids.size > MAX_INVENTORY_FAVORITES) return { ok: false, errorVi: 'Danh sách yêu thích đã đầy.', profile, world };
-    return { ok: true, world, profile: { ...profile, favoriteCatalogItemIds: [...ids] } };
+    return { ok: true, world, profile: {
+      ...profile,
+      favoriteCatalogItemIds: [...ids],
+      processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey),
+    } };
   },
   EQUIP_PET: (tx, command, now) => {
     let { profile, world } = tx;
@@ -145,8 +149,8 @@ export const inventoryCommands = {
     let { profile, world } = tx;
     const { itemId } = command.payload;
     const item = tx.inventory.getCatalogItem(command.playerId, itemId);
-    if (!item) {
-      return { ok: false, errorVi: 'Vật phẩm không tồn tại.', profile, world };
+    if (!item || !item.capabilities.equip) {
+      return { ok: false, errorVi: 'Vật phẩm không thể trang bị.', profile, world };
     }
     if (tx.inventory.quantity(command.playerId, itemId) <= 0) {
       return { ok: false, errorVi: 'Bạn chưa sở hữu vật phẩm này.', profile, world };

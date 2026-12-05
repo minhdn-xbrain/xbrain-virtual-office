@@ -76,8 +76,8 @@ async function prepareCommand(db: D1Database, runtime: CommandRuntime, intent: C
     case 'SEND_GIFT': {
       const { itemId, toPlayerId } = intent.payload;
       if (!toPlayerId || toPlayerId === runtime.user.id) throw new ApiError(400, 'INVALID_RECIPIENT', 'Select another employee.');
-      const name = await db.prepare('SELECT display_name FROM employee_accounts WHERE id = ?').bind(toPlayerId).first<string>('display_name');
-      if (!name) throw new ApiError(400, 'INVALID_RECIPIENT', 'Select an existing employee.');
+      const name = await db.prepare("SELECT display_name FROM employee_accounts WHERE id = ? AND status = 'active'").bind(toPlayerId).first<string>('display_name');
+      if (!name) throw new ApiError(400, 'INVALID_RECIPIENT', 'Select an active employee.');
       return { payload: { itemId, toPlayerId, toPlayerName: name } };
     }
     case 'PURCHASE_ITEM':

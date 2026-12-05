@@ -12,8 +12,8 @@ import { DAILY_GAME_COIN_CAP, getGameCooldownRemainingMs, normalizeDailyCaps, us
 import { hasPermission, LazyAdminConsoleModal, useIdentityStore } from '../../modules/identity';
 import { GiftCampaignPanel } from '../../modules/social';
 import { refreshOfficeSession } from '../../app/officeSession';
-import { AdminAssetPanel, CatalogManagerPanel, ITEM_CATALOG, getCatalogItemById, getItemDefinition, useInventoryStore } from '../../modules/inventory';
-import { Suspense, lazy } from 'react';
+import { AdminAssetPanel, CatalogManagerPanel, getItemDefinition, officeCatalog, useInventoryStore } from '../../modules/inventory';
+import { Suspense, lazy, useMemo } from 'react';
 
 const LazyShopInventoryModal = lazy(() => import('./ShopInventoryModal'));
 const LazyLivingOfficeModal = lazy(() => import('./LivingOfficeModal'));
@@ -64,6 +64,8 @@ const listEmployees = () => authAdapter.listEmployees();
 function AdminConsoleRoute() {
   const sessionUser = useIdentityStore((s) => s.sessionUser);
   const activeSeasonalEvent = useQuestsStore((s) => s.activeSeasonalEvent);
+  const catalogRevisions = useInventoryStore((s) => s.catalogRevisions);
+  const catalog = useMemo(() => officeCatalog(catalogRevisions), [catalogRevisions]);
   const npcEnabled = useWorldProjection((s) => s.npcEnabled);
   return <LazyAdminConsoleModal
     activeSeasonalEvent={activeSeasonalEvent}
@@ -76,7 +78,7 @@ function AdminConsoleRoute() {
       {hasPermission(sessionUser, 'admin.market.moderate') && <MarketModerationPanel />}
       {hasPermission(sessionUser, 'admin.employees.manage') && <AdminAssetPanel />}
       {sessionUser && hasPermission(sessionUser, 'admin.gift.campaign') &&
-        <GiftCampaignPanel actorId={sessionUser.id} catalog={ITEM_CATALOG} refresh={refreshOfficeSession}
+        <GiftCampaignPanel actorId={sessionUser.id} catalog={catalog} refresh={refreshOfficeSession}
           now={() => officeBusinessTime().now} timeZone={officeBusinessTime().timeZone} />}
     </div>}
     npcEnabled={npcEnabled}

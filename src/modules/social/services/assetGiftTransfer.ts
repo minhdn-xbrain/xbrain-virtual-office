@@ -99,7 +99,7 @@ export function createAssetGift(args: {
         if (!result.ok) return deny(result.errorVi ?? 'Không thể giữ vật phẩm.');
       }
     }
-  } else {
+  } else if (totalPaid > 0) {
     economy.debit(sender.id, {
       id: `shop-gift:${id}`, idempotencyKey: commandKey, createdAt: at, amount: totalPaid,
       source: 'shop_gift', type: 'spend', labelVi: `Mua quà cho ${recipient.displayName}`,

@@ -34,14 +34,16 @@ export const achievementsCommands = {
   EQUIP_BADGE: (tx, command, now) => {
     let { profile, world } = tx;
     const { achievementId } = command.payload;
+    let unlockedAchievements = profile.unlockedAchievements;
     if (achievementId !== null) {
-      profile.unlockedAchievements = evaluateUnlockedAchievements(profile);
-      if (!profile.unlockedAchievements.includes(achievementId)) {
+      unlockedAchievements = evaluateUnlockedAchievements(profile);
+      if (!unlockedAchievements.includes(achievementId)) {
         return { ok: false, errorVi: 'Bạn chưa mở khóa huy hiệu này.', profile, world };
       }
     }
     profile = {
       ...profile,
+      unlockedAchievements,
       activeBadgeId: achievementId,
       processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey),
     };

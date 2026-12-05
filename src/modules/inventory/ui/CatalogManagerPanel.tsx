@@ -8,8 +8,9 @@ import { catalogTemplateCategories, officeCatalog, getItemDefinition, CATALOG_CA
 import { useInventoryStore } from '../store/useInventoryStore';
 import { ItemVoxelBadge } from './PetManagerTab';
 
-const field = `w-full rounded border p-1.5 ${FOCUS_RING}`;
-const button = `rounded border px-2 py-1 disabled:opacity-50 ${FOCUS_RING}`;
+const field = `mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 ${FOCUS_RING}`;
+const button = `min-h-9 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 ${FOCUS_RING}`;
+const primaryButton = `min-h-9 rounded-lg bg-[#223042] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#192433] disabled:opacity-50 ${FOCUS_RING}`;
 const templates = officeCatalog();
 
 function fromTemplate(item: ItemDefinition, templateId: string, create: boolean): CatalogPublishRequest {
@@ -47,9 +48,9 @@ export function CatalogManagerPanel({ collections }: { collections: readonly { i
       setDraft(null);
     } finally { setBusy(false); }
   };
-  return <section className="space-y-2 rounded border p-3 text-sm" aria-label="Quản lý danh mục">
-    <h3 className="font-semibold">Quản lý danh mục</h3>
-    <label>Chọn định nghĩa<select className={field} disabled={busy} value={draft?.expectedVersion ? draft.itemId : ''}
+  return <section className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3.5 text-sm" aria-label="Quản lý danh mục">
+    <h3 className="font-semibold text-slate-900">Quản lý danh mục</h3>
+    <label className="block text-xs font-semibold text-slate-700">Chọn định nghĩa<select className={field} disabled={busy} value={draft?.expectedVersion ? draft.itemId : ''}
       onChange={(event) => open(event.target.value)}>
       <option value="">Chọn vật phẩm hiện có</option>{catalog.map((item) => <option key={item.id} value={item.id}>
         {item.nameVi} · v{item.definitionVersion}{item.lifecycle === 'retired' ? ' · đã ngừng bán' : ''}
@@ -58,11 +59,11 @@ export function CatalogManagerPanel({ collections }: { collections: readonly { i
     <button type="button" className={button} disabled={busy} onClick={() => {
       setResult(''); setDraft(fromTemplate(templates[0], templates[0].id, true));
     }}>Tạo vật phẩm từ mẫu</button>
-    {drafts.length > 0 && <label>Bản nháp riêng của tôi<select className={field} value="" disabled={busy} onChange={(event) => {
+    {drafts.length > 0 && <label className="block text-xs font-semibold text-slate-700">Bản nháp riêng của tôi<select className={field} value="" disabled={busy} onChange={(event) => {
       const selected = drafts.find((entry) => entry.itemId === event.target.value);
       if (selected) { setResult('Đang mở bản nháp riêng.'); setDraft(selected); }
     }}><option value="">Mở bản nháp đã lưu</option>{drafts.map((entry) => <option key={entry.itemId} value={entry.itemId}>{entry.nameVi}</option>)}</select></label>}
-    <p aria-live="polite">{result}</p>
+    <p aria-live="polite" className="text-xs text-slate-700">{result}</p>
     {draft && base && <form className="space-y-2" onSubmit={(event) => void save(event)}>
       {draft.expectedVersion === 0 && <>
         <label>Mẫu<select className={field} value={draft.templateId} onChange={(event) => {
@@ -122,20 +123,22 @@ export function CatalogManagerPanel({ collections }: { collections: readonly { i
       </fieldset>
       <label className="block"><input type="checkbox" checked={draft.retired} disabled={!draft.expectedVersion}
         onChange={(event) => update({ retired: event.target.checked })} /> Ngừng bán (không xóa tài sản đã sở hữu)</label>
-      <div className="flex items-center gap-2 rounded border p-2">
+      <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
         <ItemVoxelBadge item={{ ...base, palette: { primary: draft.primary, secondary: draft.secondary, accent: draft.accent } }} />
         <span>{draft.nameVi} · {draft.price} OC</span><ItemRankBadge rank={draft.rank} />
       </div>
-      <button className={button} type="button" disabled={busy || !draft.itemId} onClick={() => {
-        setBusy(true); void saveDraft({ itemId: draft.itemId, definition: draft }).then((ok) =>
-          setResult(ok ? 'Đã lưu bản nháp riêng, chưa công bố.' : 'Chưa lưu được bản nháp.')).finally(() => setBusy(false));
-      }}>Lưu nháp</button>
-      {drafts.some((entry) => entry.itemId === draft.itemId) && <button className={button} type="button" disabled={busy} onClick={() => {
-        setBusy(true); void saveDraft({ itemId: draft.itemId, definition: null }).then((ok) => {
-          if (ok) { setDraft(null); setResult('Đã bỏ bản nháp.'); }
-        }).finally(() => setBusy(false));
-      }}>Bỏ bản nháp</button>}
-      <button className={button} type="submit" disabled={busy}>Công bố phiên bản</button>
+      <div className="flex flex-wrap gap-2">
+        <button className={button} type="button" disabled={busy || !draft.itemId} onClick={() => {
+          setBusy(true); void saveDraft({ itemId: draft.itemId, definition: draft }).then((ok) =>
+            setResult(ok ? 'Đã lưu bản nháp riêng, chưa công bố.' : 'Chưa lưu được bản nháp.')).finally(() => setBusy(false));
+        }}>Lưu nháp</button>
+        {drafts.some((entry) => entry.itemId === draft.itemId) && <button className={button} type="button" disabled={busy} onClick={() => {
+          setBusy(true); void saveDraft({ itemId: draft.itemId, definition: null }).then((ok) => {
+            if (ok) { setDraft(null); setResult('Đã bỏ bản nháp.'); }
+          }).finally(() => setBusy(false));
+        }}>Bỏ bản nháp</button>}
+        <button className={primaryButton} type="submit" disabled={busy}>Công bố phiên bản</button>
+      </div>
     </form>}
   </section>;
 }

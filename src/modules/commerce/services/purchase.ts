@@ -42,12 +42,14 @@ export function purchaseItems(
   const [first] = receiptLines;
   const label = first.quantity === 1 ? first.nameVi : `${first.quantity} × ${first.nameVi}`;
   // Validate the whole order above before writing to the shared command draft.
-  tx.economy.debit(actorId, {
-    id: JSON.stringify(['shop_purchase', actorId, idempotencyKey]),
-    idempotencyKey, type: 'spend', amount: total, source: 'shop_purchase',
-    labelVi: lines.length === 1 ? `Mua ${label}` : `Mua giỏ hàng (${lines.length} loại vật phẩm)`,
-    createdAt: now,
-  });
+  if (total > 0) {
+    tx.economy.debit(actorId, {
+      id: JSON.stringify(['shop_purchase', actorId, idempotencyKey]),
+      idempotencyKey, type: 'spend', amount: total, source: 'shop_purchase',
+      labelVi: lines.length === 1 ? `Mua ${label}` : `Mua giỏ hàng (${lines.length} loại vật phẩm)`,
+      createdAt: now,
+    });
+  }
   for (const { itemId, quantity } of lines) tx.inventory.addItem(actorId, itemId, now, quantity, 'shop');
   tx.profile = {
     ...tx.profile,
