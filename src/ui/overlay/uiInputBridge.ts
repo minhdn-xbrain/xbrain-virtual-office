@@ -24,6 +24,7 @@ const MODAL_TO_OVERLAY_ID: Record<Exclude<ActiveModalType, null>, OverlayId> = {
   shop: 'modal:shop',
   gameCenter: 'modal:gameCenter',
   deskEditor: 'modal:deskEditor',
+  deskShowcase: 'modal:deskShowcase',
   livingOffice: 'modal:livingOffice',
   adminConsole: 'modal:adminConsole',
 };

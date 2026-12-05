@@ -1,3 +1,6 @@
+import { DESK_SHOWCASE_THEMES, MAX_SHOWCASE_TITLE, MAX_SHOWCASE_VOTES } from '../../kernel/types/customization';
+import { MAX_OFFICE_MOMENTS, OFFICE_MOMENT_KINDS } from '../../kernel/types/officeMoment';
+import { isItemInstanceState } from '../../kernel/types/itemBehavior';
 import { SCHEMA_VERSION, type OfficeAuditLogEntry, type OfficeWorldState, type PlayerProfileState } from '../../kernel/ports/officeSave';
 import type { AchievementId, CommunityGoalState, DailyQuestId, DailyQuestProgress, LeaderboardEntry, MiniGameId, PlayerStatsCounters, SeasonalEventId } from '../../kernel/types/activity';
 import { AVATAR_COSMETIC_SLOTS, MAX_CUSTOMIZATION_NAME, MAX_CUSTOMIZATION_PRESETS, type AvatarLoadout, type DeskLayout, type DeskPreset } from '../../kernel/types/customization';
@@ -284,6 +287,11 @@ export function isPlayerProfile(value: unknown, playerId: string): value is Play
     discoveredCatalogItemIds: optionalUniqueIds,
     claimedCollectionIds: optionalUniqueIds,
     protectedCatalogItemIds: optionalUniqueIds,
+    deskShowcaseSettings: (value) => value === undefined || hasFields(value, showcaseFields),
+    deskShowcaseVotes: (value) => value === undefined || hasFields(value, {
+      weekKey: isWeekKey, deskIds: (ids) => Array.isArray(ids) && ids.length <= MAX_SHOWCASE_VOTES && optionalUniqueIds(ids),
+    }),
+    quickbarItemIds: (ids) => optionalUniqueIds(ids) && (!Array.isArray(ids) || ids.length <= 8),
     favoriteCatalogItemIds: (ids) => optionalUniqueIds(ids) && (!Array.isArray(ids) || ids.length <= MAX_INVENTORY_FAVORITES),
     acceptsAssetGifts: (value) => value === undefined || typeof value === 'boolean',
     assetGifts: (value) => value === undefined || (Array.isArray(value) && value.length <= 100 &&
@@ -301,7 +309,19 @@ const isDeskSlots = (value: unknown) => hasFields<DeskLayout['slots']>(value, {
   slot_05: isNullableString, slot_06: isNullableString, slot_07: isNullableString, slot_08: isNullableString,
 });
 
+const isWeekKey = (value: unknown) => typeof value === 'string' && /^\d{4}-W\d{2}$/.test(value);
+const showcaseFields = {
+  title: (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= MAX_SHOWCASE_TITLE,
+  theme: (value: unknown) => typeof value === 'string' && DESK_SHOWCASE_THEMES.some((theme) => theme === value),
+};
+
 const isDeskLayout = (value: unknown) => hasFields<DeskLayout>(value, {
+  showcase: (value) => value === undefined || hasFields(value, { ...showcaseFields, publishedAt: isNumber }),
+  showcaseScore: (value) => value === undefined || hasFields(value, {
+    weekKey: isWeekKey, weekly: isNonnegativeSafeInteger, total: isNonnegativeSafeInteger,
+  }),
+  slotInstances: (value) => value === undefined || (isRecord(value) && Object.entries(value).every(([slot, instance]) =>
+    /^slot_0[1-8]$/.test(slot) && isItemInstanceState(instance))),
   slotDefinitionVersions: (value) => value === undefined || (isRecord(value) && Object.entries(value).every(([slot, version]) =>
     /^slot_0[1-8]$/.test(slot) && isNonnegativeSafeInteger(version))),
   slotEnhancements: (value) => value === undefined || (isRecord(value) && Object.entries(value).every(([slot, level]) =>
@@ -355,6 +375,9 @@ export function isOfficeWorld(value: unknown): value is OfficeWorldState {
     catalogRevisions: (revisions) => revisions === undefined || isCatalogRevisionHistory(revisions),
     schemaVersion: isCurrentSchema,
     deskLayouts: recordOf(isDeskLayout),
+    officeMoments: (value) => value === undefined || (Array.isArray(value) && value.length <= MAX_OFFICE_MOMENTS &&
+      value.every((moment) => hasFields(moment, { id: isIdentifier, occurredAt: isNumber,
+        kind: (kind) => OFFICE_MOMENT_KINDS.some((entry) => entry === kind) }))),
     deskOwners: recordOf(isDeskOwner),
     leaderboards: (boards) => hasFields<OfficeWorldState['leaderboards']>(boards, {
       gomoku: isLeaderboard, snake: isLeaderboard, tetris: isLeaderboard, memory: isLeaderboard,

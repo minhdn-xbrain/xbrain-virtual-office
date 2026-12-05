@@ -1,3 +1,9 @@
+import { OFFICE_MAP_DATA } from '../../world/map/officeMapData';
+import { movementCoordinator } from '../../world/engine/movement/MovementCoordinator';
+import { playerRuntime } from '../../world/engine/playerRuntime';
+import { useWorldStore } from '../../world/store/useWorldStore';
+import { getAchievementDefinition } from '../../modules/activities/achievements';
+import type { AchievementId } from '../../kernel/types/activity';
 import { officeBusinessTime } from '../../app/officeBusinessClock';
 import { useOfficeOverlayStore } from '../overlay/useOfficeOverlayStore';
 import { OfficeInfoModal } from './OfficeInfoModal';
@@ -7,7 +13,7 @@ import { useWorldProjection } from '../../world/store/useWorldProjection';
 import { LazyGameCenterModal } from '../../modules/activities/minigames';
 import { SEASONAL_EVENTS, useQuestsStore } from '../../modules/activities/quests';
 import { EconomyAdminPanel, MarketModerationPanel, OFFICE_COLLECTIONS, useCommerceStore } from '../../modules/commerce';
-import { LazyDeskEditorModal } from '../../modules/customization';
+import { LazyDeskEditorModal, LazyDeskShowcaseGallery } from '../../modules/customization';
 import { DAILY_GAME_COIN_CAP, getGameCooldownRemainingMs, normalizeDailyCaps, useWalletStore } from '../../modules/economy';
 import { hasPermission, LazyAdminConsoleModal, useIdentityStore } from '../../modules/identity';
 import { GiftCampaignPanel } from '../../modules/social';
@@ -57,6 +63,35 @@ function DeskEditorRoute() {
       openShop={() => { setActiveShopTab('shop'); setActiveModal('shop'); }}
     />
   );
+}
+
+function DeskShowcaseRoute() {
+  const player = useIdentityStore((state) => state.sessionUser);
+  const visitedDeskId = useOfficeOverlayStore((state) => state.visitedDeskId);
+  const select = useOfficeOverlayStore((state) => state.openDeskShowcase);
+  const close = useOfficeOverlayStore((state) => state.closeActiveModal);
+  const publicCollections = useCommerceStore((state) => state.publicShowcases);
+  const revisions = useInventoryStore((state) => state.catalogRevisions);
+  return <LazyDeskShowcaseGallery actorId={player?.id} visitedDeskId={visitedDeskId} publicCollections={publicCollections}
+    canPublish={hasPermission(player, 'desk.edit.own')} canVote={player?.accountType === 'employee' && hasPermission(player, 'world.interact.basic')}
+    now={offerBusinessNow} timeZone={officeBusinessTime().timeZone}
+    findItem={(id, version) => getItemDefinition(id, revisions, version || undefined)}
+    badgeName={(id) => getAchievementDefinition(id as AchievementId)?.badgeLabelVi ?? id}
+    close={close} select={select} approach={(deskId) => {
+      const desk = OFFICE_MAP_DATA.desks.find(({ id }) => id === deskId);
+      if (!desk) return false;
+      const world = useWorldStore.getState();
+      if (world.sittingChairId) world.toggleSitChair();
+      const route = movementCoordinator.approachTarget(playerRuntime.x, playerRuntime.z, deskId, desk.x, desk.z, OFFICE_MAP_DATA);
+      if (!route.ok) return false;
+      playerRuntime.autoApproachActive = true;
+      playerRuntime.autoApproachTargetId = deskId;
+      return true;
+    }} />;
+}
+
+function offerBusinessNow() {
+  return officeBusinessTime().now;
 }
 
 const listEmployees = () => authAdapter.listEmployees();
@@ -139,6 +174,10 @@ export function WorldModals() {
         <GameCenterRoute />
       </Suspense>
     );
+  }
+
+  if (activeModal === 'deskShowcase') {
+    return <Suspense fallback={<ModalLoadingFallback />}><DeskShowcaseRoute /></Suspense>;
   }
 
   if (activeModal === 'deskEditor') {

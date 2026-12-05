@@ -104,6 +104,9 @@ export async function executeCommand(request: Request, env: Env, ctx: ExecutionC
     if (JSON.stringify(before.communityGoal) !== JSON.stringify(result.world.communityGoal)) {
       events.push({ type: 'COMMUNITY_GOAL_UPDATED', goal: result.world.communityGoal, revision });
     }
+    if (JSON.stringify(before.officeMoments) !== JSON.stringify(result.world.officeMoments)) {
+      events.push({ type: 'OFFICE_MOMENTS_UPDATED', moments: result.world.officeMoments ?? [], revision });
+    }
     const meta = result.meta;
     if (commandType === 'SEND_GIFT' && meta && typeof meta.toPlayerId === 'string' &&
         typeof meta.toPlayerName === 'string' && typeof meta.itemId === 'string' && typeof meta.itemNameVi === 'string') {

@@ -23,7 +23,7 @@ export function createInventoryPort(draft: ProfileDraft, history?: readonly Cata
       discoveredCatalogItemIds: rememberDiscovery(profile.discoveredCatalogItemIds, itemId, history) });
   }
   return {
-    getCatalogItem: (_actorId, itemId) => getItemDefinition(itemId, history),
+    getCatalogItem: (_actorId, itemId, version) => getItemDefinition(itemId, history, version),
     quantity: (actorId, itemId) => owned(draft.read(actorId)).reduce((sum, asset) => sum + (asset.itemId === itemId ? asset.quantity : 0), 0),
     assets: (actorId) => owned(draft.read(actorId)),
     reservations: (actorId, excluding) => {
@@ -67,14 +67,15 @@ export function createInventoryPort(draft: ProfileDraft, history?: readonly Cata
       write(profile, choice.assets.filter((asset) => asset.assetId !== choice.target.assetId), itemId);
       return choice.target;
     },
-    takeWorldItem: (actorId, itemId, reservedQuantity) => {
+    takeWorldItem: (actorId, itemId, reservedQuantity, selectedAsset) => {
       const profile = draft.read(actorId);
       if (profile.protectedCatalogItemIds?.includes(itemId) || !getItemDefinition(itemId, history)?.capabilities.drop) return null;
       const assets = owned(profile);
       const placements = world ? reservedInventoryAssets(profile, world, assets) : undefined;
       let reserved = reservedQuantity;
       const index = assets.findIndex((asset) => {
-        if (asset.itemId !== itemId || asset.kind === 'entitlement') return false;
+        if (asset.itemId !== itemId || asset.kind === 'entitlement' || (selectedAsset &&
+          (asset.kind !== 'instance' || asset.assetId !== selectedAsset.assetId || asset.enhancement !== selectedAsset.expectedLevel))) return false;
         if (placements) return asset.quantity > (placements.get(asset.assetId) ?? 0);
         if (asset.quantity > reserved) return true;
         reserved -= asset.quantity;

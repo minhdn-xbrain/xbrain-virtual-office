@@ -2,13 +2,14 @@ import { useState } from 'react';
 import type { CatalogItem, InventoryEntry } from '../../../kernel/types/inventory';
 import { ItemRankBadge } from '../../../ui/hud/ItemRankBadge';
 import { FOCUS_RING } from '../../../ui/hud/hudTheme';
-import { discoveredItems, OFFICE_COLLECTIONS } from '../domain/collectionBook';
+import { discoveredItems, isCollectionAvailable, OFFICE_COLLECTIONS } from '../domain/collectionBook';
 import { useCommerceStore } from '../store/useCommerceStore';
 
-export function CollectionBook({ inventory, findItem, canClaim, findInShop, collectionItems }: {
+export function CollectionBook({ inventory, findItem, canClaim, findInShop, collectionItems, activeEvent }: {
   inventory: readonly InventoryEntry[];
   findItem: (id: string) => CatalogItem | undefined;
   canClaim: boolean;
+  activeEvent: import('../../../kernel/types/activity').SeasonalEventId;
   findInShop: (item: CatalogItem) => void;
   collectionItems: (collectionId: string) => readonly string[];
 }) {
@@ -26,6 +27,7 @@ export function CollectionBook({ inventory, findItem, canClaim, findInShop, coll
   return (
     <div className="grid gap-3 md:grid-cols-2">
       {OFFICE_COLLECTIONS.map((collection) => {
+        const available = isCollectionAvailable(collection, activeEvent);
         const found = collection.itemIds.filter((id) => known.has(id)).length;
         const done = claimed.includes(collection.id);
         const optional = [...new Set([...(collection.optionalIds ?? []), ...collectionItems(collection.id)])]
@@ -54,10 +56,10 @@ export function CollectionBook({ inventory, findItem, canClaim, findInShop, coll
                 );
               })}
             </ul>
-            <button type="button" disabled={!canClaim || collection.lifecycle !== 'active' || done || found !== collection.itemIds.length || pending !== null}
+            <button type="button" disabled={!canClaim || !available || done || found !== collection.itemIds.length || pending !== null}
               onClick={() => void receive(collection.id)}
               className={`min-h-9 rounded-lg bg-[#223042] px-3 text-xs font-semibold text-white hover:bg-[#192433] disabled:bg-slate-400 ${FOCUS_RING}`}>
-              {done ? 'Đã nhận thưởng' : pending === collection.id ? 'Đang nhận…' : 'Nhận thưởng'}
+              {done ? 'Đã nhận thưởng' : !available ? 'Ngoài thời gian sự kiện' : pending === collection.id ? 'Đang nhận…' : 'Nhận thưởng'}
             </button>
           </section>
         );

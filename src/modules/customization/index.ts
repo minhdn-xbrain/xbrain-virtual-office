@@ -8,3 +8,5 @@ export { connectCustomizationClient, useCustomizationStore } from './store/useCu
 export { AvatarLoadoutPanel } from './ui/AvatarLoadoutPanel';
 
 export const LazyDeskEditorModal = lazy(() => import('./ui/DeskEditorModal'));
+
+export const LazyDeskShowcaseGallery = lazy(() => import('./ui/DeskShowcaseGallery'));

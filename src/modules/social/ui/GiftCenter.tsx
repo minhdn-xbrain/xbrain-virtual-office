@@ -15,7 +15,7 @@ const inputClass = `mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-wh
 const control = `min-h-9 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 ${FOCUS_RING}`;
 const activeControl = `min-h-9 rounded-lg border border-[#223042] bg-[#223042] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#192433] disabled:opacity-50 ${FOCUS_RING}`;
 
-export function GiftCenter({ actorId, canSend, canManage, canBuy, walletBalance, catalog, inventory, inventoryAssets, protectedIds, refresh, listEmployees, shopGift, businessNow, reservations }: {
+export function GiftCenter({ actorId, canSend, canManage, canBuy, walletBalance, catalog, inventory, inventoryAssets, protectedIds, refresh, listEmployees, shopGift, inventoryGift, businessNow, reservations }: {
   actorId?: string;
   canSend: boolean;
   canManage: boolean;
@@ -28,6 +28,7 @@ export function GiftCenter({ actorId, canSend, canManage, canBuy, walletBalance,
   refresh: () => Promise<void>;
   listEmployees?: () => Promise<readonly { id: string; displayName: string }[]>;
   shopGift?: { itemId: string; quantity: number };
+  inventoryGift?: AssetGiftSelection;
   businessNow: () => number;
   reservations: ReadonlyMap<string, number>;
 }) {
@@ -56,7 +57,10 @@ export function GiftCenter({ actorId, canSend, canManage, canBuy, walletBalance,
   const [message, setMessage] = useState('');
   const [selection, setSelection] = useState('');
   const [quantity, setQuantity] = useState(1);
-  const [lines, setLines] = useState<Record<string, AssetGiftSelection>>(() => shopGift ? { [shopGift.itemId]: shopGift } : {});
+  const [lines, setLines] = useState<Record<string, AssetGiftSelection>>(() => {
+    if (shopGift) return { [shopGift.itemId]: shopGift };
+    return inventoryGift ? { [inventoryGift.instance?.assetId ?? inventoryGift.itemId]: inventoryGift } : {};
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [openedGift, setOpenedGift] = useState<{ id: string; sender: string; items: string } | null>(null);

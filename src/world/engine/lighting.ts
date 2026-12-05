@@ -119,22 +119,6 @@ export function isCeilingVisibleForCameraMode(cameraMode: CameraMode): boolean {
 }
 
 /**
- * Returns whether a specific desk lamp is currently glowing.
- * Individual desk lamp toggle remains independent of global lighting mode;
- * in overtime mode lamps activate by default unless explicitly switched off.
- */
-export function isDeskLampIlluminated(
-  lampState: boolean,
-  lightingMode: LightingMode,
-  manuallyToggled = false,
-): boolean {
-  if (lightingMode === 'overtime' && !manuallyToggled) {
-    return true;
-  }
-  return lampState;
-}
-
-/**
  * Returns whether a workstation monitor should emit bright active glow.
  * Active workstations glow brightly whenever occupied; in overtime mode monitors emit
  * crisp night-office presence while seated desks glow even brighter.

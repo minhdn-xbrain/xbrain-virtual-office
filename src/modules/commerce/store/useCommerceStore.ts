@@ -31,7 +31,7 @@ interface CommerceState extends ReturnType<typeof createCommerceActions> {
 }
 
 export const useCommerceStore = create<CommerceState>((set) => ({
-  activeShopTab: 'shop',
+  activeShopTab: 'inventory',
   commerceMetrics: null,
   commercePolicy: DEFAULT_COMMERCE_POLICY,
   showcase: null,

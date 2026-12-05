@@ -1,3 +1,4 @@
+import { InventoryHotbar } from '../../modules/inventory';
 import { useOfficeOverlayStore } from '../overlay/useOfficeOverlayStore';
 import { useAchievementsStore } from '../../modules/activities/achievements';
 import { useMinigamesStore } from '../../modules/activities/minigames';
@@ -25,6 +26,8 @@ import { FOCUS_RING, getHudTheme } from './hudTheme';
  * Fixes Shop vs Pets active tab highlighting and wires dismissible toast notices.
  */
 export function WorkspaceDock() {
+  const openDeskShowcase = useOfficeOverlayStore((state) => state.openDeskShowcase);
+  const setProfilePopoverOpen = useOfficeOverlayStore((state) => state.setProfilePopoverOpen);
   const activeModal = useOfficeOverlayStore((s) => s.activeModal);
   const setActiveModal = useOfficeOverlayStore((s) => s.setActiveModal);
   const lightingMode = useWorldStore((s) => s.lightingMode);
@@ -115,11 +118,16 @@ export function WorkspaceDock() {
         </div>
       )}
 
-      {/* Bottom-Center Workspace Dock */}
+      <nav aria-label="Thanh nhanh" className={`pointer-events-auto rounded-xl border p-1 ${theme.panel}`}>
+        <InventoryHotbar openInventory={() => { setActiveShopTab('inventory'); setActiveModal('shop'); }}
+          openDesk={() => setActiveModal('deskEditor')} />
+      </nav>
+      <details className="pointer-events-auto relative text-xs">
+        <summary className={`cursor-pointer rounded-lg border px-3 py-1.5 ${theme.panel}`}>Văn phòng</summary>
       <nav
         aria-label="Thanh công cụ không gian làm việc"
         data-testid="workspace-dock"
-        className={`pointer-events-auto flex items-center gap-1 rounded-2xl border px-1.5 py-1.5 ${theme.panel}`}
+        className={`pointer-events-auto absolute bottom-full left-1/2 mb-1 flex w-64 -translate-x-1/2 flex-wrap items-center gap-1 rounded-2xl border px-1.5 py-1.5 ${theme.panel}`}
       >
         <button
           type="button"
@@ -236,7 +244,12 @@ export function WorkspaceDock() {
             </span>
           )}
         </button>
+        <button type="button" className={`min-h-9 rounded-lg px-2.5 font-semibold ${theme.buttonIdle}`}
+          onClick={() => setProfilePopoverOpen(true)}>Hồ sơ</button>
+        <button type="button" className={`min-h-9 rounded-lg px-2.5 font-semibold ${theme.buttonIdle}`}
+          onClick={() => openDeskShowcase()}>Bàn trưng bày</button>
       </nav>
+      </details>
     </div>
   );
 }

@@ -4,11 +4,11 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getGraphicsPreset } from '../engine/graphicsSettings';
 import { computeChairAnimationOffset } from '../engine/interaction';
-import { getLightingPreset, isDeskLampIlluminated, isMonitorActivelyGlowing } from '../engine/lighting';
+import { getLightingPreset, isMonitorActivelyGlowing } from '../engine/lighting';
 import { getAmbientAnimationScale } from '../engine/visualLod';
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { useWorldStore } from '../store/useWorldStore';
-import type { ChairData, DeskLampData, SnapSlotData } from '../types/worldTypes';
+import type { ChairData, SnapSlotData } from '../types/worldTypes';
 import { SoftVoxelMesh } from './SoftVoxelMesh';
 import { VoxelInstancedGroup, type VoxelBoxSpec } from './VoxelInstancedGroup';
 import {
@@ -16,7 +16,6 @@ import {
   getSharedStandardMaterial,
   OFFICE_PALETTE,
   UNIT_BOX_GEO,
-  UNIT_CIRCLE_GEO,
   UNIT_RING_GEO,
   UNIT_RING_THIN_GEO,
 } from './voxelMaterials';
@@ -234,48 +233,6 @@ function AnimatedChair({
     <group ref={groupRef} position={[chair.x, 0, chair.z]} rotation={[0, chair.facingYaw, 0]}>
       <VoxelInstancedGroup boxes={frame} primitive="chamfer" material="powderCoat" />
       <VoxelInstancedGroup boxes={cushions} primitive="soft" material="fabric" />
-    </group>
-  );
-}
-
-/**
- * Interactive Voxel Desk Lamp with independent toggle + overtime glow.
- */
-function InteractiveDeskLamp({ lamp }: { lamp: DeskLampData }) {
-  const lampEntry = useWorldStore((s) => s.deskLampStates[lamp.id]);
-  const lightingMode = useWorldStore((s) => s.lightingMode);
-
-  const isOn = isDeskLampIlluminated(
-    lampEntry ? lampEntry.isOn : lamp.defaultOn,
-    lightingMode,
-    lampEntry ? lampEntry.manuallyToggled : false,
-  );
-
-  const brassMat = useMemo(() => getSharedStandardMaterial('#b58d52', 0.35, 0.68), []);
-  const glowPoolMat = useMemo(() => getSharedBasicMaterial('#ffdca0', 0.22, true, false), []);
-
-  return (
-    <group position={[lamp.x, lamp.y, lamp.z]}>
-      <SoftVoxelMesh primitive="bevel" material={brassMat} position={[0, 0.02, 0]} scale={[0.18, 0.04, 0.18]} />
-      <SoftVoxelMesh primitive="cylinder" material={brassMat} position={[0, 0.22, 0]} scale={[0.042, 0.38, 0.042]} />
-      <SoftVoxelMesh primitive="bevel" material={brassMat} position={[0.04, 0.41, 0.04]} scale={[0.14, 0.036, 0.04]} />
-      <SoftVoxelMesh primitive="bevel" position={[0.06, 0.39, 0.06]} scale={[0.2, 0.11, 0.2]}>
-        <meshStandardMaterial
-          color={isOn ? '#fff2d0' : '#cfc9bc'}
-          roughness={0.35}
-          emissive={isOn ? '#ffca6e' : '#000000'}
-          emissiveIntensity={isOn ? (lightingMode === 'overtime' ? 1.55 : 0.9) : 0}
-        />
-      </SoftVoxelMesh>
-      {isOn && lightingMode === 'overtime' && (
-        <mesh
-          geometry={UNIT_CIRCLE_GEO}
-          material={glowPoolMat}
-          position={[0.06, 0.008, 0.06]}
-          rotation={[-Math.PI / 2, 0, 0]}
-          scale={[0.42, 0.42, 1]}
-        />
-      )}
     </group>
   );
 }
@@ -808,11 +765,6 @@ export function InteractiveWorldObjects() {
           isOccupied={Boolean(occupiedChairs[chair.id])}
           index={idx}
         />
-      ))}
-
-      {/* Interactive toggleable Desk Lamps */}
-      {OFFICE_MAP_DATA.deskLamps.map((lamp) => (
-        <InteractiveDeskLamp key={lamp.id} lamp={lamp} />
       ))}
 
       {/* Generic Snap-to-Slot World Items (Laptop & Coffee Cup) */}

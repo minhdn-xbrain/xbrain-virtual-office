@@ -1,5 +1,5 @@
 import { getEmotePose } from '../engine/avatarEmotePose';
-import { EMOTE_DURATION_MS } from '../../kernel/types/social';
+import { EMOTE_DURATIONS } from '../../kernel/types/social';
 import { useOfficeOverlayStore } from '../../ui/overlay/useOfficeOverlayStore';
 import { networkAdapter } from '../store/worldBindings';
 import { useWorldProjection } from '../store/useWorldProjection';
@@ -125,7 +125,7 @@ function RemoteCharacterInstance({ player, isSelected }: RemoteCharacterProps) {
 
     if (snap.animation === 'pickup') rArmX -= 0.3;
     if (snap.emote) {
-      const phase = snap.emoteUntil ? Math.max(0, Date.now() - snap.emoteUntil + EMOTE_DURATION_MS) / 1000 : t;
+      const phase = snap.emoteUntil ? Math.max(0, Date.now() - snap.emoteUntil + EMOTE_DURATIONS[snap.emote]) / 1000 : t;
       const pose = getEmotePose(snap.emote, phase, isSitting);
       rigY += pose.lift ?? 0;
       lArmX = pose.lArmX ?? lArmX;

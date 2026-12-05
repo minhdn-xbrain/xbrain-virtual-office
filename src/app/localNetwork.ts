@@ -1,4 +1,7 @@
-import { createWorldWriter, writePlayer } from '../../shared/multiplayer/schema/WorldState';
+import type { LocalWorldItemsPort } from '../kernel/contracts/LocalWorldItemsPort';
+import { createLocalOfficePersistence } from './localPersistence';
+import { officeItemFixtures } from './worldItemAuthority';
+import { createWorldWriter, writeEntity, writePlayer } from '../../shared/multiplayer/schema/WorldState';
 import { PRIMARY_OFFICE_ROOM_ID } from '../../shared/multiplayer/protocol/version';
 import type { RoomEvent } from '../../shared/multiplayer/protocol/messages';
 import { LocalOfficeSimulation, type LocalOfficeOptions } from '../world/engine/LocalOfficeSimulation';
@@ -7,16 +10,19 @@ import { getChannelForZone, getNpcGiftThankYouLine, sanitizeChatMessage, shouldD
 import { MultiplayerEngine } from '../multiplayer/MultiplayerEngine';
 import { InProcessTransport } from '../multiplayer/transport/InProcessTransport';
 
-export function createLocalOfficeNetwork(options?: LocalOfficeOptions): MultiplayerEngine {
+export function createLocalOfficeNetwork(options?: LocalOfficeOptions, getItems?: () => LocalWorldItemsPort | undefined): MultiplayerEngine {
+  const ownPersistence = getItems ? undefined : createLocalOfficePersistence(options);
+  const itemsPort = getItems ?? (() => ownPersistence);
   const demo = new LocalOfficeSimulation({
     getChannelForZone, sanitizeChatMessage, shouldDeliverChatMessage,
     getNpcGiftThankYouLine: (nickname, itemId) => getNpcGiftThankYouLine(nickname, itemId, getCatalogItemById(itemId)),
   }, options);
   let receive: ((event: RoomEvent | Uint8Array) => void) | undefined;
   let writer = createWorldWriter();
+  let joined = false;
   const publish = (full = false) => {
     const player = demo.player();
-    if (!player || !receive) return;
+    if (!player || !receive || !joined) return;
     writePlayer(writer.state, player, 'local');
     for (const npc of demo.getRemotePlayers()) writePlayer(writer.state, npc);
     if (!full && !writer.changed()) return;
@@ -27,6 +33,7 @@ export function createLocalOfficeNetwork(options?: LocalOfficeOptions): Multipla
   };
   const transport = new InProcessTransport({
     open(join, listener) {
+      joined = false;
       writer = createWorldWriter();
       writer.state.npcEnabled = demo.supportsDemoNPCs;
       demo.connect(join, {
@@ -41,13 +48,26 @@ export function createLocalOfficeNetwork(options?: LocalOfficeOptions): Multipla
     },
     receive(command) {
       switch (command.type) {
-        case 'JOIN_ROOM':
-          receive?.({
-            type: 'ROOM_SNAPSHOT', roomId: PRIMARY_OFFICE_ROOM_ID, playerId: demo.localPlayerId,
-            epoch: 'local', visibilityRadius: 10000, sfuHz: 0,
+        case 'JOIN_ROOM': {
+          const listener = receive;
+          const currentWriter = writer;
+          const actorId = demo.localPlayerId;
+          const fixtures = itemsPort()?.loadWorldFixtures(actorId) ?? Promise.resolve(officeItemFixtures());
+          void fixtures.then((entities) => {
+            if (!listener || receive !== listener || writer !== currentWriter) return;
+            for (const fixture of entities) writeEntity(writer.state, fixture);
+            joined = true;
+            listener({
+              type: 'ROOM_SNAPSHOT', roomId: PRIMARY_OFFICE_ROOM_ID, playerId: actorId,
+              epoch: 'local', visibilityRadius: 10000, sfuHz: 0,
+            });
+            publish(true);
+          }).catch(() => {
+            if (!listener || receive !== listener) return;
+            listener({ type: 'ERROR', code: 'WORLD_RETRY', message: 'Không thể tải vật phẩm văn phòng.' });
           });
-          publish(true);
           break;
+        }
         case 'MOVEMENT': {
           const { x, y, z, rotationY } = command.transform;
           demo.updateLocalTransform(x, y, z, rotationY);
@@ -63,12 +83,31 @@ export function createLocalOfficeNetwork(options?: LocalOfficeOptions): Multipla
           demo.updateLocalProfile(command.profile);
           if (command.profile.heldItem !== undefined) demo.setHeldItem(command.profile.heldItem);
           break;
-        case 'WORLD_ACTION':
-          receive?.({ type: 'WORLD_RESULT', key: command.key, ok: false, error: 'WORLD_ACTION_UNAVAILABLE_LOCAL' });
+        case 'WORLD_ACTION': {
+          const items = itemsPort();
+          const listener = receive;
+          if (command.action.type !== 'item-behavior' || !items) {
+            receive?.({ type: 'WORLD_RESULT', key: command.key, ok: false, error: 'WORLD_ACTION_UNAVAILABLE_LOCAL' });
+            break;
+          }
+          void demo.interactWithItem(command.key, command.action, items).then((result) => {
+            if (!listener || receive !== listener) return;
+            if (result.fixture) {
+              writeEntity(writer.state, result.fixture);
+              writer.state.revision += 1;
+              publish();
+            }
+            if (result.layout && result.revision !== undefined) listener({ type: 'DESK_LAYOUT_UPDATED', deskId: result.layout.deskId,
+              layout: result.layout, revision: result.revision });
+            listener({ type: 'WORLD_RESULT', key: command.key, ok: result.ok, error: result.error });
+          }).catch(() => {
+            if (receive === listener) listener?.({ type: 'WORLD_RESULT', key: command.key, ok: false, error: 'WORLD_RETRY' });
+          });
           break;
+        }
       }
     },
-    close() { receive = undefined; demo.disconnect(); },
+    close() { joined = false; receive = undefined; demo.disconnect(); },
     tick(dt) { demo.tickSimulation(dt); },
   });
   return new MultiplayerEngine(transport, {

@@ -9,6 +9,7 @@ import type { ToastTone } from '../../kernel/contracts/OfficeClientPort';
 
 interface WorldBindings {
   identity: IdentityPort;
+  officeTime(): { now: number; timeZone: string };
   cancelInteraction(): void;
   triggerContextualInteraction(): void;
   changeZone(zone: ZoneId | null, forceChannelUpdate?: boolean): void;

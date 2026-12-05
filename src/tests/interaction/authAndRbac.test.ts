@@ -176,7 +176,6 @@ test('Interaction allows Guest desk inspection but blocks editing, hidden-object
     occupiedChairIds: new Set<string>(),
     snapSlots: OFFICE_MAP_DATA.snapSlots,
     snapSlotStates: {},
-    deskLampStates: {},
     deskLayouts: {},
     claimedDeskId: null,
     collectedHiddenObjectIds: new Set<string>(),

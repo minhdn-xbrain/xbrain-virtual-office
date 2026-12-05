@@ -15,6 +15,7 @@ import { createRewardPort, hasIdempotencyKey, recordIdempotencyKey, rewardsComma
 import { socialCommands } from '../modules/social';
 import { OFFICE_MAP_DATA } from '../world/map/officeMapData';
 import { publishCatalogItem, saveCatalogDraft } from './catalogOperation';
+import { itemBehaviorService } from '../modules/inventory';
 import { createOfficeEventBus } from './eventWiring';
 
 const handlers: OfficeCommandHandlers<EconomyCommandType> = {
@@ -101,6 +102,7 @@ export function applyOfficeCommand<K extends EconomyCommandType>(
     world,
     timeZone,
     economy,
+    itemBehaviors: itemBehaviorService,
     inventory: createInventoryPort(draft, world.catalogRevisions, world),
     rewards: createRewardPort(economy, draft),
     desks: OFFICE_MAP_DATA.desks,

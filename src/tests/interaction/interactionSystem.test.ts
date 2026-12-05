@@ -42,7 +42,6 @@ function makeBaseSnapshot(
     snapSlotStates: {
       'slot-a02-p1-laptop': { slotId: 'slot-a02-p1-laptop', currentItem: 'laptop', occupiedBy: null },
     },
-    deskLampStates: {},
     deskLayouts: {},
     claimedDeskId: null,
     collectedHiddenObjectIds: new Set<string>(),

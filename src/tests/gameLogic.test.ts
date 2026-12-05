@@ -38,7 +38,6 @@ import {
 } from '../modules/social';
 import {
   isCeilingVisibleForCameraMode,
-  isDeskLampIlluminated,
   isMonitorActivelyGlowing,
   LIGHTING_PRESETS,
 } from '../world/engine/lighting';
@@ -577,13 +576,7 @@ function createTestSlotStates(): Record<string, SnapSlotState> {
   return map;
 }
 
-function createTestLampStates(): Record<string, { isOn: boolean; manuallyToggled: boolean }> {
-  const map: Record<string, { isOn: boolean; manuallyToggled: boolean }> = {};
-  for (const l of OFFICE_MAP_DATA.deskLamps) {
-    map[l.id] = { isOn: l.defaultOn, manuallyToggled: false };
-  }
-  return map;
-}
+
 
 function buildResolverCtx(
   overrides: Partial<Parameters<typeof resolveContextualInteraction>[0]>,
@@ -601,8 +594,6 @@ function buildResolverCtx(
     chairs: OFFICE_MAP_DATA.chairs,
     snapSlots: OFFICE_MAP_DATA.snapSlots,
     snapSlotStates: createTestSlotStates(),
-    deskLamps: OFFICE_MAP_DATA.deskLamps,
-    deskLampStates: createTestLampStates(),
     interactables: OFFICE_MAP_DATA.interactables,
     ...overrides,
   };
@@ -767,10 +758,6 @@ test('Ceiling visibility toggles by camera mode and 3 lighting presets behave di
     'Overtime ceiling LEDs should glow brighter than daytime',
   );
 
-  // Desk lamp auto-illuminates in Overtime unless manually toggled off
-  assert.equal(isDeskLampIlluminated(false, 'overtime', false), true);
-  assert.equal(isDeskLampIlluminated(false, 'overtime', true), false);
-  assert.equal(isDeskLampIlluminated(true, 'day', true), true);
 
   // Monitor glows actively when worker is seated OR softly lit during Overtime mode
   assert.equal(isMonitorActivelyGlowing(true, 'day'), true);

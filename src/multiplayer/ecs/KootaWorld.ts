@@ -12,9 +12,9 @@ const Appearance = trait(() => ({} as AppearanceData));
 const Equipment = trait(() => ({} as Pick<NetworkPlayerSnapshot, 'heldItem' | 'equippedPet'>));
 const Interaction = trait({ chair: null as string | null, active: false });
 const EntityKind = trait({ kind: 'moving' as WorldEntity['kind'] });
-const ItemIdentity = trait({ itemId: '', quantity: 0, durability: -1 });
+const ItemIdentity = trait({ itemId: '', quantity: 0, durability: -1, definitionVersion: 0, enhancement: 0 });
 const Ownership = trait({ ownerId: '' });
-const Behavior = trait({ value: '' });
+const Behavior = trait(() => ({ value: '', instance: undefined as WorldEntity['instance'] }));
 
 export class KootaWorld {
   private readonly world = createWorld();
@@ -36,9 +36,10 @@ export class KootaWorld {
     if (!entity.has(EntityKind)) entity.add(EntityKind, ItemIdentity, Ownership, Behavior);
     this.setPose(entity, value, value.animation === 'walk' || value.animation === 'run');
     entity.set(EntityKind, { kind: value.kind });
-    entity.set(ItemIdentity, { itemId: value.itemId ?? '', quantity: value.quantity ?? 0, durability: value.durability ?? -1 });
+    entity.set(ItemIdentity, { itemId: value.itemId ?? '', quantity: value.quantity ?? 0, durability: value.durability ?? -1,
+      definitionVersion: value.itemDefinitionVersion ?? 0, enhancement: value.itemEnhancement ?? 0 });
     entity.set(Ownership, { ownerId: value.ownerId ?? '' });
-    entity.set(Behavior, { value: value.behavior ?? '' });
+    entity.set(Behavior, { value: value.behavior ?? '', instance: value.instance });
     entity.set(Interaction, { chair: null, active: value.active ?? false });
   }
 
@@ -51,12 +52,14 @@ export class KootaWorld {
 
   entities(): WorldEntity[] {
     return this.world.query(EntityKind).map((entity) => {
-      const { itemId, quantity, durability } = entity.get(ItemIdentity)!;
+      const { itemId, quantity, durability, definitionVersion, enhancement } = entity.get(ItemIdentity)!;
+      const behavior = entity.get(Behavior)!;
       return {
         id: entity.get(Identity)!.id, ...entity.get(EntityKind)!, ...this.readPose(entity),
         itemId: itemId || undefined, quantity: quantity || undefined, durability: durability < 0 ? undefined : durability,
         ownerId: entity.get(Ownership)!.ownerId || undefined, active: entity.get(Interaction)!.active,
-        behavior: entity.get(Behavior)!.value || undefined,
+        itemDefinitionVersion: definitionVersion || undefined, itemEnhancement: enhancement || undefined,
+        behavior: behavior.value || undefined, instance: behavior.instance,
       };
     });
   }

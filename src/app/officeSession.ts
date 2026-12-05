@@ -84,12 +84,15 @@ export function projectOfficeSnapshot(nextProfile: PlayerProfileState, nextWorld
     catalogDrafts: wishlistProjectionActor === nextProfile.playerId ? nextProfile.catalogDrafts ?? [] : [],
     inventoryAssets: wishlistProjectionActor === nextProfile.playerId ? nextProfile.inventoryAssets ?? [] : [],
     protectedCatalogItemIds: wishlistProjectionActor === nextProfile.playerId ? nextProfile.protectedCatalogItemIds ?? [] : [],
+    quickbarItemIds: wishlistProjectionActor === nextProfile.playerId ? (nextProfile.quickbarItemIds ?? []).filter((id) => inventory.some((entry) => entry.itemId === id && entry.quantity > 0)) : [],
     favoriteCatalogItemIds: wishlistProjectionActor === nextProfile.playerId ? nextProfile.favoriteCatalogItemIds ?? [] : [],
     reservations: wishlistProjectionActor === nextProfile.playerId ? reservedInventoryAssets(profile, world) : new Map(),
   });
   const ownProfile = wishlistProjectionActor === nextProfile.playerId;
   useCustomizationStore.setState({
-    claimedDeskId, deskLayouts,
+    claimedDeskId, deskLayouts, officeMoments: world.officeMoments ?? [],
+    deskShowcaseSettings: ownProfile ? nextProfile.deskShowcaseSettings : undefined,
+    deskShowcaseVotes: ownProfile ? nextProfile.deskShowcaseVotes : undefined,
     avatarCosmetics: ownProfile ? ownedAvatarCosmetics(profile, (id) => getItemDefinition(id, world.catalogRevisions)) : {},
     avatarLoadouts: ownProfile ? profile.avatarLoadouts ?? [] : [],
     deskPresets: ownProfile ? profile.deskPresets ?? [] : [],
@@ -123,7 +126,7 @@ export async function hydrateOfficeSession(user: SessionUser): Promise<void> {
   wishlistProjectionActor = user.id;
   useCommerceStore.setState({ marketListings: [], shopOffers: [], showcase: null, publicShowcases: [], commerceMetrics: null, commercePolicy: DEFAULT_COMMERCE_POLICY });
   useGiftsStore.setState({ assetGifts: [], acceptsAssetGifts: true, draftGiftRecipient: null, campaignSchedules: [] });
-  useInventoryStore.setState({ protectedCatalogItemIds: [], favoriteCatalogItemIds: [], inventoryAssets: [], reservations: new Map() });
+  useInventoryStore.setState({ protectedCatalogItemIds: [], favoriteCatalogItemIds: [], quickbarItemIds: [], selectedItemId: null, inventoryAssets: [], reservations: new Map() });
   useCustomizationStore.setState({ avatarCosmetics: {}, avatarLoadouts: [], deskPresets: [], deskPlacementAssetIds: {} });
   useCommerceStore.setState({ wishlistItemIds: [], recentShopOrders: [], discoveredCatalogItemIds: [], claimedCollectionIds: [] });
   resetCommandSession();
@@ -170,7 +173,7 @@ export function clearOfficeSession(): void {
   sessionRevision += 1;
   wishlistProjectionActor = null;
   useCommerceStore.setState({ marketListings: [], shopOffers: [], showcase: null, publicShowcases: [], commerceMetrics: null, commercePolicy: DEFAULT_COMMERCE_POLICY });
-  useInventoryStore.setState({ protectedCatalogItemIds: [], favoriteCatalogItemIds: [], inventoryAssets: [] });
+  useInventoryStore.setState({ protectedCatalogItemIds: [], favoriteCatalogItemIds: [], quickbarItemIds: [], selectedItemId: null, inventoryAssets: [] });
   useCommerceStore.setState({ wishlistItemIds: [], recentShopOrders: [], discoveredCatalogItemIds: [], claimedCollectionIds: [] });
   resetCommandSession();
   activeUser = null;
@@ -187,14 +190,24 @@ export function clearOfficeSession(): void {
 
 export function applyLiveDeskLayout(layout: DeskLayout | null, deskId: string, revision?: number): void {
   if (!activeUser) return;
-  if (revision !== undefined) {
-    if (revision > projectionRevision) void refreshOfficeSession().catch(() => {});
-    return;
-  }
+  if (revision !== undefined && revision < projectionRevision) return;
   const deskLayouts = { ...world.deskLayouts };
   if (layout) deskLayouts[deskId] = layout;
   else delete deskLayouts[deskId];
   projectOfficeSnapshot(profile, { ...world, deskLayouts, deskOwners: buildDeskOwnerRegistry(deskLayouts) });
+  if (revision !== undefined && revision > projectionRevision) {
+    projectionRevision = revision;
+    void refreshOfficeSession().catch(() => {});
+  }
+}
+
+export function applyLiveOfficeMoments(moments: import('../kernel/types/officeMoment').OfficeMoment[], revision: number): void {
+  if (!activeUser || revision < projectionRevision) return;
+  projectOfficeSnapshot(profile, { ...world, officeMoments: moments });
+  if (revision > projectionRevision) {
+    projectionRevision = revision;
+    void refreshOfficeSession().catch(() => {});
+  }
 }
 
 export function applyLiveCommunityGoal(communityGoal: CommunityGoalState, revision?: number): void {

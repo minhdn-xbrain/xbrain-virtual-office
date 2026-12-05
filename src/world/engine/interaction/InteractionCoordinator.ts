@@ -1,3 +1,4 @@
+import type { ItemBehaviorValue } from '../../../kernel/types/itemBehavior';
 import type { OfficeMapData } from '../../types/worldTypes';
 import type { MovementCoordinator } from '../movement/MovementCoordinator';
 import type { InteractionRegistry } from './InteractionRegistry';
@@ -37,6 +38,7 @@ export class InteractionCoordinator {
   private readonly movement: MovementCoordinator;
   private phase: InteractionCoordinatorPhase = 'idle';
   private pendingTargetId: string | null = null;
+  private pendingBehavior?: { behaviorId: string; input?: ItemBehaviorValue };
   private lastErrorVi: string | null = null;
   private isExecuting = false;
   private readonly pending = new Map<string, InteractionExecutionOutcome>();
@@ -121,6 +123,7 @@ export class InteractionCoordinator {
     snapshot: InteractionWorldSnapshot,
     map: OfficeMapData,
     standUpBeforeApproach?: () => void,
+    choice?: { behaviorId: string; input?: ItemBehaviorValue },
   ): InteractionExecutionOutcome {
     if (snapshot.inputLocked) {
       return { ok: false, phase: 'failed', reasonVi: 'Giao diện đang khóa tương tác thế giới' };
@@ -136,7 +139,7 @@ export class InteractionCoordinator {
     }
 
     this.setPhase('target-selected', null);
-    const resolution = evaluateInteractionTarget(target, snapshot);
+    const resolution = evaluateInteractionTarget(target, snapshot, choice?.behaviorId, choice?.input);
     if (!resolution) {
       this.setPhase('failed', 'Không thể tương tác với đối tượng này');
       return {
@@ -197,6 +200,7 @@ export class InteractionCoordinator {
     }
 
     this.pendingTargetId = targetId;
+    this.pendingBehavior = choice;
     this.setPhase('approaching', null);
     return {
       ok: true,
@@ -235,7 +239,9 @@ export class InteractionCoordinator {
       return { ok: false, phase: 'failed', targetId, reasonVi: reason };
     }
 
-    const revalidated = evaluateInteractionTarget(target, freshSnapshot);
+    const choice = this.pendingBehavior;
+    this.pendingBehavior = undefined;
+    const revalidated = evaluateInteractionTarget(target, freshSnapshot, choice?.behaviorId, choice?.input);
     if (!revalidated || !revalidated.available) {
       const reason = revalidated?.unavailableReasonVi ?? 'Hành động không còn khả dụng';
       this.setPhase('failed', reason);

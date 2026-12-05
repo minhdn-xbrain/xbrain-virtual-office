@@ -1,3 +1,4 @@
+import type { ItemInstanceState } from './itemBehavior';
 import type { DeskId, EmployeeId, ItemId } from './actor';
 export type DeskSlotId =
   | 'slot_01'
@@ -28,6 +29,9 @@ export interface DeskLayout {
   version: number;
   slots: Record<DeskSlotId, ItemId | null>;
   slotDefinitionVersions?: Partial<Record<DeskSlotId, number>>;
+  showcase?: DeskShowcasePublication;
+  showcaseScore?: DeskShowcaseScore;
+  slotInstances?: Partial<Record<DeskSlotId, ItemInstanceState>>;
   slotEnhancements?: Partial<Record<DeskSlotId, number>>;
   updatedAt: number;
 }
@@ -58,3 +62,29 @@ export type PresetMutation =
 
 export type DeskPresetRequest = { action: 'save'; name: string } | PresetMutation;
 export type AvatarLoadoutRequest = { action: 'save'; name: string } | PresetMutation;
+
+export function legacyPlacementId(layout: DeskLayout, slot: DeskSlotId): string {
+  return `placed:${layout.deskId}:${slot}:${layout.slots[slot]}`;
+}
+
+export const DESK_SHOWCASE_THEMES = ['cozy', 'tech', 'green', 'retro', 'seasonal', 'minimal'] as const;
+export type DeskShowcaseTheme = typeof DESK_SHOWCASE_THEMES[number];
+export const MAX_SHOWCASE_TITLE = 48;
+export const MAX_SHOWCASE_VOTES = 50;
+
+export interface DeskShowcaseSettings {
+  title: string;
+  theme: DeskShowcaseTheme;
+}
+export interface DeskShowcasePublication extends DeskShowcaseSettings {
+  publishedAt: number;
+}
+export interface DeskShowcaseScore {
+  weekKey: string;
+  weekly: number;
+  total: number;
+}
+export interface DeskShowcaseVotes {
+  weekKey: string;
+  deskIds: DeskId[];
+}

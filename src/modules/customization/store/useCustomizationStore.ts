@@ -16,6 +16,9 @@ interface CustomizationState extends ReturnType<typeof createCustomizationAction
   avatarCosmetics: AvatarCosmetics;
   avatarLoadouts: readonly AvatarLoadout[];
   deskPresets: readonly DeskPreset[];
+  deskShowcaseSettings?: import('../../../kernel/types/customization').DeskShowcaseSettings;
+  deskShowcaseVotes?: import('../../../kernel/types/customization').DeskShowcaseVotes;
+  officeMoments: NonNullable<OfficeWorldState['officeMoments']>;
   deskPlacementAssetIds: Partial<Record<DeskSlotId, string>>;
 }
 
@@ -26,6 +29,7 @@ export const useCustomizationStore = create<CustomizationState>(() => ({
   avatarLoadouts: [],
   deskPresets: [],
   deskPlacementAssetIds: {},
+  officeMoments: [],
 
   ...createCustomizationActions(() => officeClient),
 }));

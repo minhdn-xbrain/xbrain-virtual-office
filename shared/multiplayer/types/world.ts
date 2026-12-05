@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { ROOM_PROTOCOL_VERSION } from '../protocol/version';
 
+import { ITEM_BEHAVIOR_ID, MAX_ITEM_BEHAVIOR_VALUE, type ItemInstanceState } from '../../../src/kernel/types/itemBehavior';
+
+export const itemBehaviorValueSchema = z.union([z.boolean(), z.number().int().min(-65535).max(65535), z.string().max(MAX_ITEM_BEHAVIOR_VALUE)]);
+export const itemBehaviorIdSchema = z.string().regex(ITEM_BEHAVIOR_ID);
 const coordinate = z.number().min(-10000).max(10000);
 const velocity = z.number().min(-32).max(32);
 const angle = z.number().min(-Math.PI * 2).max(Math.PI * 2);
@@ -26,7 +30,10 @@ export const blockPosition = z.object({
   z: z.number().int().min(-256).max(256),
 });
 export const worldAction = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('drop'), itemId: id }),
+  z.object({ type: z.literal('item-behavior'), instanceId: id, behaviorId: itemBehaviorIdSchema,
+    expectedVersion: z.number().int().nonnegative(), input: itemBehaviorValueSchema.optional() }),
+  z.object({ type: z.literal('drop'), itemId: id, instance: z.object({ assetId: z.string().min(1).max(180),
+    expectedLevel: z.number().int().min(0).max(10) }).optional() }),
   z.object({ type: z.literal('pickup'), entityId: id }),
   z.object({
     type: z.literal('place-block'), position: blockPosition, material: blockMaterial,
@@ -41,8 +48,9 @@ export type BlockPosition = z.infer<typeof blockPosition>;
 export type WorldBlock = BlockPosition & { material: z.infer<typeof blockMaterial>; rotation: number; active: boolean };
 export type WorldEntity = RoomTransform & {
   id: string;
-  kind: 'item' | 'pet' | 'furniture' | 'door' | 'moving';
+  kind: 'item' | 'fixture' | 'pet' | 'furniture' | 'door' | 'moving';
   itemId?: string;
+  instance?: ItemInstanceState;
   ownerId?: string;
   quantity?: number;
   itemEnhancement?: number;

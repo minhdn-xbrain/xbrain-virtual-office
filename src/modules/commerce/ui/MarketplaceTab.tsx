@@ -12,17 +12,18 @@ import { useCommerceStore } from '../store/useCommerceStore';
 const button = `min-h-9 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 ${FOCUS_RING}`;
 const primaryButton = `min-h-9 rounded-lg bg-[#223042] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#192433] disabled:opacity-50 ${FOCUS_RING}`;
 const field = `min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 ${FOCUS_RING}`;
-export function MarketplaceTab({ actorId, canManage, canBuy, refresh, catalog, inventory, inventoryAssets, protectedIds, walletBalance, businessNow, categoryLabels, reservations }: {
+export function MarketplaceTab({ actorId, canManage, canBuy, refresh, catalog, inventory, inventoryAssets, protectedIds, walletBalance, businessNow, categoryLabels, reservations, initialSelection }: {
   actorId?: string; canManage: boolean; canBuy: boolean; refresh: () => Promise<void>; catalog: readonly ItemDefinition[];
   inventory: readonly InventoryEntry[]; inventoryAssets: readonly InventoryAsset[]; protectedIds: readonly string[]; walletBalance: number;
   businessNow: () => number; categoryLabels: Record<CatalogCategory, string>;
   reservations: ReadonlyMap<string, number>;
+  initialSelection?: string;
 }) {
   const fee = useCommerceStore((state) => state.commercePolicy.marketFeePercent);
   const listings = useCommerceStore((state) => state.marketListings);
   const list = useCommerceStore((state) => state.listMarketItem);
   const settle = useCommerceStore((state) => state.settleMarketItem);
-  const [selection, setSelection] = useState('');
+  const [selection, setSelection] = useState(initialSelection ?? '');
   const [quantity, setQuantity] = useState(1);
   const [price, setPrice] = useState(20);
   const [partial, setPartial] = useState(false);

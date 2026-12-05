@@ -12,6 +12,9 @@ export interface DomainEventMap {
   'social.giftSent': ActorEvent & { itemId: ItemId; recipientId: EmployeeId };
   'customization.deskClaimed': ActorEvent & { deskId: DeskId };
   'customization.deskUpdated': ActorEvent & { deskId: DeskId; placedCount: number };
+  'customization.deskPublished': ActorEvent & { deskId: DeskId };
+  'customization.showcaseMilestone': ActorEvent & { deskId: DeskId };
+  'commerce.collectionCompleted': ActorEvent & { collectionId: string; seasonal: boolean };
   'inventory.petEquipped': ActorEvent & { petId: ItemId | null };
   'quests.hiddenObjectCollected': ActorEvent & { objectId: string };
   'quests.questClaimed': ActorEvent;

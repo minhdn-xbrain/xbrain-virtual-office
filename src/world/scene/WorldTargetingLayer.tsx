@@ -1,3 +1,5 @@
+import { useShallow } from 'zustand/react/shallow';
+import { getPlacedItemTargets } from '../engine/interaction/placedItemTargets';
 import { useWorldProjection } from '../store/useWorldProjection';
 import { worldBindings } from '../store/worldBindings';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
@@ -43,7 +45,7 @@ const _dummy = new THREE.Object3D();
  *
  * Performance architecture:
  * - ONE InstancedMesh proxy collider serves all ~160 static world targets
- *   (81 chairs, 50+ desks, snap-slots, desk lamps, coffee machine, boards, projector, gomoku, arcades).
+ *   (81 chairs, 50+ desks, snap-slots, fixtures, coffee machine, boards, projector, gomoku, arcades).
  * - O(1) lookup from `e.instanceId` -> `targetId`.
  * - Single floor plane for Click-to-Walk (guarded against drags via PointerGestureManager).
  * - Single reusable #DF7138 hover ring + single floor destination pulse ring (zero per-frame allocations).
@@ -120,20 +122,6 @@ export function WorldTargetingLayer() {
       });
     }
 
-    // 4. Desk lamps
-    for (const lamp of OFFICE_MAP_DATA.deskLamps) {
-      list.push({
-        targetId: lamp.id,
-        x: lamp.x,
-        y: lamp.y + 0.24,
-        z: lamp.z,
-        sx: 0.36,
-        sy: 0.52,
-        sz: 0.36,
-        rotY: 0,
-      });
-    }
-
     // 5. Chairs (81 seats)
     for (const chair of OFFICE_MAP_DATA.chairs) {
       list.push({
@@ -166,11 +154,23 @@ export function WorldTargetingLayer() {
     return list;
   }, []);
 
+  const itemGeometry = useWorldProjection(useShallow((state) => getPlacedItemTargets(state).map((target) =>
+    JSON.stringify([target.id, target.worldX, target.worldY, target.worldZ, target.metadata?.placedItem?.rotationY,
+      target.metadata?.placedItem?.scale, target.metadata?.placedItem?.ownerId !== undefined]))));
+  const hitboxes = useMemo(() => [
+    ...itemGeometry.map((geometry): StaticHitboxEntry => {
+      const [targetId, x, y, z, rotY, scale, owned] = JSON.parse(geometry) as [string, number, number, number, number, number, boolean];
+      const size = owned ? Math.max(0.20, 0.32 * scale) : 0.40;
+      return { targetId, x, y: y + size * 0.54, z, rotY, sx: size, sy: size * 1.15, sz: size };
+    }),
+    ...staticHitboxes,
+  ], [itemGeometry, staticHitboxes]);
+
   useLayoutEffect(() => {
     const mesh = instancedRef.current;
     if (!mesh) return;
-    for (let i = 0; i < staticHitboxes.length; i += 1) {
-      const h = staticHitboxes[i];
+    for (let i = 0; i < hitboxes.length; i += 1) {
+      const h = hitboxes[i];
       _dummy.position.set(h.x, h.y, h.z);
       _dummy.rotation.set(0, h.rotY, 0);
       _dummy.scale.set(h.sx, h.sy, h.sz);
@@ -179,7 +179,7 @@ export function WorldTargetingLayer() {
     }
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
-  }, [staticHitboxes]);
+  }, [hitboxes, screen]);
 
   const remainingHidden = useMemo(() => {
     void collectedIds;
@@ -249,7 +249,7 @@ export function WorldTargetingLayer() {
     if (!inputManager.contextManager.isWorldPointerAllowed()) return;
     if (sharedPointerGesture.isCameraRotating) return;
     if (e.instanceId === undefined) return;
-    const entry = staticHitboxes[e.instanceId];
+    const entry = hitboxes[e.instanceId];
     if (!entry) return;
     e.stopPropagation();
     handleWorldTargetHover(entry.targetId, e.clientX, e.clientY);
@@ -259,7 +259,7 @@ export function WorldTargetingLayer() {
     if (!inputManager.contextManager.isWorldPointerAllowed()) return;
     if (sharedPointerGesture.shouldIgnoreWorldClick()) return;
     if (e.instanceId === undefined) return;
-    const entry = staticHitboxes[e.instanceId];
+    const entry = hitboxes[e.instanceId];
     if (!entry) return;
     e.stopPropagation();
     handleWorldTargetClick(entry.targetId);
@@ -279,7 +279,7 @@ export function WorldTargetingLayer() {
       {/* 1. Single InstancedMesh raycast proxy for ~160 static world targets */}
       <instancedMesh
         ref={instancedRef}
-        args={[UNIT_BOX_GEO, INVISIBLE_HITBOX_MAT, staticHitboxes.length]}
+        args={[UNIT_BOX_GEO, INVISIBLE_HITBOX_MAT, hitboxes.length]}
         frustumCulled={false}
         onPointerMove={handleInstancedMove}
         onPointerOut={() => {

@@ -61,14 +61,11 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
   });
 
   const activeClaimedLayout = claimedDeskId ? deskLayouts[claimedDeskId] ?? null : null;
+  const savedSlots = JSON.stringify(activeClaimedLayout?.slots ?? createEmptyDeskSlots());
 
   useEffect(() => {
-    if (activeClaimedLayout) {
-      setDraftSlots({ ...activeClaimedLayout.slots });
-    } else {
-      setDraftSlots(createEmptyDeskSlots());
-    }
-  }, [activeClaimedLayout]);
+    setDraftSlots(JSON.parse(savedSlots));
+  }, [savedSlots]);
 
   const ownedDecorItems = useMemo(() => {
     const list: CatalogItem[] = [];
@@ -105,6 +102,10 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
       ...draftSlots,
       [selectedSlotId]: itemId,
     };
+    if (assetId) {
+      const previous = (Object.keys(placementAssets) as DeskSlotId[]).find((slot) => placementAssets[slot] === assetId);
+      if (previous && previous !== selectedSlotId) nextSlots[previous] = null;
+    }
     setDraftSlots(nextSlots);
     const res = await saveDeskLayout(claimedDeskId, nextSlots, undefined, assetId ? { [selectedSlotId]: assetId } : undefined);
     if (res.ok) {
@@ -441,14 +442,13 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
                         </div>
                         {isPlacedHere && <Check className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />}
                       </button>
-                      {instances.length > 1 && <label className="block px-2 py-1 text-xs">
-                        Đặt bản thể {item.nameVi}
+                      {instances.length > 0 && <label className="block px-2 py-1 text-xs">
+                        Đặt hoặc di chuyển bản thể {item.nameVi}
                         <select className={`mt-1 w-full rounded border border-slate-300 bg-white p-1 ${FOCUS_RING}`}
                           value={isPlacedHere ? placementAssets[selectedSlotId] ?? '' : ''}
                           onChange={(event) => { if (event.target.value) void handleAssignItem(item.id, event.target.value); }}>
                           <option value="">Chọn bản thể</option>
-                          {instances.map((asset) => <option key={asset.assetId} value={asset.assetId}
-                            disabled={Object.entries(placementAssets).some(([slot, id]) => slot !== selectedSlotId && id === asset.assetId)}>
+                          {instances.map((asset) => <option key={asset.assetId} value={asset.assetId}>
                             +{asset.enhancement} · {asset.assetId.slice(-8)}
                           </option>)}
                         </select>

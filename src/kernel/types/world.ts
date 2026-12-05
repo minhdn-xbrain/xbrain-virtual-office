@@ -40,6 +40,7 @@ export type ActiveModalType =
   | 'shop'
   | 'gameCenter'
   | 'deskEditor'
+  | 'deskShowcase'
   | 'livingOffice'
   | 'adminConsole'
   | null;

@@ -1,3 +1,5 @@
+import type { ItemBehaviorRequest } from '../../../kernel/types/itemBehavior';
+import type { PlacedItemTargetData } from './placedItemTargets';
 import type { HeldItemType } from '../../../kernel/types/world';
 import type { ZoneId } from '../../../kernel/types/zone';
 import type { LightingMode, SnapSlotData, SnapSlotState } from '../../types/worldTypes';
@@ -10,7 +12,7 @@ export type InteractionTargetType =
   | 'desk'
   | 'snap-slot'
   | 'coffee-machine'
-  | 'desk-lamp'
+  | 'placed-item'
   | 'announcement-board'
   | 'meeting-projector'
   | 'gomoku-table'
@@ -26,7 +28,7 @@ export type InteractionActionId =
   | 'PickUpLaptop'
   | 'PickUpCoffee'
   | 'UseCoffeeMachine'
-  | 'ToggleDeskLamp'
+  | 'InteractWithItem'
   | 'OpenAnnouncementBoard'
   | 'OpenMeetingProjector'
   | 'OpenGomokuGame'
@@ -47,8 +49,8 @@ export interface InteractionTargetMetadata {
   deskId?: string;
   isClaimableDesk?: boolean;
   slotId?: string;
-  lampId?: string;
-  lampDefaultOn?: boolean;
+  placedItem?: PlacedItemTargetData;
+  behaviorRequest?: ItemBehaviorRequest;
   gameId?: MiniGameId;
   rewardOc?: number;
   npcId?: string;
@@ -80,7 +82,6 @@ export interface InteractionWorldSnapshot {
   occupiedChairIds: ReadonlySet<string>;
   snapSlots: readonly SnapSlotData[];
   snapSlotStates: Readonly<Record<string, SnapSlotState>>;
-  deskLampStates: Readonly<Record<string, { isOn: boolean; manuallyToggled: boolean }>>;
   deskLayouts: Readonly<Record<string, DeskLayout>>;
   claimedDeskId: string | null;
   collectedHiddenObjectIds: ReadonlySet<string>;

@@ -3,6 +3,8 @@ import type { ActiveModalType } from '../../kernel/types/world';
 
 interface OfficeOverlayState {
   activeModal: ActiveModalType;
+  visitedDeskId: string | null;
+  openDeskShowcase: (deskId?: string) => void;
   profilePopoverOpen: boolean;
   zoneDropdownOpen: boolean;
   selectedCharacterId: string | null;
@@ -26,12 +28,13 @@ export function configureOfficeOverlay(bind: OfficeOverlayBindings): void {
 
 const initialState = {
   activeModal: null,
+  visitedDeskId: null,
   profilePopoverOpen: false,
   zoneDropdownOpen: false,
   selectedCharacterId: null,
 };
 
-export const useOfficeOverlayStore = create<OfficeOverlayState>((set) => ({
+export const useOfficeOverlayStore = create<OfficeOverlayState>((set, get) => ({
   ...initialState,
   setActiveModal: (modal) => {
     if (modal === null) {
@@ -41,6 +44,10 @@ export const useOfficeOverlayStore = create<OfficeOverlayState>((set) => ({
     if (!bindings.canOpenModal(modal)) return;
     bindings.onModalOpened();
     set({ ...initialState, activeModal: modal });
+  },
+  openDeskShowcase: (deskId) => {
+    get().setActiveModal('deskShowcase');
+    set({ visitedDeskId: deskId ?? null, selectedCharacterId: null });
   },
   closeActiveModal: () => set({ activeModal: null }),
   setProfilePopoverOpen: (open) =>

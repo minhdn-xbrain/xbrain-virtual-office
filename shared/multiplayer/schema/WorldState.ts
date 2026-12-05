@@ -33,6 +33,7 @@ export const EntityState = schema({
   quantity: t.uint16().default(0), durability: t.int32().default(-1), active: t.boolean().default(false), behavior: t.string().default(''),
   itemEnhancement: t.uint8().default(0),
   itemDefinitionVersion: t.uint16().default(0),
+  itemInstance: t.string().default(''),
 }, 'EntityState');
 
 export const BlockState = schema({
@@ -89,8 +90,9 @@ export function writeEntity(state: WorldState, entity: WorldEntity): void {
   const entry = state.entities.get(entity.id) ?? new EntityState();
   writeTransform(entry.transform, entity);
   Object.assign(entry, {
+    itemInstance: entity.instance ? JSON.stringify(entity.instance) : '',
     kind: entity.kind, itemId: entity.itemId ?? '', ownerId: entity.ownerId ?? '',
-    itemDefinitionVersion: entity.kind === 'item' && Number.isInteger(entity.itemDefinitionVersion)
+    itemDefinitionVersion: (entity.kind === 'item' || entity.kind === 'fixture') && Number.isInteger(entity.itemDefinitionVersion)
       ? Math.min(65535, Math.max(0, entity.itemDefinitionVersion!)) : 0,
     itemEnhancement: entity.kind === 'item' && Number.isInteger(entity.itemEnhancement)
       ? Math.min(10, Math.max(0, entity.itemEnhancement!)) : 0,

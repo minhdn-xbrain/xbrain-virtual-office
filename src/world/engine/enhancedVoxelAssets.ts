@@ -39,3 +39,27 @@ export function enhancedVoxelParts(item: VoxelRecipeDescriptor, enhancement?: nu
   }
   return { body, effects };
 }
+
+const previews: Partial<Record<VoxelRecipeDescriptor['baseModel'], (palette: VoxelRecipeDescriptor['palette']) => VoxelBoxSpecData[]>> = {
+  mini_fan: ({ accent }) => [
+    { pos: [0, .228, .024], scale: [.026, .065, .012], color: accent },
+    { pos: [-.032, .174, .024], scale: [.026, .062, .012], color: accent, rotZ: 2.09 },
+    { pos: [.032, .174, .024], scale: [.026, .062, .012], color: accent, rotZ: 4.19 },
+  ],
+  aquarium: ({ accent }) => [
+    { pos: [.033, .135, .028], scale: [.056, .032, .027], color: '#ffc275' },
+    { pos: [0, .135, .028], scale: [.027, .027, .014], color: '#e6854a' },
+    { pos: [-.045, .145, .038], scale: [.012, .012, .012], color: accent },
+  ],
+};
+
+export function getItemPreviewParts(item: VoxelRecipeDescriptor, enhancement?: number) {
+  const parts = enhancedVoxelParts(item, enhancement);
+  const details = previews[item.baseModel]?.(item.palette);
+  if (!details) return parts;
+  return { ...parts, body: [...parts.body, ...details.map((box): VoxelBoxSpecData => ({
+    ...box,
+    pos: [box.pos[0] * item.scale, box.pos[1] * item.scale, box.pos[2] * item.scale],
+    scale: [box.scale[0] * item.scale, box.scale[1] * item.scale, box.scale[2] * item.scale],
+  }))] };
+}

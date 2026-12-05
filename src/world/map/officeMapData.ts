@@ -470,7 +470,6 @@ function generateWorkspacePods(): {
             y: 0.75,
             z: deskZ + (isNorth ? 0.1875 : -0.1875),
             interactRadius: 1.75,
-            defaultOn: false,
           });
         }
 
@@ -1355,7 +1354,6 @@ const DESK_LAMPS: DeskLampData[] = [
     y: 0.76,
     z: -9.625,
     interactRadius: 1.85,
-    defaultOn: false,
   },
 ];
 

@@ -1,5 +1,5 @@
 import { LogicalOperations } from './logicalOperations';
-import { interactionCoordinator } from '../world/engine/interaction/officeInteractionRuntime';
+import { interactionCoordinator, useSelectedWorldItem } from '../world/engine/interaction/officeInteractionRuntime';
 import { clearOfficeOverlays } from '../ui/overlay/useOfficeOverlayStore';
 import { setIdentitySession, useIdentityStore } from '../modules/identity';
 import { receiveChatMessage, resetSocialSession, useSocialStore } from '../modules/social';
@@ -16,7 +16,7 @@ import { OFFICE_MAP_DATA } from '../world/map/officeMapData';
 import { useWorldStore } from '../world/store/useWorldStore';
 import { networkAdapter } from '../world/store/worldBindings';
 import { authAdapter } from './authAdapter';
-import { applyLiveCommunityGoal, applyLiveDeskLayout, clearOfficeSession, hydrateOfficeSession, refreshOfficeSession } from './officeSession';
+import { applyLiveCommunityGoal, applyLiveDeskLayout, applyLiveOfficeMoments, clearOfficeSession, hydrateOfficeSession, refreshOfficeSession } from './officeSession';
 import { useNotificationStore } from '../ui/hud/useNotificationStore';
 import { persistenceAdapter } from './persistenceAdapter';
 
@@ -31,14 +31,7 @@ function applyPosition(transform: RoomTransform): void {
 
 function applyWorld(snapshot: WorldProjectionSnapshot): void {
   useWorldProjection.setState({ replicatedWorld: snapshot });
-  const lamps = Object.fromEntries(OFFICE_MAP_DATA.deskLamps.map((lamp) => [lamp.id, { isOn: lamp.defaultOn, manuallyToggled: false }]));
-  for (const entity of snapshot.entities) {
-    if (entity.kind === 'furniture' && Object.hasOwn(lamps, entity.id)) {
-      lamps[entity.id] = { isOn: Boolean(entity.active), manuallyToggled: true };
-    }
-  }
   useWorldStore.setState((current) => ({
-    deskLampStates: lamps,
     snapSlotStates: Object.keys(snapshot.slots).length ? snapshot.slots : current.snapSlotStates,
   }));
 }
@@ -73,10 +66,12 @@ async function enterOffice(): Promise<boolean> {
     onChairOccupancyChange: (occupiedChairs) => useWorldStore.setState({ occupiedChairs }),
     onRemotePlayersChange: (remotePlayers) => useSocialStore.setState({ remotePlayers }),
     onChatMessage: receiveChatMessage,
+    onWorldChange: applyWorld,
+    onDeskLayoutUpdated: applyLiveDeskLayout,
+    onOfficeMomentsUpdated: applyLiveOfficeMoments,
     ...(networkAdapter.mode === 'multiplayer' ? {
       onRoomReconnected: refreshOffice,
       onInventoryChange: refreshOffice,
-      onWorldChange: applyWorld,
       onLocalHeldItemChange: (heldItem: HeldItemType) => useWorldStore.setState({ heldItem }),
       onPositionReset: (transform: RoomTransform) => {
         useWorldStore.getState().applyNetworkChair(null);
@@ -96,7 +91,6 @@ async function enterOffice(): Promise<boolean> {
         }
         useWorldStore.getState().applyNetworkChair(chairId);
       },
-      onDeskLayoutUpdated: applyLiveDeskLayout,
       onCommunityGoalUpdated: applyLiveCommunityGoal,
       onGiftReceived: (gift) => giftNotifications.terminal(gift.id, () => {
         if (useIdentityStore.getState().sessionUser?.id === user.id) {
@@ -116,6 +110,7 @@ async function enterOffice(): Promise<boolean> {
   } catch {
     networkAdapter.disconnect();
     interactionCoordinator.reset();
+    useSelectedWorldItem.setState({ id: null });
     clearOfficeSession();
     useIdentityStore.setState({ sessionUser: null, nickname: '' });
     return false;
@@ -183,6 +178,7 @@ export async function logout(): Promise<void> {
   useOverlayUiStore.getState().closeAllUiPopovers();
   networkAdapter.disconnect();
   interactionCoordinator.reset();
+  useSelectedWorldItem.setState({ id: null });
   clearOfficeSession();
   useIdentityStore.setState({ sessionUser: null, nickname: '' });
   resetSocialSession();

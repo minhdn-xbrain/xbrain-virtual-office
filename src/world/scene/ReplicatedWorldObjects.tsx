@@ -9,7 +9,7 @@ import { useWorldProjection } from '../store/useWorldProjection';
 import { networkAdapter, worldBindings } from '../store/worldBindings';
 import { SoftVoxelMesh } from './SoftVoxelMesh';
 import { VoxelInstancedGroup } from './VoxelInstancedGroup';
-import { OFFICE_PALETTE, UNIT_BOX_GEO } from './voxelMaterials';
+import { getSharedStandardMaterial, OFFICE_PALETTE, UNIT_BOX_GEO } from './voxelMaterials';
 
 const MATERIAL_COLORS = { oak: OFFICE_PALETTE.woodOak, carpet: OFFICE_PALETTE.carpetGrey, metal: OFFICE_PALETTE.metalSecondary };
 
@@ -39,6 +39,24 @@ function DroppedItem({ itemId, id, x, y, z, yaw, owned, level, version }: {
   );
 }
 
+function OfficeFixture({ entity }: { entity: import('../../../shared/multiplayer/types/world').WorldEntity }) {
+  const item = entity.itemId && renderBindings.getItemAppearance(entity.itemId, entity.itemDefinitionVersion);
+  if (!item) return null;
+  const on = entity.instance?.behaviors.power === true;
+  const brass = getSharedStandardMaterial('#b58d52', 0.35, 0.68);
+  return (
+    <group position={[entity.x, entity.y, entity.z]} rotation={[0, entity.rotationY, 0]}>
+      <SoftVoxelMesh primitive="bevel" material={brass} position={[0, 0.02, 0]} scale={[0.18, 0.04, 0.18]} />
+      <SoftVoxelMesh primitive="cylinder" material={brass} position={[0, 0.22, 0]} scale={[0.042, 0.38, 0.042]} />
+      <SoftVoxelMesh primitive="bevel" material={brass} position={[0.04, 0.41, 0.04]} scale={[0.14, 0.036, 0.04]} />
+      <SoftVoxelMesh primitive="bevel" position={[0.06, 0.39, 0.06]} scale={[0.2, 0.11, 0.2]}>
+        <meshStandardMaterial color={on ? '#fff2d0' : '#cfc9bc'} roughness={0.35}
+          emissive={on ? '#ffca6e' : '#000000'} emissiveIntensity={on ? 0.9 : 0} />
+      </SoftVoxelMesh>
+    </group>
+  );
+}
+
 export function ReplicatedWorldObjects() {
   const { entities, chunks } = useWorldProjection((state) => state.replicatedWorld);
   const door = OFFICE_MEETING_DOOR;
@@ -56,6 +74,7 @@ export function ReplicatedWorldObjects() {
           ))}
         </group>
       ))}
+      {entities.filter((entity) => entity.kind === 'fixture').map((entity) => <OfficeFixture key={entity.id} entity={entity} />)}
       {entities.map((entity) => entity.kind === 'item' && entity.itemId ? (
         <DroppedItem key={entity.id} id={entity.id} itemId={entity.itemId} x={entity.x} y={entity.y} z={entity.z}
           yaw={entity.rotationY} level={entity.itemEnhancement} version={entity.itemDefinitionVersion} owned={!entity.ownerId || entity.ownerId === networkAdapter.localPlayerId} />

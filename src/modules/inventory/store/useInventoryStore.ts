@@ -20,6 +20,8 @@ interface InventoryState extends ReturnType<typeof createInventoryActions> {
   equippedPet: EquippedPetLoadout | null;
   protectedCatalogItemIds: readonly string[];
   favoriteCatalogItemIds: readonly string[];
+  quickbarItemIds: readonly string[];
+  selectedItemId: string | null;
   reservations: ReadonlyMap<string, number>;
 }
 
@@ -31,6 +33,8 @@ export const useInventoryStore = create<InventoryState>(() => ({
   equippedPet: null,
   protectedCatalogItemIds: [],
   favoriteCatalogItemIds: [],
+  quickbarItemIds: [],
+  selectedItemId: null,
   reservations: new Map(),
 
   ...createInventoryActions(() => officeClient),
