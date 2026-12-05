@@ -1,3 +1,5 @@
+import { INVITABLE_GAMES, readGameInvitation } from '../domain/gameInvitation';
+import type { MiniGameId } from '../../../kernel/types/activity';
 import { useSocialStore } from '../store/useSocialStore';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { MessageSquare, Send } from 'lucide-react';
@@ -10,7 +12,7 @@ import { FOCUS_RING, getHudTheme } from '../../../ui/hud/hudTheme';
  * Bottom-left Proximity & Meeting Room Chat panel with compact EmotePicker.
  * WCAG 2.2 AA contrast in both Ban ngày and Tăng ca tối, compact footprint for 1280×720.
  */
-export function OfficeChatPanel({ canJoinMeeting }: { canJoinMeeting: boolean }) {
+export function OfficeChatPanel({ canJoinMeeting, openGame }: { canJoinMeeting: boolean; openGame: (game: MiniGameId) => void }) {
   const lightingMode = useWorldStore((s) => s.lightingMode);
   const chatOpen = useSocialStore((s) => s.chatOpen);
   const activeChatChannel = useSocialStore((s) => s.activeChatChannel);
@@ -91,7 +93,9 @@ export function OfficeChatPanel({ canJoinMeeting }: { canJoinMeeting: boolean })
         data-testid="chat-message-list"
         className="chat-scroll max-h-20 space-y-1 overflow-y-auto px-2.5 py-2 text-xs leading-relaxed xl:max-h-24"
       >
-        {chatMessages.map((msg) => (
+        {chatMessages.map((msg) => {
+          const invitation = readGameInvitation(msg.text);
+          return (
           <div key={msg.id} className="break-words">
             {msg.isSystem ? (
               <span className={theme.textMuted}>{msg.text}</span>
@@ -107,11 +111,14 @@ export function OfficeChatPanel({ canJoinMeeting }: { canJoinMeeting: boolean })
                   </span>
                 )}
                 <span className={`font-semibold ${theme.textPrimary}`}>{msg.senderName}: </span>
-                <span className={theme.textSecondary}>{msg.text}</span>
+                <span className={theme.textSecondary}>{invitation?.message ?? msg.text}</span>
+                {invitation && <button type="button" className={`ml-1 rounded px-1.5 py-0.5 font-semibold underline ${theme.subSurface}`}
+                  onClick={() => openGame(invitation.game)}>Mở {INVITABLE_GAMES[invitation.game]}</button>}
               </>
             )}
           </div>
-        ))}
+          );
+        })}
         <div ref={listEndRef} />
       </div>
 

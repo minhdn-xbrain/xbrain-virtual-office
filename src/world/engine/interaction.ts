@@ -1,8 +1,7 @@
 import type { ArcadeStationAnchor } from '../config/arcadeStations';
 import type { ActiveModalType, HeldItemType } from '../../kernel/types/world';
-import type { ChairData, ContextualInteractionTarget, DeskLampData, LightingMode, OfficeMapData, PlaceableItemKind, SnapSlotData, SnapSlotState, WorldInteractableAnchor } from '../types/worldTypes';
+import type { ChairData, ContextualInteractionTarget, LightingMode, OfficeMapData, PlaceableItemKind, SnapSlotData, SnapSlotState, WorldInteractableAnchor } from '../types/worldTypes';
 import type { HiddenObjectSpawn } from '../../kernel/types/activity';
-import { isDeskLampIlluminated } from './lighting';
 import { circleIntersectsAABB, isOutsideCurvedCorner, PLAYER_RADIUS } from './movement';
 
 export const MAX_CHAIR_SLIDE_METERS = 0.08;
@@ -247,8 +246,6 @@ export interface InteractionResolverInput {
   chairs: ChairData[];
   snapSlots: readonly SnapSlotData[];
   snapSlotStates: Record<string, SnapSlotState>;
-  deskLamps: readonly DeskLampData[];
-  deskLampStates: Record<string, { isOn: boolean; manuallyToggled: boolean }>;
   interactables: readonly WorldInteractableAnchor[];
   /** Optional A06 arcade stations */
   arcadeStations?: readonly ArcadeStationAnchor[];
@@ -378,31 +375,9 @@ export function resolveContextualInteraction(
     }
   }
 
-  // Priority 5: Nearby functional objects (Desk lamps, Announcement board, Meeting projector, Gomoku)
+  // Priority 5: Nearby functional objects (Announcement board, Meeting projector, Gomoku)
   let bestFunctional: ContextualInteractionTarget | null = null;
   let bestFuncDistSq = Infinity;
-
-  for (const lamp of ctx.deskLamps) {
-    const dx = ctx.playerX - lamp.x;
-    const dz = ctx.playerZ - lamp.z;
-    const distSq = dx * dx + dz * dz;
-    if (distSq <= lamp.interactRadius * lamp.interactRadius && distSq < bestFuncDistSq) {
-      bestFuncDistSq = distSq;
-      const entry = ctx.deskLampStates[lamp.id];
-      const illuminated = isDeskLampIlluminated(
-        entry ? entry.isOn : lamp.defaultOn,
-        ctx.lightingMode,
-        entry ? entry.manuallyToggled : false,
-      );
-      bestFunctional = {
-        type: 'ToggleDeskLamp',
-        targetId: lamp.id,
-        hintVi: illuminated ? 'Nhấn E để tắt đèn bàn' : 'Nhấn E để bật đèn bàn',
-        worldX: lamp.x,
-        worldZ: lamp.z,
-      };
-    }
-  }
 
   for (const anchor of ctx.interactables) {
     if (anchor.kind === 'coffee-machine') continue;

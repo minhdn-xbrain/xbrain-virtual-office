@@ -1,5 +1,5 @@
 import type { OfficeCommandHandlers } from '../../../kernel/contracts/OfficeTransaction';
-import { MAX_INVENTORY_FAVORITES } from '../../../kernel/types/inventory';
+import { MAX_INVENTORY_FAVORITES, MAX_INVENTORY_QUICKBAR } from '../../../kernel/types/inventory';
 
 import { assetProgressionCommands } from './assetProgression';
 import { craftingRecipe } from '../domain/craftingRecipes';
@@ -72,6 +72,18 @@ export const inventoryCommands = {
       protectedCatalogItemIds: [...ids],
       processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey),
     } };
+  },
+  SET_INVENTORY_QUICKBAR: (tx, command) => {
+    const { profile, world } = tx;
+    const { itemIds } = command.payload;
+    if (!Array.isArray(itemIds) || itemIds.length > MAX_INVENTORY_QUICKBAR || new Set(itemIds).size !== itemIds.length ||
+      itemIds.some((id) => {
+        const item = tx.inventory.getCatalogItem(command.playerId, id);
+        return typeof id !== 'string' || !item || tx.inventory.quantity(command.playerId, id) < 1 ||
+          !Object.values(item.capabilities).some(Boolean);
+      })) return { ok: false, profile, world, errorVi: 'Thanh nhanh chỉ nhận tối đa 8 loại vật phẩm hợp lệ đang sở hữu.' };
+    return { ok: true, world, profile: { ...profile, quickbarItemIds: [...itemIds],
+      processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey) } };
   },
   SET_INVENTORY_FAVORITE: (tx, command) => {
     const { profile, world } = tx;
@@ -161,4 +173,4 @@ export const inventoryCommands = {
     };
     return { ok: true, coinsDelta: 0, profile, world, meta: { equippedItem: item } };
   },
-} satisfies OfficeCommandHandlers<'EQUIP_PET' | 'EQUIP_ITEM' | 'SET_ITEM_PROTECTION' | 'SET_INVENTORY_FAVORITE' | 'CRAFT_ITEM' | 'ENHANCE_ASSET' | 'RECYCLE_ASSET'>;
+} satisfies OfficeCommandHandlers<'EQUIP_PET' | 'EQUIP_ITEM' | 'SET_ITEM_PROTECTION' | 'SET_INVENTORY_FAVORITE' | 'SET_INVENTORY_QUICKBAR' | 'CRAFT_ITEM' | 'ENHANCE_ASSET' | 'RECYCLE_ASSET'>;

@@ -2,7 +2,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Group } from 'three';
 import type { CatalogItem } from '../../kernel/types/inventory';
-import { enhancedVoxelParts } from '../../world/engine/enhancedVoxelAssets';
+import { getItemPreviewParts } from '../../world/engine/enhancedVoxelAssets';
 import { VoxelInstancedGroup } from '../../world/scene/VoxelInstancedGroup';
 import { FOCUS_RING } from '../hud/hudTheme';
 import { ItemRankBadge } from '../hud/ItemRankBadge';
@@ -33,7 +33,7 @@ function VoxelModel({ item, angle, level, spinning }: { item: CatalogItem; angle
   const model = useRef<Group>(null);
   const invalidate = useThree((state) => state.invalidate);
   const { body, effects, centerY, fit } = useMemo(() => {
-    const parts = enhancedVoxelParts(item, level);
+    const parts = getItemPreviewParts(item, level);
     const all = [...parts.body, ...parts.effects];
     const top = Math.max(0.01, ...all.map((box) => box.pos[1] + box.scale[1] / 2));
     const bottom = Math.min(0, ...all.map((box) => box.pos[1] - box.scale[1] / 2));

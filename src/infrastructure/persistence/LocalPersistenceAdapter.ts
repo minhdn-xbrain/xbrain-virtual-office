@@ -1,3 +1,7 @@
+import { appendProgressMoments } from '../../app/officeMoments';
+import { applyPlacedItemMutation, interactWithPlacedItem, officeItemFixtures } from '../../app/worldItemAuthority';
+import type { LocalWorldItemsPort } from '../../kernel/contracts/LocalWorldItemsPort';
+import { isItemInstanceState, type ItemInstanceState } from '../../kernel/types/itemBehavior';
 import { prepareAssetAdminOperation } from '../../app/assetAdminOperation';
 import { isShopOfferCommand, offerGiftRelease, prepareShopOfferOperation, projectShopOffers } from '../../app/shopOfferOperation';
 import type { ShopOffer } from '../../kernel/types/shopOffer';
@@ -38,6 +42,7 @@ interface LocalCommit {
   schemaVersion: typeof SCHEMA_VERSION;
   revision: number;
   world?: OfficeWorldState;
+  fixtureStates?: Record<string, ItemInstanceState>;
   players: Record<string, PlayerProfileState>;
   assetGifts?: Record<string, AssetGift>;
   giftCampaignSchedules?: Record<string, GiftCampaignSchedule>;
@@ -90,7 +95,7 @@ function getSafeStorage(
   }
 }
 
-export class LocalPersistenceAdapter implements PersistencePort, GameSessionPort {
+export class LocalPersistenceAdapter implements PersistencePort, GameSessionPort, LocalWorldItemsPort {
   public readonly mode = 'local-storage' as const;
   private readonly supportsDemoNPCs: boolean;
   private readonly storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
@@ -128,6 +133,8 @@ export class LocalPersistenceAdapter implements PersistencePort, GameSessionPort
     if (!saved) return emptyCommit();
     if (!isRecord(saved.players) || !isRecord(saved.receipts) || !isRecord(saved.entitlements) ||
         typeof saved.revision !== 'number' || (saved.world && !isOfficeWorld(saved.world)) ||
+        (saved.fixtureStates !== undefined && (!isRecord(saved.fixtureStates) || Object.keys(saved.fixtureStates).length > 64 ||
+          !Object.entries(saved.fixtureStates).every(([id, state]) => isItemInstanceState(state) && id === state.id))) ||
         (saved.giftCampaignSchedules !== undefined && (!isRecord(saved.giftCampaignSchedules) ||
           !Object.entries(saved.giftCampaignSchedules).every(([id, row]) => isGiftCampaignSchedule(row) && row.id === id))) ||
         (saved.assetGifts !== undefined && (!isRecord(saved.assetGifts) || !Object.entries(saved.assetGifts).every(([id, gift]) => isAssetGift(gift) && gift.id === id))) ||
@@ -316,6 +323,45 @@ export class LocalPersistenceAdapter implements PersistencePort, GameSessionPort
     return pending;
   }
 
+  async loadWorldFixtures() {
+    const saved = this.readCommit().fixtureStates;
+    return officeItemFixtures().map((fixture) => {
+      const instance = saved?.[fixture.id];
+      return isItemInstanceState(instance) && instance.id === fixture.id && instance.definitionVersion === fixture.itemDefinitionVersion
+        ? { ...fixture, instance } : fixture;
+    });
+  }
+
+  interactWithItem(...[actorId, position, key, action]: Parameters<LocalWorldItemsPort['interactWithItem']>) {
+    return this.enqueue(async () => {
+      const user = this.options?.currentSession?.();
+      if (this.options?.currentSession && (user?.id !== actorId || !hasPermission(user, 'world.interact.basic'))) {
+        return { ok: false, error: 'WORLD_FORBIDDEN' };
+      }
+      const commit = this.readCommit();
+      const receipts = commit.receipts[actorId] ?? {};
+      const receiptKey = `@item:${key}`;
+      const fingerprint = canonicalFingerprint('item-behavior', action);
+      const prior = receipts[receiptKey];
+      if (prior) return prior.fingerprint === fingerprint ? { ok: true } : { ok: false, error: 'IDEMPOTENCY_CONFLICT' };
+
+      const world = await this.loadOfficeWorldState(actorId);
+      const fixture = (await this.loadWorldFixtures()).find(({ id }) => id === action.instanceId);
+      const profile = fixture || actorId.startsWith('guest:') ? undefined : await this.loadPlayerProfile(actorId);
+      const result = interactWithPlacedItem(actorId, position, action, world, profile, fixture, this.rules.clock.now(actorId));
+      if (!result.ok) return result;
+      const revision = commit.revision + 1;
+      this.writeCommit({
+        ...commit, revision,
+        world: result.layout ? applyPlacedItemMutation(world, result.layout) : world,
+        ...(result.fixture?.instance ? { fixtureStates: { ...commit.fixtureStates, [result.fixture.id]: result.fixture.instance } } : {}),
+        ...(result.layout && result.profile ? { players: { ...commit.players, [actorId]: result.profile } } : {}),
+        receipts: { ...commit.receipts, [actorId]: { ...receipts, [receiptKey]: { fingerprint } } },
+      });
+      return { ...result, revision };
+    });
+  }
+
   submitCommand(command: OfficeCommandRequest, actorId: EmployeeId = command.playerId): Promise<EconomyCommandResult> {
     return this.enqueue(() => this.execute(command, actorId));
   }
@@ -478,7 +524,8 @@ export class LocalPersistenceAdapter implements PersistencePort, GameSessionPort
       ], now) } : {}),
     };
     const offerChange = offerOperation ? { ...offerOperation, buyerId: actorId } : release;
-    const nextWorld = { ...result.world, auditLogs: result.world.auditLogs.slice(-250) };
+    const nextWorld = appendProgressMoments({ ...result.world, auditLogs: result.world.auditLogs.slice(-250) },
+      profile.unlockedAchievements, nextProfile.unlockedAchievements, giftOperation, now);
     const next = {
       ...commit, revision: commit.revision + 1, world: nextWorld,
       players: {

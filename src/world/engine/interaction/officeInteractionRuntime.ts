@@ -1,3 +1,7 @@
+import { formatOfficeClock } from '../officeClockDisplay';
+import { create } from 'zustand';
+import type { ItemBehaviorValue } from '../../../kernel/types/itemBehavior';
+import { getPlacedItemTargets } from './placedItemTargets';
 import { HIDDEN_INTERACTION_RADIUS } from '../../../app/commandEvidence';
 import type { OfficePropAction } from '../../../../shared/multiplayer/types/world';
 import { useOfficeOverlayStore } from '../../../ui/overlay/useOfficeOverlayStore';
@@ -39,6 +43,8 @@ export const interactionCoordinator = new InteractionCoordinator(
 
 let initialized = false;
 let lastDynamicSig = '';
+let registeredItems: ReturnType<typeof getPlacedItemTargets> | undefined;
+export const useSelectedWorldItem = create<{ id: string | null }>(() => ({ id: null }));
 interface LocalPetTarget {
   id: string;
   nameVi: string;
@@ -147,7 +153,27 @@ export function ensureOfficeInteractionRuntimeInitialized(): void {
       worldBindings.recordActivityEvent('morning_start');
       return true;
     },
-    toggleDeskLamp: (lampId, id) => useWorldStore.getState().toggleDeskLamp(lampId, id),
+    async interactWithItem(request, id) {
+      const network = networkAdapter;
+      const actor = network.localPlayerId;
+      const item = worldInteractionRegistry.getTarget(request.instanceId)?.metadata?.placedItem;
+      const behavior = item?.behaviors.find((entry) => entry.id === request.behaviorId);
+      const state = item?.instance.behaviors[request.behaviorId] ?? behavior?.initialState;
+      const result = await network.submitWorldAction?.({ type: 'item-behavior', ...request }, id);
+      if (!result?.ok || actor !== network.localPlayerId) return { ok: false,
+        reasonVi: result?.error === 'OUT_OF_REACH' ? 'Hãy đến gần vật phẩm hơn.'
+          : result?.error === 'ITEM_STATE_CHANGED' ? 'Trạng thái đã thay đổi. Hãy thử lại.' : 'Không thể tương tác với vật phẩm.' };
+      if (behavior?.type === 'toggle') audioManager.playItemSwitch(!state);
+      if (behavior?.type === 'play') {
+        if (state) audioManager.stopRadio(request.instanceId);
+        else audioManager.startRadio(request.instanceId);
+      }
+      if (behavior?.id === 'time' && behavior.type === 'display') {
+        const { now, timeZone } = worldBindings.officeTime();
+        worldBindings.notify(`Giờ văn phòng ${formatOfficeClock(now, timeZone)}`, 'info');
+      } else worldBindings.notify('Đã tương tác với vật phẩm.', 'success');
+      return { ok: true };
+    },
     openAnnouncements: () => {
       movementCoordinator.cancel('modal-open');
       useOfficeOverlayStore.getState().setActiveModal('announcements');
@@ -212,6 +238,7 @@ export function syncDynamicWorldTargets(): void {
   ensureOfficeInteractionRuntimeInitialized();
 
   const projection = useWorldProjection.getState();
+  syncPlacedItemTargets();
   const hidden = worldBindings.getRemainingDailyHiddenObjects();
   const remotes = projection.remotePlayers.map((player) => networkAdapter.getRemotePose?.(player.id) ?? player);
 
@@ -263,6 +290,15 @@ export function syncDynamicWorldTargets(): void {
   }
 }
 
+function syncPlacedItemTargets(): void {
+  const items = getPlacedItemTargets(useWorldProjection.getState());
+  if (items !== registeredItems) {
+    for (const target of registeredItems ?? []) worldInteractionRegistry.unregisterTarget(target.id);
+    for (const target of items) worldInteractionRegistry.upsertTarget(target);
+    registeredItems = items;
+  }
+}
+
 /**
  * Builds a fresh immutable snapshot of live world state for pure resolution & revalidation.
  */
@@ -294,7 +330,6 @@ export function createLiveInteractionSnapshot(
     occupiedChairIds: occupied,
     snapSlots: OFFICE_MAP_DATA.snapSlots,
     snapSlotStates: game.snapSlotStates,
-    deskLampStates: game.deskLampStates,
     deskLayouts: projection.deskLayouts,
     claimedDeskId: projection.claimedDeskId,
     collectedHiddenObjectIds: new Set(projection.collectedHiddenIds),
@@ -329,13 +364,18 @@ export function triggerUnifiedContextualInteraction(): InteractionExecutionOutco
   if (!inputManager.contextManager.isWorldKeyboardAllowed()) {
     return { ok: false, phase: 'failed' };
   }
+  const resolved = resolveWorldContextualInteraction(worldInteractionRegistry.getAllTargets(), snap);
+  if (resolved?.targetType === 'placed-item') {
+    useSelectedWorldItem.setState({ id: resolved.targetId });
+    return { ok: true, phase: 'target-selected', targetId: resolved.targetId };
+  }
   return interactionCoordinator.triggerContextual(snap);
 }
 
 /**
  * Single semantic entry point for clicking any 3D world target.
  */
-export function handleWorldTargetClick(targetId: string): InteractionExecutionOutcome {
+export function handleWorldTargetClick(targetId: string, choice?: { behaviorId: string; input?: ItemBehaviorValue }): InteractionExecutionOutcome {
   syncDynamicWorldTargets();
   audioManager.unlockFromUserGesture();
   const game = useWorldStore.getState();
@@ -343,6 +383,12 @@ export function handleWorldTargetClick(targetId: string): InteractionExecutionOu
     return { ok: false, phase: 'failed' };
   }
 
+  const target = worldInteractionRegistry.getTarget(targetId);
+  if (!choice && target?.type === 'placed-item') {
+    useSelectedWorldItem.setState({ id: targetId });
+    return { ok: true, phase: 'target-selected', targetId };
+  }
+  if (!choice) useSelectedWorldItem.setState({ id: null });
   const snap = createLiveInteractionSnapshot();
   const outcome = interactionCoordinator.interactWithTarget(
     targetId,
@@ -353,6 +399,7 @@ export function handleWorldTargetClick(targetId: string): InteractionExecutionOu
         useWorldStore.getState().toggleSitChair();
       }
     },
+    choice,
   );
 
   if (!outcome.ok && outcome.reasonVi && outcome.phase === 'failed') {
@@ -373,6 +420,7 @@ export function handleFloorWalkClick(worldX: number, worldZ: number): boolean {
     return false;
   }
 
+  useSelectedWorldItem.setState({ id: null });
   // Cancel any pending object interaction cleanly
   interactionCoordinator.cancel();
 

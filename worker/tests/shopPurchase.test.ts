@@ -159,13 +159,18 @@ test('D1 commerce settles purchases, gifts and market sales exactly once with pr
     const game = new WorldState();
     const authority = new WorldAuthority(db, game);
     await authority.load();
-    const position = { x: 0, z: 0, rotationY: 0 } as NetworkPlayerSnapshot;
+    const playerAtOrigin = (user: SessionUser): NetworkPlayerSnapshot => ({
+      id: user.id, nickname: user.displayName, avatarPresetId: user.avatarPresetId, clothingColorId: user.clothingColorId,
+      x: 0, y: 0, z: 0, rotationY: 0, sittingChairId: null, emote: null,
+    });
+    const position = playerAtOrigin(buyer);
     assert.equal((await authority.apply(buyer, position, 'drop-cactus', { type: 'drop', itemId: cactus })).ok, true);
     const hold = await db.prepare('SELECT entity_id, asset_id FROM multiplayer_asset_holds WHERE owner_id = ?')
       .bind(buyer.id).first<{ entity_id: string; asset_id: string }>();
     assert.equal(hold?.asset_id, ownedCactus?.assetId);
     assert.equal((await loadProfile(db, buyer.id)).inventoryAssets?.some((entry) => entry.assetId === hold?.asset_id), false);
-    assert.equal((await authority.apply(colleague, position, 'wrong-pickup', { type: 'pickup', entityId: hold!.entity_id })).ok, false);
+    assert.equal((await authority.apply(colleague, position, 'mismatched-pickup', { type: 'pickup', entityId: hold!.entity_id })).error, 'WORLD_FORBIDDEN');
+    assert.equal((await authority.apply(colleague, playerAtOrigin(colleague), 'wrong-pickup', { type: 'pickup', entityId: hold!.entity_id })).error, 'ITEM_NOT_OWNED');
     assert.equal((await authority.apply(buyer, position, 'pickup-cactus', { type: 'pickup', entityId: hold!.entity_id })).ok, true);
     const recovered = (await loadProfile(db, buyer.id)).inventoryAssets?.find((entry) => entry.itemId === cactus);
     assert.deepEqual(recovered, ownedCactus);
@@ -552,13 +557,14 @@ test('D1 commerce settles purchases, gifts and market sales exactly once with pr
       const writer = createWorldWriter();
       const renderAuthority = new WorldAuthority(db, writer.state);
       await renderAuthority.load();
-      assert.equal((await renderAuthority.apply(occupant, position, 'visual:drop', { type: 'drop', itemId: exactItem })).ok, true);
+      const occupantPosition = playerAtOrigin(occupant);
+      assert.equal((await renderAuthority.apply(occupant, occupantPosition, 'visual:drop', { type: 'drop', itemId: exactItem })).ok, true);
       const decoder = createWorldReader();
       const decoded = decoder(writer.full());
       const visible = [...decoded.state.entities.entries()].find(([, entry]) => entry.itemId === exactItem)!;
       assert.equal(visible[1].itemEnhancement, 1);
       assert.equal(visible[1].itemDefinitionVersion, 1);
-      assert.equal((await renderAuthority.apply(occupant, position, 'visual:pickup', { type: 'pickup', entityId: visible[0] })).ok, true);
+      assert.equal((await renderAuthority.apply(occupant, occupantPosition, 'visual:pickup', { type: 'pickup', entityId: visible[0] })).ok, true);
       assert.deepEqual((await loadProfile(db, occupant.id)).inventoryAssets?.find((asset) => asset.assetId === assetId), originalInstance);
     }
     {

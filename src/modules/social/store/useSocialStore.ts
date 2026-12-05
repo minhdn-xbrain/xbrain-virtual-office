@@ -1,6 +1,6 @@
 import { BRAND } from '../../../kernel/config/brand';
 import { create } from 'zustand';
-import { EMOTE_DURATION_MS, SPEECH_BUBBLE_DURATION_MS } from '../../../kernel/types/social';
+import { EMOTE_COOLDOWN_MS, EMOTE_DURATIONS, SPEECH_BUBBLE_DURATION_MS } from '../../../kernel/types/social';
 import type { RoomSessionPort, RoomSocialPort } from '../../../kernel/ports/NetworkPort';
 import type { ActiveEmote, ActiveSpeechBubble, ChatChannel, ChatMessage, EmoteType } from '../../../kernel/types/social';
 import type { NetworkPlayerSnapshot } from '../../../kernel/types/world';
@@ -43,7 +43,7 @@ interface SocialState {
   waveAtCharacter: (id: string) => void;
   setChatOpen: (open: boolean) => void;
   setActiveChatChannel: (channel: ChatChannel) => void;
-  sendChat: (rawText: string) => boolean;
+  sendChat: (rawText: string, channel?: ChatChannel) => boolean;
   triggerEmote: (emote: EmoteType) => void;
 }
 
@@ -99,12 +99,11 @@ export const useSocialStore = create<SocialState>((set, get) => ({
     set({ activeChatChannel: channel });
   },
 
-  sendChat: (rawText) => {
+  sendChat: (rawText, channel = get().activeChatChannel) => {
     const clean = sanitizeChatMessage(rawText, 140);
     if (!clean) return false;
 
     bindings.unlockAudio();
-    const channel = get().activeChatChannel;
     if (!bindings.canChat(channel)) {
       const permission = channel === 'meeting:A03' ? 'chat.meeting' : 'chat.public';
       bindings.denyChat(permission);
@@ -141,13 +140,13 @@ export const useSocialStore = create<SocialState>((set, get) => ({
     if (!bindings.isPlaying() || !bindings.canEmote()) return;
     const now = Date.now();
     const prior = get().activeEmote;
-    if (prior && now < prior.startedAt + 500) return;
+    if (prior && now < prior.startedAt + EMOTE_COOLDOWN_MS) return;
     bindings.unlockAudio();
     bindings.network.triggerEmote(emote);
     const nextEmote: ActiveEmote = {
       type: emote,
       startedAt: now,
-      expiresAt: now + EMOTE_DURATION_MS,
+      expiresAt: now + EMOTE_DURATIONS[emote],
     };
 
     if (emoteTimeoutId !== null) {
@@ -160,7 +159,7 @@ export const useSocialStore = create<SocialState>((set, get) => ({
           : prev,
       );
       emoteTimeoutId = null;
-    }, EMOTE_DURATION_MS);
+    }, EMOTE_DURATIONS[emote]);
 
     set({ activeEmote: nextEmote });
     if (emote === 'wave') {

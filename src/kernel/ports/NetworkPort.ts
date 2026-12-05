@@ -37,6 +37,7 @@ export interface NetworkEvents {
   onPositionCorrection?: (offset: { x: number; z: number }) => void;
   onNetworkError?: (code: string, message: string) => void;
   /** Real-time multiplayer events for room synchronization */
+  onOfficeMomentsUpdated?: (moments: import('../types/officeMoment').OfficeMoment[], revision: number) => void;
   onDeskLayoutUpdated?: (deskLayout: DeskLayout | null, deskId: string, revision?: number) => void;
   onGiftReceived?: (gift: GiftEventPayload) => void;
   onCommunityGoalUpdated?: (goal: CommunityGoalState, revision?: number) => void;

@@ -22,6 +22,11 @@ export const ALL_VOXEL_BASE_MODELS: readonly VoxelBaseModelId[] = [
   'book_stack',
   'photo_frame',
   'mini_speaker',
+  'mini_fan',
+  'digital_clock',
+  'aquarium',
+  'desk_radio',
+  'living_plant',
   'globe',
   'pet_corgi',
   'pet_cat',
@@ -125,6 +130,48 @@ function buildRecipe(
           { primitive: 'cylinder', material: 'brushedMetal' }),
         box(0, 0.168, 0, 0.145, 0.016, 0.145, accent),
         box(0, 0.292, 0, 0.035, 0.02, 0.035, secondary),
+      ];
+
+    case 'mini_fan':
+      return [
+        box(0, .022, 0, .18, .044, .14, secondary, { primitive: 'chamfer' }),
+        box(0, .105, 0, .032, .16, .035, secondary),
+        box(0, .19, -.015, .16, .16, .045, primary, { primitive: 'bevel' }),
+        box(0, .19, .032, .032, .032, .018, accent, { primitive: 'bevel' }),
+      ];
+
+    case 'digital_clock':
+      return [
+        box(0, .062, 0, .24, .124, .09, secondary, { primitive: 'bevel' }),
+        box(0, .065, .047, .204, .09, .015, primary, { material: 'screen' }),
+        box(0, .105, -.015, .055, .04, .025, accent),
+      ];
+
+    case 'aquarium':
+      return [
+        box(0, .022, 0, .28, .044, .17, secondary),
+        box(0, .235, 0, .28, .026, .17, primary),
+        ...[-.133, .133].flatMap((x) => [-.079, .079].map((z) => box(x, .134, z, .012, .206, .012, primary))),
+        box(0, .052, 0, .247, .026, .135, '#dbbc85'),
+        box(-.081, .083, -.029, .016, .06, .016, accent),
+        box(-.076, .104, -.024, .038, .016, .018, '#70b782', { rotZ: .3 }),
+      ];
+
+    case 'desk_radio':
+      return [
+        box(0, .074, 0, .235, .148, .11, primary, { primitive: 'bevel', material: 'paintedWood' }),
+        box(-.06, .076, .06, .085, .096, .012, secondary, { material: 'fabric' }),
+        box(.044, .102, .062, .085, .044, .012, '#193f3c', { material: 'screen' }),
+        box(.042, .044, .064, .034, .028, .018, accent, { primitive: 'bevel' }),
+        box(.07, .169, -.028, .012, .09, .012, secondary, { rotZ: -.32 }),
+      ];
+
+    case 'living_plant':
+      return [
+        box(0, .045, 0, .14, .09, .14, secondary, { primitive: 'cylinder', material: 'ceramic' }),
+        box(0, .09, 0, .123, .018, .123, '#543c2c', { primitive: 'cylinder', material: 'soil' }),
+        box(0, .127, 0, .02, .072, .02, primary),
+        box(0, .16, 0, .052, .029, .038, accent, { rotZ: .35 }),
       ];
 
     case 'figure_robot':

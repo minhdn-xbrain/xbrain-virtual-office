@@ -2,6 +2,9 @@ import type { CatalogRevision } from '../../../kernel/types/catalogManagement';
 import type { ItemDefinition } from '../../../kernel/types/inventoryAsset';
 import type { CatalogCategory, CatalogItem } from '../../../kernel/types/inventory';
 
+import type { ItemBehaviorDefinition } from '../../../kernel/types/itemBehavior';
+import { POWER_BEHAVIOR } from './itemBehaviors';
+
 export const CATALOG_CATEGORY_LABELS_VI: Record<CatalogCategory, string> = {
   furniture: 'Nội thất',
   electronics: 'Thiết bị điện tử',
@@ -37,7 +40,39 @@ export const CATALOG_CATEGORY_ORDER: readonly CatalogCategory[] = [
  * Covers all 6 categories: desk_decor (20), pets (5), pet_accessory (5),
  * avatar_style (7), gift (6), seasonal (7). The material below is not a store offer.
  */
+const sceneChoices = { kind: 'choice', values: ['Hoàng hôn', 'Núi xanh', 'Văn phòng'] } as const;
+const deskDevices = [
+  { id: 'decor-mini-fan', nameVi: 'Quạt để bàn', descriptionVi: 'Quạt mini với cánh quay.', baseModel: 'mini_fan',
+    palette: { primary: '#97b6bf', secondary: '#36525e', accent: '#ebc589' },
+    behaviors: [{ ...POWER_BEHAVIOR, labels: { active: 'Dừng quạt', inactive: 'Bật quạt' } }] },
+  { id: 'decor-digital-clock', nameVi: 'Đồng hồ số', descriptionVi: 'Hiển thị giờ địa phương của văn phòng.', baseModel: 'digital_clock',
+    palette: { primary: '#182c39', secondary: '#3a4e59', accent: '#91e9bf' },
+    behaviors: [{ id: 'time', type: 'display', label: 'Xem giờ văn phòng', icon: '◷', initialState: true, state: { kind: 'boolean' } }] },
+  { id: 'decor-aquarium', nameVi: 'Bể cá mini', descriptionVi: 'Bể thủy sinh nhỏ với cá và bong bóng.', baseModel: 'aquarium',
+    palette: { primary: '#4b8194', secondary: '#243d4c', accent: '#70c5a2' },
+    behaviors: [
+      { id: 'swim', type: 'animate', label: 'Chuyển động', icon: '◌', initialState: false, state: { kind: 'boolean' },
+        labels: { active: 'Tạm dừng bể cá', inactive: 'Bật bể cá' } },
+      { id: 'feed', type: 'use', label: 'Cho cá ăn', icon: '•', initialState: 0, state: { kind: 'integer', min: 0, max: 65535 },
+        requirements: { activeBehavior: 'swim' } },
+    ] },
+  { id: 'decor-desk-radio', nameVi: 'Radio để bàn', descriptionVi: 'Phát giai điệu nhẹ ở góc làm việc.', baseModel: 'desk_radio',
+    palette: { primary: '#a96f4a', secondary: '#3e3e43', accent: '#e5b364' },
+    behaviors: [{ id: 'audio', type: 'play', label: 'Phát nhạc', icon: '♫', initialState: false, state: { kind: 'boolean' },
+      labels: { active: 'Dừng radio', inactive: 'Phát radio' } }] },
+  { id: 'decor-photo-interactive', nameVi: 'Khung ảnh đổi cảnh', descriptionVi: 'Chọn một trong ba cảnh cho góc bàn.', baseModel: 'photo_frame',
+    palette: { primary: '#a66f4e', secondary: '#604637', accent: '#ffc88e' },
+    behaviors: [{ id: 'scene', type: 'display', label: 'Đổi ảnh', icon: '▧', initialState: 'Hoàng hôn', state: sceneChoices, input: sceneChoices }] },
+  { id: 'decor-living-plant', nameVi: 'Cây non để bàn', descriptionVi: 'Chăm sóc để cây phát triển qua ba giai đoạn.', baseModel: 'living_plant',
+    palette: { primary: '#2e805f', secondary: '#ad745d', accent: '#9acc79' },
+    behaviors: [{ id: 'growth', type: 'grow', label: 'Chăm sóc cây', icon: '♧', initialState: 0, state: { kind: 'integer', min: 0, max: 2 } }] },
+] as const satisfies readonly { id: string; nameVi: string; descriptionVi: string; baseModel: CatalogItem['baseModel'];
+  palette: CatalogItem['palette']; behaviors: readonly ItemBehaviorDefinition[] }[];
+
 export const ITEM_CATALOG: readonly CatalogItem[] = [
+  ...deskDevices.map((item): CatalogItem => ({
+    ...item, category: 'desk_decor', rank: 'B', price: 105, consumable: false, deskPlaceable: true, scale: 1,
+  })),
   // =========================================================================
   // 1. DESK DECOR (20 items)
   // =========================================================================
@@ -116,6 +151,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
     consumable: false,
     deskPlaceable: true,
     baseModel: 'lamp_modern',
+    behaviors: [POWER_BEHAVIOR],
     scale: 1.0,
     palette: { primary: '#282c34', secondary: '#4b5563', accent: '#fde68a' },
   },
@@ -129,6 +165,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
     consumable: false,
     deskPlaceable: true,
     baseModel: 'lamp_modern',
+    behaviors: [POWER_BEHAVIOR],
     scale: 1.0,
     palette: { primary: '#f1f0ec', secondary: '#c5a47e', accent: '#fef3c7' },
   },
@@ -142,6 +179,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
     consumable: false,
     deskPlaceable: true,
     baseModel: 'lamp_retro',
+    behaviors: [POWER_BEHAVIOR],
     scale: 1.0,
     palette: { primary: '#f5d0a9', secondary: '#8c5a3c', accent: '#fbbf24' },
   },
@@ -155,6 +193,7 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
     consumable: false,
     deskPlaceable: true,
     baseModel: 'lamp_retro',
+    behaviors: [POWER_BEHAVIOR],
     scale: 1.0,
     palette: { primary: '#568c72', secondary: '#b58d52', accent: '#fef08a' },
   },

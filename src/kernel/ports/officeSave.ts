@@ -35,6 +35,8 @@ export interface PlayerProfileState {
   avatarCosmetics?: AvatarCosmetics;
   avatarLoadouts?: AvatarLoadout[];
   deskPresets?: DeskPreset[];
+  deskShowcaseSettings?: import('../types/customization').DeskShowcaseSettings;
+  deskShowcaseVotes?: import('../types/customization').DeskShowcaseVotes;
   deskPlacementAssetIds?: Partial<Record<DeskSlotId, string>>;
   activeBadgeId: AchievementId | null;
   claimedDeskId: string | null;
@@ -55,6 +57,7 @@ export interface PlayerProfileState {
   claimedCollectionIds?: string[];
   protectedCatalogItemIds?: ItemId[];
   favoriteCatalogItemIds?: ItemId[];
+  quickbarItemIds?: ItemId[];
   acceptsAssetGifts?: boolean;
   /** Read projection scoped to the current account; excluded from profile persistence. */
   assetGifts?: AssetGift[];
@@ -69,6 +72,7 @@ export interface OfficeWorldState {
   catalogRevisions?: import('../types/catalogManagement').CatalogRevision[];
   schemaVersion: typeof SCHEMA_VERSION;
   deskLayouts: Record<string, DeskLayout>;
+  officeMoments?: import('../types/officeMoment').OfficeMoment[];
   deskOwners: Record<string, DeskOwnerRecord>;
   leaderboards: Record<MiniGameId, LeaderboardEntry[]>;
   activeSeasonalEvent: SeasonalEventId;
@@ -114,12 +118,15 @@ export interface OfficeCommandPayloads {
   CLAIM_REWARD: { amount: number; source: WalletTransaction['source']; labelVi: string };
   EQUIP_ITEM: { itemId: ItemId };
   SET_ITEM_PROTECTION: { itemId: ItemId; protected: boolean };
+  SET_INVENTORY_QUICKBAR: { itemIds: ItemId[] };
   SET_INVENTORY_FAVORITE: { itemIds: ItemId[]; favorite: boolean };
   SET_AVATAR_COSMETIC: { slot: AvatarCosmeticSlot; itemId: ItemId | null };
   MANAGE_AVATAR_LOADOUT: AvatarLoadoutRequest;
   MANAGE_DESK_PRESET: DeskPresetRequest;
   CLAIM_DESK: { deskId: DeskId; playerName: string };
   RELEASE_DESK: { deskId?: DeskId | null } | null | undefined;
+  SET_DESK_SHOWCASE: { visible: false } | ({ visible: true } & import('../types/customization').DeskShowcaseSettings);
+  VOTE_DESK_SHOWCASE: { deskId: DeskId };
   SAVE_DESK_LAYOUT: { deskId: DeskId; slots: Record<DeskSlotId, ItemId | null>; slotAssets?: Partial<Record<DeskSlotId, string>> };
   EQUIP_PET: EquippedPetLoadout | null;
   COLLECT_HIDDEN_OBJECT: { hiddenId: string };

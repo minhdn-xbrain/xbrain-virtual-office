@@ -12,7 +12,7 @@ import {
   THIRD_PERSON_MIN_DIST,
 } from '../engine/cameraMath';
 import { computeSafeStandPosition, isWorkstationChair, resolveContextualInteraction } from '../engine/interaction';
-import { DEFAULT_LIGHTING_MODE, isDeskLampIlluminated } from '../engine/lighting';
+import { DEFAULT_LIGHTING_MODE } from '../engine/lighting';
 import { findZoneAtPosition } from '../engine/movement';
 import {
   clearAutoApproachRuntime,
@@ -40,17 +40,6 @@ function createInitialSnapSlotStates(): Record<string, SnapSlotState> {
   return map;
 }
 
-function createInitialDeskLampStates(): Record<
-  string,
-  { isOn: boolean; manuallyToggled: boolean }
-> {
-  const map: Record<string, { isOn: boolean; manuallyToggled: boolean }> = {};
-  for (const lamp of OFFICE_MAP_DATA.deskLamps) {
-    map[lamp.id] = { isOn: lamp.defaultOn, manuallyToggled: false };
-  }
-  return map;
-}
-
 interface WorldStoreState {
   startWorldSession: () => void;
   stopWorldSession: () => void;
@@ -69,7 +58,6 @@ interface WorldStoreState {
   occupiedChairs: Record<string, string>;
   heldItem: HeldItemType;
   snapSlotStates: Record<string, SnapSlotState>;
-  deskLampStates: Record<string, { isOn: boolean; manuallyToggled: boolean }>;
   activeInteraction: ContextualInteractionTarget | null;
 
   // HUD Overlays & Social
@@ -91,7 +79,6 @@ interface WorldStoreState {
   toggleSitChair: () => void;
   sitOnChairById: (chairId: string) => boolean;
   applyNetworkChair: (chairId: string | null) => void;
-  toggleDeskLamp: (lampId: string, key?: string) => boolean | Promise<boolean>;
   setLightingMode: (mode: LightingMode) => void;
   toggleAudio: () => void;
 
@@ -130,7 +117,6 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
       nearbyChairId: null,
       heldItem: null,
       snapSlotStates: createInitialSnapSlotStates(),
-      deskLampStates: createInitialDeskLampStates(),
       activeInteraction: null,
       currentZone: initialSpawnZone,
       cameraMode: 'isometric',
@@ -157,7 +143,6 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
       activityStatus: 'idle',
       currentZone: initialSpawnZone,
       snapSlotStates: createInitialSnapSlotStates(),
-      deskLampStates: createInitialDeskLampStates(),
     });
   },
 
@@ -172,7 +157,6 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
   occupiedChairs: {},
   heldItem: null,
   snapSlotStates: createInitialSnapSlotStates(),
-  deskLampStates: createInitialDeskLampStates(),
   activeInteraction: null,
 
 
@@ -312,38 +296,6 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
     state.sitOnChairById(targetChairId);
   },
 
-  toggleDeskLamp: (lampId, key) => {
-    const state = get();
-    const lampDef = OFFICE_MAP_DATA.deskLamps.find((l) => l.id === lampId);
-    if (!lampDef) return false;
-    const prev = state.deskLampStates[lampId] ?? {
-      isOn: lampDef.defaultOn,
-      manuallyToggled: false,
-    };
-    const currentlyLit = isDeskLampIlluminated(
-      prev.isOn,
-      state.lightingMode,
-      prev.manuallyToggled,
-    );
-    const nextOn = !currentlyLit;
-    if (networkAdapter.mode === 'multiplayer') {
-      const actor = worldBindings.identity.getSession(networkAdapter.localPlayerId);
-      return networkAdapter.submitWorldAction?.({ type: 'interact', entityId: lampId, active: nextOn }, key).then((result) => {
-        if (!result.ok || actor !== worldBindings.identity.getSession(networkAdapter.localPlayerId)) return false;
-        audioManager.playLampToggle(nextOn);
-        return true;
-      }) ?? false;
-    }
-    audioManager.playLampToggle(nextOn);
-    set({
-      deskLampStates: {
-        ...state.deskLampStates,
-        [lampId]: { isOn: nextOn, manuallyToggled: true },
-      },
-    });
-    return true;
-  },
-
   setLightingMode: (mode) => {
     if (get().lightingMode === mode) return;
     set({ lightingMode: mode });
@@ -462,8 +414,6 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
       occupiedChairIds: new Set(Object.keys(nextOccupied)),
       snapSlots: OFFICE_MAP_DATA.snapSlots,
       snapSlotStates: state.snapSlotStates,
-      deskLamps: OFFICE_MAP_DATA.deskLamps,
-      deskLampStates: state.deskLampStates,
       interactables: OFFICE_MAP_DATA.interactables,
       arcadeStations: ARCADE_STATIONS,
       hiddenObjects: worldBindings.getRemainingDailyHiddenObjects(),

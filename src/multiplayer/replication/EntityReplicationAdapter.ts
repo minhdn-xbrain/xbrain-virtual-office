@@ -1,3 +1,4 @@
+import { isItemInstanceState } from '../../kernel/types/itemBehavior';
 import { createWorldReader, type PlayerState } from '../../../shared/multiplayer/schema/WorldState';
 import type { OfficePropSlot, RoomTransform, VisualPacket, WorldBlock, WorldEntity, WorldProjectionSnapshot } from '../../../shared/multiplayer/types/world';
 import type { NetworkPlayerSnapshot } from '../../kernel/types/world';
@@ -118,7 +119,8 @@ export class EntityReplicationAdapter {
       if (worldChanged || kind === 'pet' || kind === 'moving') this.world.setEntity({
         id, kind, ...readPose(entry.transform), ownerId: entry.ownerId || undefined,
         itemId: entry.itemId || undefined, quantity: entry.quantity || undefined,
-        itemDefinitionVersion: entry.kind === 'item' ? entry.itemDefinitionVersion || undefined : undefined,
+        itemDefinitionVersion: entry.itemDefinitionVersion || undefined,
+        instance: decodeItemInstance(entry.itemInstance),
         itemEnhancement: entry.kind === 'item' ? Math.min(10, entry.itemEnhancement) : undefined,
         durability: entry.durability < 0 ? undefined : entry.durability, active: entry.active, behavior: entry.behavior || undefined,
       });
@@ -204,5 +206,15 @@ export class EntityReplicationAdapter {
     this.petSamples.clear();
     this.slotRevision = -1;
     this.snapshot = { revision: -1, chunks: {}, entities: [], slots: {} };
+  }
+}
+
+function decodeItemInstance(raw: string) {
+  if (!raw || raw.length > 1024) return undefined;
+  try {
+    const value: unknown = JSON.parse(raw);
+    return isItemInstanceState(value) ? value : undefined;
+  } catch {
+    return undefined;
   }
 }

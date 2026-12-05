@@ -3,11 +3,19 @@ import type { ZoneId } from './zone';
 export const SPEECH_BUBBLE_DURATION_MS = 6000;
 export const EMOTE_DURATION_MS = 2600;
 
-export type EmoteType = 'wave' | 'happy' | 'clap' | 'thumbsup';
+export const EMOTE_TYPES = ['wave', 'happy', 'clap', 'thumbsup', 'heart', 'laugh', 'celebrate', 'think'] as const;
+export type EmoteType = typeof EMOTE_TYPES[number];
+export const EMOTE_COOLDOWN_MS = 1300;
+export const EMOTE_DURATIONS: Record<EmoteType, number> = {
+  wave: EMOTE_DURATION_MS, happy: EMOTE_DURATION_MS, clap: EMOTE_DURATION_MS, thumbsup: EMOTE_DURATION_MS,
+  heart: 2200, laugh: 2300, celebrate: 2850, think: 2900,
+};
 
 export interface EmoteDefinition {
   type: EmoteType;
-  key: '1' | '2' | '3' | '4';
+  key: '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8';
+  icon: string;
+  duration: number;
   labelVi: string;
   shortVi: string;
   accentColor: string;
@@ -25,6 +33,7 @@ export interface ChatMessage {
   channel?: ChatChannel;
   senderX?: number;
   senderZ?: number;
+  senderZoneId?: ZoneId;
 }
 
 export interface ActiveSpeechBubble {

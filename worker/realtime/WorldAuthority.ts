@@ -1,3 +1,5 @@
+import { applyPlacedItemMutation, interactWithPlacedItem, officeItemFixtures } from '../../src/app/worldItemAuthority';
+import type { DeskLayout } from '../../src/kernel/types/customization';
 import { isInventoryAsset } from '../../src/infrastructure/persistence/officeSaveValidation';
 import type { InventoryAsset } from '../../src/kernel/types/inventoryAsset';
 import type { NetworkPlayerSnapshot } from '../../src/kernel/types/world';
@@ -14,11 +16,13 @@ const MAX_BLOCKS = 256;
 const MAX_ITEMS = 100;
 const INTERACT_DISTANCE = 2.5;
 
-type Mutation = { entity?: WorldEntity; heldAsset?: InventoryAsset; removeEntity?: string; block?: WorldBlock; removeBlock?: string; chunk?: string };
-type Result = { ok: boolean; error?: string; inventoryChanged?: boolean; committed?: boolean };
+type Mutation = { layout?: DeskLayout; entity?: WorldEntity; heldAsset?: InventoryAsset; removeEntity?: string; block?: WorldBlock; removeBlock?: string; chunk?: string };
+type Result = { ok: boolean; error?: string; inventoryChanged?: boolean; committed?: boolean; deskLayout?: DeskLayout; fixtureChanged?: boolean; revision?: number };
 
 export class WorldAuthority {
   constructor(private readonly db: D1Database, private readonly state: WorldState, private readonly timeZone?: string) {}
+
+  private fixtures = new Map<string, WorldEntity>();
 
   async load(): Promise<void> {
     const [entities, chunks, blocks] = await this.db.batch<{ payload: string; chunk_id: string; revision: number }>([
@@ -28,7 +32,25 @@ export class WorldAuthority {
     ]);
     const door = OFFICE_MEETING_DOOR;
     writeEntity(this.state, { ...door, rotationY: -Math.PI / 2, kind: 'door', active: true });
-    for (const { payload } of entities.results) writeEntity(this.state, JSON.parse(String(payload)));
+    this.fixtures = new Map(officeItemFixtures().map((fixture) => [fixture.id, fixture]));
+    const persistedFixtures = new Set<string>();
+    for (const { payload } of entities.results) {
+      const entity: WorldEntity = JSON.parse(String(payload));
+      const fixture = this.fixtures.get(entity.id);
+      if (fixture) {
+        if (entity.kind === 'fixture' && entity.instance) {
+          this.fixtures.set(entity.id, { ...fixture, instance: entity.instance });
+          persistedFixtures.add(entity.id);
+        } else if (typeof entity.active === 'boolean' && fixture.instance) {
+          this.fixtures.set(entity.id, { ...fixture, instance: {
+            ...fixture.instance, version: 1, behaviors: { ...fixture.instance.behaviors, power: entity.active },
+          } });
+        }
+      } else writeEntity(this.state, entity);
+    }
+    const missing = [...this.fixtures.values()].filter((fixture) => !persistedFixtures.has(fixture.id));
+    if (missing.length) await this.db.batch(missing.flatMap((fixture) => this.writes({ entity: fixture }, 0)));
+    for (const fixture of this.fixtures.values()) writeEntity(this.state, fixture);
     for (const { chunk_id, revision } of chunks.results) {
       const chunk = new ChunkState({ revision: Number(revision) });
       this.state.chunks.set(String(chunk_id), chunk);
@@ -43,9 +65,10 @@ export class WorldAuthority {
   }
 
   async apply(user: SessionUser, player: NetworkPlayerSnapshot, key: string, action: WorldAction): Promise<Result> {
+    if (player.id !== user.id) return { ok: false, error: 'WORLD_FORBIDDEN' };
     const inventoryChanged = action.type === 'drop' || action.type === 'pickup';
     const permission = inventoryChanged ? 'inventory.manage'
-      : action.type === 'interact' ? 'world.interact.basic' : 'admin.office.configure';
+      : (action.type === 'interact' || action.type === 'item-behavior') ? 'world.interact.basic' : 'admin.office.configure';
     if ((inventoryChanged && user.accountType !== 'employee') || !hasPermission(user, permission)) {
       return { ok: false, error: 'WORLD_FORBIDDEN' };
     }
@@ -57,7 +80,10 @@ export class WorldAuthority {
       if (previous !== null) return previous === fingerprint
         ? { ok: true, inventoryChanged } : { ok: false, error: 'IDEMPOTENCY_CONFLICT' };
 
-      const snapshot = inventoryChanged ? await loadCommandSnapshot(this.db, user.id, 'world:' + key, now, this.timeZone) : null;
+      const fixture = action.type === 'item-behavior' ? this.fixtures.get(action.instanceId) : undefined;
+      const deskInteraction = action.type === 'item-behavior' && !fixture;
+      if (deskInteraction && user.accountType !== 'employee') return { ok: false, error: 'WORLD_FORBIDDEN' };
+      const snapshot = inventoryChanged || deskInteraction ? await loadCommandSnapshot(this.db, user.id, 'world:' + key, now, this.timeZone) : null;
       const { world, revision } = snapshot ?? await loadWorld(this.db, this.timeZone);
       const before = snapshot?.profile;
       let profile = before;
@@ -72,7 +98,7 @@ export class WorldAuthority {
           if ([...this.state.entities.values()].filter((entity) => entity.kind === 'item').length >= MAX_ITEMS) {
             return { ok: false, error: 'WORLD_ITEM_LIMIT' };
           }
-          const heldAsset = inventory?.takeWorldItem(user.id, action.itemId, reserved);
+          const heldAsset = inventory?.takeWorldItem(user.id, action.itemId, reserved, action.instance);
           if (!heldAsset) return { ok: false, error: 'ITEM_NOT_OWNED' };
           mutation = { heldAsset, entity: {
             id: `item:${crypto.randomUUID()}`, kind: 'item', itemId: action.itemId, ownerId: user.id, quantity: 1,
@@ -102,16 +128,22 @@ export class WorldAuthority {
           mutation = { removeEntity: action.entityId };
           break;
         }
+        case 'item-behavior': {
+          const result = interactWithPlacedItem(user.id, player, action, world, before, fixture, now);
+          if (!result.ok) return result;
+          if (result.layout && result.profile) profile = result.profile;
+          mutation = result.fixture ? { entity: result.fixture } : { layout: result.layout };
+          break;
+        }
         case 'interact': {
-          const lamp = OFFICE_MAP_DATA.deskLamps.find((entry) => entry.id === action.entityId);
           const target = this.state.entities.get(action.entityId);
-          if (!lamp && target?.kind !== 'door' && target?.kind !== 'furniture') return { ok: false, error: 'OBJECT_UNAVAILABLE' };
+          if (target?.kind !== 'door' && target?.kind !== 'furniture') return { ok: false, error: 'OBJECT_UNAVAILABLE' };
           if (target?.kind === 'door' && !action.active && [...this.state.players.values()].some((other) =>
             Math.abs(other.transform.x - target.transform.x) < 0.45 && Math.abs(other.transform.z - target.transform.z) < 1.3)) {
             return { ok: false, error: 'DOOR_OCCUPIED' };
           }
-          const position = lamp ? { ...lamp, rotationY: 0 } : target!.transform;
-          if (!this.near(player, position.x, position.z, lamp?.interactRadius)) return { ok: false, error: 'OUT_OF_REACH' };
+          const position = target.transform;
+          if (!this.near(player, position.x, position.z)) return { ok: false, error: 'OUT_OF_REACH' };
           mutation = { entity: {
             id: action.entityId, kind: target?.kind === 'door' ? 'door' : 'furniture',
             x: position.x, y: position.y, z: position.z,
@@ -145,7 +177,7 @@ export class WorldAuthority {
 
       try {
         await this.db.batch([
-          ...worldWrites(this.db, revision, world, world, now),
+          ...worldWrites(this.db, revision, world, mutation.layout ? applyPlacedItemMutation(world, mutation.layout) : world, now),
           ...(before && profile ? profileWrites(this.db, before, profile, now) : []),
           ...this.writes(mutation, revision + 1),
           this.db.prepare('INSERT INTO multiplayer_actions VALUES (?, ?, ?, ?)').bind(user.id, key, fingerprint, now),
@@ -155,7 +187,8 @@ export class WorldAuthority {
         throw error;
       }
       this.commit(mutation, revision + 1);
-      return { ok: true, inventoryChanged, committed: true };
+      return { ok: true, inventoryChanged, committed: true, deskLayout: mutation.layout,
+        fixtureChanged: mutation.entity?.kind === 'fixture', revision: revision + 1 };
     }
     return { ok: false, error: 'WORLD_RETRY' };
   }
@@ -185,7 +218,10 @@ export class WorldAuthority {
 
   private commit(mutation: Mutation, revision: number): void {
     this.state.revision = revision;
-    if (mutation.entity) writeEntity(this.state, mutation.entity);
+    if (mutation.entity) {
+      if (mutation.entity.kind === 'fixture') this.fixtures.set(mutation.entity.id, mutation.entity);
+      writeEntity(this.state, mutation.entity);
+    }
     if (mutation.removeEntity) this.state.entities.delete(mutation.removeEntity);
     if (mutation.chunk) {
       const chunk = this.state.chunks.get(mutation.chunk) ?? new ChunkState();

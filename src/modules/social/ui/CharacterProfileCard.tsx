@@ -1,10 +1,15 @@
+import { EmoteWheel } from '../../../ui/hud/EmotePicker';
+import type { MiniGameId } from '../../../kernel/types/activity';
+import type { ShowcaseCard } from '../../../kernel/types/showcase';
+import { PROXIMITY_CHAT_RADIUS_M } from '../domain/chatFilter';
+import { INVITABLE_GAMES, gameInvitation } from '../domain/gameInvitation';
 import { useOfficeOverlayStore } from '../../../ui/overlay/useOfficeOverlayStore';
 import type { CatalogItem, InventoryEntry } from '../../../kernel/types/inventory';
 import { useGiftsStore } from '../store/useGiftsStore';
 import { useSocialStore } from '../store/useSocialStore';
-import { networkAdapter } from '../../../world/store/worldBindings';
+import { networkAdapter, worldBindings } from '../../../world/store/worldBindings';
 import { useEffect, useMemo, useState } from 'react';
-import { Gift, Hand, Navigation, X } from 'lucide-react';
+import { Gift, Hand, MessageSquare, Smile, X } from 'lucide-react';
 import { getWorkingStatusDefinition, ZONE_SHORT_LABELS_VI } from '../../../world/config/officeContent';
 import { useWorldStore } from '../../../world/store/useWorldStore';
 import { AvatarPreviewSvg } from '../../../ui/shared/AvatarPreviewSvg';
@@ -14,13 +19,18 @@ import { FOCUS_RING, getHudTheme } from '../../../ui/hud/hudTheme';
  * Click-to-Interact Character Profile Card for NPCs / remote colleagues.
  * Anchored cleanly below top-right controls and workspace bar so zero overlap occurs at 1280×720 or 1440×900.
  */
-export function CharacterProfileCard({ nickname, inventory, getCatalogItemById, openShop, composeGift, canSendPersistentGift }: {
+export function CharacterProfileCard({ nickname, inventory, getCatalogItemById, openShop, composeGift, canSendPersistentGift, visitDesk, openGame, publicCollections, badgeName, canPlay }: {
   nickname: string;
   inventory: InventoryEntry[];
   getCatalogItemById: (itemId: string) => CatalogItem | undefined;
   openShop: () => void;
   composeGift: (recipient: { id: string; displayName: string }) => void;
   canSendPersistentGift: boolean;
+  visitDesk: (deskId: string) => void;
+  openGame: (game: MiniGameId) => void;
+  publicCollections: readonly ShowcaseCard[];
+  badgeName: (id: string) => string;
+  canPlay: boolean;
 }) {
   const selectedCharacterId = useOfficeOverlayStore((s) => s.selectedCharacterId);
   const remotePlayers = useSocialStore((s) => s.remotePlayers);
@@ -32,7 +42,11 @@ export function CharacterProfileCard({ nickname, inventory, getCatalogItemById, 
   const sendGiftToColleague = useGiftsStore((s) => s.sendGiftToColleague);
 
   const [giftPickerOpen, setGiftPickerOpen] = useState(false);
+  const [emotesOpen, setEmotesOpen] = useState(false);
+  const [game, setGame] = useState<MiniGameId>('gomoku');
+
   const theme = getHudTheme(lightingMode);
+  const quick = `flex min-h-9 items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-semibold ${FOCUS_RING} ${theme.subSurface}`;
 
   const ownedGifts = useMemo(() => {
     return inventory
@@ -45,11 +59,13 @@ export function CharacterProfileCard({ nickname, inventory, getCatalogItemById, 
 
   useEffect(() => {
     setGiftPickerOpen(false);
+    setEmotesOpen(false);
   }, [selectedCharacterId]);
 
   const character = remotePlayers.find((p) => p.id === selectedCharacterId) ?? null;
   if (!character) return null;
 
+  const collection = publicCollections.find((entry) => entry.playerId === character.id);
   const canGift = !character.isNpc ? canSendPersistentGift : networkAdapter.supportsDemoNPCs;
   const statusDef = getWorkingStatusDefinition(character.workingStatus ?? 'available');
   const zoneLabel = character.zoneId ? ZONE_SHORT_LABELS_VI[character.zoneId] : 'Hành lang văn phòng';
@@ -73,7 +89,7 @@ export function CharacterProfileCard({ nickname, inventory, getCatalogItemById, 
       aria-label={`Thông tin đồng nghiệp ${character.nickname}`}
       data-testid="character-card"
       data-overlay-id="card:character"
-      className={`pointer-events-auto fixed right-3.5 top-[72px] z-20 w-[280px] rounded-2xl border p-3.5 ${theme.panelStrong}`}
+      className={`pointer-events-auto fixed right-3.5 top-[72px] z-20 max-h-[calc(100dvh-7rem)] w-[min(20rem,calc(100vw-1.75rem))] overflow-y-auto rounded-2xl border p-3.5 ${theme.panelStrong}`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -136,53 +152,80 @@ export function CharacterProfileCard({ nickname, inventory, getCatalogItemById, 
         </div>
       </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-1.5">
-        <button
-          type="button"
-          data-testid="character-wave-btn"
-          onClick={(e) => {
-            waveAtCharacter(character.id);
-            e.currentTarget.blur();
-          }}
-          className={`flex min-h-[36px] items-center justify-center gap-1 rounded-lg border px-2 py-2 text-[11px] font-semibold transition-colors ${FOCUS_RING} ${theme.subSurface}`}
-        >
-          <Hand className="h-3.5 w-3.5 text-amber-500" />
-          <span>Vẫy tay</span>
+      <dl className={`mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs ${theme.textSecondary}`}>
+        <dt>Hiện diện</dt><dd>{character.isNpc ? 'Có mặt trong văn phòng' : 'Đang trực tuyến'}</dd>
+        <dt>Bàn làm việc</dt><dd>{character.claimedDeskId ?? 'Chưa nhận bàn'}</dd>
+        <dt>Thú cưng</dt><dd>{character.equippedPet?.nickname ?? 'Chưa dẫn thú cưng'}</dd>
+        <dt>Huy hiệu</dt><dd>{character.activeBadgeId ? badgeName(character.activeBadgeId) : 'Chưa trang bị'}</dd>
+      </dl>
+      <div className="mt-3 grid grid-cols-2 gap-1.5" aria-label="Tương tác nhanh">
+        <button type="button" data-testid="character-wave-btn" className={quick} onClick={() => waveAtCharacter(character.id)}>
+          <Hand size={14} />Vẫy tay
         </button>
-        {canGift && <button
-          type="button"
-          data-testid="character-gift-btn"
-          onClick={(e) => {
-            if (character.isNpc) setGiftPickerOpen((o) => !o);
-            else { composeGift({ id: character.id, displayName: character.nickname }); selectCharacter(null); }
-            e.currentTarget.blur();
-          }}
-          className={`flex min-h-[36px] items-center justify-center gap-1 rounded-lg border px-2 py-2 text-[11px] font-semibold transition-colors ${FOCUS_RING} ${
-            giftPickerOpen
-              ? 'border-pink-500 bg-pink-600 text-white'
-              : theme.isDark
-                ? 'border-pink-500/60 bg-pink-950/70 text-pink-200 hover:bg-pink-900/70'
-                : 'border-pink-200 bg-pink-50 text-pink-800 hover:bg-pink-100'
-          }`}
-        >
-          <Gift className="h-3.5 w-3.5" />
-          <span>Tặng quà</span>
-        </button>}
-        <button
-          type="button"
-          data-testid="character-approach-btn"
-          onClick={(e) => {
-            approachCharacter(character.id);
-            e.currentTarget.blur();
-          }}
-          className={`flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-2 py-2 text-[11px] font-semibold text-white transition-colors ${FOCUS_RING} ${
-            theme.isDark ? 'bg-sky-600 hover:bg-sky-500' : 'bg-[#223042] hover:bg-[#182331]'
-          }`}
-        >
-          <Navigation className="h-3.5 w-3.5" />
-          <span>Tới gần</span>
+        <button type="button" className={quick} aria-expanded={emotesOpen} onClick={() => setEmotesOpen(!emotesOpen)}>
+          <Smile size={14} />Biểu cảm
         </button>
+        <button type="button" className={quick} onClick={() => {
+          selectCharacter(null);
+          const social = useSocialStore.getState();
+          social.setActiveChatChannel('proximity');
+          social.setChatOpen(true);
+        }}><MessageSquare size={14} />Trò chuyện gần</button>
+        {canGift && <button type="button" data-testid="character-gift-btn" className={quick} onClick={() => {
+          if (character.isNpc) setGiftPickerOpen(!giftPickerOpen);
+          else { composeGift({ id: character.id, displayName: character.nickname }); selectCharacter(null); }
+        }}><Gift size={14} />Tặng quà</button>}
       </div>
+      {emotesOpen && <EmoteWheel className="mx-auto mt-2" triggerEmote={useSocialStore.getState().triggerEmote} close={() => setEmotesOpen(false)} />}
+
+      <details key={`interact-${character.id}`} className={`mt-2 rounded-lg border p-2 text-xs ${theme.subSurface}`}>
+        <summary className="cursor-pointer font-semibold">Tương tác</summary>
+        <div className="mt-2 grid grid-cols-2 gap-1">
+          <button type="button" data-testid="character-approach-btn" className={quick} onClick={() => approachCharacter(character.id)}>Tới gần</button>
+          <button type="button" disabled={!character.claimedDeskId} className={`${quick} disabled:opacity-50`}
+            onClick={() => { if (character.claimedDeskId) visitDesk(character.claimedDeskId); }}>Thăm bàn</button>
+        </div>
+        {canPlay && !character.isNpc && <form className="mt-2 space-y-1" onSubmit={(event) => {
+          event.preventDefault();
+          const local = networkAdapter.getLocalPose?.();
+          const remote = networkAdapter.getRemotePose?.(character.id) ?? character;
+          if (!local || Math.hypot(local.x - remote.x, local.z - remote.z) > PROXIMITY_CHAT_RADIUS_M ||
+              (local.zoneId === 'A03') !== (remote.zoneId === 'A03')) {
+            worldBindings.notify('Hãy tới gần đồng nghiệp để gửi lời mời.', 'info');
+            return;
+          }
+          if (useSocialStore.getState().sendChat(gameInvitation(game, character.nickname), 'proximity')) {
+            selectCharacter(null);
+            openGame(game);
+          }
+        }}>
+          <label className="flex items-center justify-between gap-2">Thử thách điểm số
+            <select value={game} onChange={(event) => setGame(event.target.value as MiniGameId)} className={`min-h-8 rounded-md px-1 ${theme.input}`}>
+              {Object.entries(INVITABLE_GAMES).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </label>
+          <button type="submit" className={quick}>Mời chơi qua chat gần</button>
+        </form>}
+      </details>
+
+      <details key={`profile-${character.id}`} className={`mt-2 rounded-lg border p-2 text-xs ${theme.subSurface}`}>
+        <summary className="cursor-pointer font-semibold">Hồ sơ công khai</summary>
+        <details className="mt-2"><summary className="cursor-pointer">Thành tích và huy hiệu</summary>
+          <p className="pl-2">{character.activeBadgeId ? badgeName(character.activeBadgeId) : 'Chưa có huy hiệu đang hiển thị.'}</p>
+        </details>
+        <details className="mt-2"><summary className="cursor-pointer">Sưu tập và vật phẩm trưng bày</summary>
+          {collection?.badgeId && <p className="pl-2">{badgeName(collection.badgeId)}</p>}
+          {collection?.items.length ? <ul className="list-inside list-disc pl-2">
+            {collection.items.map((item, index) => <li key={`${item.itemId}-${index}`}>
+              {getCatalogItemById(item.itemId)?.nameVi ?? item.itemId}{item.enhancement > 0 ? ` +${item.enhancement}` : ''}
+            </li>)}
+          </ul> : <p className="pl-2">Chưa có vật phẩm trưng bày công khai.</p>}
+        </details>
+        <details className="mt-2"><summary className="cursor-pointer">Thông tin thú cưng</summary>
+          <p className="pl-2">{character.equippedPet ? `${character.equippedPet.nickname} · ${getCatalogItemById(character.equippedPet.petId)?.nameVi ?? 'Thú cưng văn phòng'}` : 'Chưa dẫn thú cưng.'}</p>
+          {character.equippedPet?.accessoryId && <p className="pl-2">{getCatalogItemById(character.equippedPet.accessoryId)?.nameVi}</p>}
+        </details>
+      </details>
 
       {canGift && giftPickerOpen && (
         <div

@@ -1,3 +1,4 @@
+import { appendProgressMoments } from '../../src/app/officeMoments';
 import {
   businessKeyForClaim, canonicalFingerprint, validateEvidence, verifyActivity, verifyCommunityGoal, verifyGame, verifyHiddenObject,
   type CommandContext, type CommandEvidence, type EvidenceProvider,
@@ -107,11 +108,14 @@ async function prepareCommand(db: D1Database, runtime: CommandRuntime, intent: C
     case 'SET_ASSET_GIFT_PREFERENCE':
     case 'EQUIP_ITEM':
     case 'SET_ITEM_PROTECTION':
+    case 'SET_INVENTORY_QUICKBAR':
     case 'SET_INVENTORY_FAVORITE':
     case 'SET_AVATAR_COSMETIC':
     case 'MANAGE_AVATAR_LOADOUT':
     case 'MANAGE_DESK_PRESET':
     case 'RELEASE_DESK':
+    case 'SET_DESK_SHOWCASE':
+    case 'VOTE_DESK_SHOWCASE':
     case 'SAVE_DESK_LAYOUT':
     case 'EQUIP_PET':
     case 'CLAIM_QUEST':
@@ -235,6 +239,8 @@ async function execute(
       : applyOfficeCommand(structuredClone(snapshot.profile), structuredClone(world), command, now, timeZone);
     if (!result.ok) return { result, commandType: type, now };
     result.profile.unlockedAchievements = evaluateUnlockedAchievements(result.profile);
+    result.world = appendProgressMoments(result.world, snapshot.profile.unlockedAchievements,
+      result.profile.unlockedAchievements, giftOperation, now);
     if (release) result.profile.shopOffers = projectShopOffers([
       ...(result.profile.shopOffers ?? []).filter((offer) => offer.id !== release.offer.id), release.offer,
     ], now);

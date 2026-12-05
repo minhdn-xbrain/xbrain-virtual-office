@@ -81,7 +81,7 @@ export class InteractionRegistry {
 }
 
 export interface OfficeTargetsSource {
-  map: Pick<OfficeMapData, 'chairs' | 'desks' | 'snapSlots' | 'deskLamps' | 'interactables'>;
+  map: Pick<OfficeMapData, 'chairs' | 'desks' | 'snapSlots' | 'interactables'>;
   arcadeStations: readonly ArcadeStationAnchor[];
   hiddenObjects?: readonly HiddenObjectSpawn[];
   remotePlayers?: readonly NetworkPlayerSnapshot[];
@@ -160,22 +160,6 @@ export function buildOfficeInteractionTargets(
       clickPolicy: 'approach-then-interact',
       zoneId: slot.zoneId,
       metadata: { slotId: slot.slotId },
-    });
-  }
-
-  // 4. Desk Lamps
-  for (const lamp of source.map.deskLamps) {
-    targets.push({
-      id: lamp.id,
-      type: 'desk-lamp',
-      labelVi: 'Đèn bàn làm việc',
-      worldX: lamp.x,
-      worldY: lamp.y,
-      worldZ: lamp.z,
-      interactRadius: lamp.interactRadius,
-      clickPolicy: 'approach-then-interact',
-      zoneId: lamp.zoneId,
-      metadata: { lampId: lamp.id, deskId: lamp.deskId, lampDefaultOn: lamp.defaultOn },
     });
   }
 

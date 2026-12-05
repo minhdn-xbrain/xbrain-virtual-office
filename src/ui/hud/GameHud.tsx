@@ -1,3 +1,7 @@
+import { useMinigamesStore } from '../../modules/activities/minigames';
+import type { MiniGameId } from '../../kernel/types/activity';
+import type { AchievementId } from '../../kernel/types/activity';
+import { ItemActionMenu } from './ItemActionMenu';
 import { BRAND } from '../../kernel/config/brand';
 import { useOfficeOverlayStore } from '../overlay/useOfficeOverlayStore';
 import { logout } from '../../app/sessionLifecycle';
@@ -71,6 +75,8 @@ export function GameHud() {
 
   const walletBalance = useWalletStore((s) => s.walletBalance);
   const activeSeasonalEvent = useQuestsStore((s) => s.activeSeasonalEvent);
+  const publicCollections = useCommerceStore((s) => s.publicShowcases);
+  const openDeskShowcase = useOfficeOverlayStore((s) => s.openDeskShowcase);
   const setActiveShopTab = useCommerceStore((s) => s.setActiveShopTab);
 
   const settingsPopoverOpen = useOverlayUiStore((s) => s.settingsPopoverOpen);
@@ -84,6 +90,11 @@ export function GameHud() {
     [activeSeasonalEvent],
   );
 
+  const openGame = (game: MiniGameId) => {
+    useMinigamesStore.getState().setActiveGameTab(game);
+    setActiveModal('gameCenter');
+  };
+
   return (
     <>
       <PlayerNameplateOverlay />
@@ -94,6 +105,11 @@ export function GameHud() {
         inventory={inventory}
         getCatalogItemById={getCatalogItemById}
         openShop={() => { setActiveShopTab('shop'); setActiveModal('shop'); }}
+        visitDesk={openDeskShowcase}
+        openGame={openGame}
+        publicCollections={publicCollections}
+        badgeName={(id) => getAchievementDefinition(id as AchievementId)?.badgeLabelVi ?? id}
+        canPlay={hasPermission(sessionUser, 'minigame.play')}
         canSendPersistentGift={hasPermission(sessionUser, 'gift.send')}
         composeGift={(recipient) => { useGiftsStore.getState().setDraftGiftRecipient(recipient); setActiveShopTab('gifts'); setActiveModal('shop'); }}
       />
@@ -318,13 +334,14 @@ export function GameHud() {
 
         {/* ZONE 3 — BOTTOM CENTER: ContextActionPill + WorkspaceDock */}
         <div className="pointer-events-none fixed bottom-2.5 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-1.5 sm:bottom-3.5">
+          <ItemActionMenu />
           <ContextActionPill />
           <WorkspaceDock />
         </div>
 
         {/* ZONE 4 — BOTTOM CORNERS: Bottom-Left Chat (+ Emotes) | Bottom-Right ControlsHelp (?) */}
         <div className="flex items-end justify-between gap-3">
-          <OfficeChatPanel canJoinMeeting={canAccessChatChannel(sessionUser, 'meeting:A03')} />
+          <OfficeChatPanel openGame={openGame} canJoinMeeting={canAccessChatChannel(sessionUser, 'meeting:A03')} />
           <ControlsHelp />
         </div>
       </div>

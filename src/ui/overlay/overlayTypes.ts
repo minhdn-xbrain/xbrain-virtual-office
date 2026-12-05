@@ -21,6 +21,7 @@ export type OverlayId =
   | 'modal:shop'
   | 'modal:gameCenter'
   | 'modal:deskEditor'
+  | 'modal:deskShowcase'
   | 'modal:livingOffice'
   | 'modal:adminConsole'
   | 'modal:controlsHelp'

@@ -444,6 +444,7 @@ export class MultiplayerEngine implements NetworkPort {
         else if (!event.accepted) this.events.onNetworkError?.('CHAIR_UNAVAILABLE', 'Không thể ngồi vào ghế này.');
         break;
       case 'CHAT_MESSAGE': this.events.onChatMessage?.(event.message); break;
+      case 'OFFICE_MOMENTS_UPDATED': this.events.onOfficeMomentsUpdated?.(event.moments, event.revision); break;
       case 'DESK_LAYOUT_UPDATED':
         if (event.revision >= (this.deskRevisions.get(event.deskId) ?? -1)) {
           this.deskRevisions.set(event.deskId, event.revision);
@@ -539,7 +540,7 @@ export class MultiplayerEngine implements NetworkPort {
       player.id, player.nickname, player.avatarPresetId, player.clothingColorId, player.sittingChairId,
       player.heldItem, player.workingStatus, player.hasGlasses, player.hasHeadphones, player.zoneId,
       player.claimedDeskId, player.equippedPet?.petId, player.equippedPet?.accessoryId,
-      player.equippedPet?.nickname, player.activeBadgeId, player.actionLabelVi, player.speechBubble,
+      player.equippedPet?.nickname, player.activeBadgeId, player.actionLabelVi, player.speechBubble, player.emote, player.emoteUntil,
     ]));
     if (force || fingerprint !== this.remoteFingerprint) {
       this.remoteFingerprint = fingerprint;

@@ -1,8 +1,9 @@
 import type { DeskSlotId } from '../../../kernel/types/customization';
 import type { OfficeCommandHandlers } from '../../../kernel/contracts/OfficeTransaction';
 import { claimDeskInWorld, releaseDeskInWorld, updateDeskSlotsInWorld } from '../domain/deskSystem';
+import { cleanShowcaseSettings, voteForDesk } from '../domain/deskShowcase';
 import { avatarCosmeticItemMatches, ownedAvatarCosmetics } from '../domain/avatarCosmetics';
-import { MAX_CUSTOMIZATION_NAME, MAX_CUSTOMIZATION_PRESETS, type AvatarLoadout, type DeskPreset } from '../../../kernel/types/customization';
+import { MAX_CUSTOMIZATION_NAME, MAX_CUSTOMIZATION_PRESETS, type AvatarLoadout, type DeskLayout, type DeskPreset } from '../../../kernel/types/customization';
 import type { EconomyCommandResult, OfficeCommandPayloads } from '../../../kernel/ports/officeSave';
 
 function editPresets<T extends { id: string; name: string }>(
@@ -35,11 +36,25 @@ const saveDeskLayout: OfficeCommandHandlers<'SAVE_DESK_LAYOUT'>['SAVE_DESK_LAYOU
   const assetById = new Map(assets.map((asset) => [asset.assetId, asset]));
   const slotEnhancements: Partial<Record<DeskSlotId, number>> = {};
   const slotDefinitionVersions: Partial<Record<DeskSlotId, number>> = {};
+  const slotInstances: NonNullable<DeskLayout['slotInstances']> = {};
+  const previousLayout = world.deskLayouts[deskId];
+  const previousByAsset = new Map(Object.entries(profile.deskPlacementAssetIds ?? {}).map(([slot, assetId]) =>
+    [assetId, previousLayout?.slotInstances?.[slot as DeskSlotId]]));
   const placementAssetIds: Partial<Record<DeskSlotId, string>> = {};
   const unavailable = { ok: false, errorVi: 'Bản thể không khả dụng hoặc không đủ số lượng để đặt cùng lúc.', profile, world };
   function place(slot: DeskSlotId, asset: typeof assets[number]) {
     reserved.set(asset.assetId, (reserved.get(asset.assetId) ?? 0) + 1);
-    if (asset.kind === 'instance') placementAssetIds[slot] = asset.assetId;
+    if (asset.kind === 'instance') {
+      placementAssetIds[slot] = asset.assetId;
+      const item = tx.inventory.getCatalogItem(command.playerId, asset.itemId, asset.definitionVersion || undefined);
+      const existing = previousByAsset.get(asset.assetId);
+      const instance = item && (existing?.definitionVersion === item.definitionVersion ? existing
+        : tx.itemBehaviors.initialize(`placed:${crypto.randomUUID()}`, item));
+      if (instance) {
+        slotInstances[slot] = instance;
+        slotDefinitionVersions[slot] = instance.definitionVersion;
+      }
+    }
     if (asset.definitionVersion > 0) slotDefinitionVersions[slot] = asset.definitionVersion;
     if (asset.enhancement > 0) slotEnhancements[slot] = Math.min(10, asset.enhancement);
   }
@@ -66,7 +81,7 @@ const saveDeskLayout: OfficeCommandHandlers<'SAVE_DESK_LAYOUT'>['SAVE_DESK_LAYOU
     if (!asset) return unavailable;
     place(slot, asset);
   }
-  world = { ...world, deskLayouts: { ...res.deskLayouts, [deskId]: { ...layout, slotEnhancements, slotDefinitionVersions } } };
+  world = { ...world, deskLayouts: { ...res.deskLayouts, [deskId]: { ...layout, slotEnhancements, slotDefinitionVersions, slotInstances } } };
   profile = { ...profile, deskPlacementAssetIds: placementAssetIds, processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey) };
   tx.publish('customization.deskUpdated', { actorId: command.playerId, occurredAt: now, deskId, placedCount: res.placedCount });
   return { ok: true, coinsDelta: 0, profile, world };
@@ -128,6 +143,37 @@ export const customizationCommands = {
   },
 
   SAVE_DESK_LAYOUT: saveDeskLayout,
+
+  SET_DESK_SHOWCASE: (tx, command, now) => {
+    const { profile, world } = tx;
+    const deskId = profile.claimedDeskId;
+    const layout = deskId ? world.deskLayouts[deskId] : undefined;
+    const request = command.payload;
+    const settings = request?.visible === true ? cleanShowcaseSettings(request) : undefined;
+    if (!deskId || !layout || layout.ownerId !== command.playerId ||
+        (!settings && request?.visible !== false)) return { ok: false, world, profile, errorVi: 'Hãy nhận bàn và chọn tiêu đề hợp lệ.' };
+    if (settings && !layout.showcase) tx.publish('customization.deskPublished', { actorId: command.playerId, deskId, occurredAt: now });
+    const next = {
+      ...layout, version: layout.version + 1, updatedAt: now,
+      showcase: settings ? { ...settings, publishedAt: layout.showcase?.publishedAt ?? now } : undefined,
+    };
+    return { ok: true, world: { ...world, deskLayouts: { ...world.deskLayouts, [deskId]: next } }, profile: {
+      ...profile, deskShowcaseSettings: settings ?? profile.deskShowcaseSettings,
+      processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey),
+    } };
+  },
+
+  VOTE_DESK_SHOWCASE: (tx, command, now) => {
+    const { profile, world } = tx;
+    const { deskId } = command.payload;
+    const vote = voteForDesk(Object.hasOwn(world.deskLayouts, deskId) ? world.deskLayouts[deskId] : undefined,
+      command.playerId, profile.deskShowcaseVotes, now, tx.timeZone);
+    if (!vote) return { ok: false, world, profile, errorVi: 'Bàn này không khả dụng hoặc bạn đã bình chọn trong tuần.' };
+    if (vote.milestone) tx.publish('customization.showcaseMilestone', { actorId: command.playerId, deskId, occurredAt: now });
+    return { ok: true, world: { ...world, deskLayouts: { ...world.deskLayouts, [deskId]: vote.layout } }, profile: {
+      ...profile, deskShowcaseVotes: vote.votes, processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey),
+    } };
+  },
 
   MANAGE_DESK_PRESET: (tx, command, now) => {
     const { profile, world } = tx;
@@ -191,4 +237,4 @@ export const customizationCommands = {
       world,
     } : failure;
   },
-} satisfies OfficeCommandHandlers<'CLAIM_DESK' | 'RELEASE_DESK' | 'SAVE_DESK_LAYOUT' | 'MANAGE_DESK_PRESET' | 'SET_AVATAR_COSMETIC' | 'MANAGE_AVATAR_LOADOUT'>;
+} satisfies OfficeCommandHandlers<'CLAIM_DESK' | 'RELEASE_DESK' | 'SAVE_DESK_LAYOUT' | 'SET_DESK_SHOWCASE' | 'VOTE_DESK_SHOWCASE' | 'MANAGE_DESK_PRESET' | 'SET_AVATAR_COSMETIC' | 'MANAGE_AVATAR_LOADOUT'>;

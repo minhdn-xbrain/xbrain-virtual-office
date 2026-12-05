@@ -34,6 +34,7 @@ export interface OfficeTransaction {
   world: OfficeWorldState;
   economy: EconomyPort;
   inventory: InventoryPort;
+  itemBehaviors: import('./ItemBehaviorPort').ItemBehaviorPort;
   rewards: RewardPort;
   desks: readonly DeskCandidate[];
   deskOwners(layouts: OfficeWorldState['deskLayouts']): OfficeWorldState['deskOwners'];

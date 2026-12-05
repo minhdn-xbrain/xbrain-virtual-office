@@ -1,3 +1,4 @@
+import { getItemPreviewParts } from '../../../world/engine/enhancedVoxelAssets';
 import React, { useEffect, useState } from 'react';
 import { getItemDefinition } from '../domain/itemCatalog';
 import { useInventoryStore } from '../store/useInventoryStore';
@@ -5,16 +6,27 @@ import type { CatalogItem, EquippedPetLoadout } from '../../../kernel/types/inve
 import type { InventoryAsset } from '../../../kernel/types/inventoryAsset';
 import { FOCUS_RING } from '../../../ui/hud/hudTheme';
 
-export function ItemVoxelBadge({ item }: { item: CatalogItem }) {
+export function ItemVoxelBadge({ item, compact = false }: { item: CatalogItem; compact?: boolean }) {
+  const body = getItemPreviewParts(item).body;
+  const pieces = body.slice(0, 28).map((part) => {
+    const [x, y, z] = part.pos;
+    const [width, height, depth] = part.scale;
+    return { x: x - z * .36, y: -y + (x + z) * .25, width: width + depth * .2, height, far: x + z, color: part.color };
+  }).sort((a, b) => a.far - b.far);
+  const left = Math.min(0, ...pieces.map((part) => part.x - part.width / 2));
+  const top = Math.min(0, ...pieces.map((part) => part.y - part.height / 2));
+  const right = Math.max(.01, ...pieces.map((part) => part.x + part.width / 2));
+  const bottom = Math.max(.01, ...pieces.map((part) => part.y + part.height / 2));
+  const fit = .76 * 36 / Math.max(right - left, bottom - top);
+  const originX = 18 - (left + right) / 2 * fit;
+  const originY = 18 - (top + bottom) / 2 * fit;
   return (
-    <div
-      className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-slate-200/80 shadow-inner"
-      style={{ backgroundColor: `${item.palette.primary}18` }}
-    >
-      <svg viewBox="0 0 36 36" className="h-9 w-9" aria-hidden="true">
-        <rect x="6" y="18" width="24" height="12" rx="2" fill={item.palette.secondary} />
-        <rect x="9" y="8" width="18" height="14" rx="2" fill={item.palette.primary} />
-        <rect x="14" y="12" width="8" height="6" rx="1" fill={item.palette.accent} />
+    <div className={`flex shrink-0 items-center justify-center rounded-lg border border-slate-200/80 shadow-inner ${compact ? 'h-8 w-8' : 'h-12 w-12'}`}
+      style={{ backgroundColor: `${item.palette.primary}18` }}>
+      <svg viewBox="0 0 36 36" className={compact ? 'h-7 w-7' : 'h-10 w-10'} aria-hidden="true">
+        {pieces.map((part, index) => <rect key={index} fill={part.color} stroke="#111827" strokeOpacity={.13} strokeWidth={.25}
+          x={originX + (part.x - part.width / 2) * fit} y={originY + (part.y - part.height / 2) * fit}
+          width={Math.max(1, part.width * fit)} height={Math.max(1, part.height * fit)} rx={.6} />)}
       </svg>
     </div>
   );

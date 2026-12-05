@@ -12,8 +12,8 @@ import { getCatalogItemById, getItemDefinition, useInventoryStore } from '../mod
 import { configureSocialStore, syncChatChannel, useSocialStore } from '../modules/social';
 import { useNotificationStore } from '../ui/hud/useNotificationStore';
 import { audioManager } from '../world/engine/audioManager';
-import { configureOfficeOverlay } from '../ui/overlay/useOfficeOverlayStore';
-import { interactionCoordinator, triggerUnifiedContextualInteraction } from '../world/engine/interaction/officeInteractionRuntime';
+import { configureOfficeOverlay, useOfficeOverlayStore } from '../ui/overlay/useOfficeOverlayStore';
+import { interactionCoordinator, triggerUnifiedContextualInteraction, useSelectedWorldItem } from '../world/engine/interaction/officeInteractionRuntime';
 import { configureInteractionPolicy } from '../world/engine/interaction/interactionPolicy';
 import { configureRenderBindings } from '../world/store/renderBindings';
 import { movementCoordinator } from '../world/engine/movement/MovementCoordinator';
@@ -69,6 +69,7 @@ export function bootstrapOffice(network: NetworkPort = createOfficeNetwork()): v
       return false;
     },
     onModalOpened() {
+      useSelectedWorldItem.setState({ id: null });
       clearAutoApproachRuntime();
       movementCoordinator.cancel('modal-open');
     },
@@ -105,6 +106,7 @@ export function bootstrapOffice(network: NetworkPort = createOfficeNetwork()): v
   }, 5_000);
 
   configureWorldBindings({
+    officeTime: officeBusinessTime,
     identity,
     cancelInteraction: () => interactionCoordinator.cancel(),
     triggerContextualInteraction: triggerUnifiedContextualInteraction,
@@ -122,7 +124,8 @@ export function bootstrapOffice(network: NetworkPort = createOfficeNetwork()): v
     },
     inspectDesk(deskId) {
       const layout = useCustomizationStore.getState().deskLayouts[deskId];
-      notify(layout ? `Bàn ${deskId} thuộc sở hữu của ${layout.ownerName}.` : `Bàn ${deskId} hiện chưa có chủ.`, 'info');
+      if (layout) useOfficeOverlayStore.getState().openDeskShowcase(deskId);
+      else notify(`Bàn ${deskId} hiện chưa có chủ.`, 'info');
     },
     triggerEmote: useSocialStore.getState().triggerEmote,
     notify,
@@ -134,6 +137,7 @@ export function bootstrapOffice(network: NetworkPort = createOfficeNetwork()): v
     canEmote: () => permissionEvaluator.hasPermission(currentUser(), 'emote.use'),
     denyChat: (permission) => notify(getPermissionDeniedReason(permission), 'warning'),
     onChatOpen() {
+      useSelectedWorldItem.setState({ id: null });
       clearAutoApproachRuntime();
       movementCoordinator.cancel('chat-open');
     },

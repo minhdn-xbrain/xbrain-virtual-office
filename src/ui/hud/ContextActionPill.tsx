@@ -29,7 +29,7 @@ function ActionIcon({ type }: { type: InteractionActionType | null }) {
     case 'PickUpLaptop':
     case 'PlaceLaptop':
       return <Laptop className="h-3.5 w-3.5 shrink-0 text-sky-400" />;
-    case 'ToggleDeskLamp':
+    case 'InteractWithItem':
       return <Lightbulb className="h-3.5 w-3.5 shrink-0 text-amber-300" />;
     case 'OpenAnnouncementBoard':
       return <Megaphone className="h-3.5 w-3.5 shrink-0 text-[#DF7138]" />;

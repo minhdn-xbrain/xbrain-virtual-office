@@ -1,7 +1,7 @@
 import { interactionPolicy } from './interactionPolicy';
 import { canPlaceItemInSlot } from '../interaction.ts';
 import type { OwnershipContext } from '../../../kernel/types/identity';
-import { isDeskLampIlluminated } from '../lighting';
+import { itemBehaviorLabel, type ItemBehaviorValue } from '../../../kernel/types/itemBehavior';
 import type {
   InteractionResolution,
   InteractionTarget,
@@ -13,7 +13,7 @@ import type {
  * 1: StandFromChair (when currently seated)
  * 2: PlaceLaptop / PlaceCoffee (when holding item near compatible empty snap slot)
  * 3: PickUpLaptop / PickUpCoffee / UseCoffeeMachine (when hands empty)
- * 4: Functional world objects (Desk lamp, Announcement board, Meeting projector, Gomoku, Hidden object, Arcade station)
+ * 4: Functional world objects (Placed items, Announcement board, Meeting projector, Gomoku, Hidden object, Arcade station)
  * 5: SitOnChair (nearest unoccupied chair)
  * 6: Secondary direct-click / desk & pet / NPC targets
  */
@@ -42,6 +42,8 @@ function computeDist2D(ax: number, az: number, bx: number, bz: number): number {
 function evaluateInteractionTargetWithoutAuthorization(
   target: InteractionTarget,
   snapshot: InteractionWorldSnapshot,
+  behaviorId?: string,
+  input?: ItemBehaviorValue,
 ): InteractionResolution | null {
   const distance = computeDist2D(
     snapshot.playerX,
@@ -203,29 +205,24 @@ function evaluateInteractionTargetWithoutAuthorization(
       };
     }
 
-    case 'desk-lamp': {
-      const entry = snapshot.deskLampStates[target.id];
-      const illuminated = isDeskLampIlluminated(
-        entry ? entry.isOn : Boolean(target.metadata?.lampDefaultOn),
-        snapshot.lightingMode,
-        entry ? entry.manuallyToggled : false,
-      );
+    case 'placed-item': {
+      const item = target.metadata?.placedItem;
+      const behavior = behaviorId ? item?.behaviors.find((entry) => entry.id === behaviorId) : item?.behaviors[0];
+      if (!item || !behavior) return null;
+      const labelVi = itemBehaviorLabel(behavior, item.instance.behaviors[behavior.id]);
+      const ownerAllowed = item.ownerId ? item.ownerId === snapshot.playerId : !behavior.requirements?.ownerOnly;
+      const dependency = behavior.requirements?.activeBehavior;
+      const enabled = !dependency || item.instance.behaviors[dependency] === true;
       return {
-        targetId: target.id,
-        targetType: 'desk-lamp',
-        targetLabelVi: target.labelVi,
-        actionId: 'ToggleDeskLamp',
-        labelVi: illuminated ? 'Tắt đèn bàn' : 'Bật đèn bàn',
-        hintVi: illuminated ? 'Nhấn E để tắt đèn bàn' : 'Nhấn E để bật đèn bàn',
-        priority: INTERACTION_PRIORITY.FUNCTIONAL_OBJECT,
-        distance,
-        worldX: target.worldX,
-        worldY: target.worldY,
-        worldZ: target.worldZ,
-        interactRadius: target.interactRadius,
-        clickPolicy: target.clickPolicy,
-        available: true,
-        metadata: target.metadata,
+        targetId: target.id, targetType: 'placed-item', targetLabelVi: target.labelVi,
+        actionId: 'InteractWithItem', labelVi, hintVi: `Nhấn E để tương tác · ${target.labelVi}`,
+        priority: INTERACTION_PRIORITY.FUNCTIONAL_OBJECT, distance,
+        worldX: target.worldX, worldY: target.worldY, worldZ: target.worldZ,
+        interactRadius: target.interactRadius, clickPolicy: target.clickPolicy,
+        available: ownerAllowed && enabled,
+        unavailableReasonVi: !ownerAllowed ? 'Vật phẩm thuộc về đồng nghiệp' : !enabled ? 'Hãy bật thiết bị trước' : undefined,
+        metadata: { ...target.metadata, behaviorRequest: { instanceId: item.instance.id, behaviorId: behavior.id,
+          expectedVersion: item.instance.version, input } },
       };
     }
 
@@ -413,8 +410,10 @@ function evaluateInteractionTargetWithoutAuthorization(
 export function evaluateInteractionTarget(
   target: InteractionTarget,
   snapshot: InteractionWorldSnapshot,
+  behaviorId?: string,
+  input?: ItemBehaviorValue,
 ): InteractionResolution | null {
-  const resolution = evaluateInteractionTargetWithoutAuthorization(target, snapshot);
+  const resolution = evaluateInteractionTargetWithoutAuthorization(target, snapshot, behaviorId, input);
   if (!resolution) return null;
 
   const ownership: OwnershipContext | undefined = target.type === 'desk'

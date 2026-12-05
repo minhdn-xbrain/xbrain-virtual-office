@@ -1,12 +1,15 @@
+import { MAX_OFFICE_MOMENTS, OFFICE_MOMENT_KINDS } from '../../../src/kernel/types/officeMoment';
+import { DESK_SHOWCASE_THEMES, MAX_SHOWCASE_TITLE } from '../../../src/kernel/types/customization';
+import { EMOTE_TYPES } from '../../../src/kernel/types/social';
 import { z } from 'zod';
 
 import { PRIMARY_OFFICE_ROOM_ID, ROOM_PROTOCOL_VERSION } from './version';
-import { officePropAction, transform, worldAction } from '../types/world';
+import { itemBehaviorIdSchema, itemBehaviorValueSchema, officePropAction, transform, worldAction } from '../types/world';
 
 const version = z.literal(ROOM_PROTOCOL_VERSION);
 const id = z.string().min(1).max(128);
 const avatarId = z.string().regex(/^[a-z0-9_-]{1,32}$/);
-const emote = z.enum(['wave', 'happy', 'clap', 'thumbsup']);
+const emote = z.enum(EMOTE_TYPES);
 const channel = z.enum(['proximity', 'meeting:A03']);
 const status = z.enum(['available', 'focus', 'meeting', 'coffee']);
 export const profile = z.object({
@@ -15,11 +18,17 @@ export const profile = z.object({
 }).partial();
 const chat = z.object({
   id, senderId: id, senderName: z.string().max(24), text: z.string().max(140), timestamp: z.number(),
-  channel, senderX: z.number(), senderZ: z.number(),
+  channel, senderX: z.number(), senderZ: z.number(), senderZoneId: z.enum(['A01', 'A02', 'A03', 'A04', 'A05', 'A06']).optional(),
 });
 const slot = id.nullable();
 const deskSlots = z.enum(['slot_01','slot_02','slot_03','slot_04','slot_05','slot_06','slot_07','slot_08']);
 export const deskLayoutSchema = z.object({
+  showcase: z.object({ title: z.string().min(1).max(MAX_SHOWCASE_TITLE), theme: z.enum(DESK_SHOWCASE_THEMES), publishedAt: z.number() }).optional(),
+  showcaseScore: z.object({ weekKey: z.string().max(12), weekly: z.number().int().nonnegative(), total: z.number().int().nonnegative() }).optional(),
+  slotInstances: z.partialRecord(deskSlots, z.object({
+    id, definitionVersion: z.number().int().positive(), version: z.number().int().nonnegative(),
+    behaviors: z.record(itemBehaviorIdSchema, itemBehaviorValueSchema).refine((state) => Object.keys(state).length <= 8),
+  })).optional(),
   slotEnhancements: z.partialRecord(deskSlots, z.number().int().min(0).max(10)).optional(),
   slotDefinitionVersions: z.partialRecord(deskSlots, z.number().int().nonnegative()).optional(),
   deskId: id, ownerId: id, ownerName: z.string().max(24), version: z.number(), updatedAt: z.number(),
@@ -77,6 +86,8 @@ export const serverMessage = z.discriminatedUnion('type', [
   z.object({ v: version, type: z.literal('SFU_PEERS'), hz: z.number(), peers: z.array(z.object({ id, epoch: z.string() })) }),
   z.object({ v: version, type: z.literal('CHAT_MESSAGE'), message: chat }),
   z.object({ v: version, type: z.literal('CHAIR_RESULT'), requestId: id, chairId: id, accepted: z.boolean() }),
+  z.object({ v: version, type: z.literal('OFFICE_MOMENTS_UPDATED'), revision: z.number().int(),
+    moments: z.array(z.object({ id, kind: z.enum(OFFICE_MOMENT_KINDS), occurredAt: z.number() })).max(MAX_OFFICE_MOMENTS) }),
   z.object({ v: version, type: z.literal('DESK_LAYOUT_UPDATED'), deskId: id, layout: deskLayoutSchema.nullable(), revision: z.number().int() }),
   z.object({ v: version, type: z.literal('GIFT_RECEIVED'), gift }),
   z.object({ v: version, type: z.literal('COMMUNITY_GOAL_UPDATED'), goal: community, revision: z.number().int() }),

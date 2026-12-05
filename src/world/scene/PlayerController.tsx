@@ -12,6 +12,7 @@ import {
 } from '../engine/interaction';
 import {
   createLiveInteractionSnapshot,
+  syncDynamicWorldTargets,
   interactionCoordinator,
   resolveLiveContextualInteraction,
 } from '../engine/interaction/officeInteractionRuntime';
@@ -178,6 +179,7 @@ export function PlayerController() {
         }
         clearAutoApproachRuntime();
         if (stepRes.arrivedMode === 'approach-target' && stepRes.arrivedTargetId) {
+          syncDynamicWorldTargets();
           const freshSnap = createLiveInteractionSnapshot(occupiedSet);
           interactionCoordinator.handleApproachArrival(stepRes.arrivedTargetId, freshSnap);
         }

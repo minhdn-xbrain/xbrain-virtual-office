@@ -1,3 +1,4 @@
+import { DESK_SHOWCASE_THEMES, MAX_SHOWCASE_TITLE } from '../../src/kernel/types/customization';
 import { SHOWCASE_MAX_ASSETS } from '../../src/kernel/types/showcase';
 import { AVATAR_COSMETIC_SLOTS, MAX_CUSTOMIZATION_NAME } from '../../src/kernel/types/customization';
 import { z } from 'zod';
@@ -122,6 +123,7 @@ const schemas = {
   SET_WISHLIST_ITEM: z.strictObject({ itemId: z.string().min(1).max(80), saved: z.boolean() }),
   EQUIP_ITEM: item,
   SET_ITEM_PROTECTION: z.strictObject({ itemId: z.string().min(1).max(80), protected: z.boolean() }),
+  SET_INVENTORY_QUICKBAR: z.strictObject({ itemIds: z.array(catalogItemId).max(8) }),
   SET_INVENTORY_FAVORITE: z.strictObject({
     itemIds: z.array(catalogItemId).min(1).max(MAX_INVENTORY_FAVORITES), favorite: z.boolean(),
   }).transform(({ itemIds, favorite }) => ({ itemIds: [...new Set(itemIds)].sort(), favorite })),
@@ -130,6 +132,11 @@ const schemas = {
   MANAGE_DESK_PRESET: presetRequest,
   CLAIM_DESK: z.object({ deskId }),
   RELEASE_DESK: z.object({ deskId: deskId.nullish() }).nullish().transform((input) => input?.deskId ? { deskId: input.deskId } : null),
+  SET_DESK_SHOWCASE: z.discriminatedUnion('visible', [
+    z.strictObject({ visible: z.literal(false) }),
+    z.strictObject({ visible: z.literal(true), title: z.string().min(1).max(MAX_SHOWCASE_TITLE), theme: z.enum(DESK_SHOWCASE_THEMES) }),
+  ]),
+  VOTE_DESK_SHOWCASE: z.strictObject({ deskId }),
   SAVE_DESK_LAYOUT: z.object({ deskId, slotAssets: z.partialRecord(z.enum([
     'slot_01', 'slot_02', 'slot_03', 'slot_04', 'slot_05', 'slot_06', 'slot_07', 'slot_08',
   ]), assetId).optional(), slots: z.object({

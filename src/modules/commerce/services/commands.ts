@@ -1,5 +1,5 @@
 import type { OfficeCommandHandlers } from '../../../kernel/contracts/OfficeTransaction';
-import { OFFICE_COLLECTIONS, discoveredItems } from '../domain/collectionBook';
+import { OFFICE_COLLECTIONS, discoveredItems, isCollectionAvailable } from '../domain/collectionBook';
 import { SHOWCASE_MAX_ASSETS } from '../../../kernel/types/showcase';
 import { purchaseItems } from './purchase';
 import { MAX_PRIVATE_WISHLIST_ITEMS } from '../../../kernel/types/inventory';
@@ -44,7 +44,7 @@ export const commerceCommands = {
     const collection = OFFICE_COLLECTIONS.find(({ id }) => id === command.payload.collectionId);
     const claimed = profile.claimedCollectionIds ?? [];
     const known = discoveredItems(profile.discoveredCatalogItemIds ?? [], profile.inventory);
-    if (!collection || collection.lifecycle !== 'active' || !collection.itemIds.every((itemId) => known.has(itemId))) {
+    if (!collection || !isCollectionAvailable(collection, world.activeSeasonalEvent) || !collection.itemIds.every((itemId) => known.has(itemId))) {
       return { ok: false, errorVi: 'Bạn chưa hoàn thành bộ sưu tập này.', profile, world };
     }
     if (claimed.includes(collection.id)) return { ok: false, errorVi: 'Bạn đã nhận phần thưởng này.', profile, world };
@@ -57,6 +57,8 @@ export const commerceCommands = {
       idempotencyKey, type: 'earn', amount: collection.reward, source: 'collection_reward',
       labelVi: `Hoàn thành bộ sưu tập ${collection.nameVi}`, createdAt: now,
     });
+    tx.publish('commerce.collectionCompleted', { actorId: playerId, occurredAt: now, collectionId: collection.id,
+      seasonal: collection.availability === 'seasonal-items' });
     return { ok: true, world, coinsDelta: collection.reward, profile: {
       ...tx.profile,
       claimedCollectionIds: [...claimed, collection.id],

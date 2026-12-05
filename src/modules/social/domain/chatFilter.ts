@@ -46,10 +46,8 @@ export function shouldDeliverChatMessage(
     return recipientInMeeting;
   }
 
-  // Proximity messages outside A03 never leak into the private A03 meeting channel
-  if (recipientInMeeting) {
-    return false;
-  }
+  // Proximity chat stays on the sender's side of the meeting room boundary.
+  if (recipientInMeeting !== (message.senderZoneId === 'A03')) return false;
 
   // Open-office proximity distance check (~7m)
   if (typeof message.senderX === 'number' && typeof message.senderZ === 'number') {

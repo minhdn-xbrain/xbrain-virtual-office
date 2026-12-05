@@ -2,7 +2,7 @@ import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { findZoneAtPosition } from './movement';
 import { advanceOfficeNpcs, createInitialNpcAgents, reserveNpcChairs, type OfficeNpcAgent } from './officeNpcSimulation';
 import type { AvatarCustomization, WorkingStatus } from '../../kernel/types/identity';
-import { EMOTE_DURATION_MS } from '../../kernel/types/social';
+import { EMOTE_COOLDOWN_MS, EMOTE_DURATIONS } from '../../kernel/types/social';
 import type { ChatChannel, ChatMessage, ChatRecipientContext, EmoteType, GiftEventPayload } from '../../kernel/types/social';
 import type { HeldItemType, NetworkPlayerSnapshot } from '../../kernel/types/world';
 import type { ZoneId } from '../../kernel/types/zone';
@@ -44,6 +44,14 @@ export class LocalOfficeSimulation {
 
   constructor(private readonly social: LocalSocialRules, options?: LocalOfficeOptions) {
     this.supportsDemoNPCs = options?.supportsDemoNPCs ?? true;
+  }
+
+  interactWithItem(key: string, action: import('../../kernel/types/itemBehavior').ItemBehaviorRequest,
+    authority: import('../../kernel/contracts/LocalWorldItemsPort').LocalWorldItemsPort,
+  ): ReturnType<import('../../kernel/contracts/LocalWorldItemsPort').LocalWorldItemsPort['interactWithItem']> {
+    const player = this.localPlayer;
+    return player ? authority.interactWithItem(player.id, { x: player.x, z: player.z }, key, action)
+      : Promise.resolve({ ok: false, error: 'JOIN_REQUIRED' });
   }
 
   connect(payload: NetworkJoinPayload, events?: NetworkEvents): void {
@@ -202,6 +210,7 @@ export class LocalOfficeSimulation {
       channel: effectiveChannel,
       senderX: this.localPlayer.x,
       senderZ: this.localPlayer.z,
+      senderZoneId: this.localPlayer.zoneId ?? undefined,
     };
 
     this.events.onChatMessage?.(msg);
@@ -210,7 +219,12 @@ export class LocalOfficeSimulation {
 
   triggerEmote(emote: EmoteType): void {
     if (!this.localPlayer) return;
+    const now = Date.now();
+    const prior = this.localPlayer.emote;
+    if (prior && now < (this.localPlayer.emoteUntil ?? 0) - EMOTE_DURATIONS[prior] + EMOTE_COOLDOWN_MS) return;
     this.localPlayer.emote = emote;
+    this.localPlayer.emoteUntil = now + EMOTE_DURATIONS[emote];
+    this.events.onRemotePlayersChange?.(this.getRemotePlayers());
   }
 
   getOccupiedChairs(): Record<string, string> {
@@ -256,7 +270,7 @@ export class LocalOfficeSimulation {
       expiresAt: now + 6000,
     };
     npc.snapshot.emote = 'happy';
-    npc.snapshot.emoteUntil = now + EMOTE_DURATION_MS;
+    npc.snapshot.emoteUntil = now + EMOTE_DURATIONS.happy;
 
     const msg: ChatMessage = {
       id: msgId,

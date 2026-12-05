@@ -9,6 +9,7 @@ interface WorldItemAppearance {
   baseModel: VoxelBaseModelId;
   palette: VoxelModelPalette;
   scale: number;
+  behaviors?: readonly import('../../kernel/types/itemBehavior').ItemBehaviorDefinition[];
   petAccessoryStyle?: PetAccessoryStyle;
 }
 

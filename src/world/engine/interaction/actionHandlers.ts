@@ -1,3 +1,4 @@
+import type { ItemBehaviorRequest } from '../../../kernel/types/itemBehavior';
 import type { InteractionActionResult } from './interactionTypes';
 import { interactionPolicy } from './interactionPolicy';
 import type { MiniGameId } from '../../../kernel/types/activity';
@@ -22,7 +23,7 @@ export interface InteractionDomainServices {
   placeHeldItemInSlot: (slotId: string, interactionId: string) => ActionOutcome;
   pickUpFromSlot: (slotId: string, interactionId: string) => ActionOutcome;
   useCoffeeMachine: (interactionId: string) => ActionOutcome;
-  toggleDeskLamp: (lampId: string, interactionId: string) => ActionOutcome;
+  interactWithItem: (request: ItemBehaviorRequest, interactionId: string) => Promise<InteractionActionResult>;
   openAnnouncements: () => void;
   openMeetingProjector: () => void;
   openGomoku: () => void;
@@ -83,8 +84,10 @@ export function registerDefaultActionHandlers(
   }
   register('UseCoffeeMachine', (_res, _snapshot, id) =>
     outcome(services.useCoffeeMachine(id), 'Không thể pha cà phê lúc này'));
-  register('ToggleDeskLamp', (res, _snapshot, id) =>
-    outcome(services.toggleDeskLamp(res.metadata?.lampId ?? res.targetId, id), 'Không thể đổi trạng thái đèn bàn'));
+  register('InteractWithItem', (res, _snapshot, id) => {
+    const request = res.metadata?.behaviorRequest;
+    return request ? services.interactWithItem(request, id) : { ok: false };
+  });
 
   register('OpenAnnouncementBoard', () => {
     services.openAnnouncements();

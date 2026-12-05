@@ -4,10 +4,11 @@ import type { EconomyCommandEnvelope, OfficeCommandPayloads } from '../../../ker
 import type { OfficeClientPort } from '../../../kernel/contracts/OfficeClientPort';
 
 export function createCustomizationActions(resolveClient: () => OfficeClientPort) {
-  async function customize<K extends 'MANAGE_DESK_PRESET' | 'MANAGE_AVATAR_LOADOUT' | 'SET_AVATAR_COSMETIC'>(type: K, payload: OfficeCommandPayloads[K]) {
+  async function customize<K extends 'MANAGE_DESK_PRESET' | 'MANAGE_AVATAR_LOADOUT' | 'SET_AVATAR_COSMETIC' | 'SET_DESK_SHOWCASE' | 'VOTE_DESK_SHOWCASE'>(type: K, payload: OfficeCommandPayloads[K]) {
     const client = resolveClient();
     const actorId = client.session()?.id;
-    const permission = type === 'MANAGE_DESK_PRESET' ? 'desk.edit.own' : 'inventory.manage';
+    const permission = type === 'MANAGE_DESK_PRESET' || type === 'SET_DESK_SHOWCASE' ? 'desk.edit.own'
+      : type === 'VOTE_DESK_SHOWCASE' ? 'world.interact.basic' : 'inventory.manage';
     if (!actorId || !client.identity.hasPermission(actorId, permission)) return;
     const result = await client.submit({
       type, payload, playerId: actorId, idempotencyKey: client.makeCommandKey(type, actorId), clientTimestamp: client.clock.now(actorId),
@@ -16,6 +17,8 @@ export function createCustomizationActions(resolveClient: () => OfficeClientPort
     return result;
   }
   return {
+    setDeskShowcase: (payload: OfficeCommandPayloads['SET_DESK_SHOWCASE']) => customize('SET_DESK_SHOWCASE', payload),
+    voteDeskShowcase: (deskId: string) => customize('VOTE_DESK_SHOWCASE', { deskId }),
     manageDeskPreset: (payload: OfficeCommandPayloads['MANAGE_DESK_PRESET']) => customize('MANAGE_DESK_PRESET', payload),
     manageAvatarLoadout: (payload: OfficeCommandPayloads['MANAGE_AVATAR_LOADOUT']) => customize('MANAGE_AVATAR_LOADOUT', payload),
     setAvatarCosmetic: (payload: OfficeCommandPayloads['SET_AVATAR_COSMETIC']) => customize('SET_AVATAR_COSMETIC', payload),

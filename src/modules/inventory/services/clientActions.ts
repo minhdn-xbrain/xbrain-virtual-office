@@ -79,6 +79,17 @@ export function createInventoryActions(resolveClient: () => OfficeClientPort) {
       const result = await client.submit(command, actorId);
       if (!result.ok && result.errorVi) client.notify(actorId, result.errorVi, 'warning');
     },
+    setQuickbar: async (itemIds: string[]) => {
+      const client = resolveClient();
+      const actorId = client.session()?.id;
+      if (!actorId || !client.identity.hasPermission(actorId, 'inventory.manage')) return false;
+      const result = await client.submit({
+        type: 'SET_INVENTORY_QUICKBAR', playerId: actorId, payload: { itemIds },
+        idempotencyKey: client.makeCommandKey('inventory-quickbar', actorId), clientTimestamp: client.clock.now(actorId),
+      }, actorId);
+      if (!result.ok && result.errorVi) client.notify(actorId, result.errorVi, 'warning');
+      return result.ok;
+    },
     setInventoryFavorite: async (itemIds: string[], favorite: boolean) => {
       const client = resolveClient();
       const actorId = client.session()?.id;

@@ -81,7 +81,7 @@ const ACTION_PERMISSIONS: Readonly<Record<string, PermissionId>> = {
   PickUpLaptop: 'world.interact.basic',
   PickUpCoffee: 'world.interact.basic',
   UseCoffeeMachine: 'world.interact.basic',
-  ToggleDeskLamp: 'world.interact.basic',
+  InteractWithItem: 'world.interact.basic',
   OpenAnnouncementBoard: 'world.interact.basic',
   OpenMeetingProjector: 'world.interact.basic',
   OpenGomokuGame: 'minigame.play',

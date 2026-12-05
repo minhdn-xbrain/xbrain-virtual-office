@@ -35,7 +35,12 @@ export const CATALOG_CATEGORIES = [
 ] as const;
 export type CatalogCategory = typeof CATALOG_CATEGORIES[number];
 
+import type { ItemBehaviorDefinition } from './itemBehavior';
+
+export const MAX_INVENTORY_QUICKBAR = 8;
+
 export interface CatalogItem {
+  behaviors?: readonly ItemBehaviorDefinition[];
   id: string;
   nameVi: string;
   descriptionVi: string;

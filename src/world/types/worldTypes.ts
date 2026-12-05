@@ -172,7 +172,6 @@ export interface DeskLampData {
   y: number;
   z: number;
   interactRadius: number;
-  defaultOn: boolean;
 }
 
 export type WorldInteractableKind =
@@ -226,7 +225,7 @@ export type InteractionActionType =
   | 'PlaceLaptop'
   | 'PickUpCoffee'
   | 'PlaceCoffee'
-  | 'ToggleDeskLamp'
+  | 'InteractWithItem'
   | 'OpenAnnouncementBoard'
   | 'OpenMeetingProjector'
   | 'UseCoffeeMachine'
