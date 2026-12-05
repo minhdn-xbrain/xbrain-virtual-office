@@ -1079,11 +1079,13 @@ function createMemoryStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeIte
 // Economy, persistence, voxel assets, and graphics quality
 test('Catalog has 45+ Vietnamese items and Voxel Asset Factory builds valid finite boxes for all models & accessories', () => {
   assert.ok(ITEM_CATALOG.length >= 45, `Expected >= 45 catalog items, got ${ITEM_CATALOG.length}`);
-  assert.equal(ALL_VOXEL_BASE_MODELS.length, 20);
+  const registeredModels = new Set(ALL_VOXEL_BASE_MODELS);
+  assert.equal(registeredModels.size, ALL_VOXEL_BASE_MODELS.length, 'Voxel base model IDs must be unique');
 
   for (const item of ITEM_CATALOG) {
     assert.ok(item.nameVi.length > 0, `Item ${item.id} must have Vietnamese name`);
     assert.ok(Number.isInteger(item.price) && item.price >= 0, `Item ${item.id} price must be non-negative int`);
+    assert.ok(registeredModels.has(item.baseModel), `Item ${item.id} must use a registered voxel base model (${item.baseModel})`);
     const boxes = getVoxelAssetBoxes(item);
     assert.ok(boxes.length > 0, `Item ${item.id} (${item.baseModel}) must generate >= 1 voxel box`);
     for (const b of boxes) {
