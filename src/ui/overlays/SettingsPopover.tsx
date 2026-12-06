@@ -49,7 +49,7 @@ export function SettingsPopover() {
       aria-label="Cài đặt hiển thị và âm thanh"
       data-overlay-id="popover:settings"
       data-testid="settings-popover"
-      className={`pointer-events-auto absolute right-0 top-[calc(100%+8px)] z-30 w-[316px] rounded-xl border p-3.5 ${theme.panelStrong}`}
+      className={`pointer-events-auto absolute right-0 top-[calc(100%+8px)] z-30 w-[316px] max-w-full rounded-xl border p-3.5 ${theme.panelStrong}`}
     >
       <div className="mb-3 flex items-center justify-between">
         <h2 className={`text-xs font-bold uppercase tracking-wide ${theme.textPrimary}`}>Cài đặt nhanh</h2>

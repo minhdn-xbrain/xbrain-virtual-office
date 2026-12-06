@@ -117,9 +117,9 @@ export function GameHud() {
         className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-2.5 sm:p-3.5"
       >
         {/* TOP ROW: Zone 1 (Top-Left) & Zone 2 (Top-Right) */}
-        <div className="flex items-start justify-between gap-2">
+        <div className="flex flex-col items-start gap-2 lg:flex-row lg:justify-between">
           {/* ZONE 1 — TOP LEFT: Brand + Online Presence + ZoneNavDropdown */}
-          <div className="pointer-events-auto flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
+          <div className="pointer-events-auto relative flex w-full min-w-0 flex-wrap items-center gap-1.5 sm:gap-2 lg:w-auto">
             <div className={`flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-1.5 sm:px-3 ${theme.panel}`}>
               <BrandLogo size="sm" isDark={theme.isDark} decorative />
               <div className="min-w-0 leading-tight">
@@ -154,7 +154,7 @@ export function GameHud() {
           </div>
 
           {/* ZONE 2 — TOP RIGHT: OC Balance + Camera Controls + Settings + Profile */}
-          <div className="pointer-events-auto relative flex min-w-0 shrink-0 items-center justify-end gap-1.5 sm:gap-2">
+          <div className="pointer-events-auto relative flex w-full min-w-0 shrink-0 flex-wrap items-center justify-end gap-1.5 sm:gap-2 lg:w-auto lg:flex-nowrap">
             {/* OC Balance Pill */}
             {hasPermission(sessionUser, 'economy.earn') && (
               <button
@@ -209,7 +209,7 @@ export function GameHud() {
                 className={`flex h-8 items-center gap-1.5 rounded-lg px-2 text-[11px] font-semibold transition-colors whitespace-nowrap xl:px-2.5 xl:text-xs ${FOCUS_RING} ${theme.buttonIdle}`}
               >
                 <Camera className={`h-3.5 w-3.5 shrink-0 ${theme.iconMuted}`} />
-                <span>{CAMERA_MODE_LABELS_VI[cameraMode]}</span>
+                <span className="sr-only sm:not-sr-only">{CAMERA_MODE_LABELS_VI[cameraMode]}</span>
                 <kbd
                   className={`font-mono-num hidden rounded px-1 py-0.5 text-[10px] font-bold sm:inline ${theme.kbd}`}
                 >
@@ -306,7 +306,7 @@ export function GameHud() {
                 </div>
               </div>
               <ChevronDown
-                className={`h-3.5 w-3.5 shrink-0 transition-transform ${theme.iconMuted} ${
+                className={`hidden h-3.5 w-3.5 shrink-0 transition-transform sm:block ${theme.iconMuted} ${
                   profilePopoverOpen ? 'rotate-180' : ''
                 }`}
               />

@@ -25,7 +25,7 @@ export function ZoneNavDropdown() {
   const activeLabel = currentZone ? ZONE_SHORT_LABELS_VI[currentZone.id] : 'Hành lang chính';
 
   return (
-    <div data-overlay-id="dropdown:zone" className="relative">
+    <div data-overlay-id="dropdown:zone" className="lg:relative">
       <button
         type="button"
         data-testid="zone-nav-trigger"

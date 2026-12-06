@@ -50,6 +50,10 @@ RUN_LIVE=1 XBRAIN_LIVE_URL="https://develop-xbrain-virtual-office.dangnhatminh09
   node scripts/test-live-preview.mjs
 ```
 
+For the responsive HUD regression instead of chat, set `XBRAIN_LIVE_CASE=hud`. It checks the
+top controls and their menus at 320, 390, and 1280 CSS pixels. Set `XBRAIN_LIVE_IMAGES=1` to
+keep visual-review screenshots from a passing HUD run in the same ignored artifacts folder.
+
 The smoke uses two synthetic guest sessions and sends one test chat on the public Preview.
 Use a runner with access to that URL and WebGL; set `XBRAIN_SOFTWARE_WEBGL=1` only on an isolated
 runner when software WebGL is needed. Each run writes a small summary and captures screenshots

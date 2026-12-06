@@ -20,6 +20,8 @@ if (
 ) {
   throw new Error('Only the approved XBrain develop Preview root is allowed.');
 }
+const scenario = process.env.XBRAIN_LIVE_CASE ?? 'chat';
+assert.ok(scenario === 'chat' || scenario === 'hud', 'XBRAIN_LIVE_CASE must be chat or hud.');
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const artifacts = await beginLiveArtifacts(repo);
 const origin = url.origin;
@@ -29,8 +31,8 @@ let stage = 'health';
 let ok = false;
 let reason;
 
-async function openGuest(label, token) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' });
+async function openGuest(label, token, viewport = { width: 1280, height: 720 }, mobile = false) {
+  const context = await browser.newContext({ viewport, isMobile: mobile, hasTouch: mobile, serviceWorkers: 'block' });
   await context.route('**/*', (route) =>
     new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
   );
@@ -58,6 +60,52 @@ async function openGuest(label, token) {
   return page;
 }
 
+async function checkHud(page, label) {
+  stage = `bounds-${label}`;
+  const ids = [
+    'human-presence-count',
+    'zone-nav-trigger',
+    'camera-rotate-left-btn',
+    'camera-mode-button',
+    'camera-rotate-right-btn',
+    'settings-popover-trigger',
+    'profile-popover-trigger',
+  ];
+  for (const id of ids) {
+    const locator = page.getByTestId(id);
+    await locator.waitFor({ state: 'visible' });
+    const bounds = await locator.evaluate((element) => {
+      const { left, right } = element.getBoundingClientRect();
+      return { left, right, viewport: window.innerWidth };
+    });
+    assert.ok(
+      bounds.left >= -1 && bounds.right <= bounds.viewport + 1,
+      `${id} at ${label} spans ${bounds.left.toFixed(1)}–${bounds.right.toFixed(1)}px in a ${bounds.viewport}px viewport`,
+    );
+  }
+  if (process.env.XBRAIN_LIVE_IMAGES === '1') {
+    await page.screenshot({ path: join(artifacts.dir, `hud-${label}.png`), timeout: 3000 });
+  }
+  stage = `menus-${label}`;
+  for (const [triggerId, panelId] of [
+    ['profile-popover-trigger', 'profile-popover'],
+    ['settings-popover-trigger', 'settings-popover'],
+    ['zone-nav-trigger', 'zone-nav-menu'],
+  ]) {
+    const trigger = page.getByTestId(triggerId);
+    await trigger.click();
+    const panel = page.getByTestId(panelId);
+    await panel.waitFor({ state: 'visible' });
+    const fits = await panel.evaluate((element) => {
+      const { left, right } = element.getBoundingClientRect();
+      return left >= -1 && right <= window.innerWidth + 1;
+    });
+    assert.ok(fits, `${panelId} extends outside the ${label} viewport`);
+    await trigger.click();
+    await panel.waitFor({ state: 'hidden' });
+  }
+}
+
 try {
   const response = await fetch(`${origin}/api/health`, { redirect: 'error', signal: AbortSignal.timeout(10_000) });
   assert.equal(response.status, 200);
@@ -73,38 +121,50 @@ try {
         : [],
   });
   const token = randomUUID().slice(0, 8);
-  const a = await openGuest('A', token);
-  const b = await openGuest('B', token);
-  stage = 'chat';
-  const sender = a.getByTestId('office-chat-panel');
-  const receiver = b.getByTestId('office-chat-panel');
-  const prompt = b.getByTestId('human-presence-count');
-  // A public Preview can include other people. Do not assume the total online count is exactly two.
-  await prompt.waitFor();
-  const field = sender.getByRole('textbox', { name: 'Nhập tin nhắn trò chuyện' });
-  if (!(await field.isVisible())) await sender.getByRole('button', { name: /Nhấn Enter để nhắn tin/i }).click();
-  const message = `Synthetic QA ${token}`;
-  await field.fill(message);
-  await sender.getByRole('button', { name: 'Gửi tin nhắn' }).click();
-  const row = receiver.getByTestId('chat-message-list').getByText(message, { exact: true });
-  await row.waitFor({ state: 'visible' });
-  assert.equal(await row.count(), 1);
+  if (scenario === 'hud') {
+    for (const width of [390, 320, 1280]) {
+      const label = String(width);
+      const page = await openGuest(label, token, { width, height: 844 }, width < 768);
+      await checkHud(page, label);
+      await page.context().close();
+    }
+  } else {
+    const a = await openGuest('A', token);
+    const b = await openGuest('B', token);
+    stage = 'chat';
+    const sender = a.getByTestId('office-chat-panel');
+    const receiver = b.getByTestId('office-chat-panel');
+    const prompt = b.getByTestId('human-presence-count');
+    // A public Preview can include other people. Do not assume the total online count is exactly two.
+    await prompt.waitFor();
+    const field = sender.getByRole('textbox', { name: 'Nhập tin nhắn trò chuyện' });
+    if (!(await field.isVisible())) await sender.getByRole('button', { name: /Nhấn Enter để nhắn tin/i }).click();
+    const message = `Synthetic QA ${token}`;
+    await field.fill(message);
+    await sender.getByRole('button', { name: 'Gửi tin nhắn' }).click();
+    const row = receiver.getByTestId('chat-message-list').getByText(message, { exact: true });
+    await row.waitFor({ state: 'visible' });
+    assert.equal(await row.count(), 1);
+  }
   ok = true;
 } catch (error) {
   // Don't save screenshots of blocked/cross-origin pages, or attach cookies, trace or raw browser logs.
   for (const { label, page } of sessions) {
-    if (new URL(page.url()).origin === origin) {
+    if (!page.isClosed() && new URL(page.url()).origin === origin) {
       await page.screenshot({ path: join(artifacts.dir, `failure-${label}.png`), timeout: 3000 }).catch(() => {});
     }
   }
   reason = error.message?.match(/\b(?:net::)?ERR_[A-Z_]+\b/)?.[0] ?? error.name;
+  if ((stage.startsWith('bounds-') || stage.startsWith('menus-')) && error.name === 'AssertionError') {
+    reason = error.message;
+  }
   console.error(`Live smoke failed at ${stage}: ${reason}`);
   process.exitCode = 1;
 } finally {
   try {
     await browser?.close();
   } finally {
-    await artifacts.finish({ ok, stage: ok ? 'complete' : stage, reason });
+    await artifacts.finish({ scenario, ok, stage: ok ? 'complete' : stage, reason });
   }
   console.log(`Live smoke ${ok ? 'passed' : 'failed'}; artifacts: ${artifacts.dir}`);
 }
