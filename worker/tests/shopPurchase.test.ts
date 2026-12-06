@@ -4,7 +4,6 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { getPlatformProxy } from 'wrangler';
 import type { SessionUser } from '../../src/kernel/types/identity';
 import { isClaimableA02Desk } from '../../src/modules/customization';
 import { OFFICE_MAP_DATA } from '../../src/world/map/officeMapData';
@@ -21,6 +20,7 @@ import { listCampaignSchedules } from '../database/giftCampaignScheduleRepositor
 import { deliverScheduledGiftCampaigns, settleExpiredCommerceHolds } from '../services/commerceMaintenance';
 import { flushPrivateProfileOutbox } from '../services/privateProfileOutbox';
 import { submitCommand, visibleWorld } from '../services/officeCommands';
+import { getLocalD1Proxy } from './localD1Proxy';
 
 test(
   'D1 commerce settles purchases, gifts and market sales exactly once with private outbox delivery',
@@ -51,12 +51,7 @@ test(
       },
     );
     assert.equal(applied.status, 0, applied.stderr || applied.stdout);
-    const proxy = await getPlatformProxy<{ DB: D1Database }>({
-      configPath: resolve('wrangler.jsonc'),
-      envFiles: [],
-      remoteBindings: false,
-      persist: { path: join(scratch, 'v3') },
-    });
+    const proxy = await getLocalD1Proxy(scratch);
     try {
       const db = proxy.env.DB;
       const session = (id: string): SessionUser => ({
