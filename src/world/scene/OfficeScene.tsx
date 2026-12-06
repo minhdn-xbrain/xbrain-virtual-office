@@ -17,6 +17,7 @@ import { NpcAvatars } from './NpcAvatars';
 import { OfficeCanvasBoundary } from './OfficeCanvasBoundary';
 import { OfficeCeiling } from './OfficeCeiling';
 import { OfficeEnvironment } from './OfficeEnvironment';
+import { OfficeGraphicsStatusLayer } from './OfficeGraphicsStatusLayer';
 import { OfficePets } from './OfficePets';
 import { PlayerController } from './PlayerController';
 import { VoxelAvatar } from './VoxelAvatar';
@@ -340,14 +341,14 @@ export function OfficeScene() {
         </Canvas>
       </OfficeCanvasBoundary>
       {contextLost && !isTitleScreen && (
-        <div role="status" className="absolute inset-0 flex items-center justify-center p-6 text-center">
-          <div className="max-w-sm rounded-2xl border border-slate-300 bg-white p-6 shadow-lg">
-            <h2 className="text-lg font-bold text-slate-900">Đang khôi phục đồ họa 3D</h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Kết nối WebGL tạm gián đoạn. Vui lòng tải lại trang nếu khung hình chưa tự hồi phục.
+        <OfficeGraphicsStatusLayer>
+          <div role="status">
+            <h2 className="text-base font-bold text-slate-900 md:text-lg">Đang khôi phục đồ họa 3D</h2>
+            <p className="mt-1 text-xs text-slate-600 md:mt-2 md:text-sm">
+              WebGL tạm gián đoạn. Hãy tải lại nếu khung hình chưa hồi phục.
             </p>
           </div>
-        </div>
+        </OfficeGraphicsStatusLayer>
       )}
     </div>
   );
