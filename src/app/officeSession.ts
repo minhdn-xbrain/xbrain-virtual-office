@@ -371,7 +371,8 @@ const client: OfficeClientPort = {
     const generation = sessionRevision;
     const stale = (): EconomyCommandResult => ({ ok: false, errorCode: 'SESSION_CHANGED', profile, world });
     if (activeUser?.id !== actorId) return stale();
-    const key = canonicalFingerprint(command.type, command.payload);
+    const fingerprint = canonicalFingerprint(command.type, command.payload);
+    const key = command.type === 'PURCHASE_CART' ? `${command.idempotencyKey}:${fingerprint}` : fingerprint;
     const pending = pendingCommands.get(key);
     if (pending) {
       const result = await pending;

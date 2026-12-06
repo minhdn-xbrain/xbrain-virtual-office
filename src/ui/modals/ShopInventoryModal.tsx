@@ -27,6 +27,7 @@ import { GiftCenter } from '../../modules/social';
 import { authAdapter } from '../../app/authAdapter';
 import { officeBusinessTime } from '../../app/officeBusinessClock';
 import { refreshOfficeSession } from '../../app/officeSession';
+import { runtimeMode } from '../../app/runtimeMode';
 import { AvatarLoadoutPanel, useCustomizationStore } from '../../modules/customization';
 import type { AvatarCosmeticSlot } from '../../kernel/types/customization';
 import { TransactionHistory, useWalletStore } from '../../modules/economy';
@@ -372,6 +373,11 @@ export const ShopInventoryModal: React.FC = () => {
                         setShopGift({ itemId, quantity });
                         setActiveShopTab('gifts');
                       }
+                    : undefined
+                }
+                recoveryScope={
+                  sessionUser?.accountType === 'employee'
+                    ? { actorId: sessionUser.id, runtime: runtimeMode }
                     : undefined
                 }
                 canPurchase={canPurchase}
