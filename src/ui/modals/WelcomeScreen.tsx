@@ -2,7 +2,7 @@ import { BRAND } from '../../kernel/config/brand';
 import { loginEmployee, loginGuest } from '../../app/sessionLifecycle';
 
 import { useIdentityStore } from '../../modules/identity';
-import { useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { AVATAR_PRESETS, CLOTHING_COLORS } from '../../world/config/avatars';
 import { AvatarPreviewSvg } from '../shared/AvatarPreviewSvg';
 import { BrandLogo } from '../shared/BrandLogo';
@@ -31,18 +31,29 @@ export function WelcomeScreen({
   const [useAccountAvatar, setUseAccountAvatar] = useState(true);
   const [showDevAccounts, setShowDevAccounts] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const guestNameInput = useRef<HTMLInputElement>(null);
+  const [guestNameInvalid, setGuestNameInvalid] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
-  const displayedError = errorText ?? sessionError;
+  const displayedError = guestNameInvalid ? null : (errorText ?? sessionError);
   const showLocalDevHelper = import.meta.env?.DEV !== false && import.meta.env?.VITE_RUNTIME_MODE !== 'cloudflare';
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (isRestoringSession || isSubmitting) return;
+    const displayName = nickname.trim();
+    if (activeTab === 'guest' && !displayName) {
+      setGuestNameInvalid(true);
+      setErrorText(null);
+      guestNameInput.current?.focus();
+      return;
+    }
     setIsSubmitting(true);
     setErrorText(null);
     try {
       const result =
-        activeTab === 'guest' ? await loginGuest(nickname) : await loginEmployee(username, password, useAccountAvatar);
+        activeTab === 'guest'
+          ? await loginGuest(displayName)
+          : await loginEmployee(username, password, useAccountAvatar);
       if (result.ok === false) setErrorText(result.errorVi);
     } catch {
       setErrorText('Không thể đăng nhập lúc này. Vui lòng thử lại.');
@@ -99,6 +110,7 @@ export function WelcomeScreen({
             aria-selected={activeTab === 'employee'}
             onClick={() => {
               setActiveTab('employee');
+              setGuestNameInvalid(false);
               setErrorText(null);
             }}
             className={`min-h-10 rounded-lg px-3 py-2 text-sm font-bold transition-colors ${activeTab === 'employee' ? 'bg-white text-[#DF7138] shadow-sm' : 'text-[#626568] hover:text-slate-900'}`}
@@ -114,20 +126,30 @@ export function WelcomeScreen({
                 Tên hiển thị
               </label>
               <input
+                ref={guestNameInput}
                 id="guest-display-name"
                 name="displayName"
                 type="text"
                 autoFocus
                 maxLength={24}
                 autoComplete="nickname"
+                aria-required="true"
+                aria-invalid={guestNameInvalid || undefined}
+                aria-describedby={guestNameInvalid ? 'guest-display-name-error' : undefined}
                 value={nickname}
                 onChange={(event) => {
                   setNickname(event.target.value);
+                  if (guestNameInvalid && event.target.value.trim()) setGuestNameInvalid(false);
                   setErrorText(null);
                 }}
                 placeholder="Ví dụ: Minh Tuấn, Thảo Linh..."
                 className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#DF7138] focus:outline-none focus:ring-2 focus:ring-[#DF7138]/20"
               />
+              {guestNameInvalid && (
+                <p id="guest-display-name-error" role="alert" className="mt-1.5 text-xs font-medium text-red-700">
+                  Vui lòng nhập tên hiển thị.
+                </p>
+              )}
               <p className="mt-2 rounded-lg border border-[#D8BB8E]/70 bg-[#f6f0e6] px-3 py-2 text-[11px] leading-relaxed text-[#626568]">
                 Khách có thể di chuyển, trò chuyện khu vực, xem văn phòng và chơi thử mini-game. Ví OC, Cửa hàng, My
                 Desk, thú cưng, quà tặng và nhiệm vụ thưởng cần tài khoản Nhân viên.
