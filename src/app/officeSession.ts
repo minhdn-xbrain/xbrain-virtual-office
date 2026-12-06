@@ -233,10 +233,16 @@ export function refreshOfficeSession(): Promise<void> {
   const refresh = (async () => {
     do {
       refreshRequested = false;
-      const snapshot = await readSnapshot(user);
+      let snapshot: OfficeSnapshot;
+      try {
+        snapshot = await readSnapshot(user);
+      } catch (error) {
+        if (generation !== sessionRevision || !refreshRequested) throw error;
+        continue;
+      }
       if (generation !== sessionRevision) return;
       projectOrdered(snapshot);
-    } while (refreshRequested);
+    } while (generation === sessionRevision && refreshRequested);
   })();
   latestRefresh = refresh;
   return refresh.finally(() => {
