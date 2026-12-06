@@ -70,8 +70,12 @@ export const LivingOfficeModal: React.FC = () => {
           </div>
         </div>
 
-        {/* Tabs */}
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 bg-white px-5 py-2.5">
+        {/* Categories */}
+        <div
+          role="group"
+          aria-label="Danh mục Nhiệm vụ và Sự kiện"
+          className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 bg-white px-5 py-2.5"
+        >
           {(
             [
               { id: 'quests', label: 'Nhiệm vụ ngày', icon: Sparkles },
@@ -85,6 +89,7 @@ export const LivingOfficeModal: React.FC = () => {
                 key={tab.id}
                 type="button"
                 data-testid={`living-tab-${tab.id}`}
+                aria-pressed={activeLivingTab === tab.id}
                 onClick={() => setActiveLivingTab(tab.id)}
                 className={`flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${FOCUS_RING} ${
                   activeLivingTab === tab.id
