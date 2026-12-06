@@ -38,6 +38,25 @@ Desk edits sent by the editor include the displayed layout version. Both runtime
 
 If a catalog price changes during checkout, the shop keeps the cart and requires a new review of the current quote before charging Office Coins. If the response is lost while the cart is open, checking again uses the original quote and operation key.
 
+## Optional live browser smoke
+
+This test is manual only. It does not run in CI, install a browser in the app, or target production.
+Install Playwright separately (for example, `npm install --prefix "$HOME/.xbrain-qa" playwright` and
+`"$HOME/.xbrain-qa/node_modules/.bin/playwright" install chromium`), then run from the repo:
+
+```sh
+RUN_LIVE=1 XBRAIN_LIVE_URL="https://develop-xbrain-virtual-office.dangnhatminh09032002.workers.dev/" \
+  XBRAIN_PLAYWRIGHT_MODULE="$HOME/.xbrain-qa/node_modules/playwright/index.mjs" \
+  node scripts/test-live-preview.mjs
+```
+
+The smoke uses two synthetic guest sessions and sends one test chat on the public Preview.
+Use a runner with access to that URL and WebGL; set `XBRAIN_SOFTWARE_WEBGL=1` only on an isolated
+runner when software WebGL is needed. Each run writes a small summary and captures screenshots
+only on failure in the Git-ignored `artifacts/playwright-live/`. On subsequent runs it removes
+expired output (seven days) and keeps at most five completed runs. The tracked reference images
+in other `artifacts/` directories are unaffected. Review screenshots before sharing them.
+
 ## Browser storage
 
 The local adapters use one schema marker, `schemaVersion: 1`. Employee profiles, office state, graphics settings, and employee sessions use localStorage. Guest sessions use sessionStorage and their profiles are ephemeral.

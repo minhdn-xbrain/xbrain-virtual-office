@@ -10,3 +10,4 @@ coverage/
 .wrangler/
 .dev.vars*
 !.dev.vars.example
+/artifacts/playwright-live/
