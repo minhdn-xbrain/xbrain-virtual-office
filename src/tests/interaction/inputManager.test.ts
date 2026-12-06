@@ -35,7 +35,7 @@ function keyEvent(
   return ev;
 }
 
-test('Default keymap includes the office controls and deliberately excludes F5, Space world jump, and quickbar 1-4 overwrite', () => {
+test('Default keymap includes the office controls and hotbar 1-4 while excluding F5 and Space world jump', () => {
   const commands = new Set(DEFAULT_KEY_BINDINGS.map((b) => b.command));
   assert.ok(commands.has('move-forward'));
   assert.ok(commands.has('move-backward'));
@@ -49,8 +49,8 @@ test('Default keymap includes the office controls and deliberately excludes F5, 
   assert.ok(commands.has('open-inventory'));
   assert.ok(commands.has('open-controls-help'));
   assert.ok(commands.has('escape'));
-  assert.ok(commands.has('emote-1'));
-  assert.ok(commands.has('emote-4'));
+  assert.ok(commands.has('hotbar-1'));
+  assert.ok(commands.has('hotbar-4'));
 
   // No F5 or Space world bindings
   for (const b of DEFAULT_KEY_BINDINGS) {
@@ -107,10 +107,10 @@ test('One-shot commands (E, V, I, ?, Enter, 1-4) dispatch once and suppress key 
     'open-inventory',
     'open-controls-help',
     'open-chat',
-    'emote-1',
-    'emote-2',
-    'emote-3',
-    'emote-4',
+    'hotbar-1',
+    'hotbar-2',
+    'hotbar-3',
+    'hotbar-4',
   ] as const;
 
   const unsubs = cmds.map((c) => mgr.onCommand(c, () => { fired.push(c); return true; }));
@@ -130,8 +130,8 @@ test('One-shot commands (E, V, I, ?, Enter, 1-4) dispatch once and suppress key 
     'open-inventory',
     'open-controls-help',
     'open-chat',
-    'emote-1',
-    'emote-4',
+    'hotbar-1',
+    'hotbar-4',
   ]);
 
   // Verify unsubscribe cleanup prevents further firing

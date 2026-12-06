@@ -46,12 +46,11 @@ function ActionIcon({ type }: { type: InteractionActionType | null }) {
 }
 
 /**
- * Clickable Contextual Action Pill positioned directly above the Bottom-Center WorkspaceDock.
+ * Clickable Contextual Action Prompt positioned cleanly above the ephemeral hotbar label and Bottom Dock.
  * Shares the exact same unified interaction coordinator entry point as the `E` key.
  */
 export function ContextActionPill() {
   const lightingMode = useWorldStore((s) => s.lightingMode);
-  const heldItem = useWorldStore((s) => s.heldItem);
   const activeInteraction = useWorldStore((s) => s.activeInteraction);
   const sittingChairId = useWorldStore((s) => s.sittingChairId);
   const nearbyChairId = useWorldStore((s) => s.nearbyChairId);
@@ -68,7 +67,6 @@ export function ContextActionPill() {
       : null;
 
   const rawHint = activeInteraction?.hintVi ?? fallbackHint;
-  // Clean prefix "Nhấn E để " since the pill already displays the [E] keycap prominently
   const cleanLabel = rawHint
     ? rawHint.replace(/^Nhấn E để\s*/i, (m) => (m ? '' : m))
     : null;
@@ -76,52 +74,29 @@ export function ContextActionPill() {
     ? cleanLabel.charAt(0).toUpperCase() + cleanLabel.slice(1)
     : null;
 
-  if (!heldItem && !formattedLabel) return null;
+  if (!formattedLabel) return null;
 
   return (
-    <div className="pointer-events-none flex flex-col items-center gap-1.5">
-      {heldItem && (
-        <div
-          data-testid="held-item-indicator"
-          className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold shadow-sm whitespace-nowrap ${theme.panel}`}
-        >
-          {heldItem === 'laptop' ? (
-            <>
-              <Laptop className="h-3.5 w-3.5 text-sky-500" />
-              <span>Đang cầm: Laptop</span>
-            </>
-          ) : (
-            <>
-              <Coffee className="h-3.5 w-3.5 text-[#DF7138]" />
-              <span>Đang cầm: Ly cà phê nóng</span>
-            </>
-          )}
-        </div>
-      )}
-
-      {formattedLabel && (
-        <button
-          type="button"
-          data-testid="contextual-interact-hint"
-          disabled={pending}
-          aria-busy={pending}
-          onClick={(e) => {
-            executeContextualInteraction();
-            e.currentTarget.blur();
-          }}
-          className={`pointer-events-auto flex min-h-[36px] items-center gap-2 rounded-xl border px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg transition-colors whitespace-nowrap sm:text-[13px] ${FOCUS_RING} ${
-            theme.isDark
-              ? 'border-[#DF7138]/75 bg-slate-900/95 hover:bg-slate-800'
-              : 'border-[#223042] bg-[#223042]/95 hover:bg-[#192433]'
-          }`}
-        >
-          <ActionIcon type={activeInteraction?.type ?? (sittingChairId ? 'StandFromChair' : 'SitOnChair')} />
-          <span>{pending ? 'Đang xử lý…' : formattedLabel}</span>
-          <kbd className="font-mono-num rounded bg-[#DF7138] px-1.5 py-0.5 text-[11px] font-bold text-white">
-            E
-          </kbd>
-        </button>
-      )}
-    </div>
+    <button
+      type="button"
+      data-testid="contextual-interact-hint"
+      disabled={pending}
+      aria-busy={pending}
+      onClick={(e) => {
+        executeContextualInteraction();
+        e.currentTarget.blur();
+      }}
+      className={`pointer-events-auto flex min-h-[34px] items-center gap-2 rounded-xl border px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg transition-colors whitespace-nowrap sm:text-[13px] ${FOCUS_RING} ${
+        theme.isDark
+          ? 'border-[#DF7138]/75 bg-slate-900/95 hover:bg-slate-800'
+          : 'border-[#223042] bg-[#223042]/95 hover:bg-[#192433]'
+      }`}
+    >
+      <ActionIcon type={activeInteraction?.type ?? (sittingChairId ? 'StandFromChair' : 'SitOnChair')} />
+      <span>{pending ? 'Đang xử lý…' : formattedLabel}</span>
+      <kbd className="font-mono-num rounded bg-[#DF7138] px-1.5 py-0.5 text-[11px] font-bold text-white">
+        E
+      </kbd>
+    </button>
   );
 }

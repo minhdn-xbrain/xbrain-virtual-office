@@ -53,8 +53,8 @@ export function EmotePicker({ triggerEmote }: { triggerEmote: (emote: EmoteType)
     <div className="relative">
       <button ref={trigger} type="button" data-testid="emote-picker-trigger" data-overlay-trigger="popover:emote"
         aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)}
-        className={`flex h-8 items-center gap-1 rounded-lg border px-2 text-xs font-semibold ${FOCUS_RING} ${theme.subSurface}`}>
-        <Smile size={14} /> Biểu cảm
+        className={`flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2 text-xs font-semibold ${FOCUS_RING} ${theme.subSurface}`}>
+        <Smile size={14} className="shrink-0" /> Biểu cảm
       </button>
       {open && <div data-overlay-id="popover:emote" className="absolute bottom-[calc(100%+8px)] right-0 z-30">
         <EmoteWheel triggerEmote={triggerEmote} close={() => { setOpen(false); trigger.current?.focus(); }} />

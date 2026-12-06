@@ -33,8 +33,10 @@ import {
 } from '../engine/camera/pointerGesture';
 import { isEditableEventTarget } from '../engine/input/InputContextManager';
 import { inputManager } from '../engine/input/InputManager';
-import { clearWorldTargetHover } from '../engine/interaction/officeInteractionRuntime';
+import { clearWorldTargetHover, useSelectedWorldItem } from '../engine/interaction/officeInteractionRuntime';
 import { overlayManager, useOverlayUiStore } from '../../ui/overlay/OverlayManager';
+import { shouldAllowHotbarWheel } from '../../ui/hud/hotbarLogic';
+import { useHotbarStore } from '../../ui/hud/useHotbarStore';
 import { CEILING_BASE_Y } from './OfficeCeiling';
 
 const KEYBOARD_ROTATE_SPEED = 2.0; // rad/s when holding Q or R
@@ -327,22 +329,52 @@ export function IsometricCameraRig() {
 
     const handleWheel = (e: WheelEvent) => {
       const store = useWorldStore.getState();
+      const officeOverlay = useOfficeOverlayStore.getState();
       const ui = useOverlayUiStore.getState();
+      const activeModalOpen =
+        officeOverlay.activeModal !== null ||
+        ui.controlsHelpOpen ||
+        overlayManager.hasActiveModal();
+      const chatOpen = useWorldProjection.getState().chatOpen;
+      const popoverOpen =
+        officeOverlay.profilePopoverOpen ||
+        officeOverlay.zoneDropdownOpen ||
+        officeOverlay.selectedCharacterId !== null ||
+        ui.settingsPopoverOpen ||
+        ui.emotePickerOpen ||
+        ui.officeMenuOpen ||
+        useSelectedWorldItem.getState().id !== null ||
+        overlayManager.hasActivePopover();
+      const editableFocused =
+        typeof document !== 'undefined' && isEditableEventTarget(document.activeElement);
+      const pointerOverCanvas = e.target === dom;
+
+      // Plain wheel over the 3D viewport cycles hotbar slots 1-4
+      if (
+        shouldAllowHotbarWheel({
+          screen: store.screen,
+          pointerOverCanvas,
+          activeModalOpen,
+          chatOpen,
+          popoverOpen,
+          editableFocused,
+          modifierHeld: e.shiftKey || e.ctrlKey || e.metaKey || e.altKey,
+        })
+      ) {
+        e.preventDefault();
+        useHotbarStore.getState().cycleSlotByWheel(e.deltaY);
+        return;
+      }
+
+      // Shift + wheel preserves camera zoom over the 3D viewport
+      if (!e.shiftKey) return;
       const allowed = shouldAllowCanvasWheelZoom({
         screen: store.screen,
-        activeModalOpen:
-          useOfficeOverlayStore.getState().activeModal !== null ||
-          ui.controlsHelpOpen ||
-          overlayManager.hasActiveModal(),
-        chatOpen: useWorldProjection.getState().chatOpen,
-        popoverOpen:
-          useOfficeOverlayStore.getState().profilePopoverOpen ||
-          useOfficeOverlayStore.getState().zoneDropdownOpen ||
-          ui.settingsPopoverOpen ||
-          ui.emotePickerOpen,
-        editableFocused:
-          typeof document !== 'undefined' && isEditableEventTarget(document.activeElement),
-        pointerOverCanvas: e.target === dom,
+        activeModalOpen,
+        chatOpen,
+        popoverOpen,
+        editableFocused,
+        pointerOverCanvas,
       });
       if (!allowed) return;
 

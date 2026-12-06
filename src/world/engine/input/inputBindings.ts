@@ -27,7 +27,6 @@ export const INPUT_CATEGORY_ORDER: readonly InputCategory[] = [
  * Deliberate exclusions:
  * - No F5 camera binding (browser reload).
  * - No Space jump binding (office social game).
- * - No number-key quick-access hotbar (1–4 trigger emotes).
  */
 export const DEFAULT_KEY_BINDINGS: readonly KeyBindingDefinition[] = [
   {
@@ -143,56 +142,56 @@ export const DEFAULT_KEY_BINDINGS: readonly KeyBindingDefinition[] = [
     preventDefault: true,
   },
   {
-    id: 'emote-1',
-    command: 'emote-1',
+    id: 'hotbar-1',
+    command: 'hotbar-1',
     keys: ['1'],
+    codes: ['Digit1'],
     displayKeyVi: '1',
-    labelVi: 'Biểu cảm: Vẫy tay',
-    descriptionVi: 'Phím tắt nhanh cho biểu cảm Vẫy tay',
-    category: 'social',
+    labelVi: 'Thanh nhanh: Ô 1',
+    descriptionVi: 'Chọn hoặc cất vật phẩm ở ô 1 trên thanh nhanh',
+    category: 'interface',
     contexts: ['world'],
     holdable: false,
     preventDefault: true,
-    alias: true,
   },
   {
-    id: 'emote-2',
-    command: 'emote-2',
+    id: 'hotbar-2',
+    command: 'hotbar-2',
     keys: ['2'],
+    codes: ['Digit2'],
     displayKeyVi: '2',
-    labelVi: 'Biểu cảm: Vui vẻ',
-    descriptionVi: 'Phím tắt nhanh cho biểu cảm Vui vẻ',
-    category: 'social',
+    labelVi: 'Thanh nhanh: Ô 2',
+    descriptionVi: 'Chọn hoặc cất vật phẩm ở ô 2 trên thanh nhanh',
+    category: 'interface',
     contexts: ['world'],
     holdable: false,
     preventDefault: true,
-    alias: true,
   },
   {
-    id: 'emote-3',
-    command: 'emote-3',
+    id: 'hotbar-3',
+    command: 'hotbar-3',
     keys: ['3'],
+    codes: ['Digit3'],
     displayKeyVi: '3',
-    labelVi: 'Biểu cảm: Vỗ tay',
-    descriptionVi: 'Phím tắt nhanh cho biểu cảm Vỗ tay',
-    category: 'social',
+    labelVi: 'Thanh nhanh: Ô 3',
+    descriptionVi: 'Chọn hoặc cất vật phẩm ở ô 3 trên thanh nhanh',
+    category: 'interface',
     contexts: ['world'],
     holdable: false,
     preventDefault: true,
-    alias: true,
   },
   {
-    id: 'emote-4',
-    command: 'emote-4',
+    id: 'hotbar-4',
+    command: 'hotbar-4',
     keys: ['4'],
+    codes: ['Digit4'],
     displayKeyVi: '4',
-    labelVi: 'Biểu cảm: Thích',
-    descriptionVi: 'Phím tắt nhanh cho biểu cảm Thích',
-    category: 'social',
+    labelVi: 'Thanh nhanh: Ô 4',
+    descriptionVi: 'Chọn hoặc cất vật phẩm ở ô 4 trên thanh nhanh',
+    category: 'interface',
     contexts: ['world'],
     holdable: false,
     preventDefault: true,
-    alias: true,
   },
   {
     id: 'open-inventory',
@@ -270,10 +269,17 @@ export const MOUSE_CONTROL_DOCS: readonly MouseControlDocumentation[] = [
     category: 'camera',
   },
   {
-    id: 'mouse-wheel-zoom',
+    id: 'mouse-wheel-hotbar',
     inputVi: 'Cuộn chuột (Trên 3D)',
+    labelVi: 'Chuyển ô thanh nhanh',
+    descriptionVi: 'Cuộn lên/xuống trên màn hình 3D để chuyển nhanh giữa 4 ô thanh công cụ',
+    category: 'interface',
+  },
+  {
+    id: 'mouse-wheel-zoom',
+    inputVi: 'Shift + Cuộn chuột (Trên 3D)',
     labelVi: 'Thu phóng góc nhìn',
-    descriptionVi: 'Phóng to/thu nhỏ Isometric hoặc chỉnh khoảng cách Góc nhìn thứ 3',
+    descriptionVi: 'Giữ Shift và cuộn chuột để phóng to/thu nhỏ Isometric hoặc chỉnh khoảng cách góc nhìn thứ 3',
     category: 'camera',
   },
 ] as const;
@@ -318,9 +324,9 @@ export function buildControlsHelpRows(
     });
   }
 
-  const hasEmoteGroup =
-    bindings.some((b) => b.command === 'emote-1') &&
-    bindings.some((b) => b.command === 'emote-4');
+  const hasHotbarGroup =
+    bindings.some((b) => b.command === 'hotbar-1') &&
+    bindings.some((b) => b.command === 'hotbar-4');
 
   const hasQrGroup =
     bindings.some((b) => b.command === 'camera-rotate-left') &&
@@ -337,11 +343,11 @@ export function buildControlsHelpRows(
       continue;
     }
     if (
-      hasEmoteGroup &&
-      (b.command === 'emote-1' ||
-        b.command === 'emote-2' ||
-        b.command === 'emote-3' ||
-        b.command === 'emote-4')
+      hasHotbarGroup &&
+      (b.command === 'hotbar-1' ||
+        b.command === 'hotbar-2' ||
+        b.command === 'hotbar-3' ||
+        b.command === 'hotbar-4')
     ) {
       continue;
     }
@@ -368,13 +374,13 @@ export function buildControlsHelpRows(
     });
   }
 
-  if (hasEmoteGroup) {
-    grouped.social.push({
-      id: 'group-emote-shortcuts',
+  if (hasHotbarGroup) {
+    grouped.interface.unshift({
+      id: 'group-hotbar-shortcuts',
       inputVi: '1 – 4',
-      labelVi: 'Biểu cảm nhanh',
-      descriptionVi: 'Vẫy tay (1), Vui vẻ (2), Vỗ tay (3), Thích (4) — hoặc dùng nút Biểu cảm',
-      category: 'social',
+      labelVi: 'Thanh nhanh (Ô 1–4)',
+      descriptionVi: 'Chọn hoặc nhấn lại phím đang chọn để cất vật phẩm trên thanh nhanh',
+      category: 'interface',
     });
   }
 

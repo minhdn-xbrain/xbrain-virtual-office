@@ -332,15 +332,14 @@ export function GameHud() {
           </div>
         </div>
 
-        {/* ZONE 3 — BOTTOM CENTER: ContextActionPill + WorkspaceDock */}
-        <div className="pointer-events-none fixed bottom-2.5 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-1.5 sm:bottom-3.5">
+        {/* ZONE 3 — BOTTOM CENTER: ItemActionMenu + Contextual Prompt + Auto-Fade Label + Unified 6-Slot Bottom Dock */}
+        <div className="pointer-events-none fixed bottom-2.5 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1.5 sm:bottom-3.5">
           <ItemActionMenu />
-          <ContextActionPill />
           <WorkspaceDock />
         </div>
 
         {/* ZONE 4 — BOTTOM CORNERS: Bottom-Left Chat (+ Emotes) | Bottom-Right ControlsHelp (?) */}
-        <div className="flex items-end justify-between gap-3">
+        <div className="mb-16 flex items-end justify-between gap-3 md:mb-0">
           <OfficeChatPanel openGame={openGame} canJoinMeeting={canAccessChatChannel(sessionUser, 'meeting:A03')} />
           <ControlsHelp />
         </div>

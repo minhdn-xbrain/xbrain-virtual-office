@@ -270,9 +270,11 @@ export const overlayManager = new OverlayManager();
 interface OverlayUiStoreState {
   settingsPopoverOpen: boolean;
   emotePickerOpen: boolean;
+  officeMenuOpen: boolean;
   controlsHelpOpen: boolean;
   setSettingsPopoverOpen: (open: boolean) => void;
   setEmotePickerOpen: (open: boolean) => void;
+  setOfficeMenuOpen: (open: boolean) => void;
   setControlsHelpOpen: (open: boolean) => void;
   closeAllUiPopovers: () => void;
 }
@@ -280,26 +282,34 @@ interface OverlayUiStoreState {
 export const useOverlayUiStore = create<OverlayUiStoreState>((set) => ({
   settingsPopoverOpen: false,
   emotePickerOpen: false,
+  officeMenuOpen: false,
   controlsHelpOpen: false,
 
   setSettingsPopoverOpen: (open) => {
     set({
       settingsPopoverOpen: open,
-      ...(open ? { emotePickerOpen: false } : {}),
+      ...(open ? { emotePickerOpen: false, officeMenuOpen: false } : {}),
     });
   },
 
   setEmotePickerOpen: (open) => {
     set({
       emotePickerOpen: open,
-      ...(open ? { settingsPopoverOpen: false } : {}),
+      ...(open ? { settingsPopoverOpen: false, officeMenuOpen: false } : {}),
+    });
+  },
+
+  setOfficeMenuOpen: (open) => {
+    set({
+      officeMenuOpen: open,
+      ...(open ? { settingsPopoverOpen: false, emotePickerOpen: false } : {}),
     });
   },
 
   setControlsHelpOpen: (open) => {
     set({
       controlsHelpOpen: open,
-      ...(open ? { settingsPopoverOpen: false, emotePickerOpen: false } : {}),
+      ...(open ? { settingsPopoverOpen: false, emotePickerOpen: false, officeMenuOpen: false } : {}),
     });
   },
 
@@ -307,6 +317,7 @@ export const useOverlayUiStore = create<OverlayUiStoreState>((set) => ({
     set({
       settingsPopoverOpen: false,
       emotePickerOpen: false,
+      officeMenuOpen: false,
       controlsHelpOpen: false,
     });
   },

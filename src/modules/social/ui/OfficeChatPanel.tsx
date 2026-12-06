@@ -55,7 +55,7 @@ export function OfficeChatPanel({ canJoinMeeting, openGame }: { canJoinMeeting: 
       aria-label="Khung trò chuyện nội bộ"
       data-overlay-id="chat"
       data-testid="office-chat-panel"
-      className={`pointer-events-auto w-full max-w-[284px] rounded-xl border xl:max-w-[332px] ${theme.panel}`}
+      className={`pointer-events-auto w-full max-w-[262px] rounded-xl border md:max-w-[232px] lg:max-w-[288px] xl:max-w-[332px] ${theme.panel}`}
     >
       {!canJoinMeeting && (
         <p className={`px-2.5 pt-2 text-[10px] leading-relaxed ${theme.textMuted}`}>

@@ -238,7 +238,7 @@ export function WelcomeScreen({ sessionError = '' }: { sessionError?: string }) 
           </button>
         </form>
 
-        <p className="mt-4 text-center text-[11px] text-slate-500">WASD Di chuyển · E Ngồi/Tương tác · Enter Chat · 1–4 Biểu cảm</p>
+        <p className="mt-4 text-center text-[11px] text-slate-500">WASD Di chuyển · E Ngồi/Tương tác · Enter Chat · 1–4 Thanh nhanh</p>
       </section>
     </main>
   );

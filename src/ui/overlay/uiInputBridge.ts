@@ -2,8 +2,11 @@ import { useOfficeOverlayStore } from './useOfficeOverlayStore';
 import { useMinigamesStore } from '../../modules/activities/minigames';
 import { useCommerceStore } from '../../modules/commerce';
 import { useIdentityStore, getPermissionDeniedReason, hasPermission } from '../../modules/identity';
+import { useInventoryStore } from '../../modules/inventory';
 import { useSocialStore } from '../../modules/social';
 import { useNotificationStore } from '../hud/useNotificationStore';
+import { useHotbarStore } from '../hud/useHotbarStore';
+import { resolveSlotItemId, type HotbarSlotIndex } from '../hud/hotbarLogic';
 import { useEffect } from 'react';
 import { audioManager } from '../../world/engine/audioManager';
 
@@ -13,7 +16,6 @@ import { movementCoordinator } from '../../world/engine/movement/MovementCoordin
 import { clearAutoApproachRuntime } from '../../world/engine/playerRuntime';
 import { useWorldStore } from '../../world/store/useWorldStore';
 import type { ActiveModalType } from '../../kernel/types/world';
-import type { EmoteType } from '../../kernel/types/social';
 import { overlayManager, useOverlayUiStore } from './OverlayManager';
 import type { OverlayId } from './overlayTypes';
 
@@ -29,11 +31,11 @@ const MODAL_TO_OVERLAY_ID: Record<Exclude<ActiveModalType, null>, OverlayId> = {
   adminConsole: 'modal:adminConsole',
 };
 
-const EMOTE_COMMANDS: ReadonlyArray<{ command: 'emote-1' | 'emote-2' | 'emote-3' | 'emote-4'; emote: EmoteType }> = [
-  { command: 'emote-1', emote: 'wave' },
-  { command: 'emote-2', emote: 'happy' },
-  { command: 'emote-3', emote: 'clap' },
-  { command: 'emote-4', emote: 'thumbsup' },
+const HOTBAR_COMMANDS: ReadonlyArray<{ command: 'hotbar-1' | 'hotbar-2' | 'hotbar-3' | 'hotbar-4'; slot: HotbarSlotIndex }> = [
+  { command: 'hotbar-1', slot: 0 },
+  { command: 'hotbar-2', slot: 1 },
+  { command: 'hotbar-3', slot: 2 },
+  { command: 'hotbar-4', slot: 3 },
 ];
 
 /**
@@ -62,6 +64,7 @@ export function syncInputAndOverlayContext(): void {
     useOfficeOverlayStore.getState().selectedCharacterId !== null ||
     ui.settingsPopoverOpen ||
     ui.emotePickerOpen ||
+    ui.officeMenuOpen ||
     overlayManager.hasActivePopover();
 
   inputManager.updateContext({
@@ -107,6 +110,7 @@ export function UiInputBridge() {
 
   const settingsPopoverOpen = useOverlayUiStore((s) => s.settingsPopoverOpen);
   const emotePickerOpen = useOverlayUiStore((s) => s.emotePickerOpen);
+  const officeMenuOpen = useOverlayUiStore((s) => s.officeMenuOpen);
   const controlsHelpOpen = useOverlayUiStore((s) => s.controlsHelpOpen);
 
   // 1. Sync store-driven overlay flags into OverlayManager stack
@@ -114,6 +118,7 @@ export function UiInputBridge() {
     if (screen !== 'playing') {
       overlayManager.clearAll({ silent: true });
       useOverlayUiStore.getState().closeAllUiPopovers();
+      useHotbarStore.getState().clearSlot();
       syncInputAndOverlayContext();
       return;
     }
@@ -246,6 +251,24 @@ export function UiInputBridge() {
       overlayManager.close('popover:emote', { silent: true, restoreFocus: false });
     }
 
+    // Bottom Dock "Văn phòng" Menu Popover
+    if (officeMenuOpen) {
+      if (!overlayManager.isOpen('popover:officeMenu')) {
+        overlayManager.open({
+          id: 'popover:officeMenu',
+          kind: 'popover',
+          dismissPolicy: 'escape-and-outside-click',
+          onClose: () => {
+            if (useOverlayUiStore.getState().officeMenuOpen) {
+              useOverlayUiStore.getState().setOfficeMenuOpen(false);
+            }
+          },
+        });
+      }
+    } else if (overlayManager.isOpen('popover:officeMenu')) {
+      overlayManager.close('popover:officeMenu', { silent: true, restoreFocus: false });
+    }
+
     // Chat layer (pushed on top when opened so Escape closes Chat FIRST)
     if (chatOpen) {
       if (!overlayManager.isOpen('chat')) {
@@ -281,6 +304,7 @@ export function UiInputBridge() {
     selectedCharacterId,
     settingsPopoverOpen,
     emotePickerOpen,
+    officeMenuOpen,
     controlsHelpOpen,
     activeGameTab,
   ]);
@@ -371,11 +395,15 @@ export function UiInputBridge() {
       }),
     );
 
-    // Number-key emote shortcuts
-    for (const { command, emote } of EMOTE_COMMANDS) {
+    // Number-key hotbar slot selection (1-4); pressing active slot again stows/unequips
+    for (const { command, slot } of HOTBAR_COMMANDS) {
       unsubs.push(
         inputManager.onCommand(command, () => {
-          useSocialStore.getState().triggerEmote(emote);
+          const nextSlot = useHotbarStore.getState().toggleSlot(slot);
+          const { quickbarItemIds } = useInventoryStore.getState();
+          useInventoryStore.setState({
+            selectedItemId: resolveSlotItemId(quickbarItemIds, nextSlot),
+          });
           return true;
         }),
       );
