@@ -94,11 +94,13 @@ export function claimDeskInWorld(
   playerName: string,
   targetDeskId: string,
   nowMs = Date.now(),
+  currentDeskId?: string | null,
 ): {
   ok: boolean;
   errorVi?: string;
   deskLayouts: Record<string, DeskLayout>;
   claimedDeskId: string | null;
+  carriedFromDeskId?: string;
 } {
   const desk = desks.find((d) => d.id === targetDeskId);
   if (!desk || !isClaimableA02Desk(desk)) {
@@ -122,16 +124,19 @@ export function claimDeskInWorld(
 
   // If switching from another claimed desk owned by the same player, release the old one cleanly
   const nextLayouts: Record<string, DeskLayout> = {};
-  let carriedSlots: Record<DeskSlotId, string | null> | null = null;
+  let carriedFromDeskId: string | undefined;
 
   for (const [id, layout] of Object.entries(deskLayouts)) {
     if (layout.ownerId === playerId && id !== targetDeskId) {
-      carriedSlots = { ...layout.slots };
+      if (!existingTarget && (carriedFromDeskId === undefined || carriedFromDeskId !== currentDeskId)) {
+        carriedFromDeskId = id;
+      }
       continue;
     }
     nextLayouts[id] = layout;
   }
 
+  const carriedLayout = carriedFromDeskId === undefined ? undefined : deskLayouts[carriedFromDeskId];
   const nextLayout: DeskLayout = existingTarget
     ? {
         ...existingTarget,
@@ -144,7 +149,12 @@ export function claimDeskInWorld(
         ownerId: playerId,
         ownerName: playerName,
         version: 1,
-        slots: carriedSlots ?? createEmptyDeskSlots(),
+        slots: carriedLayout ? { ...carriedLayout.slots } : createEmptyDeskSlots(),
+        ...(carriedLayout?.slotEnhancements && { slotEnhancements: { ...carriedLayout.slotEnhancements } }),
+        ...(carriedLayout?.slotDefinitionVersions && {
+          slotDefinitionVersions: { ...carriedLayout.slotDefinitionVersions },
+        }),
+        ...(carriedLayout?.slotInstances && { slotInstances: { ...carriedLayout.slotInstances } }),
         updatedAt: nowMs,
       };
 
@@ -154,6 +164,7 @@ export function claimDeskInWorld(
     ok: true,
     deskLayouts: nextLayouts,
     claimedDeskId: targetDeskId,
+    ...(carriedFromDeskId !== undefined && { carriedFromDeskId }),
   };
 }
 
