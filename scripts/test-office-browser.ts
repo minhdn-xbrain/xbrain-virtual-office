@@ -251,6 +251,29 @@ test('Two independent Chromium sessions share human state and autonomous NPCs', 
     await until(() => client.world?.players.get(client.id)?.zoneId === 'A05', 'A05 travel must commit');
   }
   await a.page.bringToFront();
+  const contextualLabel = a.page.getByTestId('contextual-interact-hint').locator('span');
+  const seatHint = contextualLabel.filter({ hasText: /^Ngồi(?: xuống)?$/ });
+  const dailyPickup = contextualLabel.filter({ hasText: /^Nhặt Bút ký Giám đốc \(\+\d+ OC\)$/ });
+  await seatHint.or(dailyPickup).waitFor({ state: 'visible', timeout: 12_000 });
+  // On some dates, the A05 entrance spawns a daily object that takes priority over sitting.
+  // Clear it through the same keyboard interaction rather than changing the resolver or seeding the database.
+  if (await dailyPickup.isVisible()) {
+    const [pickup] = await Promise.all([
+      a.page.waitForResponse(
+        (response: { url(): string; request(): { method(): string; postDataJSON(): unknown } }) => {
+          const request = response.request();
+          if (response.url() !== origin + '/api/commands' || request.method() !== 'POST') return false;
+          const body = request.postDataJSON() as { command?: { type?: string } } | null;
+          return body?.command?.type === 'COLLECT_HIDDEN_OBJECT';
+        },
+        { timeout: 12_000 },
+      ),
+      a.page.keyboard.press('e'),
+    ]);
+    assert.equal(pickup.status(), 200, 'A05 daily pickup must be accepted before testing the chair');
+    assert.equal((await pickup.json()).result?.ok, true, 'A05 daily pickup must complete');
+  }
+  await seatHint.waitFor({ state: 'visible', timeout: 12_000 });
   await a.page.keyboard.press('e');
   await until(() => b.world?.players.get(a.id)?.sittingChairId, 'A’s seat must be replicated to B');
   const chairId = b.world!.players.get(a.id)!.sittingChairId;
@@ -274,6 +297,7 @@ test('Two independent Chromium sessions share human state and autonomous NPCs', 
     'DOM nameplate should track its rendered actor',
   );
   await a.page.bringToFront();
+  await contextualLabel.filter({ hasText: /^Đứng dậy$/ }).waitFor({ state: 'visible', timeout: 12_000 });
   await a.page.keyboard.press('e');
   await until(() => b.world?.players.get(a.id)?.sittingChairId === '', 'B must receive A standing');
   await until(async () => {
