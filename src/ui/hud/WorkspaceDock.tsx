@@ -77,6 +77,7 @@ export function WorkspaceDock() {
   const [hoveredItemName, setHoveredItemName] = useState<string | null>(null);
   const [pulseVisible, setPulseVisible] = useState(false);
   const [lastVisibleLabel, setLastVisibleLabel] = useState<string | null>(null);
+  const officeMenuTriggerRef = useRef<HTMLButtonElement>(null);
   const prevHeldItemRef = useRef(heldItem);
   const prevActiveSlotRef = useRef(activeSlot);
 
@@ -386,9 +387,11 @@ export function WorkspaceDock() {
             type="button"
             data-testid="hud-open-profile-btn"
             onClick={(e) => {
+              // The menu item unmounts; keyboard dismissal must return to its surviving launcher.
+              if (e.detail === 0) officeMenuTriggerRef.current?.focus();
               setOfficeMenuOpen(false);
               setProfilePopoverOpen(true);
-              e.currentTarget.blur();
+              if (e.detail !== 0) e.currentTarget.blur();
             }}
             className={`flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${theme.buttonIdle}`}
           >
@@ -466,6 +469,7 @@ export function WorkspaceDock() {
         <div className="group relative flex items-center">
           <button
             type="button"
+            ref={officeMenuTriggerRef}
             data-testid="dock-office-menu-btn"
             data-overlay-trigger="popover:officeMenu"
             aria-label="Văn phòng"

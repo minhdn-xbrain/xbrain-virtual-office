@@ -256,7 +256,7 @@ export function GameHud() {
               title="Cài đặt (Ánh sáng, Đồ họa, Âm thanh)"
               onClick={(e) => {
                 setSettingsPopoverOpen(!settingsPopoverOpen);
-                e.currentTarget.blur();
+                if (e.detail !== 0) e.currentTarget.blur();
               }}
               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${FOCUS_RING} ${
                 settingsPopoverOpen ? `border-transparent ${theme.accentActive}` : `${theme.panel} ${theme.buttonIdle}`
@@ -290,7 +290,7 @@ export function GameHud() {
               aria-haspopup="dialog"
               onClick={(e) => {
                 setProfilePopoverOpen(!profilePopoverOpen);
-                e.currentTarget.blur();
+                if (e.detail !== 0) e.currentTarget.blur();
               }}
               className={`flex min-h-[36px] min-w-0 shrink-0 items-center gap-2 rounded-xl border px-2 py-1 text-left transition-colors xl:px-2.5 ${FOCUS_RING} ${theme.panel}`}
             >

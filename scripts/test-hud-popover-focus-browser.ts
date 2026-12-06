@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+const origin = new URL(process.env.XBRAIN_BROWSER_ORIGIN ?? 'http://127.0.0.1:4391').origin;
+
+test('HUD popovers return keyboard focus without stealing pointer focus', { timeout: 90_000 }, async (t) => {
+  assert.match(origin, /^http:\/\/(127\.0\.0\.1|localhost):\d+$/);
+  const { chromium } = await import(process.env.XBRAIN_PLAYWRIGHT_MODULE ?? 'playwright');
+  const browser = await chromium.launch({
+    executablePath: process.env.XBRAIN_CHROME,
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  });
+  t.after(() => browser.close());
+
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+  ]) {
+    await t.test(`${width}px`, async () => {
+      const page = await browser.newPage({ viewport: { width, height } });
+      try {
+        await page.goto(origin, { waitUntil: 'domcontentloaded' });
+        await page.locator('#guest-display-name').fill(`QA HUD Focus ${width}`);
+        await page.getByRole('button', { name: 'Vào văn phòng với tư cách Khách', exact: true }).click();
+        await page.getByTestId('human-presence-count').waitFor({ state: 'visible' });
+        const focused = () => page.evaluate(() => document.activeElement?.getAttribute('data-testid'));
+        const settings = page.getByTestId('settings-popover-trigger');
+        const profile = page.getByTestId('profile-popover-trigger');
+        const menu = page.getByTestId('dock-office-menu-btn');
+        const settingsPanel = page.getByTestId('settings-popover');
+        const profilePanel = page.getByTestId('profile-popover');
+        const escapeFrom = async (panel: typeof profilePanel) => {
+          await panel.getByRole('button').first().focus();
+          assert.equal(await panel.evaluate((el: Element) => el.contains(document.activeElement)), true);
+          await page.keyboard.press('Escape');
+          await panel.waitFor({ state: 'hidden' });
+        };
+        await settings.press('Enter');
+        await escapeFrom(settingsPanel);
+        assert.equal(await focused(), 'settings-popover-trigger');
+        await page.keyboard.press('Tab');
+        assert.equal(await focused(), 'profile-popover-trigger');
+
+        await page.keyboard.press('Space');
+        await escapeFrom(profilePanel);
+        assert.equal(await focused(), 'profile-popover-trigger');
+        await page.keyboard.press('Tab');
+        assert.equal(await focused(), 'hotbar-slot-1');
+
+        await menu.press('Enter');
+        await page.getByTestId('hud-open-profile-btn').press('Enter');
+        await page.getByTestId('hud-open-profile-btn').waitFor({ state: 'detached' });
+        await escapeFrom(profilePanel);
+        assert.equal(await focused(), 'dock-office-menu-btn');
+        await page.keyboard.press('Tab');
+        assert.equal(await focused(), 'dock-all-items-btn');
+
+        await settings.press('Enter');
+        await settingsPanel.waitFor({ state: 'visible' });
+        await profile.click();
+        await settingsPanel.waitFor({ state: 'hidden' });
+        await profilePanel.waitFor({ state: 'visible' });
+        assert.notEqual(await focused(), 'settings-popover-trigger');
+
+        await escapeFrom(profilePanel);
+        await settings.press('Enter');
+        await settingsPanel.waitFor({ state: 'visible' });
+        await settings.evaluate((el: HTMLButtonElement) => {
+          el.disabled = true;
+        });
+        await escapeFrom(settingsPanel);
+        assert.notEqual(await focused(), 'settings-popover-trigger');
+        await settings.evaluate((el: HTMLButtonElement) => {
+          el.disabled = false;
+        });
+
+        // A detached opener must not receive focus or prevent Escape dismissal.
+        await settings.press('Enter');
+        await settingsPanel.waitFor({ state: 'visible' });
+        await settings.evaluate((el: Element) => el.remove());
+        await escapeFrom(settingsPanel);
+        assert.notEqual(await focused(), 'settings-popover-trigger');
+      } finally {
+        await page.close();
+      }
+    });
+  }
+});
