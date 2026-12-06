@@ -9,8 +9,9 @@ const marketJson = (
   'enhancement', json_extract(asset_snapshot, '$.enhancement'), 'heldAsset', ${includeHold ? 'json(asset_snapshot)' : 'NULL'})`;
 
 export const marketProjection = `(SELECT json_group_array(${marketJson(false)})
-  FROM (SELECT * FROM marketplace_listings WHERE status = 'open' OR seller_id = p.player_id
-    ORDER BY status = 'open' DESC, created_at DESC, listing_id DESC LIMIT ${MARKET_RESULT_LIMIT}) listings
+  FROM (SELECT *, seller_id = p.player_id AS viewer_owned FROM marketplace_listings
+    WHERE status = 'open' OR seller_id = p.player_id
+    ORDER BY status = 'open' DESC, viewer_owned DESC, created_at DESC, listing_id DESC LIMIT ${MARKET_RESULT_LIMIT}) listings
 ) AS market_listings`;
 
 export async function findMarketListing(db: D1Database, id: string): Promise<MarketListing | null> {

@@ -32,6 +32,7 @@ export function projectMarket(listings: readonly MarketListing[], actorId: strin
     .sort(
       (a, b) =>
         Number(b.status === 'open') - Number(a.status === 'open') ||
+        Number(b.sellerId === actorId) - Number(a.sellerId === actorId) ||
         b.createdAt - a.createdAt ||
         b.id.localeCompare(a.id),
     )
