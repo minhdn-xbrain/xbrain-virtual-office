@@ -1,5 +1,9 @@
 import { LogicalOperations } from './logicalOperations';
-import { interactionCoordinator, useSelectedWorldItem } from '../world/engine/interaction/officeInteractionRuntime';
+import {
+  interactionCoordinator,
+  startFloorWalk,
+  useSelectedWorldItem,
+} from '../world/engine/interaction/officeInteractionRuntime';
 import { clearOfficeOverlays } from '../ui/overlay/useOfficeOverlayStore';
 import { setIdentitySession, useIdentityStore } from '../modules/identity';
 import { receiveChatMessage, resetSocialSession, useSocialStore } from '../modules/social';
@@ -96,6 +100,9 @@ async function enterOffice(): Promise<boolean> {
                 playerRuntime.z += offset.z;
               },
               onLocalChairChange: (chairId, transform) => {
+                // A floor click can request standing and begin a route before the room confirms the stand pose.
+                const standRoute =
+                  chairId === null && transform && playerRuntime.sitting ? movementCoordinator.getState() : null;
                 if (
                   transform &&
                   (chairId ||
@@ -106,6 +113,9 @@ async function enterOffice(): Promise<boolean> {
                   applyPosition(transform);
                 }
                 useWorldStore.getState().applyNetworkChair(chairId);
+                if (standRoute?.mode === 'walk-to-point' && standRoute.active && standRoute.destination) {
+                  startFloorWalk(standRoute.destination.x, standRoute.destination.z);
+                }
               },
               onCommunityGoalUpdated: applyLiveCommunityGoal,
               onGiftReceived: (gift) =>

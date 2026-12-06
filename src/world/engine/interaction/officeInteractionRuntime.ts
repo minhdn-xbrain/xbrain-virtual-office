@@ -428,8 +428,11 @@ export function handleFloorWalkClick(worldX: number, worldZ: number): boolean {
     game.toggleSitChair();
   }
 
-  const res = movementCoordinator.walkToFloorPoint(playerRuntime.x, playerRuntime.z, worldX, worldZ, OFFICE_MAP_DATA);
+  return startFloorWalk(worldX, worldZ);
+}
 
+export function startFloorWalk(worldX: number, worldZ: number): boolean {
+  const res = movementCoordinator.walkToFloorPoint(playerRuntime.x, playerRuntime.z, worldX, worldZ, OFFICE_MAP_DATA);
   if (res.ok) {
     playerRuntime.autoApproachActive = true;
     playerRuntime.autoApproachTargetId = null;
