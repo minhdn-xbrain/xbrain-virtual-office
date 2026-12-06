@@ -12,7 +12,6 @@ export function getChannelLabelVi(channel: ChatChannel): string {
   return channel === 'meeting:A03' ? 'Kênh: Phòng họp A03' : 'Kênh: Gần bạn (7m)';
 }
 
-
 /**
  * Pure chat visibility & proximity filter.
  *
@@ -22,10 +21,7 @@ export function getChannelLabelVi(channel: ChatChannel): string {
  * - In future Firebase / WebSocket multiplayer adapters, the authoritative server/security rules
  *   must enforce room channel membership and spatial proximity delivery server-side.
  */
-export function shouldDeliverChatMessage(
-  message: ChatMessage,
-  recipient: ChatRecipientContext,
-): boolean {
+export function shouldDeliverChatMessage(message: ChatMessage, recipient: ChatRecipientContext): boolean {
   const msgChannel: ChatChannel = message.channel ?? 'proximity';
 
   // Local player always sees their own sent messages
@@ -38,8 +34,7 @@ export function shouldDeliverChatMessage(
     return msgChannel === recipient.activeChannel || msgChannel === 'proximity';
   }
 
-  const recipientInMeeting =
-    recipient.activeChannel === 'meeting:A03' || recipient.zoneId === 'A03';
+  const recipientInMeeting = recipient.activeChannel === 'meeting:A03' || recipient.zoneId === 'A03';
 
   // Private Meeting Room A03 channel isolation
   if (msgChannel === 'meeting:A03') {

@@ -5,13 +5,28 @@ import type { AssetGift } from '../kernel/types/assetGift';
 
 test('Secret Santa transaction preparation requires live permissions, pinned price and private views', async () => {
   let row: SantaRecord | null = null;
-  const repo = { async find() { return row; },
-    async eligible(ids: readonly string[]) { return new Set(ids.filter((id) => id !== 'inactive')); } };
+  const repo = {
+    async find() {
+      return row;
+    },
+    async eligible(ids: readonly string[]) {
+      return new Set(ids.filter((id) => id !== 'inactive'));
+    },
+  };
   const owner = { id: 'owner', activeEmployee: true, canManageCampaigns: true };
   const employee = (id: string) => ({ id, activeEmployee: true, canManageCampaigns: false });
   const id = 'office-santa';
-  const create = { type: 'create' as const, options: { id, title: 'Office Santa', enrollmentDeadline: 10,
-    giftDeadline: 20, maxBudget: 100, revealPolicy: 'at-completion' as const } };
+  const create = {
+    type: 'create' as const,
+    options: {
+      id,
+      title: 'Office Santa',
+      enrollmentDeadline: 10,
+      giftDeadline: 20,
+      maxBudget: 100,
+      revealPolicy: 'at-completion' as const,
+    },
+  };
   assert.equal((await prepareSantaAction(employee('a'), create, 1, repo)).ok, false);
   const created = await prepareSantaAction(owner, create, 1, repo);
   assert.ok(created.ok && created.write);
@@ -23,19 +38,37 @@ test('Secret Santa transaction preparation requires live permissions, pinned pri
     assert.equal(joined.write.expectedRevision, row.revision);
     row = joined.write.next;
   }
-  assert.equal((await prepareSantaAction({ ...owner, canManageCampaigns: false }, { type: 'assign', id }, 10, repo)).ok, false);
+  assert.equal(
+    (await prepareSantaAction({ ...owner, canManageCampaigns: false }, { type: 'assign', id }, 10, repo)).ok,
+    false,
+  );
   const assigned = await prepareSantaAction(owner, { type: 'assign', id }, 10, repo);
   assert.ok(assigned.ok && assigned.write);
   assert.deepEqual(assigned.write.next.state.participants, ['a', 'b']);
   assert.equal('assignedRecipient' in assigned.view, false);
   row = assigned.write.next;
-  const gift: AssetGift = { id: 'gift-1', sender: { id: 'a', displayName: 'A' }, recipient: { id: 'b', displayName: 'B' },
-    source: 'shop', status: 'pending', wrapping: 'classic', message: '', totalPaid: 100,
-    expiresAt: 90, settledAt: null, createdAt: 12,
-    lines: [{ itemId: 'k', quantity: 1, unitPrice: 100, nameVi: 'Quà', instance: { assetId: 'only-a', expectedLevel: 0 } }] };
+  const gift: AssetGift = {
+    id: 'gift-1',
+    sender: { id: 'a', displayName: 'A' },
+    recipient: { id: 'b', displayName: 'B' },
+    source: 'shop',
+    status: 'pending',
+    wrapping: 'classic',
+    message: '',
+    totalPaid: 100,
+    expiresAt: 90,
+    settledAt: null,
+    createdAt: 12,
+    lines: [
+      { itemId: 'k', quantity: 1, unitPrice: 100, nameVi: 'Quà', instance: { assetId: 'only-a', expectedLevel: 0 } },
+    ],
+  };
   assert.equal(prepareSantaGift(row, employee('a'), { ...gift, totalPaid: 101 }, true, 12).ok, false);
   assert.equal(prepareSantaGift(row, employee('a'), gift, false, 12).ok, false);
-  assert.equal(prepareSantaGift(row, employee('a'), { ...gift, recipient: { id: 'outsider', displayName: 'Other' } }, true, 12).ok, false);
+  assert.equal(
+    prepareSantaGift(row, employee('a'), { ...gift, recipient: { id: 'outsider', displayName: 'Other' } }, true, 12).ok,
+    false,
+  );
   const ready = prepareSantaGift(row, employee('a'), gift, true, 12);
   assert.ok(ready.ok && ready.write);
   assert.equal(ready.write.expectedRevision, row.revision);
@@ -49,5 +82,8 @@ test('Secret Santa transaction preparation requires live permissions, pinned pri
   const finished = await prepareSantaAction(owner, { type: 'complete', id }, 20, repo);
   assert.ok(finished.ok && finished.write);
   assert.equal(projectSantaGift(gift, 'b', finished.write.next.state)?.sender.id, 'a');
-  assert.equal(projectSantaGift(gift, 'b', { ...finished.write.next.state, revealPolicy: 'never' })?.sender.id, 'anonymous:secret-santa');
+  assert.equal(
+    projectSantaGift(gift, 'b', { ...finished.write.next.state, revealPolicy: 'never' })?.sender.id,
+    'anonymous:secret-santa',
+  );
 });

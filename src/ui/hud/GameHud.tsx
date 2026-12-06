@@ -13,14 +13,7 @@ import { useWalletStore } from '../../modules/economy';
 import { useIdentityStore, canAccessChatChannel, hasPermission, ProfilePopover } from '../../modules/identity';
 import { useGiftsStore, useSocialStore, OfficeChatPanel, CharacterProfileCard } from '../../modules/social';
 import { useMemo } from 'react';
-import {
-  Camera,
-  ChevronDown,
-  RotateCcw,
-  RotateCw,
-  Settings,
-  ShieldCheck,
-} from 'lucide-react';
+import { Camera, ChevronDown, RotateCcw, RotateCw, Settings, ShieldCheck } from 'lucide-react';
 import { getWorkingStatusDefinition } from '../../world/config/officeContent';
 
 import { CAMERA_MODE_LABELS_VI } from '../../world/engine/cameraMath';
@@ -38,7 +31,6 @@ import { WorkspaceDock } from './WorkspaceDock';
 import { WorldHoverTooltip } from './WorldHoverTooltip';
 import { BrandLogo } from '../shared/BrandLogo';
 import { SettingsPopover } from '../overlays/SettingsPopover';
-
 
 import { RemoteNameplatesOverlay } from '../overlays/RemoteNameplatesOverlay';
 import { ZoneNavDropdown } from '../overlays/ZoneNavDropdown';
@@ -86,10 +78,7 @@ export function GameHud() {
   const theme = getHudTheme(lightingMode);
   const statusDef = getWorkingStatusDefinition(workingStatus);
 
-  const seasonalDef = useMemo(
-    () => getSeasonalEventDefinition(activeSeasonalEvent),
-    [activeSeasonalEvent],
-  );
+  const seasonalDef = useMemo(() => getSeasonalEventDefinition(activeSeasonalEvent), [activeSeasonalEvent]);
 
   const openGame = (game: MiniGameId) => {
     useMinigamesStore.getState().setActiveGameTab(game);
@@ -105,14 +94,21 @@ export function GameHud() {
         nickname={nickname}
         inventory={inventory}
         getCatalogItemById={getCatalogItemById}
-        openShop={() => { setActiveShopTab('shop'); setActiveModal('shop'); }}
+        openShop={() => {
+          setActiveShopTab('shop');
+          setActiveModal('shop');
+        }}
         visitDesk={openDeskShowcase}
         openGame={openGame}
         publicCollections={publicCollections}
         badgeName={(id) => getAchievementDefinition(id as AchievementId)?.badgeLabelVi ?? id}
         canPlay={hasPermission(sessionUser, 'minigame.play')}
         canSendPersistentGift={hasPermission(sessionUser, 'gift.send')}
-        composeGift={(recipient) => { useGiftsStore.getState().setDraftGiftRecipient(recipient); setActiveShopTab('gifts'); setActiveModal('shop'); }}
+        composeGift={(recipient) => {
+          useGiftsStore.getState().setDraftGiftRecipient(recipient);
+          setActiveShopTab('gifts');
+          setActiveModal('shop');
+        }}
       />
       <WorldModals />
 
@@ -124,9 +120,7 @@ export function GameHud() {
         <div className="flex items-start justify-between gap-2">
           {/* ZONE 1 — TOP LEFT: Brand + Online Presence + ZoneNavDropdown */}
           <div className="pointer-events-auto flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
-            <div
-              className={`flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-1.5 sm:px-3 ${theme.panel}`}
-            >
+            <div className={`flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-1.5 sm:px-3 ${theme.panel}`}>
               <BrandLogo size="sm" isDark={theme.isDark} decorative />
               <div className="min-w-0 leading-tight">
                 <div
@@ -136,7 +130,10 @@ export function GameHud() {
                 </div>
                 <div className={`flex items-center gap-1 text-[11px] whitespace-nowrap ${theme.textMuted}`}>
                   <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
-                  <span data-testid="human-presence-count" className={`font-mono-num font-semibold ${theme.textSecondary}`}>
+                  <span
+                    data-testid="human-presence-count"
+                    className={`font-mono-num font-semibold ${theme.textSecondary}`}
+                  >
                     {onlineCount} người trực tuyến
                   </span>
                 </div>
@@ -159,24 +156,26 @@ export function GameHud() {
           {/* ZONE 2 — TOP RIGHT: OC Balance + Camera Controls + Settings + Profile */}
           <div className="pointer-events-auto relative flex min-w-0 shrink-0 items-center justify-end gap-1.5 sm:gap-2">
             {/* OC Balance Pill */}
-            {hasPermission(sessionUser, 'economy.earn') && <button
-              type="button"
-              data-testid="hud-coin-pill"
-              title="Ví Office Coins (OC) — Xem lịch sử giao dịch"
-              onClick={(e) => {
-                setActiveShopTab('history');
-                setActiveModal('shop');
-                e.currentTarget.blur();
-              }}
-              className={`flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-extrabold transition-colors whitespace-nowrap ${FOCUS_RING} ${
-                theme.isDark
-                  ? 'border-amber-500/60 bg-amber-950/85 text-amber-200 hover:bg-amber-900/90'
-                  : 'border-amber-300 bg-amber-50/95 text-amber-900 hover:bg-amber-100'
-              }`}
-            >
-              <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-[#DF7138]" />
-              <span className="font-mono-num">{walletBalance.toLocaleString('vi-VN')} OC</span>
-            </button>}
+            {hasPermission(sessionUser, 'economy.earn') && (
+              <button
+                type="button"
+                data-testid="hud-coin-pill"
+                title="Ví Office Coins (OC) — Xem lịch sử giao dịch"
+                onClick={(e) => {
+                  setActiveShopTab('history');
+                  setActiveModal('shop');
+                  e.currentTarget.blur();
+                }}
+                className={`flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-extrabold transition-colors whitespace-nowrap ${FOCUS_RING} ${
+                  theme.isDark
+                    ? 'border-amber-500/60 bg-amber-950/85 text-amber-200 hover:bg-amber-900/90'
+                    : 'border-amber-300 bg-amber-50/95 text-amber-900 hover:bg-amber-100'
+                }`}
+              >
+                <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-[#DF7138]" />
+                <span className="font-mono-num">{walletBalance.toLocaleString('vi-VN')} OC</span>
+              </button>
+            )}
 
             {/* Camera Control Cluster: Rotate Left | Mode [V] | Rotate Right */}
             <div
@@ -247,9 +246,7 @@ export function GameHud() {
                 e.currentTarget.blur();
               }}
               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${FOCUS_RING} ${
-                settingsPopoverOpen
-                  ? `border-transparent ${theme.accentActive}`
-                  : `${theme.panel} ${theme.buttonIdle}`
+                settingsPopoverOpen ? `border-transparent ${theme.accentActive}` : `${theme.panel} ${theme.buttonIdle}`
               }`}
             >
               <Settings className="h-4 w-4" />

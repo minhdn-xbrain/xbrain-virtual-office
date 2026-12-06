@@ -1,17 +1,25 @@
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { findZoneAtPosition } from './movement';
-import { advanceOfficeNpcs, createInitialNpcAgents, reserveNpcChairs, type OfficeNpcAgent } from './officeNpcSimulation';
+import {
+  advanceOfficeNpcs,
+  createInitialNpcAgents,
+  reserveNpcChairs,
+  type OfficeNpcAgent,
+} from './officeNpcSimulation';
 import type { AvatarCustomization, WorkingStatus } from '../../kernel/types/identity';
 import { EMOTE_COOLDOWN_MS, EMOTE_DURATIONS } from '../../kernel/types/social';
-import type { ChatChannel, ChatMessage, ChatRecipientContext, EmoteType, GiftEventPayload } from '../../kernel/types/social';
+import type {
+  ChatChannel,
+  ChatMessage,
+  ChatRecipientContext,
+  EmoteType,
+  GiftEventPayload,
+} from '../../kernel/types/social';
 import type { HeldItemType, NetworkPlayerSnapshot } from '../../kernel/types/world';
 import type { ZoneId } from '../../kernel/types/zone';
 import type { EquippedPetNetworkSnapshot } from '../../kernel/types/inventory';
 
-import type {
-  NetworkEvents,
-  NetworkJoinPayload,
-} from '../../kernel/ports/NetworkPort';
+import type { NetworkEvents, NetworkJoinPayload } from '../../kernel/ports/NetworkPort';
 
 interface LocalSocialRules {
   getChannelForZone(zoneId: ZoneId | null): ChatChannel;
@@ -42,15 +50,21 @@ export class LocalOfficeSimulation {
   private lastNpcTick = 0;
   private npcRemainder = 0;
 
-  constructor(private readonly social: LocalSocialRules, options?: LocalOfficeOptions) {
+  constructor(
+    private readonly social: LocalSocialRules,
+    options?: LocalOfficeOptions,
+  ) {
     this.supportsDemoNPCs = options?.supportsDemoNPCs ?? true;
   }
 
-  interactWithItem(key: string, action: import('../../kernel/types/itemBehavior').ItemBehaviorRequest,
+  interactWithItem(
+    key: string,
+    action: import('../../kernel/types/itemBehavior').ItemBehaviorRequest,
     authority: import('../../kernel/contracts/LocalWorldItemsPort').LocalWorldItemsPort,
   ): ReturnType<import('../../kernel/contracts/LocalWorldItemsPort').LocalWorldItemsPort['interactWithItem']> {
     const player = this.localPlayer;
-    return player ? authority.interactWithItem(player.id, { x: player.x, z: player.z }, key, action)
+    return player
+      ? authority.interactWithItem(player.id, { x: player.x, z: player.z }, key, action)
       : Promise.resolve({ ok: false, error: 'JOIN_REQUIRED' });
   }
 
@@ -130,16 +144,16 @@ export class LocalOfficeSimulation {
     this.localPlayer.zoneId = zone?.id ?? null;
   }
 
-  player(): NetworkPlayerSnapshot | null { return this.localPlayer; }
+  player(): NetworkPlayerSnapshot | null {
+    return this.localPlayer;
+  }
 
   setHeldItem(item: HeldItemType): void {
     if (!this.localPlayer) return;
     this.localPlayer.heldItem = item;
   }
 
-  updateLocalProfile(
-    profile: Partial<AvatarCustomization> & { workingStatus?: WorkingStatus },
-  ): void {
+  updateLocalProfile(profile: Partial<AvatarCustomization> & { workingStatus?: WorkingStatus }): void {
     if (!this.localPlayer) return;
     if (profile.avatarPresetId !== undefined) {
       this.localPlayer.avatarPresetId = profile.avatarPresetId;
@@ -303,8 +317,8 @@ export class LocalOfficeSimulation {
     let occupancy = false;
     while (this.npcRemainder >= step) {
       this.npcRemainder -= step;
-      const result = advanceOfficeNpcs(
-        this.npcAgents, this.occupiedChairs, step, now, (npc, line, time) => this.emitNpcDialogue(npc, line, time),
+      const result = advanceOfficeNpcs(this.npcAgents, this.occupiedChairs, step, now, (npc, line, time) =>
+        this.emitNpcDialogue(npc, line, time),
       );
       changed ||= result.stateChanged;
       occupancy ||= result.occupancyChanged;

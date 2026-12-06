@@ -4,6 +4,9 @@ import { routeRequest } from './router';
 
 export { OfficeRoomDurableObject } from './realtime/OfficeRoomDurableObject';
 
-export default { fetch: routeRequest, scheduled: (_controller, env, ctx) => {
-  ctx.waitUntil(reconcileExpiredCommerce(env));
-} } satisfies ExportedHandler<Env>;
+export default {
+  fetch: routeRequest,
+  scheduled: (_controller, env, ctx) => {
+    ctx.waitUntil(reconcileExpiredCommerce(env));
+  },
+} satisfies ExportedHandler<Env>;

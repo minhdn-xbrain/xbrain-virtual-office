@@ -174,11 +174,7 @@ export interface DeskLampData {
   interactRadius: number;
 }
 
-export type WorldInteractableKind =
-  | 'coffee-machine'
-  | 'announcement-board'
-  | 'meeting-projector'
-  | 'gomoku-table';
+export type WorldInteractableKind = 'coffee-machine' | 'announcement-board' | 'meeting-projector' | 'gomoku-table';
 
 export interface WorldInteractableAnchor {
   id: string;

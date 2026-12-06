@@ -23,11 +23,7 @@ export function TransactionHistory() {
                 })}
               </div>
             </div>
-            <span
-              className={`text-xs font-bold ${
-                tx.type === 'earn' ? 'text-emerald-700' : 'text-rose-700'
-              }`}
-            >
+            <span className={`text-xs font-bold ${tx.type === 'earn' ? 'text-emerald-700' : 'text-rose-700'}`}>
               {tx.type === 'earn' ? `+${tx.amount}` : `-${tx.amount}`} OC
             </span>
           </div>

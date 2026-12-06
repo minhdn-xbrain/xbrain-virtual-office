@@ -25,16 +25,24 @@ export class PartySocketTransport implements ReliableRoomTransport {
     this.listener = listener;
     const url = new URL(this.websocketUrl);
     const socket = new PartySocket({
-      host: url.host, protocol: url.protocol === 'wss:' ? 'wss' : 'ws', basePath: url.pathname.slice(1),
-      WebSocket: this.WebSocketImpl, maxEnqueuedMessages: 0,
-      minReconnectionDelay: 750 + Math.random() * 500, maxReconnectionDelay: 16_000,
+      host: url.host,
+      protocol: url.protocol === 'wss:' ? 'wss' : 'ws',
+      basePath: url.pathname.slice(1),
+      WebSocket: this.WebSocketImpl,
+      maxEnqueuedMessages: 0,
+      minReconnectionDelay: 750 + Math.random() * 500,
+      maxReconnectionDelay: 16_000,
       reconnectionDelayGrowFactor: 1.7,
       shouldReconnectOnClose: (event) => event.code !== 4001 && event.code !== 4401,
     });
     this.socket = socket;
     socket.binaryType = 'arraybuffer';
-    socket.addEventListener('open', () => { if (this.socket === socket) this.listener?.open(); });
-    socket.addEventListener('close', (event) => { if (this.socket === socket) this.listener?.close(event.code); });
+    socket.addEventListener('open', () => {
+      if (this.socket === socket) this.listener?.open();
+    });
+    socket.addEventListener('close', (event) => {
+      if (this.socket === socket) this.listener?.close(event.code);
+    });
     socket.addEventListener('message', (event) => {
       if (this.socket !== socket) return;
       if (typeof event.data === 'string') this.listener?.receive(event.data);
@@ -48,7 +56,9 @@ export class PartySocketTransport implements ReliableRoomTransport {
     return true;
   }
 
-  reconnect(): void { this.socket?.reconnect(4000, 'Heartbeat timed out'); }
+  reconnect(): void {
+    this.socket?.reconnect(4000, 'Heartbeat timed out');
+  }
 
   close(): void {
     const socket = this.socket;

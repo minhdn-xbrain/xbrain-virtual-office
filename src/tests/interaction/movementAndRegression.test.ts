@@ -1,14 +1,8 @@
 import { bootstrapOffice } from '../../app/bootstrap';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
-  PointerGestureManager,
-  shouldAllowCanvasWheelZoom,
-} from '../../world/engine/camera/pointerGesture';
-import {
-  getChannelForZone,
-  shouldDeliverChatMessage,
-} from '../../modules/social';
+import { PointerGestureManager, shouldAllowCanvasWheelZoom } from '../../world/engine/camera/pointerGesture';
+import { getChannelForZone, shouldDeliverChatMessage } from '../../modules/social';
 import { createInitialSnakeState, stepSnakeState, createInitialTetrisState } from '../../modules/activities/minigames';
 
 import { MovementCoordinator } from '../../world/engine/movement/MovementCoordinator';
@@ -43,13 +37,7 @@ test('MovementCoordinator plans Click-to-Walk paths, handles blocked fallback, r
 
   // Clicking a blocked desk center falls back to nearest safe walkable point
   const blockedDesk = OFFICE_MAP_DATA.desks[0];
-  const fallbackRes = mv.walkToFloorPoint(
-    start.x,
-    start.z,
-    blockedDesk.x,
-    blockedDesk.z,
-    OFFICE_MAP_DATA,
-  );
+  const fallbackRes = mv.walkToFloorPoint(start.x, start.z, blockedDesk.x, blockedDesk.z, OFFICE_MAP_DATA);
   assert.equal(fallbackRes.ok, true);
   assert.equal(fallbackRes.usedFallback, true);
 
@@ -58,7 +46,6 @@ test('MovementCoordinator plans Click-to-Walk paths, handles blocked fallback, r
   assert.equal(mv.isActive(), false);
   assert.equal(mv.getState().mode, 'idle');
 });
-
 
 test('PointerGestureManager separates Shift+Left Drag, Right Drag, and clean Left Click without world-click leakage', () => {
   const pg = new PointerGestureManager(5);
@@ -95,7 +82,6 @@ test('PointerGestureManager separates Shift+Left Drag, Right Drag, and clean Lef
   assert.equal(pg.shouldIgnoreWorldClick(), true);
 });
 
-
 test('Wheel zoom gate blocks zoom when chat, modal, popover, editable input, or non-canvas target is active', () => {
   const base = {
     screen: 'playing' as const,
@@ -114,7 +100,6 @@ test('Wheel zoom gate blocks zoom when chat, modal, popover, editable input, or 
   assert.equal(shouldAllowCanvasWheelZoom({ ...base, editableFocused: true }), false);
   assert.equal(shouldAllowCanvasWheelZoom({ ...base, pointerOverCanvas: false }), false);
 });
-
 
 test('Mini-game regression & Vietnamese chat sanitization integrity', () => {
   // Snake Game Over stays strictly terminated when stepping without explicit reset

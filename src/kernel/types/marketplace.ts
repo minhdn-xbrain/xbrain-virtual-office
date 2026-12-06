@@ -8,7 +8,13 @@ export const MARKET_RESULT_LIMIT = 100;
 
 export type MarketStatus = 'open' | 'sold' | 'cancelled' | 'expired';
 export type MarketDecision = 'buy' | 'cancel' | 'reclaim-expired';
-export interface MarketListRequest { itemId: string; quantity: number; price: number; instance?: AssetSelection; partial?: boolean }
+export interface MarketListRequest {
+  itemId: string;
+  quantity: number;
+  price: number;
+  instance?: AssetSelection;
+  partial?: boolean;
+}
 export interface MarketSettlementRequest {
   listingId: string;
   decision: MarketDecision;
@@ -31,8 +37,13 @@ export interface MarketListing extends Omit<MarketListRequest, 'instance' | 'par
 }
 
 export function quoteMarketQuantity(listing: MarketListing, quantity: number) {
-  if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > listing.quantity ||
-      (!listing.partial && quantity !== listing.quantity)) return null;
-  const total = Math.floor(listing.price * quantity / listing.quantity);
+  if (
+    !Number.isSafeInteger(quantity) ||
+    quantity < 1 ||
+    quantity > listing.quantity ||
+    (!listing.partial && quantity !== listing.quantity)
+  )
+    return null;
+  const total = Math.floor((listing.price * quantity) / listing.quantity);
   return total >= quantity || !listing.partial ? total : null;
 }

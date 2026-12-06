@@ -1,6 +1,11 @@
 import { useOfficeOverlayStore } from '../overlay/useOfficeOverlayStore';
 import { AchievementsTab } from '../../modules/activities/achievements';
-import { CommunityGoalTab, DailyQuestsTab, useQuestsStore, getDailyHiddenObjects } from '../../modules/activities/quests';
+import {
+  CommunityGoalTab,
+  DailyQuestsTab,
+  useQuestsStore,
+  getDailyHiddenObjects,
+} from '../../modules/activities/quests';
 
 import { useWalletStore } from '../../modules/economy';
 import { useInventoryStore } from '../../modules/inventory';
@@ -26,9 +31,7 @@ export const LivingOfficeModal: React.FC = () => {
   const todayHidden = useMemo(() => getDailyHiddenObjects(getLocalDateKey()), []);
   const collectedSet = useMemo(() => {
     const todayKey = getLocalDateKey();
-    return collectedHiddenIdsDateKey === todayKey
-      ? new Set(collectedHiddenIds)
-      : new Set<string>();
+    return collectedHiddenIdsDateKey === todayKey ? new Set(collectedHiddenIds) : new Set<string>();
   }, [collectedHiddenIds, collectedHiddenIdsDateKey]);
 
   return (
@@ -49,9 +52,7 @@ export const LivingOfficeModal: React.FC = () => {
             <h2 id="living-office-modal-title" className="text-base font-bold text-slate-900">
               Nhiệm vụ &amp; Sự kiện Văn phòng
             </h2>
-            <p className="text-xs text-slate-600">
-              Hoàn thành nhiệm vụ ngày, săn vật phẩm ẩn và mở huy hiệu cá nhân
-            </p>
+            <p className="text-xs text-slate-600">Hoàn thành nhiệm vụ ngày, săn vật phẩm ẩn và mở huy hiệu cá nhân</p>
           </div>
           <div className="flex items-center gap-2">
             <div className="flex min-h-[36px] items-center rounded-lg border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-bold text-amber-900">
@@ -101,7 +102,14 @@ export const LivingOfficeModal: React.FC = () => {
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5">
           {activeLivingTab === 'quests' && (
-            <DailyQuestsTab todayHidden={todayHidden} collectedSet={collectedSet} visitZone={(zone) => { teleportToZone(zone); closeActiveModal(); }} />
+            <DailyQuestsTab
+              todayHidden={todayHidden}
+              collectedSet={collectedSet}
+              visitZone={(zone) => {
+                teleportToZone(zone);
+                closeActiveModal();
+              }}
+            />
           )}
 
           {activeLivingTab === 'achievements' && (
@@ -111,9 +119,7 @@ export const LivingOfficeModal: React.FC = () => {
             />
           )}
 
-          {activeLivingTab === 'community' && (
-            <CommunityGoalTab />
-          )}
+          {activeLivingTab === 'community' && <CommunityGoalTab />}
         </div>
 
         {/* Consistent Footer */}

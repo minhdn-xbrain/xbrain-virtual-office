@@ -4,27 +4,27 @@
 
 ## Libraries
 
-| Package | Version | Role and selection |
-| --- | --- | --- |
-| `partyserver` | `0.5.10` | Supplies the Durable Object WebSocket lifecycle and hibernating connection attachments. [PartyServer source and documentation](https://github.com/cloudflare/partykit) |
-| `partysocket` | `1.3.0` | Supplies client WebSocket lifecycle and automatic reconnect with backoff. [PartySocket API](https://docs.partykit.io/reference/partysocket-api/) |
-| `@colyseus/schema` | `5.0.52` | Encodes the shared schema and generates binary component deltas. The standalone package supports TypeScript 7, and its `schema()` API avoids build-specific decorator configuration. [Colyseus Schema](https://github.com/colyseus/schema) |
-| `@geckos.io/snapshot-interpolation` | `1.1.1` | Supplies snapshot history and pose interpolation, including angular interpolation. [Snapshot Interpolation](https://github.com/geckosio/snapshot-interpolation) |
-| `koota` | `0.6.6` | Stores client entity traits and supplies lifecycle and queries independently of React. [Koota](https://github.com/pmndrs/koota) |
+| Package                             | Version  | Role and selection                                                                                                                                                                                                                         |
+| ----------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `partyserver`                       | `0.5.10` | Supplies the Durable Object WebSocket lifecycle and hibernating connection attachments. [PartyServer source and documentation](https://github.com/cloudflare/partykit)                                                                     |
+| `partysocket`                       | `1.3.0`  | Supplies client WebSocket lifecycle and automatic reconnect with backoff. [PartySocket API](https://docs.partykit.io/reference/partysocket-api/)                                                                                           |
+| `@colyseus/schema`                  | `5.0.52` | Encodes the shared schema and generates binary component deltas. The standalone package supports TypeScript 7, and its `schema()` API avoids build-specific decorator configuration. [Colyseus Schema](https://github.com/colyseus/schema) |
+| `@geckos.io/snapshot-interpolation` | `1.1.1`  | Supplies snapshot history and pose interpolation, including angular interpolation. [Snapshot Interpolation](https://github.com/geckosio/snapshot-interpolation)                                                                            |
+| `koota`                             | `0.6.6`  | Stores client entity traits and supplies lifecycle and queries independently of React. [Koota](https://github.com/pmndrs/koota)                                                                                                            |
 
 Bun pins these versions in `bun.lock`. The existing Zod dependency validates command envelopes and visual packets.
 
 ## Code ownership
 
-| Location | Responsibility |
-| --- | --- |
-| `shared/multiplayer/protocol` | Protocol version, room limits, signaling and office messages |
-| `shared/multiplayer/schema` | Colyseus player, transform, entity, prop-slot, block, chunk, and room schemas |
-| `shared/multiplayer/types` | Runtime-neutral motion, world, and action shapes |
-| `src/kernel/ports` | Reliable command, movement checkpoint, and visual stream contracts, plus the composed office facade |
-| `src/multiplayer` | Session recovery, transport routing, client prediction, interpolation, ECS projection, diagnostics, and configuration profiles |
-| `src/world` | Input, local movement, NPC and pet behavior, collision, interaction, and Three.js presentation |
-| `worker/realtime` | Authentication boundary, PartyServer room, authoritative movement and world actions, room NPC and prop state, SFU authorization, and quota policy |
+| Location                      | Responsibility                                                                                                                                    |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `shared/multiplayer/protocol` | Protocol version, room limits, signaling and office messages                                                                                      |
+| `shared/multiplayer/schema`   | Colyseus player, transform, entity, prop-slot, block, chunk, and room schemas                                                                     |
+| `shared/multiplayer/types`    | Runtime-neutral motion, world, and action shapes                                                                                                  |
+| `src/kernel/ports`            | Reliable command, movement checkpoint, and visual stream contracts, plus the composed office facade                                               |
+| `src/multiplayer`             | Session recovery, transport routing, client prediction, interpolation, ECS projection, diagnostics, and configuration profiles                    |
+| `src/world`                   | Input, local movement, NPC and pet behavior, collision, interaction, and Three.js presentation                                                    |
+| `worker/realtime`             | Authentication boundary, PartyServer room, authoritative movement and world actions, room NPC and prop state, SFU authorization, and quota policy |
 
 The Worker keeps inventory and purchases in the existing inventory and economy modules. D1 profile reads and the existing office command transaction guard handle persistence. The existing identity policy supplies permissions, the social module filters room chat, and desk layouts, gifts, and community events still originate from committed office commands. PartyServer attachments hold session-specific room state. Koota owns client components only.
 
@@ -59,13 +59,13 @@ The SFU relays replaceable player visuals. Durable Objects receive authoritative
 
 The quota controller reserves conservative room egress estimates in minute windows and persists estimates across hibernation. It admits rooms with 2–15 players and selects 40 Hz, 20 Hz, or WebSocket-only operation from the remaining daily budget. The room estimate uses 512 bytes per broadcast, worst-case fan-out to 14 recipients per publisher, and a UTC day reset. It is an application control, so use Cloudflare billing for account-level usage. Cloudflare currently includes 1,000 GB of monthly shared Realtime SFU and TURN egress and prices additional egress at $0.05/GB. Workers, Durable Objects, and D1 have separate limits. [Realtime pricing](https://developers.cloudflare.com/realtime/sfu/platform/pricing/), [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/).
 
-| Setting | Use |
-| --- | --- |
-| `REALTIME_SFU_ENABLED` | Set to `true` to enable negotiation when the remaining settings are provided |
-| `REALTIME_SFU_APP_ID` | App ID for a Cloudflare Realtime SFU application |
-| `REALTIME_SFU_APP_SECRET` | App secret stored in a Worker secret or the local ignored `.dev.vars` file |
+| Setting                    | Use                                                                                              |
+| -------------------------- | ------------------------------------------------------------------------------------------------ |
+| `REALTIME_SFU_ENABLED`     | Set to `true` to enable negotiation when the remaining settings are provided                     |
+| `REALTIME_SFU_APP_ID`      | App ID for a Cloudflare Realtime SFU application                                                 |
+| `REALTIME_SFU_APP_SECRET`  | App secret stored in a Worker secret or the local ignored `.dev.vars` file                       |
 | `REALTIME_SFU_DAILY_BYTES` | Positive room egress estimate budget in bytes per UTC day. Omission leaves the room on WebSocket |
-| `ROOM_VISIBILITY_RADIUS` | Optional avatar presentation radius in meters. Defaults to 14 |
+| `ROOM_VISIBILITY_RADIUS`   | Optional avatar presentation radius in meters. Defaults to 14                                    |
 
 The implementation uses the existing Worker and Cloudflare services. The local Wrangler checks run with SFU disabled, and the Worker adapter test verifies the endpoint and request shapes with a mocked provider. Live WebRTC verification requires the SFU application and its Worker configuration.
 
@@ -85,13 +85,13 @@ The browser regression uses two independent Chromium contexts with the built Clo
 
 ## Upgrade file index
 
-| Area | Changed or added files |
-| --- | --- |
-| Shared protocol | `shared/multiplayer/protocol/messages.ts`, `shared/multiplayer/protocol/version.ts`, `shared/multiplayer/schema/WorldState.ts` |
-| Room authority and authorization | `worker/realtime/OfficeRoomDurableObject.ts`, `worker/realtime/MovementAuthority.ts`, `worker/realtime/RoomNpcs.ts`, `worker/realtime/roomConstants.ts`, `worker/realtime/roomTypes.ts`, `worker/services/auth.ts` |
-| Client replication and session lifecycle | `src/multiplayer/MultiplayerEngine.ts`, `src/multiplayer/replication/EntityReplicationAdapter.ts`, `src/kernel/ports/NetworkPort.ts`, `src/app/sessionLifecycle.ts`, `src/app/localNetwork.ts` |
-| Simulation and player state | `src/world/engine/officeNpcSimulation.ts`, `src/world/engine/LocalOfficeSimulation.ts`, `src/world/engine/playerRuntime.ts`, `src/world/store/useWorldStore.ts`, `src/world/store/useWorldProjection.ts` |
-| Avatar and camera rendering | `src/world/scene/NpcAvatars.tsx`, `src/world/scene/OfficeScene.tsx`, `src/world/scene/IsometricCameraRig.tsx`, `src/world/scene/PlayerController.tsx`, `src/world/scene/VoxelAvatar.tsx` |
-| HUD and administration | `src/modules/identity/ui/AdminConsoleModal.tsx`, `src/modules/social/store/useSocialStore.ts`, `src/ui/modals/WorldModals.tsx`, `src/ui/hud/GameHud.tsx`, `src/ui/overlays/RemoteNameplatesOverlay.tsx` |
-| Verification | `src/tests/multiplayer.test.ts`, **new** `src/tests/officeNpcSimulation.test.ts`, `worker/tests/integration.test.ts`, **new** `scripts/test-office-browser.ts` |
-| Architecture | `docs/architecture/multiplayer-world-engine.md` |
+| Area                                     | Changed or added files                                                                                                                                                                                             |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Shared protocol                          | `shared/multiplayer/protocol/messages.ts`, `shared/multiplayer/protocol/version.ts`, `shared/multiplayer/schema/WorldState.ts`                                                                                     |
+| Room authority and authorization         | `worker/realtime/OfficeRoomDurableObject.ts`, `worker/realtime/MovementAuthority.ts`, `worker/realtime/RoomNpcs.ts`, `worker/realtime/roomConstants.ts`, `worker/realtime/roomTypes.ts`, `worker/services/auth.ts` |
+| Client replication and session lifecycle | `src/multiplayer/MultiplayerEngine.ts`, `src/multiplayer/replication/EntityReplicationAdapter.ts`, `src/kernel/ports/NetworkPort.ts`, `src/app/sessionLifecycle.ts`, `src/app/localNetwork.ts`                     |
+| Simulation and player state              | `src/world/engine/officeNpcSimulation.ts`, `src/world/engine/LocalOfficeSimulation.ts`, `src/world/engine/playerRuntime.ts`, `src/world/store/useWorldStore.ts`, `src/world/store/useWorldProjection.ts`           |
+| Avatar and camera rendering              | `src/world/scene/NpcAvatars.tsx`, `src/world/scene/OfficeScene.tsx`, `src/world/scene/IsometricCameraRig.tsx`, `src/world/scene/PlayerController.tsx`, `src/world/scene/VoxelAvatar.tsx`                           |
+| HUD and administration                   | `src/modules/identity/ui/AdminConsoleModal.tsx`, `src/modules/social/store/useSocialStore.ts`, `src/ui/modals/WorldModals.tsx`, `src/ui/hud/GameHud.tsx`, `src/ui/overlays/RemoteNameplatesOverlay.tsx`            |
+| Verification                             | `src/tests/multiplayer.test.ts`, **new** `src/tests/officeNpcSimulation.test.ts`, `worker/tests/integration.test.ts`, **new** `scripts/test-office-browser.ts`                                                     |
+| Architecture                             | `docs/architecture/multiplayer-world-engine.md`                                                                                                                                                                    |

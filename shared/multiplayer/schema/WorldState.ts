@@ -3,63 +3,132 @@ import type { NetworkPlayerSnapshot } from '../../../src/kernel/types/world';
 import type { RoomTransform, WorldEntity } from '../types/world';
 
 // Group frequently changing fields in a component so both runtimes use the same patch layout.
-export const TransformState = schema({
-  x: t.float32().default(0), y: t.float32().default(0), z: t.float32().default(0), rotationY: t.float32().default(0),
-  vx: t.float32().default(0), vy: t.float32().default(0), vz: t.float32().default(0),
-  headYaw: t.float32().default(0), headPitch: t.float32().default(0), lookYaw: t.float32().default(0), lookPitch: t.float32().default(0),
-  animation: t.string().default('idle'),
-}, 'TransformState');
+export const TransformState = schema(
+  {
+    x: t.float32().default(0),
+    y: t.float32().default(0),
+    z: t.float32().default(0),
+    rotationY: t.float32().default(0),
+    vx: t.float32().default(0),
+    vy: t.float32().default(0),
+    vz: t.float32().default(0),
+    headYaw: t.float32().default(0),
+    headPitch: t.float32().default(0),
+    lookYaw: t.float32().default(0),
+    lookPitch: t.float32().default(0),
+    animation: t.string().default('idle'),
+  },
+  'TransformState',
+);
 
-const PetLoadout = schema({
-  petId: t.string().default(''), accessoryId: t.string().default(''), nickname: t.string().default(''), behavior: t.string().default('follow'),
-}, 'PetLoadout');
+const PetLoadout = schema(
+  {
+    petId: t.string().default(''),
+    accessoryId: t.string().default(''),
+    nickname: t.string().default(''),
+    behavior: t.string().default('follow'),
+  },
+  'PetLoadout',
+);
 
-export const PlayerState = schema({
-  transform: TransformState,
-  nickname: t.string().default(''), avatarPresetId: t.string().default(''), clothingColorId: t.string().default(''),
-  sittingChairId: t.string().default(''), heldItem: t.string().default(''), workingStatus: t.string().default('available'),
-  hasGlasses: t.boolean().default(false), hasHeadphones: t.boolean().default(false), isNpc: t.boolean().default(false), isMoving: t.boolean().default(false),
-  zoneId: t.string().default(''), claimedDeskId: t.string().default(''), activeBadgeId: t.string().default(''),
-  equippedPet: PetLoadout,
-  walkPhase: t.float32().default(0), actionLabelVi: t.string().default(''),
-  emote: t.string().default(''), emoteUntil: t.float64().default(0), epoch: t.string().default(''), sequence: t.number().default(0),
-  speechId: t.string().default(''), speechText: t.string().default(''), speechUntil: t.float64().default(0),
-}, 'PlayerState');
+export const PlayerState = schema(
+  {
+    transform: TransformState,
+    nickname: t.string().default(''),
+    avatarPresetId: t.string().default(''),
+    clothingColorId: t.string().default(''),
+    sittingChairId: t.string().default(''),
+    heldItem: t.string().default(''),
+    workingStatus: t.string().default('available'),
+    hasGlasses: t.boolean().default(false),
+    hasHeadphones: t.boolean().default(false),
+    isNpc: t.boolean().default(false),
+    isMoving: t.boolean().default(false),
+    zoneId: t.string().default(''),
+    claimedDeskId: t.string().default(''),
+    activeBadgeId: t.string().default(''),
+    equippedPet: PetLoadout,
+    walkPhase: t.float32().default(0),
+    actionLabelVi: t.string().default(''),
+    emote: t.string().default(''),
+    emoteUntil: t.float64().default(0),
+    epoch: t.string().default(''),
+    sequence: t.number().default(0),
+    speechId: t.string().default(''),
+    speechText: t.string().default(''),
+    speechUntil: t.float64().default(0),
+  },
+  'PlayerState',
+);
 export type PlayerState = SchemaType<typeof PlayerState>;
 
-export const EntityState = schema({
-  transform: TransformState,
-  kind: t.string().default(''), itemId: t.string().default(''), ownerId: t.string().default(''),
-  quantity: t.uint16().default(0), durability: t.int32().default(-1), active: t.boolean().default(false), behavior: t.string().default(''),
-  itemEnhancement: t.uint8().default(0),
-  itemDefinitionVersion: t.uint16().default(0),
-  itemInstance: t.string().default(''),
-}, 'EntityState');
+export const EntityState = schema(
+  {
+    transform: TransformState,
+    kind: t.string().default(''),
+    itemId: t.string().default(''),
+    ownerId: t.string().default(''),
+    quantity: t.uint16().default(0),
+    durability: t.int32().default(-1),
+    active: t.boolean().default(false),
+    behavior: t.string().default(''),
+    itemEnhancement: t.uint8().default(0),
+    itemDefinitionVersion: t.uint16().default(0),
+    itemInstance: t.string().default(''),
+  },
+  'EntityState',
+);
 
-export const BlockState = schema({
-  x: t.int16().default(0), y: t.int16().default(0), z: t.int16().default(0), material: t.string().default('oak'), rotation: t.uint8().default(0), active: t.boolean().default(false),
-}, 'BlockState');
+export const BlockState = schema(
+  {
+    x: t.int16().default(0),
+    y: t.int16().default(0),
+    z: t.int16().default(0),
+    material: t.string().default('oak'),
+    rotation: t.uint8().default(0),
+    active: t.boolean().default(false),
+  },
+  'BlockState',
+);
 
 export const ChunkState = schema({ revision: t.number().default(0), blocks: t.map(BlockState) }, 'ChunkState');
 
-export const PropSlotState = schema({
-  item: t.string().default(''), ownerId: t.string().default(''),
-}, 'PropSlotState');
+export const PropSlotState = schema(
+  {
+    item: t.string().default(''),
+    ownerId: t.string().default(''),
+  },
+  'PropSlotState',
+);
 
-export const WorldState = schema({
-  revision: t.number().default(0), time: t.float64().default(0),
-  players: t.map(PlayerState), entities: t.map(EntityState), chunks: t.map(ChunkState),
-  slotRevision: t.number().default(0), slots: t.map(PropSlotState),
-  npcEnabled: t.boolean().default(true),
-}, 'WorldState');
+export const WorldState = schema(
+  {
+    revision: t.number().default(0),
+    time: t.float64().default(0),
+    players: t.map(PlayerState),
+    entities: t.map(EntityState),
+    chunks: t.map(ChunkState),
+    slotRevision: t.number().default(0),
+    slots: t.map(PropSlotState),
+    npcEnabled: t.boolean().default(true),
+  },
+  'WorldState',
+);
 export type WorldState = SchemaType<typeof WorldState>;
 
 export function writeTransform(target: SchemaType<typeof TransformState>, value: RoomTransform): void {
   Object.assign(target, {
-    x: value.x, y: value.y, z: value.z, rotationY: value.rotationY,
-    vx: value.vx ?? 0, vy: value.vy ?? 0, vz: value.vz ?? 0,
-    headYaw: value.headYaw ?? 0, headPitch: value.headPitch ?? 0,
-    lookYaw: value.lookYaw ?? value.rotationY, lookPitch: value.lookPitch ?? 0,
+    x: value.x,
+    y: value.y,
+    z: value.z,
+    rotationY: value.rotationY,
+    vx: value.vx ?? 0,
+    vy: value.vy ?? 0,
+    vz: value.vz ?? 0,
+    headYaw: value.headYaw ?? 0,
+    headPitch: value.headPitch ?? 0,
+    lookYaw: value.lookYaw ?? value.rotationY,
+    lookPitch: value.lookPitch ?? 0,
     animation: value.animation ?? 'idle',
   });
 }
@@ -69,18 +138,33 @@ export function writePlayer(state: WorldState, player: NetworkPlayerSnapshot, ep
   writeTransform(entry.transform, player);
   const pet = player.equippedPet;
   Object.assign(entry.equippedPet, {
-    petId: pet?.petId ?? '', accessoryId: pet?.accessoryId ?? '', nickname: pet?.nickname ?? '',
+    petId: pet?.petId ?? '',
+    accessoryId: pet?.accessoryId ?? '',
+    nickname: pet?.nickname ?? '',
     behavior: pet?.behavior ?? 'follow',
   });
   Object.assign(entry, {
-    nickname: player.nickname, avatarPresetId: player.avatarPresetId, clothingColorId: player.clothingColorId,
-    sittingChairId: player.sittingChairId ?? '', heldItem: player.heldItem ?? '', workingStatus: player.workingStatus ?? 'available',
-    hasGlasses: player.hasGlasses ?? false, hasHeadphones: player.hasHeadphones ?? false,
-    isNpc: player.isNpc ?? false, isMoving: player.isMoving ?? false, zoneId: player.zoneId ?? '',
-    claimedDeskId: player.claimedDeskId ?? '', activeBadgeId: player.activeBadgeId ?? '',
-    walkPhase: player.walkPhase ?? 0, actionLabelVi: player.actionLabelVi ?? '',
-    emote: player.emote ?? '', emoteUntil: player.emoteUntil ?? 0, epoch, sequence,
-    speechId: player.speechBubble?.id ?? '', speechText: player.speechBubble?.text ?? '',
+    nickname: player.nickname,
+    avatarPresetId: player.avatarPresetId,
+    clothingColorId: player.clothingColorId,
+    sittingChairId: player.sittingChairId ?? '',
+    heldItem: player.heldItem ?? '',
+    workingStatus: player.workingStatus ?? 'available',
+    hasGlasses: player.hasGlasses ?? false,
+    hasHeadphones: player.hasHeadphones ?? false,
+    isNpc: player.isNpc ?? false,
+    isMoving: player.isMoving ?? false,
+    zoneId: player.zoneId ?? '',
+    claimedDeskId: player.claimedDeskId ?? '',
+    activeBadgeId: player.activeBadgeId ?? '',
+    walkPhase: player.walkPhase ?? 0,
+    actionLabelVi: player.actionLabelVi ?? '',
+    emote: player.emote ?? '',
+    emoteUntil: player.emoteUntil ?? 0,
+    epoch,
+    sequence,
+    speechId: player.speechBubble?.id ?? '',
+    speechText: player.speechBubble?.text ?? '',
     speechUntil: player.speechBubble?.expiresAt ?? 0,
   });
   if (!state.players.has(player.id)) state.players.set(player.id, entry);
@@ -91,12 +175,21 @@ export function writeEntity(state: WorldState, entity: WorldEntity): void {
   writeTransform(entry.transform, entity);
   Object.assign(entry, {
     itemInstance: entity.instance ? JSON.stringify(entity.instance) : '',
-    kind: entity.kind, itemId: entity.itemId ?? '', ownerId: entity.ownerId ?? '',
-    itemDefinitionVersion: (entity.kind === 'item' || entity.kind === 'fixture') && Number.isInteger(entity.itemDefinitionVersion)
-      ? Math.min(65535, Math.max(0, entity.itemDefinitionVersion!)) : 0,
-    itemEnhancement: entity.kind === 'item' && Number.isInteger(entity.itemEnhancement)
-      ? Math.min(10, Math.max(0, entity.itemEnhancement!)) : 0,
-    quantity: entity.quantity ?? 0, durability: entity.durability ?? -1, active: entity.active ?? false, behavior: entity.behavior ?? '',
+    kind: entity.kind,
+    itemId: entity.itemId ?? '',
+    ownerId: entity.ownerId ?? '',
+    itemDefinitionVersion:
+      (entity.kind === 'item' || entity.kind === 'fixture') && Number.isInteger(entity.itemDefinitionVersion)
+        ? Math.min(65535, Math.max(0, entity.itemDefinitionVersion!))
+        : 0,
+    itemEnhancement:
+      entity.kind === 'item' && Number.isInteger(entity.itemEnhancement)
+        ? Math.min(10, Math.max(0, entity.itemEnhancement!))
+        : 0,
+    quantity: entity.quantity ?? 0,
+    durability: entity.durability ?? -1,
+    active: entity.active ?? false,
+    behavior: entity.behavior ?? '',
   });
   if (!state.entities.has(entity.id)) state.entities.set(entity.id, entry);
 }
@@ -119,7 +212,13 @@ export function createWorldWriter() {
     return bytes;
   }
 
-  return { state, changed: () => encoder.hasChanges, full: () => frame(true), patch: () => frame(false), discard: () => encoder.discardChanges() };
+  return {
+    state,
+    changed: () => encoder.hasChanges,
+    full: () => frame(true),
+    patch: () => frame(false),
+    discard: () => encoder.discardChanges(),
+  };
 }
 
 export function createWorldReader() {

@@ -84,14 +84,7 @@ export function createFurnitureContactShadowTexture(): THREE.CanvasTexture {
   if (ctx) {
     ctx.clearRect(0, 0, size, size);
     // Soft multi-layer rounded radial falloff
-    const grad = ctx.createRadialGradient(
-      size / 2,
-      size / 2,
-      size * 0.14,
-      size / 2,
-      size / 2,
-      size * 0.49,
-    );
+    const grad = ctx.createRadialGradient(size / 2, size / 2, size * 0.14, size / 2, size / 2, size * 0.49);
     grad.addColorStop(0, 'rgba(39, 31, 27, 0.31)');
     grad.addColorStop(0.58, 'rgba(39, 31, 27, 0.15)');
     grad.addColorStop(0.84, 'rgba(39, 31, 27, 0.04)');
@@ -367,14 +360,7 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d');
 
   if (ctx) {
-    const grad = ctx.createRadialGradient(
-      size / 2,
-      size / 2,
-      size * 0.08,
-      size / 2,
-      size / 2,
-      size * 0.48,
-    );
+    const grad = ctx.createRadialGradient(size / 2, size / 2, size * 0.08, size / 2, size / 2, size * 0.48);
     grad.addColorStop(0, 'rgba(18, 24, 34, 0.46)');
     grad.addColorStop(0.55, 'rgba(18, 24, 34, 0.22)');
     grad.addColorStop(1, 'rgba(18, 24, 34, 0)');

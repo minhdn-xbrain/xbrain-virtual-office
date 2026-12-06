@@ -18,7 +18,10 @@ export function AvatarLoadoutPanel({ itemName }: { itemName: (id: string) => str
       preview={(entry) => {
         const items = Object.values(entry.cosmetics).map(itemName);
         return (
-          <p className="truncate text-[11px] text-slate-600" title={items.length ? items.join(' · ') : 'Trang phục mặc định'}>
+          <p
+            className="truncate text-[11px] text-slate-600"
+            title={items.length ? items.join(' · ') : 'Trang phục mặc định'}
+          >
             {items.length ? items.join(' · ') : 'Trang phục mặc định'}
           </p>
         );

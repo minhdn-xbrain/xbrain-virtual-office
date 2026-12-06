@@ -22,15 +22,13 @@ import {
   DEFAULT_FIRST_PERSON_PITCH,
   DEFAULT_THIRD_PERSON_PITCH,
   playerRuntime,
-  remoteHeadAnchors, remoteScreenAnchors,
+  remoteHeadAnchors,
+  remoteScreenAnchors,
 } from '../engine/playerRuntime';
 import { resolveCameraLodTier } from '../engine/visualLod';
 import { useWorldStore } from '../store/useWorldStore';
 import type { CameraMode } from '../types/worldTypes';
-import {
-  sharedPointerGesture,
-  shouldAllowCanvasWheelZoom,
-} from '../engine/camera/pointerGesture';
+import { sharedPointerGesture, shouldAllowCanvasWheelZoom } from '../engine/camera/pointerGesture';
 import { isEditableEventTarget } from '../engine/input/InputContextManager';
 import { inputManager } from '../engine/input/InputManager';
 import { clearWorldTargetHover, useSelectedWorldItem } from '../engine/interaction/officeInteractionRuntime';
@@ -184,11 +182,7 @@ export function IsometricCameraRig() {
     if (prevMode === 'isometric' && ortho) {
       // Matched-framing Orthographic -> Perspective handoff:
       // Calculate distance where perspective viewHeight == ortho viewHeight at player target
-      const matchedDist = computeMatchedPerspectiveDistance(
-        ortho.zoom,
-        Math.max(1, size.height),
-        THIRD_PERSON_FOV,
-      );
+      const matchedDist = computeMatchedPerspectiveDistance(ortho.zoom, Math.max(1, size.height), THIRD_PERSON_FOV);
       const horiz = matchedDist * Math.cos(ISO_ELEVATION_RAD);
       const vert = matchedDist * Math.sin(ISO_ELEVATION_RAD);
       const tgt = smoothTargetRef.current;
@@ -259,10 +253,7 @@ export function IsometricCameraRig() {
     const handlePointerDown = (e: PointerEvent) => {
       if (e.button !== 0 && e.button !== 2) return;
       const store = useWorldStore.getState();
-      if (
-        store.screen !== 'playing' ||
-        !inputManager.contextManager.isWorldPointerAllowed()
-      ) {
+      if (store.screen !== 'playing' || !inputManager.contextManager.isWorldPointerAllowed()) {
         return;
       }
 
@@ -295,10 +286,7 @@ export function IsometricCameraRig() {
       if (!move.isCameraDrag) return;
 
       const store = useWorldStore.getState();
-      if (
-        store.screen !== 'playing' ||
-        !inputManager.contextManager.isWorldPointerAllowed()
-      ) {
+      if (store.screen !== 'playing' || !inputManager.contextManager.isWorldPointerAllowed()) {
         cancelGesture();
         return;
       }
@@ -332,9 +320,7 @@ export function IsometricCameraRig() {
       const officeOverlay = useOfficeOverlayStore.getState();
       const ui = useOverlayUiStore.getState();
       const activeModalOpen =
-        officeOverlay.activeModal !== null ||
-        ui.controlsHelpOpen ||
-        overlayManager.hasActiveModal();
+        officeOverlay.activeModal !== null || ui.controlsHelpOpen || overlayManager.hasActiveModal();
       const chatOpen = useWorldProjection.getState().chatOpen;
       const popoverOpen =
         officeOverlay.profilePopoverOpen ||
@@ -345,8 +331,7 @@ export function IsometricCameraRig() {
         ui.officeMenuOpen ||
         useSelectedWorldItem.getState().id !== null ||
         overlayManager.hasActivePopover();
-      const editableFocused =
-        typeof document !== 'undefined' && isEditableEventTarget(document.activeElement);
+      const editableFocused = typeof document !== 'undefined' && isEditableEventTarget(document.activeElement);
       const pointerOverCanvas = e.target === dom;
 
       // Plain wheel over the 3D viewport cycles hotbar slots 1-4
@@ -425,11 +410,7 @@ export function IsometricCameraRig() {
       }
 
       const t = clock.getElapsedTime();
-      _desiredLook.set(
-        Math.sin(t * 0.14) * 3.0,
-        0.5,
-        -0.4 + Math.cos(t * 0.11) * 1.8,
-      );
+      _desiredLook.set(Math.sin(t * 0.14) * 3.0, 0.5, -0.4 + Math.cos(t * 0.11) * 1.8);
       smoothTargetRef.current.lerp(_desiredLook, 1 - Math.exp(-2.2 * dt));
 
       const horiz = ISO_ORBIT_RADIUS * Math.cos(ISO_ELEVATION_RAD);
@@ -530,8 +511,7 @@ export function IsometricCameraRig() {
 
       // Pull in quickly when obstructed, smoothly recover when clear
       const distLambda = col.distance < smoothTpDistRef.current ? 22 : 6.5;
-      smoothTpDistRef.current +=
-        (col.distance - smoothTpDistRef.current) * (1 - Math.exp(-distLambda * dt));
+      smoothTpDistRef.current += (col.distance - smoothTpDistRef.current) * (1 - Math.exp(-distLambda * dt));
 
       const safeDist = Math.min(col.distance, smoothTpDistRef.current);
       const horiz = safeDist * Math.cos(pitch);
@@ -554,11 +534,7 @@ export function IsometricCameraRig() {
       const lookFwdZ = -Math.cos(cameraRuntime.yaw) * Math.cos(pitch);
 
       _desiredPos.set(playerRuntime.x, eyeY, playerRuntime.z);
-      _desiredLook.set(
-        playerRuntime.x + lookFwdX * 4,
-        eyeY + lookFwdY * 4,
-        playerRuntime.z + lookFwdZ * 4,
-      );
+      _desiredLook.set(playerRuntime.x + lookFwdX * 4, eyeY + lookFwdY * 4, playerRuntime.z + lookFwdZ * 4);
       targetFov = FIRST_PERSON_FOV;
     }
 
@@ -651,12 +627,7 @@ export function IsometricCameraRig() {
             liveCam.position.y - 1.0,
             liveCam.position.z - playerRuntime.z,
           );
-    cameraRuntime.lodTier = resolveCameraLodTier(
-      mode,
-      activeZoom,
-      perspDist,
-      cameraRuntime.lodTier,
-    );
+    cameraRuntime.lodTier = resolveCameraLodTier(mode, activeZoom, perspDist, cameraRuntime.lodTier);
 
     // 7. Project local player head anchor to 2D viewport coordinates for zero-root DOM nameplate
     const anchorY = playerRuntime.sitting ? playerRuntime.seatY + 1.38 : 1.98;

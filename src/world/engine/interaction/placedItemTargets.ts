@@ -14,27 +14,51 @@ export interface PlacedItemTargetData {
 }
 
 type Projection = ReturnType<typeof useWorldProjection.getState>;
-let cache: { desks: Projection['deskLayouts']; entities: Projection['replicatedWorld']['entities']; catalog: number; targets: InteractionTarget[] } | undefined;
+let cache:
+  | {
+      desks: Projection['deskLayouts'];
+      entities: Projection['replicatedWorld']['entities'];
+      catalog: number;
+      targets: InteractionTarget[];
+    }
+  | undefined;
 
 export function getPlacedItemTargets(projection: Projection): InteractionTarget[] {
-  const { deskLayouts: desks, replicatedWorld: { entities }, catalogVisualRevision: catalog } = projection;
+  const {
+    deskLayouts: desks,
+    replicatedWorld: { entities },
+    catalogVisualRevision: catalog,
+  } = projection;
   if (cache && cache.desks === desks && cache.entities === entities && cache.catalog === catalog) return cache.targets;
   const targets: InteractionTarget[] = [];
   const add = (
-    itemId: string, instance: ItemInstanceState | undefined,
+    itemId: string,
+    instance: ItemInstanceState | undefined,
     transform: { x: number; y: number; z: number; rotationY: number },
-    legacyId: string, version: number | undefined, radius: number, ownerId?: string,
+    legacyId: string,
+    version: number | undefined,
+    radius: number,
+    ownerId?: string,
   ) => {
     const item = renderBindings.getItemAppearance(itemId, instance?.definitionVersion ?? (version || undefined));
     if (!item?.behaviors?.length) return;
     const data: PlacedItemTargetData = {
       instance: instance ?? { id: legacyId, definitionVersion: version || 1, version: 0, behaviors: {} },
-      behaviors: item.behaviors, ownerId, rotationY: transform.rotationY, scale: item.scale,
+      behaviors: item.behaviors,
+      ownerId,
+      rotationY: transform.rotationY,
+      scale: item.scale,
     };
     targets.push({
-      id: data.instance.id, type: 'placed-item', labelVi: item.nameVi,
-      worldX: transform.x, worldY: transform.y, worldZ: transform.z,
-      interactRadius: radius, clickPolicy: 'approach-then-interact', metadata: { placedItem: data },
+      id: data.instance.id,
+      type: 'placed-item',
+      labelVi: item.nameVi,
+      worldX: transform.x,
+      worldY: transform.y,
+      worldZ: transform.z,
+      interactRadius: radius,
+      clickPolicy: 'approach-then-interact',
+      metadata: { placedItem: data },
     });
   };
   for (const fixture of entities) {
@@ -47,8 +71,16 @@ export function getPlacedItemTargets(projection: Projection): InteractionTarget[
     if (!layout) continue;
     for (const slot of renderBindings.deskSlotIds) {
       const itemId = layout.slots[slot];
-      if (itemId) add(itemId, layout.slotInstances?.[slot], renderBindings.getDeskSlotWorldTransform(desk, slot),
-        legacyPlacementId(layout, slot), layout.slotDefinitionVersions?.[slot], 1.75, layout.ownerId);
+      if (itemId)
+        add(
+          itemId,
+          layout.slotInstances?.[slot],
+          renderBindings.getDeskSlotWorldTransform(desk, slot),
+          legacyPlacementId(layout, slot),
+          layout.slotDefinitionVersions?.[slot],
+          1.75,
+          layout.ownerId,
+        );
     }
   }
   cache = { desks, entities, catalog, targets };

@@ -10,15 +10,21 @@ export function trackAchievements(events: DomainEventBus, tx: Pick<OfficeTransac
     tx.profile = { ...next, unlockedAchievements: evaluateUnlockedAchievements(next) };
   };
 
-  events.subscribe('commerce.itemPurchased', ({ quantity }) => progress((stats) => ({ itemsPurchased: stats.itemsPurchased + quantity })));
+  events.subscribe('commerce.itemPurchased', ({ quantity }) =>
+    progress((stats) => ({ itemsPurchased: stats.itemsPurchased + quantity })),
+  );
   events.subscribe('minigame.completed', ({ won }) =>
-    progress((stats) => ({ gamesPlayed: stats.gamesPlayed + 1, gamesWon: stats.gamesWon + Number(won) })));
+    progress((stats) => ({ gamesPlayed: stats.gamesPlayed + 1, gamesWon: stats.gamesWon + Number(won) })),
+  );
   events.subscribe('customization.deskUpdated', ({ placedCount }) =>
-    progress((stats) => ({ decorPlacedCount: Math.max(stats.decorPlacedCount, placedCount) })));
+    progress((stats) => ({ decorPlacedCount: Math.max(stats.decorPlacedCount, placedCount) })),
+  );
   events.subscribe('inventory.petEquipped', () => {
     tx.profile = { ...tx.profile, unlockedAchievements: evaluateUnlockedAchievements(tx.profile) };
   });
-  events.subscribe('quests.hiddenObjectCollected', () => progress((stats) => ({ hiddenObjectsFound: stats.hiddenObjectsFound + 1 })));
+  events.subscribe('quests.hiddenObjectCollected', () =>
+    progress((stats) => ({ hiddenObjectsFound: stats.hiddenObjectsFound + 1 })),
+  );
   events.subscribe('social.giftSent', () => progress((stats) => ({ giftsSent: stats.giftsSent + 1 })));
   events.subscribe('office.activityRecorded', ({ kind }) => {
     if (kind === 'friendly') progress((stats) => ({ wavesSent: stats.wavesSent + 1 }));

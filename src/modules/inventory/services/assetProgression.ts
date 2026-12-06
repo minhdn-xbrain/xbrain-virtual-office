@@ -6,12 +6,23 @@ import { inventoryFromAssets, migrateInventoryAssets } from '../domain/inventory
 import { POLISHING_MATERIAL_ID, recycleYield, upgradeCost } from '../domain/assetProgression';
 import { reservedInventoryAssets } from '../domain/assetReservations';
 
-export function actionableAsset(profile: PlayerProfileState, world: OfficeWorldState, assetId: string, expectedLevel: number) {
+export function actionableAsset(
+  profile: PlayerProfileState,
+  world: OfficeWorldState,
+  assetId: string,
+  expectedLevel: number,
+) {
   const assets = profile.inventoryAssets ?? migrateInventoryAssets(profile.playerId, profile.inventory);
   const target = assets.find((asset) => asset.assetId === assetId);
   const definition = target && getItemDefinition(target.itemId, world.catalogRevisions);
-  if (!target || !definition || target.kind !== 'instance' || target.enhancement !== expectedLevel ||
-      profile.protectedCatalogItemIds?.includes(target.itemId)) return null;
+  if (
+    !target ||
+    !definition ||
+    target.kind !== 'instance' ||
+    target.enhancement !== expectedLevel ||
+    profile.protectedCatalogItemIds?.includes(target.itemId)
+  )
+    return null;
   return reservedInventoryAssets(profile, world, assets).has(target.assetId) ? null : { target, definition, assets };
 }
 
@@ -29,21 +40,35 @@ export const assetProgressionCommands = {
     if (!choice?.definition.capabilities.enhance || !quote) {
       return { ok: false, profile, world, errorVi: 'Vật phẩm không thể nâng cấp, đang sử dụng, hoặc đã đổi cấp.' };
     }
-    if (tx.economy.balance(playerId) < quote.coins ||
-        tx.inventory.quantity(playerId, POLISHING_MATERIAL_ID) < quote.material) {
+    if (
+      tx.economy.balance(playerId) < quote.coins ||
+      tx.inventory.quantity(playerId, POLISHING_MATERIAL_ID) < quote.material
+    ) {
       return { ok: false, profile, world, errorVi: 'Không đủ nguyên liệu hoặc Office Coins.' };
     }
     const used = tx.inventory.consumeItem(playerId, POLISHING_MATERIAL_ID, quote.material);
     if (!used.ok) return { ok: false, profile, world, errorVi: used.errorVi };
     tx.economy.debit(playerId, {
-      id: JSON.stringify(['enhance', playerId, idempotencyKey]), idempotencyKey, createdAt: now,
-      amount: quote.coins, type: 'spend', source: 'asset_enhancement', labelVi: `Nâng cấp ${choice.definition.nameVi}`,
+      id: JSON.stringify(['enhance', playerId, idempotencyKey]),
+      idempotencyKey,
+      createdAt: now,
+      amount: quote.coins,
+      type: 'spend',
+      source: 'asset_enhancement',
+      labelVi: `Nâng cấp ${choice.definition.nameVi}`,
     });
-    const after = tx.profile.inventoryAssets!.map((asset) => asset.assetId !== assetId
-      ? asset : { ...asset, enhancement: asset.enhancement + 1 });
-    return { ok: true, world, coinsDelta: -quote.coins, profile: {
-      ...withInventory(tx.profile, after), processedIdempotencyKeys: tx.recordCommand(playerId, idempotencyKey),
-    } };
+    const after = tx.profile.inventoryAssets!.map((asset) =>
+      asset.assetId !== assetId ? asset : { ...asset, enhancement: asset.enhancement + 1 },
+    );
+    return {
+      ok: true,
+      world,
+      coinsDelta: -quote.coins,
+      profile: {
+        ...withInventory(tx.profile, after),
+        processedIdempotencyKeys: tx.recordCommand(playerId, idempotencyKey),
+      },
+    };
   },
   RECYCLE_ASSET: (tx, command, now) => {
     const { profile, world } = tx;
@@ -57,14 +82,23 @@ export const assetProgressionCommands = {
     if (!Number.isSafeInteger(tx.inventory.quantity(playerId, POLISHING_MATERIAL_ID) + yieldCount)) {
       return { ok: false, profile, world, errorVi: 'Kho không chứa thêm nguyên liệu.' };
     }
-    const discovered = new Set(profile.discoveredCatalogItemIds ?? profile.inventory.filter((entry) => entry.quantity > 0).map((entry) => entry.itemId));
+    const discovered = new Set(
+      profile.discoveredCatalogItemIds ??
+        profile.inventory.filter((entry) => entry.quantity > 0).map((entry) => entry.itemId),
+    );
     discovered.add(choice.target.itemId);
     tx.profile = {
-      ...withInventory(profile, choice.assets.filter((asset) => asset.assetId !== assetId)),
+      ...withInventory(
+        profile,
+        choice.assets.filter((asset) => asset.assetId !== assetId),
+      ),
       discoveredCatalogItemIds: [...discovered],
     };
     tx.inventory.addItem(playerId, POLISHING_MATERIAL_ID, now, yieldCount, 'recycle');
-    return { ok: true, world, profile: { ...tx.profile,
-      processedIdempotencyKeys: tx.recordCommand(playerId, idempotencyKey) } };
+    return {
+      ok: true,
+      world,
+      profile: { ...tx.profile, processedIdempotencyKeys: tx.recordCommand(playerId, idempotencyKey) },
+    };
   },
 } satisfies OfficeCommandHandlers<'ENHANCE_ASSET' | 'RECYCLE_ASSET'>;

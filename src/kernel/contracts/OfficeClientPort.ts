@@ -1,14 +1,26 @@
 import type { GameSessionPort } from '../ports/GameSessionPort';
 import type { ClockPort } from '../ports/ClockPort';
-import type { OfficeCommandRequest, EconomyCommandResult, OfficeWorldPatch, OfficeWorldState, PlayerProfileState } from '../ports/officeSave';
+import type {
+  OfficeCommandRequest,
+  EconomyCommandResult,
+  OfficeWorldPatch,
+  OfficeWorldState,
+  PlayerProfileState,
+} from '../ports/officeSave';
 import type { EmployeeId } from '../types/actor';
 import type { DeskLayout } from '../types/customization';
 import type { PermissionId, SessionUser } from '../types/identity';
 import type { IdentityPort } from './IdentityPort';
 
 export type ToastTone = 'success' | 'info' | 'warning';
-export type OfficeSound = 'playItemPickup' | 'playCoinEarned' | 'playItemPlace' | 'playWave'
-  | 'playHiddenCollect' | 'playAchievementUnlock' | 'playGiftSent';
+export type OfficeSound =
+  | 'playItemPickup'
+  | 'playCoinEarned'
+  | 'playItemPlace'
+  | 'playWave'
+  | 'playHiddenCollect'
+  | 'playAchievementUnlock'
+  | 'playGiftSent';
 
 export interface OfficeClientPort {
   identity: IdentityPort;

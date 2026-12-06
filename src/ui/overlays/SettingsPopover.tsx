@@ -1,14 +1,6 @@
 import { setGraphicsQuality } from '../../app/officeSession';
 import { useWorldProjection } from '../../world/store/useWorldProjection';
-import {
-  HelpCircle,
-  Moon,
-  RotateCcw,
-  Sun,
-  Sunset,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
+import { HelpCircle, Moon, RotateCcw, Sun, Sunset, Volume2, VolumeX } from 'lucide-react';
 import { GRAPHICS_QUALITY_ORDER } from '../../world/engine/graphicsSettings';
 import { LIGHTING_MODE_ORDER, LIGHTING_PRESETS } from '../../world/engine/lighting';
 import { useWorldStore } from '../../world/store/useWorldStore';
@@ -46,7 +38,7 @@ export function SettingsPopover() {
   const resetCameraZoom = useWorldStore((s) => s.resetCameraZoom);
 
   const graphicsQuality = useWorldProjection((s) => s.graphicsQuality);
-  
+
   if (!open) return null;
 
   const theme = getHudTheme(lightingMode);
@@ -60,22 +52,14 @@ export function SettingsPopover() {
       className={`pointer-events-auto absolute right-0 top-[calc(100%+8px)] z-30 w-[316px] rounded-xl border p-3.5 ${theme.panelStrong}`}
     >
       <div className="mb-3 flex items-center justify-between">
-        <h2 className={`text-xs font-bold uppercase tracking-wide ${theme.textPrimary}`}>
-          Cài đặt nhanh
-        </h2>
+        <h2 className={`text-xs font-bold uppercase tracking-wide ${theme.textPrimary}`}>Cài đặt nhanh</h2>
         <span className={`text-[10px] font-medium ${theme.textMuted}`}>Văn phòng 3D</span>
       </div>
 
       {/* Lighting Mode — always accessible on 1280×720 and 1440×900 with zero truncation */}
       <div className="mb-3">
-        <div className={`mb-1.5 text-[11px] font-semibold ${theme.textSecondary}`}>
-          Ánh sáng văn phòng
-        </div>
-        <div
-          role="group"
-          aria-label="Chế độ ánh sáng văn phòng"
-          className="grid grid-cols-3 gap-1.5"
-        >
+        <div className={`mb-1.5 text-[11px] font-semibold ${theme.textSecondary}`}>Ánh sáng văn phòng</div>
+        <div role="group" aria-label="Chế độ ánh sáng văn phòng" className="grid grid-cols-3 gap-1.5">
           {LIGHTING_MODE_ORDER.map((mode) => {
             const active = lightingMode === mode;
             const label = LIGHTING_PRESETS[mode].labelVi;
@@ -90,9 +74,7 @@ export function SettingsPopover() {
                   e.currentTarget.blur();
                 }}
                 className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${
-                  active
-                    ? `border-transparent ${theme.accentActive}`
-                    : `${theme.subSurface} ${theme.buttonIdle}`
+                  active ? `border-transparent ${theme.accentActive}` : `${theme.subSurface} ${theme.buttonIdle}`
                 }`}
               >
                 <LightingIcon mode={mode} />
@@ -105,9 +87,7 @@ export function SettingsPopover() {
 
       {/* Graphics Quality */}
       <div className="mb-3">
-        <div className={`mb-1.5 text-[11px] font-semibold ${theme.textSecondary}`}>
-          Chất lượng đồ họa
-        </div>
+        <div className={`mb-1.5 text-[11px] font-semibold ${theme.textSecondary}`}>Chất lượng đồ họa</div>
         <div
           role="group"
           aria-label="Chất lượng đồ họa 3D"
@@ -127,9 +107,7 @@ export function SettingsPopover() {
                   e.currentTarget.blur();
                 }}
                 className={`min-h-[32px] rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${
-                  active
-                    ? `border-transparent ${theme.accentActive}`
-                    : `${theme.subSurface} ${theme.buttonIdle}`
+                  active ? `border-transparent ${theme.accentActive}` : `${theme.subSurface} ${theme.buttonIdle}`
                 }`}
               >
                 {GRAPHICS_SHORT_LABEL[presetId]}
@@ -199,9 +177,7 @@ export function SettingsPopover() {
             <HelpCircle className={`h-3.5 w-3.5 ${theme.iconMuted}`} />
             <span>Hướng dẫn điều khiển</span>
           </span>
-          <kbd className={`font-mono-num rounded px-1.5 py-0.5 text-[10px] font-bold ${theme.kbd}`}>
-            ?
-          </kbd>
+          <kbd className={`font-mono-num rounded px-1.5 py-0.5 text-[10px] font-bold ${theme.kbd}`}>?</kbd>
         </button>
       </div>
     </div>

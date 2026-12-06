@@ -11,13 +11,24 @@ import { TRUSTED_ROOM_IDENTITY } from '../realtime/roomValidation';
 const origin = 'https://office.example.test';
 const context = { waitUntil: () => undefined } as unknown as ExecutionContext;
 const token = 'e'.repeat(64);
-const handshake = { Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==' };
+const handshake = {
+  Upgrade: 'websocket',
+  'Sec-WebSocket-Version': '13',
+  'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
+};
 
 test('an idle animation does not conceal accepted displacement from room evidence', () => {
   const player: NetworkPlayerSnapshot = {
     ...OFFICE_MAP_DATA.spawnPoint,
-    y: 0, id: 'employee:real', nickname: 'Test', avatarPresetId: 'minh', clothingColorId: 'sky',
-    sittingChairId: null, emote: null, animation: 'walk', isMoving: true,
+    y: 0,
+    id: 'employee:real',
+    nickname: 'Test',
+    avatarPresetId: 'minh',
+    clothingColorId: 'sky',
+    sittingChairId: null,
+    emote: null,
+    animation: 'walk',
+    isMoving: true,
   };
   const stopped = acceptMovement(player, { ...player, x: player.x - 0.125, animation: 'idle' }, 175);
   assert.equal(stopped.player.x, player.x - 0.125);
@@ -31,21 +42,41 @@ function instrument() {
   const lookups: string[] = [];
   const forwarded: Request[] = [];
   const access = { binding: 0, database: 0, assets: 0 };
-  const stub = { fetch(request: Request) {
-    forwarded.push(request);
-    return new Response('office stub', { status: 202 });
-  } };
+  const stub = {
+    fetch(request: Request) {
+      forwarded.push(request);
+      return new Response('office stub', { status: 202 });
+    },
+  };
   const env = {
     get OFFICE_ROOM() {
       access.binding++;
-      return { getByName(name: string) { lookups.push(name); return stub; } };
+      return {
+        getByName(name: string) {
+          lookups.push(name);
+          return stub;
+        },
+      };
     },
     get DB() {
       access.database++;
-      return { prepare: () => ({ bind: () => ({ first: async () => ({
-        id: 'employee:real', username: 'test', display_name: 'Test', is_admin: 0, created_at: 1,
-        guest_json: null, session_avatar: 'minh', session_clothing: 'sky', expires_at: Date.now() + 60_000,
-      }) }) }) };
+      return {
+        prepare: () => ({
+          bind: () => ({
+            first: async () => ({
+              id: 'employee:real',
+              username: 'test',
+              display_name: 'Test',
+              is_admin: 0,
+              created_at: 1,
+              guest_json: null,
+              session_avatar: 'minh',
+              session_clothing: 'sky',
+              expires_at: Date.now() + 60_000,
+            }),
+          }),
+        }),
+      };
     },
     get ASSETS() {
       access.assets++;
@@ -75,7 +106,9 @@ test('Unsupported room requests return JSON 404 without touching bindings, auth,
     const response = await routeRequest(request, env, context);
     assert.equal(response.status, 404);
     assert.match(response.headers.get('Content-Type') ?? '', /^application\/json/);
-    assert.deepEqual(await response.json(), { error: { code: 'ROOM_NOT_FOUND', message: 'The requested room does not exist.' } });
+    assert.deepEqual(await response.json(), {
+      error: { code: 'ROOM_NOT_FOUND', message: 'The requested room does not exist.' },
+    });
   }
   assert.deepEqual(access, { binding: 0, database: 0, assets: 0 });
   assert.deepEqual(lookups, []);
@@ -87,12 +120,27 @@ test('Office routing checks the handshake and uses session identity before forwa
   const url = `${origin}/api/rooms/office/ws`;
   assert.equal((await routeRequest(new Request(url), env, context)).status, 426);
   assert.equal((await routeRequest(new Request(url, { headers: { Upgrade: 'websocket' } }), env, context)).status, 403);
-  assert.equal((await routeRequest(new Request(url, { headers: { Upgrade: 'websocket', Origin: origin } }), env, context)).status, 400);
-  assert.equal((await routeRequest(new Request(url, { headers: { ...handshake, Origin: origin } }), env, context)).status, 401);
+  assert.equal(
+    (await routeRequest(new Request(url, { headers: { Upgrade: 'websocket', Origin: origin } }), env, context)).status,
+    400,
+  );
+  assert.equal(
+    (await routeRequest(new Request(url, { headers: { ...handshake, Origin: origin } }), env, context)).status,
+    401,
+  );
   assert.equal(forwarded.length, 0);
-  const response = await routeRequest(new Request(url, { headers: {
-    ...handshake, Origin: origin, Cookie: `__Host-xbrain_session=${token}`, [TRUSTED_ROOM_IDENTITY]: 'forged',
-  } }), env, context);
+  const response = await routeRequest(
+    new Request(url, {
+      headers: {
+        ...handshake,
+        Origin: origin,
+        Cookie: `__Host-xbrain_session=${token}`,
+        [TRUSTED_ROOM_IDENTITY]: 'forged',
+      },
+    }),
+    env,
+    context,
+  );
   assert.equal(response.status, 202);
   assert.equal(access.assets, 0);
   assert.equal(forwarded.length, 1);

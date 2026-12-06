@@ -11,13 +11,18 @@ export function summarizeShowcase(profile: Subject, displayName?: string): Showc
     const asset = assets.get(id);
     return asset && asset.kind !== 'legacy' ? [{ itemId: asset.itemId, enhancement: asset.enhancement }] : [];
   });
-  const badgeId = preference.badgeId && profile.unlockedAchievements.includes(preference.badgeId) ? preference.badgeId : null;
-  return items.length || badgeId ? { playerId: profile.playerId, ...(displayName ? { displayName } : {}), items, badgeId } : null;
+  const badgeId =
+    preference.badgeId && profile.unlockedAchievements.includes(preference.badgeId) ? preference.badgeId : null;
+  return items.length || badgeId
+    ? { playerId: profile.playerId, ...(displayName ? { displayName } : {}), items, badgeId }
+    : null;
 }
 
 export function localShowcases(profiles: readonly Subject[]): ShowcaseCard[] {
-  return profiles.flatMap((profile) => {
-    const card = summarizeShowcase(profile);
-    return card ? [card] : [];
-  }).slice(0, SHOWCASE_MAX_PROFILES);
+  return profiles
+    .flatMap((profile) => {
+      const card = summarizeShowcase(profile);
+      return card ? [card] : [];
+    })
+    .slice(0, SHOWCASE_MAX_PROFILES);
 }

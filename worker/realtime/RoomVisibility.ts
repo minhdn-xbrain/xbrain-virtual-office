@@ -7,7 +7,8 @@ export const OFFSCREEN_COORDINATE = 1_000_000;
 export function roomVisibilityFrame(source: WorldState) {
   return {
     players: Array.from(source.players, ([id, entry]) => ({ id, entry, data: entry.toJSON() })),
-    pets: Array.from(source.entities).filter(([, entry]) => entry.kind === 'pet')
+    pets: Array.from(source.entities)
+      .filter(([, entry]) => entry.kind === 'pet')
       .map(([id, entry]) => ({ id, entry, data: entry.toJSON() })),
   };
 }
@@ -22,8 +23,8 @@ export class RoomVisibility {
     const origin = source.players.get(playerId)?.transform;
     const visible = new Set<string>();
     for (const { id, entry, data } of frame.players) {
-      const near = id === playerId || !origin ||
-        Math.hypot(origin.x - entry.transform.x, origin.z - entry.transform.z) <= radius;
+      const near =
+        id === playerId || !origin || Math.hypot(origin.x - entry.transform.x, origin.z - entry.transform.z) <= radius;
       if (near) visible.add(id);
       const { transform, equippedPet, ...metadata } = data;
       const existing = target.players.get(id);

@@ -23,13 +23,19 @@ export const giftBoxProjection = `(SELECT json_group_array(${giftJson})
 ) AS asset_gifts`;
 
 export async function findGiftRecipientById(db: D1Database, id: string): Promise<AssetGiftParty | null> {
-  return db.prepare("SELECT id, display_name AS displayName FROM employee_accounts WHERE id = ? AND status = 'active'")
-    .bind(id).first<AssetGiftParty>();
+  return db
+    .prepare("SELECT id, display_name AS displayName FROM employee_accounts WHERE id = ? AND status = 'active'")
+    .bind(id)
+    .first<AssetGiftParty>();
 }
 
 export async function findGiftRecipient(db: D1Database, username: string): Promise<AssetGiftParty | null> {
-  return db.prepare("SELECT id, display_name AS displayName FROM employee_accounts WHERE lower(username) = ? AND status = 'active'")
-    .bind(username).first<AssetGiftParty>();
+  return db
+    .prepare(
+      "SELECT id, display_name AS displayName FROM employee_accounts WHERE lower(username) = ? AND status = 'active'",
+    )
+    .bind(username)
+    .first<AssetGiftParty>();
 }
 
 export async function giftCampaignExists(db: D1Database, id: string) {
@@ -37,14 +43,22 @@ export async function giftCampaignExists(db: D1Database, id: string) {
 }
 
 export async function pendingSentGiftCount(db: D1Database, senderId: string): Promise<number> {
-  return await db.prepare("SELECT count(*) AS count FROM asset_gifts WHERE sender_id = ? AND status = 'pending'")
-    .bind(senderId).first<number>('count') ?? 0;
+  return (
+    (await db
+      .prepare("SELECT count(*) AS count FROM asset_gifts WHERE sender_id = ? AND status = 'pending'")
+      .bind(senderId)
+      .first<number>('count')) ?? 0
+  );
 }
 
 export async function findGiftForViewer(db: D1Database, giftId: string, viewerId: string): Promise<AssetGift | null> {
-  const raw = await db.prepare(`SELECT ${giftJson} AS gift FROM asset_gifts g
-    WHERE gift_id = ? AND (sender_id = ? OR recipient_id = ?)`)
-    .bind(giftId, viewerId, viewerId).first<string>('gift');
+  const raw = await db
+    .prepare(
+      `SELECT ${giftJson} AS gift FROM asset_gifts g
+    WHERE gift_id = ? AND (sender_id = ? OR recipient_id = ?)`,
+    )
+    .bind(giftId, viewerId, viewerId)
+    .first<string>('gift');
   if (!raw) return null;
   const gift: unknown = JSON.parse(raw);
   if (!isAssetGift(gift)) throw new Error('Invalid persisted gift');
@@ -54,28 +68,81 @@ export async function findGiftForViewer(db: D1Database, giftId: string, viewerId
 export function giftWrites(db: D1Database, previous: AssetGift | null, gift: AssetGift): D1PreparedStatement[] {
   if (previous) {
     if (previous.status === gift.status && previous.thankedAt == null && gift.thankedAt != null) {
-      return [db.prepare('UPDATE asset_gifts SET thanked_at = ? WHERE gift_id = ? AND thanked_at IS NULL')
-        .bind(gift.thankedAt, previous.id)];
+      return [
+        db
+          .prepare('UPDATE asset_gifts SET thanked_at = ? WHERE gift_id = ? AND thanked_at IS NULL')
+          .bind(gift.thankedAt, previous.id),
+      ];
     }
-    return [db.prepare('UPDATE asset_gifts SET status = ?, settled_at = ? WHERE gift_id = ?')
-      .bind(gift.status, gift.settledAt, previous.id)];
+    return [
+      db
+        .prepare('UPDATE asset_gifts SET status = ?, settled_at = ? WHERE gift_id = ?')
+        .bind(gift.status, gift.settledAt, previous.id),
+    ];
   }
   return [
-    db.prepare(`INSERT INTO asset_gifts (gift_id, sender_id, recipient_id, sender_name, recipient_name, source,
+    db
+      .prepare(
+        `INSERT INTO asset_gifts (gift_id, sender_id, recipient_id, sender_name, recipient_name, source,
       status, message, wrapping, created_at, expires_at, settled_at, total_paid, campaign_id, source_offer_id, source_offer_revision, source_offer_units, recognition)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(
-        gift.id, gift.sender.id, gift.recipient.id, gift.sender.displayName, gift.recipient.displayName,
-        gift.source, gift.status, gift.message, gift.wrapping, gift.createdAt, gift.expiresAt, gift.settledAt, gift.totalPaid, gift.campaignId ?? null, gift.shopOffer?.id ?? null, gift.shopOffer?.revision ?? null, gift.shopOffer?.units ?? null, gift.recognition ?? null,
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        gift.id,
+        gift.sender.id,
+        gift.recipient.id,
+        gift.sender.displayName,
+        gift.recipient.displayName,
+        gift.source,
+        gift.status,
+        gift.message,
+        gift.wrapping,
+        gift.createdAt,
+        gift.expiresAt,
+        gift.settledAt,
+        gift.totalPaid,
+        gift.campaignId ?? null,
+        gift.shopOffer?.id ?? null,
+        gift.shopOffer?.revision ?? null,
+        gift.shopOffer?.units ?? null,
+        gift.recognition ?? null,
       ),
-    ...gift.lines.map((line, position) => db.prepare(
-      'INSERT INTO asset_gift_lines (gift_id, position, item_id, item_name, quantity, unit_price, asset_snapshot, purchased_snapshot) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    ).bind(gift.id, position, line.itemId, line.nameVi, line.quantity, line.unitPrice, line.heldAsset ? JSON.stringify(line.heldAsset) : null,
-      line.purchasedAsset ? JSON.stringify(line.purchasedAsset) : null)),
-    ...(gift.trade ? [db.prepare('INSERT INTO asset_trade_terms (gift_id, offer_coins, request_coins) VALUES (?, ?, ?)')
-      .bind(gift.id, gift.trade.offerCoins, gift.trade.requestCoins),
-      ...gift.trade.requested.map((line, position) => db.prepare(
-        'INSERT INTO asset_trade_requested_lines (gift_id, position, item_id, item_name, quantity, asset_selection) VALUES (?, ?, ?, ?, ?, ?)',
-      ).bind(gift.id, position, line.itemId, line.nameVi, line.quantity, line.instance ? JSON.stringify(line.instance) : null)),
-    ] : []),
+    ...gift.lines.map((line, position) =>
+      db
+        .prepare(
+          'INSERT INTO asset_gift_lines (gift_id, position, item_id, item_name, quantity, unit_price, asset_snapshot, purchased_snapshot) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        )
+        .bind(
+          gift.id,
+          position,
+          line.itemId,
+          line.nameVi,
+          line.quantity,
+          line.unitPrice,
+          line.heldAsset ? JSON.stringify(line.heldAsset) : null,
+          line.purchasedAsset ? JSON.stringify(line.purchasedAsset) : null,
+        ),
+    ),
+    ...(gift.trade
+      ? [
+          db
+            .prepare('INSERT INTO asset_trade_terms (gift_id, offer_coins, request_coins) VALUES (?, ?, ?)')
+            .bind(gift.id, gift.trade.offerCoins, gift.trade.requestCoins),
+          ...gift.trade.requested.map((line, position) =>
+            db
+              .prepare(
+                'INSERT INTO asset_trade_requested_lines (gift_id, position, item_id, item_name, quantity, asset_selection) VALUES (?, ?, ?, ?, ?, ?)',
+              )
+              .bind(
+                gift.id,
+                position,
+                line.itemId,
+                line.nameVi,
+                line.quantity,
+                line.instance ? JSON.stringify(line.instance) : null,
+              ),
+          ),
+        ]
+      : []),
   ];
 }

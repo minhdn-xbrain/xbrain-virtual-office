@@ -69,10 +69,7 @@ export function queueSnakeDirection(state: SnakeState, next: SnakeDirection): Sn
   return { ...state, queuedDirection: next };
 }
 
-export function stepSnakeState(
-  state: SnakeState,
-  rng: () => number = Math.random,
-): SnakeState {
+export function stepSnakeState(state: SnakeState, rng: () => number = Math.random): SnakeState {
   if (state.gameOver) return state;
 
   const dir = state.queuedDirection ?? state.direction;
@@ -81,12 +78,7 @@ export function stepSnakeState(
   const nextHead: SnakePoint = { x: head.x + delta.x, y: head.y + delta.y };
 
   // Wall collision
-  if (
-    nextHead.x < 0 ||
-    nextHead.x >= state.width ||
-    nextHead.y < 0 ||
-    nextHead.y >= state.height
-  ) {
+  if (nextHead.x < 0 || nextHead.x >= state.width || nextHead.y < 0 || nextHead.y >= state.height) {
     return {
       ...state,
       direction: dir,
@@ -108,9 +100,7 @@ export function stepSnakeState(
     };
   }
 
-  const nextSnake = ateFood
-    ? [nextHead, ...state.snake]
-    : [nextHead, ...state.snake.slice(0, state.snake.length - 1)];
+  const nextSnake = ateFood ? [nextHead, ...state.snake] : [nextHead, ...state.snake.slice(0, state.snake.length - 1)];
 
   if (ateFood) {
     const nextFood = spawnSnakeFood(state.width, state.height, nextSnake, rng);

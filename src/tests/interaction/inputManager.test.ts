@@ -14,10 +14,7 @@ import {
 import { InputManager } from '../../world/engine/input/InputManager';
 import type { KeyboardEventLike } from '../../world/engine/input/inputTypes';
 
-function keyEvent(
-  key: string,
-  extra: Partial<KeyboardEventLike> = {},
-): KeyboardEventLike & { prevented: boolean } {
+function keyEvent(key: string, extra: Partial<KeyboardEventLike> = {}): KeyboardEventLike & { prevented: boolean } {
   const ev: KeyboardEventLike & { prevented: boolean } = {
     key,
     repeat: false,
@@ -113,7 +110,12 @@ test('One-shot commands (E, V, I, ?, Enter, 1-4) dispatch once and suppress key 
     'hotbar-4',
   ] as const;
 
-  const unsubs = cmds.map((c) => mgr.onCommand(c, () => { fired.push(c); return true; }));
+  const unsubs = cmds.map((c) =>
+    mgr.onCommand(c, () => {
+      fired.push(c);
+      return true;
+    }),
+  );
 
   mgr.handleKeyDown(keyEvent('e'));
   mgr.handleKeyDown(keyEvent('e', { repeat: true })); // suppressed!

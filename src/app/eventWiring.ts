@@ -15,7 +15,11 @@ export function createOfficeEventBus(transaction: Pick<OfficeTransaction, 'profi
     transaction.world = appendOfficeMoment(transaction.world, 'desk-milestone', occurredAt);
   });
   events.subscribe('commerce.collectionCompleted', ({ occurredAt, seasonal }) => {
-    transaction.world = appendOfficeMoment(transaction.world, seasonal ? 'seasonal-completed' : 'collection-completed', occurredAt);
+    transaction.world = appendOfficeMoment(
+      transaction.world,
+      seasonal ? 'seasonal-completed' : 'collection-completed',
+      occurredAt,
+    );
   });
   events.subscribe('social.giftSent', ({ occurredAt, recipientId }) => {
     if (!recipientId.startsWith('npc') && !recipientId.startsWith('guest:')) {

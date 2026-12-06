@@ -19,14 +19,8 @@ import { movementCoordinator } from '../movement/MovementCoordinator';
 import { playerRuntime } from '../playerRuntime';
 import { registerDefaultActionHandlers } from './actionHandlers';
 import { InteractionCoordinator } from './InteractionCoordinator';
-import {
-  buildOfficeInteractionTargets,
-  worldInteractionRegistry,
-} from './InteractionRegistry';
-import {
-  evaluateInteractionTarget,
-  resolveWorldContextualInteraction,
-} from './interactionResolver';
+import { buildOfficeInteractionTargets, worldInteractionRegistry } from './InteractionRegistry';
+import { evaluateInteractionTarget, resolveWorldContextualInteraction } from './interactionResolver';
 import type {
   InteractionActionResult,
   InteractionExecutionOutcome,
@@ -57,9 +51,7 @@ interface LocalPetTarget {
 let localPetPos: LocalPetTarget | null = null;
 export const LOCAL_PET_INTERACT_RADIUS = 2.2;
 
-export function updateLocalPetTargetAnchor(
-  pet: LocalPetTarget | null,
-): void {
+export function updateLocalPetTargetAnchor(pet: LocalPetTarget | null): void {
   localPetPos = pet;
   if (!pet) {
     // Remove any existing pet:* targets
@@ -160,9 +152,16 @@ export function ensureOfficeInteractionRuntimeInitialized(): void {
       const behavior = item?.behaviors.find((entry) => entry.id === request.behaviorId);
       const state = item?.instance.behaviors[request.behaviorId] ?? behavior?.initialState;
       const result = await network.submitWorldAction?.({ type: 'item-behavior', ...request }, id);
-      if (!result?.ok || actor !== network.localPlayerId) return { ok: false,
-        reasonVi: result?.error === 'OUT_OF_REACH' ? 'Hãy đến gần vật phẩm hơn.'
-          : result?.error === 'ITEM_STATE_CHANGED' ? 'Trạng thái đã thay đổi. Hãy thử lại.' : 'Không thể tương tác với vật phẩm.' };
+      if (!result?.ok || actor !== network.localPlayerId)
+        return {
+          ok: false,
+          reasonVi:
+            result?.error === 'OUT_OF_REACH'
+              ? 'Hãy đến gần vật phẩm hơn.'
+              : result?.error === 'ITEM_STATE_CHANGED'
+                ? 'Trạng thái đã thay đổi. Hãy thử lại.'
+                : 'Không thể tương tác với vật phẩm.',
+        };
       if (behavior?.type === 'toggle') audioManager.playItemSwitch(!state);
       if (behavior?.type === 'play') {
         if (state) audioManager.stopRadio(request.instanceId);
@@ -195,11 +194,15 @@ export function ensureOfficeInteractionRuntimeInitialized(): void {
     collectHiddenObject: async (hiddenObjectId, interactionId) => {
       const actor = worldBindings.identity.getSession(networkAdapter.localPlayerId);
       const deadline = performance.now() + 1_200;
-      const moving = () => playerRuntime.isMoving || networkAdapter.mode === 'multiplayer' && networkAdapter.getLocalPose?.()?.isMoving;
+      const moving = () =>
+        playerRuntime.isMoving || (networkAdapter.mode === 'multiplayer' && networkAdapter.getLocalPose?.()?.isMoving);
       while (moving() && performance.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 40));
       }
-      if (worldBindings.identity.getSession(networkAdapter.localPlayerId) !== actor || useWorldStore.getState().screen !== 'playing') {
+      if (
+        worldBindings.identity.getSession(networkAdapter.localPlayerId) !== actor ||
+        useWorldStore.getState().screen !== 'playing'
+      ) {
         return { ok: false, notified: true };
       }
       return worldBindings.collectHiddenObject(hiddenObjectId, interactionId);
@@ -302,9 +305,7 @@ function syncPlacedItemTargets(): void {
 /**
  * Builds a fresh immutable snapshot of live world state for pure resolution & revalidation.
  */
-export function createLiveInteractionSnapshot(
-  occupiedChairSet?: ReadonlySet<string>,
-): InteractionWorldSnapshot {
+export function createLiveInteractionSnapshot(occupiedChairSet?: ReadonlySet<string>): InteractionWorldSnapshot {
   const game = useWorldStore.getState();
   const projection = useWorldProjection.getState();
   const ui = useOverlayUiStore.getState();
@@ -339,19 +340,14 @@ export function createLiveInteractionSnapshot(
 /**
  * Resolves the active proximity E-key / ContextActionPill interaction.
  */
-export function resolveLiveContextualInteraction(
-  occupiedChairSet?: ReadonlySet<string>,
-): InteractionResolution | null {
+export function resolveLiveContextualInteraction(occupiedChairSet?: ReadonlySet<string>): InteractionResolution | null {
   syncDynamicWorldTargets();
   const snap = createLiveInteractionSnapshot(occupiedChairSet);
   // Keyboard E-key also respects popover focus lock
   if (!inputManager.contextManager.isWorldKeyboardAllowed()) {
     return null;
   }
-  return resolveWorldContextualInteraction(
-    worldInteractionRegistry.getAllTargets(),
-    snap,
-  );
+  return resolveWorldContextualInteraction(worldInteractionRegistry.getAllTargets(), snap);
 }
 
 /**
@@ -375,7 +371,10 @@ export function triggerUnifiedContextualInteraction(): InteractionExecutionOutco
 /**
  * Single semantic entry point for clicking any 3D world target.
  */
-export function handleWorldTargetClick(targetId: string, choice?: { behaviorId: string; input?: ItemBehaviorValue }): InteractionExecutionOutcome {
+export function handleWorldTargetClick(
+  targetId: string,
+  choice?: { behaviorId: string; input?: ItemBehaviorValue },
+): InteractionExecutionOutcome {
   syncDynamicWorldTargets();
   audioManager.unlockFromUserGesture();
   const game = useWorldStore.getState();
@@ -429,13 +428,7 @@ export function handleFloorWalkClick(worldX: number, worldZ: number): boolean {
     game.toggleSitChair();
   }
 
-  const res = movementCoordinator.walkToFloorPoint(
-    playerRuntime.x,
-    playerRuntime.z,
-    worldX,
-    worldZ,
-    OFFICE_MAP_DATA,
-  );
+  const res = movementCoordinator.walkToFloorPoint(playerRuntime.x, playerRuntime.z, worldX, worldZ, OFFICE_MAP_DATA);
 
   if (res.ok) {
     playerRuntime.autoApproachActive = true;
@@ -448,11 +441,7 @@ export function handleFloorWalkClick(worldX: number, worldZ: number): boolean {
 /**
  * Evaluates a hovered 3D world target and updates the lightweight WorldHoverStore.
  */
-export function handleWorldTargetHover(
-  targetId: string,
-  screenX: number,
-  screenY: number,
-): void {
+export function handleWorldTargetHover(targetId: string, screenX: number, screenY: number): void {
   syncDynamicWorldTargets();
   const game = useWorldStore.getState();
   if (game.screen !== 'playing' || !inputManager.contextManager.isWorldPointerAllowed()) {

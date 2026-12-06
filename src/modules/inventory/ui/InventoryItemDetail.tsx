@@ -1,21 +1,7 @@
 import { useEffect, useState, type RefObject } from 'react';
-import {
-  Gift,
-  Lock,
-  MoreHorizontal,
-  Pin,
-  PinOff,
-  Shield,
-  ShieldCheck,
-  Star,
-  Store,
-  Trash2,
-} from 'lucide-react';
+import { Gift, Lock, MoreHorizontal, Pin, PinOff, Shield, ShieldCheck, Star, Store, Trash2 } from 'lucide-react';
 import type { AvatarCosmetics, AvatarCosmeticSlot } from '../../../kernel/types/customization';
-import {
-  MAX_INVENTORY_QUICKBAR,
-  type EquippedPetLoadout,
-} from '../../../kernel/types/inventory';
+import { MAX_INVENTORY_QUICKBAR, type EquippedPetLoadout } from '../../../kernel/types/inventory';
 import type { InventoryAsset, ItemDefinition } from '../../../kernel/types/inventoryAsset';
 import { ITEM_RANK_METADATA } from '../../../kernel/types/itemRank';
 import { FOCUS_RING } from '../../../ui/hud/hudTheme';
@@ -57,11 +43,7 @@ interface InventoryItemDetailProps {
   onToggleFavorite: (itemId: string, next: boolean) => void;
   onToggleProtection: (itemId: string, next: boolean) => void;
   onTogglePin: (itemId: string) => void;
-  onExecutePrimaryAction: (
-    action: InventoryPrimaryAction,
-    item: ItemDefinition,
-    asset?: InventoryAsset,
-  ) => void;
+  onExecutePrimaryAction: (action: InventoryPrimaryAction, item: ItemDefinition, asset?: InventoryAsset) => void;
   onOpenGifts: (itemId: string, asset?: InventoryAsset) => void;
   onOpenMarket: (itemId: string, asset?: InventoryAsset) => void;
   onDropItem?: (item: ItemDefinition, asset?: InventoryAsset) => Promise<void>;
@@ -237,9 +219,7 @@ export function InventoryItemDetail({
               {reserved > 0 && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="font-semibold text-emerald-700">
-                    Đang dùng ({reserved})
-                  </span>
+                  <span className="font-semibold text-emerald-700">Đang dùng ({reserved})</span>
                 </>
               )}
               {isProtected && (
@@ -253,10 +233,7 @@ export function InventoryItemDetail({
               )}
             </div>
 
-            <p
-              className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-600"
-              title={item.descriptionVi}
-            >
+            <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-600" title={item.descriptionVi}>
               {item.descriptionVi}
             </p>
           </div>
@@ -284,11 +261,7 @@ export function InventoryItemDetail({
             type="button"
             aria-label={isProtected ? 'Bỏ bảo vệ vật phẩm' : 'Bảo vệ vật phẩm'}
             aria-pressed={isProtected}
-            title={
-              isProtected
-                ? 'Đang bảo vệ · Nhấn để bỏ bảo vệ'
-                : 'Bảo vệ (ngăn thả, tặng, bán hoặc tái chế nhầm)'
-            }
+            title={isProtected ? 'Đang bảo vệ · Nhấn để bỏ bảo vệ' : 'Bảo vệ (ngăn thả, tặng, bán hoặc tái chế nhầm)'}
             data-testid="detail-protect-btn"
             onClick={() => onToggleProtection(item.id, !isProtected)}
             className={`${microIconBtn} ${
@@ -367,9 +340,7 @@ export function InventoryItemDetail({
         )}
 
         {primaryAction.kind === 'consume_info' && (
-          <span className="text-xs font-medium text-slate-600">
-            {primaryAction.labelVi}
-          </span>
+          <span className="text-xs font-medium text-slate-600">{primaryAction.labelVi}</span>
         )}
 
         {asset && (
@@ -391,7 +362,8 @@ export function InventoryItemDetail({
           className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-950"
         >
           <p className="min-w-0 flex-1 leading-snug">
-            Thả <strong className="font-semibold">{item.nameVi}</strong> xuống sàn văn phòng? Mọi người xung quanh có thể nhặt.
+            Thả <strong className="font-semibold">{item.nameVi}</strong> xuống sàn văn phòng? Mọi người xung quanh có
+            thể nhặt.
           </p>
           <div className="flex shrink-0 items-center gap-1.5">
             <button

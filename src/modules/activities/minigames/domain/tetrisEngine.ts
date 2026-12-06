@@ -58,10 +58,7 @@ export function pickRandomTetromino(rng: () => number = Math.random): TetrominoK
   return KINDS[idx];
 }
 
-export function createEmptyTetrisBoard(
-  width = TETRIS_WIDTH,
-  height = TETRIS_HEIGHT,
-): (TetrominoKind | null)[][] {
+export function createEmptyTetrisBoard(width = TETRIS_WIDTH, height = TETRIS_HEIGHT): (TetrominoKind | null)[][] {
   return Array.from({ length: height }, () => Array<TetrominoKind | null>(width).fill(null));
 }
 
@@ -90,10 +87,7 @@ export function rotateMatrixCW(matrix: number[][]): number[][] {
   return out;
 }
 
-export function canPlaceTetromino(
-  board: (TetrominoKind | null)[][],
-  piece: ActiveTetromino,
-): boolean {
+export function canPlaceTetromino(board: (TetrominoKind | null)[][], piece: ActiveTetromino): boolean {
   const h = board.length;
   const w = board[0].length;
   for (let r = 0; r < piece.matrix.length; r += 1) {
@@ -108,9 +102,7 @@ export function canPlaceTetromino(
   return true;
 }
 
-export function createInitialTetrisState(
-  rng: () => number = Math.random,
-): TetrisState {
+export function createInitialTetrisState(rng: () => number = Math.random): TetrisState {
   const board = createEmptyTetrisBoard();
   const firstKind = pickRandomTetromino(rng);
   const nextKind = pickRandomTetromino(rng);
@@ -166,11 +158,7 @@ export function rotateTetrisPiece(state: TetrisState): TetrisState {
   return state;
 }
 
-export function lockAndClearTetris(
-  state: TetrisState,
-  rng: () => number = Math.random,
-  bonusPoints = 0,
-): TetrisState {
+export function lockAndClearTetris(state: TetrisState, rng: () => number = Math.random, bonusPoints = 0): TetrisState {
   const nextBoard = state.board.map((row) => [...row]);
   for (let r = 0; r < state.current.matrix.length; r += 1) {
     for (let c = 0; c < state.current.matrix[r].length; c += 1) {
@@ -219,10 +207,7 @@ export function lockAndClearTetris(
   };
 }
 
-export function tickTetrisGravity(
-  state: TetrisState,
-  rng: () => number = Math.random,
-): TetrisState {
+export function tickTetrisGravity(state: TetrisState, rng: () => number = Math.random): TetrisState {
   if (state.gameOver) return state;
   const downCandidate: ActiveTetromino = {
     ...state.current,
@@ -234,10 +219,7 @@ export function tickTetrisGravity(
   return lockAndClearTetris(state, rng, 0);
 }
 
-export function hardDropTetrisPiece(
-  state: TetrisState,
-  rng: () => number = Math.random,
-): TetrisState {
+export function hardDropTetrisPiece(state: TetrisState, rng: () => number = Math.random): TetrisState {
   if (state.gameOver) return state;
   let dropped = state.current;
   let dist = 0;

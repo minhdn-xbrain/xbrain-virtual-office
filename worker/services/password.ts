@@ -11,7 +11,9 @@ const DUMMY_HASH = `${SCHEME}:${'00'.repeat(SALT_BYTES)}:${'00'.repeat(KEY_BYTES
 async function derive(password: string, salt: Uint8Array<ArrayBuffer>): Promise<Buffer> {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', hash: 'SHA-256', iterations: ITERATIONS, salt }, key, KEY_BYTES * 8,
+    { name: 'PBKDF2', hash: 'SHA-256', iterations: ITERATIONS, salt },
+    key,
+    KEY_BYTES * 8,
   );
   return Buffer.from(bits);
 }

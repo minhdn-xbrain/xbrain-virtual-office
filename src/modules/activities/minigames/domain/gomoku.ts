@@ -16,16 +16,10 @@ const DIRECTIONS: ReadonlyArray<readonly [number, number]> = [
 ];
 
 export function createGomokuBoard(): GomokuBoard {
-  return Array.from({ length: GOMOKU_SIZE }, () =>
-    Array.from({ length: GOMOKU_SIZE }, () => 0 as GomokuCell),
-  );
+  return Array.from({ length: GOMOKU_SIZE }, () => Array.from({ length: GOMOKU_SIZE }, () => 0 as GomokuCell));
 }
 
-export function isValidGomokuMove(
-  board: GomokuBoard,
-  row: number,
-  col: number,
-): boolean {
+export function isValidGomokuMove(board: GomokuBoard, row: number, col: number): boolean {
   if (row < 0 || row >= GOMOKU_SIZE || col < 0 || col >= GOMOKU_SIZE) {
     return false;
   }
@@ -69,13 +63,7 @@ export function checkGomokuWinner(board: GomokuBoard): GomokuWinResult | null {
         const line: Array<[number, number]> = [[r, c]];
         let nr = r + dr;
         let nc = c + dc;
-        while (
-          nr >= 0 &&
-          nr < GOMOKU_SIZE &&
-          nc >= 0 &&
-          nc < GOMOKU_SIZE &&
-          board[nr][nc] === mark
-        ) {
+        while (nr >= 0 && nr < GOMOKU_SIZE && nc >= 0 && nc < GOMOKU_SIZE && board[nr][nc] === mark) {
           line.push([nr, nc]);
           if (line.length === GOMOKU_WIN_LENGTH) {
             return { winner: mark, line };
@@ -99,12 +87,7 @@ export function isGomokuDraw(board: GomokuBoard): boolean {
   return true;
 }
 
-function evaluatePatternScore(
-  board: GomokuBoard,
-  row: number,
-  col: number,
-  player: GomokuPlayer,
-): number {
+function evaluatePatternScore(board: GomokuBoard, row: number, col: number, player: GomokuPlayer): number {
   let score = 0;
 
   for (const [dr, dc] of DIRECTIONS) {
@@ -158,10 +141,7 @@ function evaluatePatternScore(
  * 3. Maximize combined offensive + defensive line potential with center control preference.
  * Guaranteed fast (< 1ms) and always returns a legal unoccupied cell when any exists.
  */
-export function selectBotGomokuMove(
-  board: GomokuBoard,
-  botPlayer: GomokuPlayer = 2,
-): GomokuMove | null {
+export function selectBotGomokuMove(board: GomokuBoard, botPlayer: GomokuPlayer = 2): GomokuMove | null {
   const legalMoves = getLegalGomokuMoves(board);
   if (legalMoves.length === 0) return null;
 

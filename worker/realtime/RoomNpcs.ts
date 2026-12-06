@@ -1,5 +1,10 @@
 import { writePlayer, type WorldState } from '../../shared/multiplayer/schema/WorldState';
-import { advanceOfficeNpcs, createInitialNpcAgents, reserveNpcChairs, type OfficeNpcAgent } from '../../src/world/engine/officeNpcSimulation';
+import {
+  advanceOfficeNpcs,
+  createInitialNpcAgents,
+  reserveNpcChairs,
+  type OfficeNpcAgent,
+} from '../../src/world/engine/officeNpcSimulation';
 import { officeMapWithDoor } from '../../src/world/engine/officeDoors';
 import { OFFICE_MEETING_DOOR } from '../../src/world/map/officeMapData';
 
@@ -16,14 +21,19 @@ export class RoomNpcs {
 
   private readonly sql: SqlStorage;
 
-  constructor(private readonly storage: DurableObjectStorage, private readonly state: WorldState) {
+  constructor(
+    private readonly storage: DurableObjectStorage,
+    private readonly state: WorldState,
+  ) {
     this.sql = storage.sql;
   }
 
   load(): void {
     this.sql.exec('CREATE TABLE IF NOT EXISTS office_npc_runtime (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS office_npc_settings (id INTEGER PRIMARY KEY, enabled INTEGER NOT NULL)');
-    const stored = this.sql.exec<{ enabled: number }>('SELECT enabled FROM office_npc_settings WHERE id = 1').toArray()[0];
+    const stored = this.sql
+      .exec<{ enabled: number }>('SELECT enabled FROM office_npc_settings WHERE id = 1')
+      .toArray()[0];
     this.state.npcEnabled = stored?.enabled !== 0;
     if (this.state.npcEnabled) this.restore();
   }
@@ -45,7 +55,9 @@ export class RoomNpcs {
 
   private restore(): void {
     this.agents = createInitialNpcAgents();
-    const stored = this.sql.exec<{ payload: string }>('SELECT payload FROM office_npc_runtime WHERE id = 1').toArray()[0];
+    const stored = this.sql
+      .exec<{ payload: string }>('SELECT payload FROM office_npc_runtime WHERE id = 1')
+      .toArray()[0];
     if (stored) {
       const saved: SavedNpc[] = JSON.parse(stored.payload);
       for (const agent of this.agents) {
@@ -81,7 +93,9 @@ export class RoomNpcs {
     if (now - this.lastSave >= SAVE_INTERVAL_MS) this.save(now);
   }
 
-  hasChair(id: string): boolean { return this.agents.some(({ snapshot }) => snapshot.sittingChairId === id); }
+  hasChair(id: string): boolean {
+    return this.agents.some(({ snapshot }) => snapshot.sittingChairId === id);
+  }
 
   save(now = Date.now()): void {
     if (!this.state.npcEnabled) return;

@@ -37,7 +37,11 @@ function localTarget(file: string, specifier: string): string | undefined {
   else return undefined;
 
   const extensions = ['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts'];
-  const candidates = [stem, ...extensions.map((ext) => stem + ext), ...extensions.map((ext) => join(stem, 'index' + ext))];
+  const candidates = [
+    stem,
+    ...extensions.map((ext) => stem + ext),
+    ...extensions.map((ext) => join(stem, 'index' + ext)),
+  ];
   if (/\.(?:mjs|cjs|js|jsx)$/.test(stem)) {
     candidates.push(...extensions.map((ext) => stem.replace(/\.[^.]+$/, ext)));
   }
@@ -50,10 +54,11 @@ function importSpecifier(node: Node): string | undefined {
   if (isImportDeclaration(node) || isExportDeclaration(node)) expression = node.moduleSpecifier;
   else if (isExternalModuleReference(node)) expression = node.expression;
   else if (isImportTypeNode(node) && isLiteralTypeNode(node.argument)) expression = node.argument.literal;
-  else if (isCallExpression(node) && (
-    node.expression.kind === SyntaxKind.ImportKeyword ||
-    (isIdentifier(node.expression) && node.expression.text === 'require')
-  )) {
+  else if (
+    isCallExpression(node) &&
+    (node.expression.kind === SyntaxKind.ImportKeyword ||
+      (isIdentifier(node.expression) && node.expression.text === 'require'))
+  ) {
     expression = node.arguments[0];
   }
   return expression && isStringLiteralLikeNode(expression) ? expression.text : undefined;
@@ -95,8 +100,11 @@ try {
         if (target) {
           edges.push(target);
           const toModule = moduleRoot(target);
-          if (toModule && ((fromModule && fromModule !== toModule) ||
-            (!fromModule && !path.startsWith('tests/') && target !== `${toModule}/index.ts`))) {
+          if (
+            toModule &&
+            ((fromModule && fromModule !== toModule) ||
+              (!fromModule && !path.startsWith('tests/') && target !== `${toModule}/index.ts`))
+          ) {
             moduleViolations.push(`${path} → ${target}`);
           }
           if (pure && !isKernel(target) && !(isDomain(target) && fromModule === toModule)) {

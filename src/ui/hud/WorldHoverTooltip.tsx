@@ -24,9 +24,7 @@ export function WorldHoverTooltip() {
       className={`pointer-events-none fixed z-30 max-w-[224px] rounded-xl border px-2.5 py-1.5 shadow-md ${theme.panelStrong}`}
       style={{ left, top }}
     >
-      <div className={`truncate text-xs font-bold leading-tight ${theme.textPrimary}`}>
-        {hovered.labelVi}
-      </div>
+      <div className={`truncate text-xs font-bold leading-tight ${theme.textPrimary}`}>{hovered.labelVi}</div>
       <div className="mt-0.5 flex items-center gap-1.5 text-[11px] leading-tight">
         <span
           aria-hidden="true"
@@ -34,18 +32,8 @@ export function WorldHoverTooltip() {
             hovered.available ? 'bg-[#DF7138]' : 'bg-slate-400'
           }`}
         />
-        <span
-          className={
-            hovered.available
-              ? theme.textSecondary
-              : theme.isDark
-                ? 'text-amber-300'
-                : 'text-amber-800'
-          }
-        >
-          {hovered.available
-            ? hovered.actionLabelVi
-            : hovered.unavailableReasonVi ?? hovered.actionLabelVi}
+        <span className={hovered.available ? theme.textSecondary : theme.isDark ? 'text-amber-300' : 'text-amber-800'}>
+          {hovered.available ? hovered.actionLabelVi : (hovered.unavailableReasonVi ?? hovered.actionLabelVi)}
         </span>
       </div>
     </div>

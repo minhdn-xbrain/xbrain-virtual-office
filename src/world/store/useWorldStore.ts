@@ -14,16 +14,20 @@ import {
 import { computeSafeStandPosition, isWorkstationChair, resolveContextualInteraction } from '../engine/interaction';
 import { DEFAULT_LIGHTING_MODE } from '../engine/lighting';
 import { findZoneAtPosition } from '../engine/movement';
-import {
-  clearAutoApproachRuntime,
-  playerRuntime,
-  resetPlayerRuntime,
-} from '../engine/playerRuntime';
+import { clearAutoApproachRuntime, playerRuntime, resetPlayerRuntime } from '../engine/playerRuntime';
 import { movementCoordinator } from '../engine/movement/MovementCoordinator';
 import type { ActiveEmote, ActiveSpeechBubble, ChatChannel, ChatMessage, EmoteType } from '../../kernel/types/social';
 import type { ActiveModalType, HeldItemType, NetworkPlayerSnapshot } from '../../kernel/types/world';
 import type { ZoneId } from '../../kernel/types/zone';
-import type { CameraMode, ContextualInteractionTarget, GameScreen, LightingMode, PlayerActivityStatus, SnapSlotState, ZoneData } from '../types/worldTypes';
+import type {
+  CameraMode,
+  ContextualInteractionTarget,
+  GameScreen,
+  LightingMode,
+  PlayerActivityStatus,
+  SnapSlotState,
+  ZoneData,
+} from '../types/worldTypes';
 
 export const MIN_CAMERA_ZOOM = 20;
 export const MAX_CAMERA_ZOOM = 76;
@@ -61,7 +65,6 @@ interface WorldStoreState {
   activeInteraction: ContextualInteractionTarget | null;
 
   // HUD Overlays & Social
-
 
   // Chat system
 
@@ -159,8 +162,6 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
   snapSlotStates: createInitialSnapSlotStates(),
   activeInteraction: null,
 
-
-
   cameraMode: 'isometric',
   cameraZoom: DEFAULT_CAMERA_ZOOM,
   thirdPersonDistance: THIRD_PERSON_DEFAULT_DIST,
@@ -187,11 +188,7 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
 
   setActiveInteraction: (target) => {
     const prev = get().activeInteraction;
-    if (
-      prev?.type === target?.type &&
-      prev?.targetId === target?.targetId &&
-      prev?.hintVi === target?.hintVi
-    ) {
+    if (prev?.type === target?.type && prev?.targetId === target?.targetId && prev?.hintVi === target?.hintVi) {
       return;
     }
     set({ activeInteraction: target });
@@ -199,7 +196,12 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
 
   executeContextualInteraction: () => {
     const state = get();
-    if (state.screen !== 'playing' || useOfficeOverlayStore.getState().activeModal !== null || useWorldProjection.getState().chatOpen) return;
+    if (
+      state.screen !== 'playing' ||
+      useOfficeOverlayStore.getState().activeModal !== null ||
+      useWorldProjection.getState().chatOpen
+    )
+      return;
     worldBindings.triggerContextualInteraction();
   },
 
@@ -223,7 +225,16 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
     if (state.screen !== 'playing') return;
     if (chairId === state.sittingChairId) return;
     if (chairId === null) {
-      Object.assign(playerRuntime, { sitting: false, isTyping: false, seatY: 0, y: 0, vx: 0, vz: 0, isMoving: false, speed: 0 });
+      Object.assign(playerRuntime, {
+        sitting: false,
+        isTyping: false,
+        seatY: 0,
+        y: 0,
+        vx: 0,
+        vz: 0,
+        isMoving: false,
+        speed: 0,
+      });
       audioManager.playChairStand();
       set({ sittingChairId: null, activityStatus: 'idle' });
       return;
@@ -240,11 +251,7 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
     playerRuntime.rotationY = targetChair.facingYaw;
     playerRuntime.sitting = true;
     playerRuntime.seatY = targetChair.seatY;
-    playerRuntime.isTyping = isWorkstationChair(
-      targetChair,
-      state.snapSlotStates,
-      OFFICE_MAP_DATA.desks,
-    );
+    playerRuntime.isTyping = isWorkstationChair(targetChair, state.snapSlotStates, OFFICE_MAP_DATA.desks);
     playerRuntime.isMoving = false;
     playerRuntime.speed = 0;
 
@@ -253,7 +260,8 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
       sittingChairId: targetChair.id,
       activityStatus: 'sitting',
     });
-    if (networkAdapter.mode === 'local-mock' && targetChair.workstationDeskId) worldBindings.recordActivityEvent('morning_start');
+    if (networkAdapter.mode === 'local-mock' && targetChair.workstationDeskId)
+      worldBindings.recordActivityEvent('morning_start');
   },
 
   toggleSitChair: () => {
@@ -289,9 +297,7 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
 
     // Sit on nearby chair
     const targetChairId =
-      state.activeInteraction?.type === 'SitOnChair'
-        ? state.activeInteraction.targetId
-        : state.nearbyChairId;
+      state.activeInteraction?.type === 'SitOnChair' ? state.activeInteraction.targetId : state.nearbyChairId;
     if (!targetChairId) return;
     state.sitOnChairById(targetChairId);
   },
@@ -312,10 +318,15 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
 
   approachCharacter: (id) => {
     const state = get();
-    if (state.screen !== 'playing' || useOfficeOverlayStore.getState().activeModal !== null || useWorldProjection.getState().chatOpen) {
+    if (
+      state.screen !== 'playing' ||
+      useOfficeOverlayStore.getState().activeModal !== null ||
+      useWorldProjection.getState().chatOpen
+    ) {
       return false;
     }
-    const target = networkAdapter.getRemotePose?.(id) ?? useWorldProjection.getState().remotePlayers.find((p) => p.id === id);
+    const target =
+      networkAdapter.getRemotePose?.(id) ?? useWorldProjection.getState().remotePlayers.find((p) => p.id === id);
     if (!target) return false;
 
     // Stand up first if currently seated
@@ -359,7 +370,8 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
 
   teleportToZone: (zoneId) => {
     const state = get();
-    if (state.screen !== 'playing' || !worldBindings.identity.hasPermission(networkAdapter.localPlayerId, 'world.move')) return false;
+    if (state.screen !== 'playing' || !worldBindings.identity.hasPermission(networkAdapter.localPlayerId, 'world.move'))
+      return false;
     const anchor = OFFICE_MAP_DATA.zoneAnchors.find((a) => a.zoneId === zoneId);
     const zone = OFFICE_MAP_DATA.zones.find((z) => z.id === zoneId) ?? null;
     if (!anchor || !zone) return false;
@@ -451,10 +463,7 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
 
   adjustCameraZoom: (delta) => {
     set((prev) => ({
-      cameraZoom: Math.max(
-        MIN_CAMERA_ZOOM,
-        Math.min(MAX_CAMERA_ZOOM, prev.cameraZoom + delta),
-      ),
+      cameraZoom: Math.max(MIN_CAMERA_ZOOM, Math.min(MAX_CAMERA_ZOOM, prev.cameraZoom + delta)),
     }));
   },
 

@@ -125,7 +125,9 @@ function RemoteCharacterInstance({ player, isSelected }: RemoteCharacterProps) {
 
     if (snap.animation === 'pickup') rArmX -= 0.3;
     if (snap.emote) {
-      const phase = snap.emoteUntil ? Math.max(0, Date.now() - snap.emoteUntil + EMOTE_DURATIONS[snap.emote]) / 1000 : t;
+      const phase = snap.emoteUntil
+        ? Math.max(0, Date.now() - snap.emoteUntil + EMOTE_DURATIONS[snap.emote]) / 1000
+        : t;
       const pose = getEmotePose(snap.emote, phase, isSitting);
       rigY += pose.lift ?? 0;
       lArmX = pose.lArmX ?? lArmX;
@@ -204,7 +206,14 @@ function RemoteCharacterInstance({ player, isSelected }: RemoteCharacterProps) {
         hasHeadphones={player.hasHeadphones}
         heldItem={player.heldItem ?? null}
         visible={true}
-        hitbox={<mesh geometry={UNIT_BOX_GEO} material={INVISIBLE_HITBOX_MAT} position={[0, 0.9, 0]} scale={[0.85, 1.85, 0.85]} />}
+        hitbox={
+          <mesh
+            geometry={UNIT_BOX_GEO}
+            material={INVISIBLE_HITBOX_MAT}
+            position={[0, 0.9, 0]}
+            scale={[0.85, 1.85, 0.85]}
+          />
+        }
         bodyRigRef={bodyRigRef}
         headGroupRef={headGroupRef}
         leftArmRef={leftArmRef}
@@ -225,11 +234,7 @@ export function NpcAvatars() {
   return (
     <group name="remote-players-group">
       {remotePlayers.map((player) => (
-        <RemoteCharacterInstance
-          key={player.id}
-          player={player}
-          isSelected={selectedCharacterId === player.id}
-        />
+        <RemoteCharacterInstance key={player.id} player={player} isSelected={selectedCharacterId === player.id} />
       ))}
     </group>
   );

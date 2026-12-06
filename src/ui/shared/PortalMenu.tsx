@@ -172,67 +172,73 @@ export function PortalMenu({
       >
         {triggerContent}
       </button>
-      {open && portalRoot && createPortal(
-        <div
-          ref={menuRef}
-          role="menu"
-          aria-label={menuLabel}
-          data-testid={menuTestId}
-          onKeyDown={handleMenuKeyDown}
-          style={
-            position
-              ? {
-                  position: 'fixed',
-                  top: `${position.top}px`,
-                  left: `${position.left}px`,
-                  maxHeight: `${position.maxHeight}px`,
-                  zIndex: 120,
-                }
-              : { position: 'fixed', top: '-9999px', left: '-9999px', zIndex: 120 }
-          }
-          className="pointer-events-auto min-w-[200px] max-w-[260px] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl"
-        >
-          {items.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="menuitem"
-              disabled={item.disabled}
-              title={item.title ?? item.label}
-              data-testid={item.testId}
-              onClick={() => {
-                if (item.disabled) return;
-                setOpen(false);
-                item.onSelect();
-              }}
-              className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors ${FOCUS_RING} ${
-                item.disabled
-                  ? 'cursor-not-allowed text-slate-400'
-                  : item.destructive
-                    ? 'text-rose-700 hover:bg-rose-50 focus-visible:bg-rose-50'
-                    : item.active
-                      ? 'bg-[#223042] text-white'
-                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
-              }`}
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                {item.icon && <span className="shrink-0" aria-hidden="true">{item.icon}</span>}
-                <span className="truncate">{item.label}</span>
-              </span>
-              {item.badge !== undefined && (
-                <span
-                  className={`shrink-0 font-mono-num text-[11px] font-semibold ${
-                    item.active ? 'text-slate-200' : 'text-slate-500'
-                  }`}
-                >
-                  {item.badge}
+      {open &&
+        portalRoot &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            aria-label={menuLabel}
+            data-testid={menuTestId}
+            onKeyDown={handleMenuKeyDown}
+            style={
+              position
+                ? {
+                    position: 'fixed',
+                    top: `${position.top}px`,
+                    left: `${position.left}px`,
+                    maxHeight: `${position.maxHeight}px`,
+                    zIndex: 120,
+                  }
+                : { position: 'fixed', top: '-9999px', left: '-9999px', zIndex: 120 }
+            }
+            className="pointer-events-auto min-w-[200px] max-w-[260px] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl"
+          >
+            {items.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="menuitem"
+                disabled={item.disabled}
+                title={item.title ?? item.label}
+                data-testid={item.testId}
+                onClick={() => {
+                  if (item.disabled) return;
+                  setOpen(false);
+                  item.onSelect();
+                }}
+                className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors ${FOCUS_RING} ${
+                  item.disabled
+                    ? 'cursor-not-allowed text-slate-400'
+                    : item.destructive
+                      ? 'text-rose-700 hover:bg-rose-50 focus-visible:bg-rose-50'
+                      : item.active
+                        ? 'bg-[#223042] text-white'
+                        : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  {item.icon && (
+                    <span className="shrink-0" aria-hidden="true">
+                      {item.icon}
+                    </span>
+                  )}
+                  <span className="truncate">{item.label}</span>
                 </span>
-              )}
-            </button>
-          ))}
-        </div>,
-        portalRoot,
-      )}
+                {item.badge !== undefined && (
+                  <span
+                    className={`shrink-0 font-mono-num text-[11px] font-semibold ${
+                      item.active ? 'text-slate-200' : 'text-slate-500'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>,
+          portalRoot,
+        )}
     </>
   );
 }

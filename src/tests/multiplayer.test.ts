@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createWorldReader, createWorldWriter, writeEntity, writePlayer } from '../../shared/multiplayer/schema/WorldState';
+import {
+  createWorldReader,
+  createWorldWriter,
+  writeEntity,
+  writePlayer,
+} from '../../shared/multiplayer/schema/WorldState';
 import type { NetworkPlayerSnapshot } from '../kernel/types/world';
 import { ClientPrediction } from '../multiplayer/prediction/ClientPrediction';
 import { RoomVisibility, OFFSCREEN_COORDINATE } from '../../worker/realtime/RoomVisibility';
@@ -15,8 +20,16 @@ import { OfficeProfile } from '../multiplayer/profiles/NetworkProfile';
 import { ROOM_PROTOCOL_VERSION } from '../../shared/multiplayer/protocol/version';
 
 const player: NetworkPlayerSnapshot = {
-  id: 'player', nickname: 'Player', avatarPresetId: 'minh', clothingColorId: 'sky',
-  x: 0, y: 0, z: 0, rotationY: 0, sittingChairId: null, emote: null,
+  id: 'player',
+  nickname: 'Player',
+  avatarPresetId: 'minh',
+  clothingColorId: 'sky',
+  x: 0,
+  y: 0,
+  z: 0,
+  rotationY: 0,
+  sittingChairId: null,
+  emote: null,
 };
 
 test('Colyseus round-trips the initial world and sends smaller component patches', () => {
@@ -62,7 +75,17 @@ test('replication applies spawn and despawn to the client ECS', () => {
   writePlayer(writer.state, player);
   assert.equal(replica.apply(writer.full()).full, true);
   writer.discard();
-  writeEntity(writer.state, { id: 'item:1', kind: 'item', itemId: 'wood', ownerId: player.id, x: 1, y: 0, z: 0, rotationY: 0, quantity: 1 });
+  writeEntity(writer.state, {
+    id: 'item:1',
+    kind: 'item',
+    itemId: 'wood',
+    ownerId: player.id,
+    x: 1,
+    y: 0,
+    z: 0,
+    rotationY: 0,
+    quantity: 1,
+  });
   writer.state.revision++;
   replica.apply(writer.patch());
   assert.equal(replica.worldEntities()[0].ownerId, player.id);
@@ -78,10 +101,23 @@ test('replication applies spawn and despawn to the client ECS', () => {
 test('hybrid transport sends coalesced checkpoints while SFU is unavailable', () => {
   const checkpoints: number[] = [];
   const visual: number[] = [];
-  const sfu = { ready: false, send: (packet: { sequence: number }) => { visual.push(packet.sequence); return true; } };
-  const transport = new HybridTransport({
-    checkpoint: (_sequence, transform) => { checkpoints.push(transform.x); return true; },
-  }, sfu, OfficeProfile);
+  const sfu = {
+    ready: false,
+    send: (packet: { sequence: number }) => {
+      visual.push(packet.sequence);
+      return true;
+    },
+  };
+  const transport = new HybridTransport(
+    {
+      checkpoint: (_sequence, transform) => {
+        checkpoints.push(transform.x);
+        return true;
+      },
+    },
+    sfu,
+    OfficeProfile,
+  );
   transport.tick(player, 'epoch', 40, 1000);
   transport.tick({ ...player, x: 1 }, 'epoch', 40, 1024);
   transport.tick({ ...player, x: 2 }, 'epoch', 40, 1025);
@@ -105,9 +141,16 @@ test('prediction ignores older and duplicate acknowledgements and backs off live
   assert.equal(prediction.acknowledge(2, player, false), undefined);
   assert.deepEqual(prediction.consume(0.016), { x: 3, z: 0 });
   const sent: number[] = [];
-  const transport = new HybridTransport({
-    checkpoint: (sequence) => { sent.push(sequence); return true; },
-  }, undefined, OfficeProfile);
+  const transport = new HybridTransport(
+    {
+      checkpoint: (sequence) => {
+        sent.push(sequence);
+        return true;
+      },
+    },
+    undefined,
+    OfficeProfile,
+  );
   transport.tick(player, 'epoch', 0, 1000);
   transport.retryCheckpoint(1010);
   transport.tick(player, 'epoch', 0, 1030);
@@ -119,7 +162,9 @@ test('prediction ignores older and duplicate acknowledgements and backs off live
 test('a superseded transport callback cannot project metadata or end the active room', async () => {
   const listeners: RoomTransportListener[] = [];
   const engine = new MultiplayerEngine({
-    open: (listener) => { listeners.push(listener); },
+    open: (listener) => {
+      listeners.push(listener);
+    },
     send: () => true,
     close: () => {},
   });
@@ -134,7 +179,16 @@ test('a superseded transport callback cannot project metadata or end the active 
   old.close(4001);
   old.receive(messageText({ type: 'OFFICE_PROFILE_UPDATED', revision: 100 }));
   live.open();
-  live.receive(messageText({ type: 'ROOM_SNAPSHOT', roomId: 'office', playerId: player.id, epoch: 'live', sfuHz: 0, visibilityRadius: 14 }));
+  live.receive(
+    messageText({
+      type: 'ROOM_SNAPSHOT',
+      roomId: 'office',
+      playerId: player.id,
+      epoch: 'live',
+      sfuHz: 0,
+      visibilityRadius: 14,
+    }),
+  );
   const writer = createWorldWriter();
   writePlayer(writer.state, player, 'live');
   live.receive(writer.full());
@@ -208,13 +262,23 @@ test('delayed SFU visuals cannot replace seat transitions or poses from a new se
     replica.apply(full ? writer.full() : writer.patch(), now);
     writer.discard();
   };
-  const visual = { v: ROOM_PROTOCOL_VERSION, epoch: 'session-1', sequence: 5, streamSequence: 1, at: 1200, transform: { ...player, x: 1 } } as const;
+  const visual = {
+    v: ROOM_PROTOCOL_VERSION,
+    epoch: 'session-1',
+    sequence: 5,
+    streamSequence: 1,
+    at: 1200,
+    transform: { ...player, x: 1 },
+  } as const;
   publish(player, 'session-1', 1, 1000, true);
   assert.equal(replica.acceptVisual(player.id, visual, 1200), 0);
   publish({ ...player, sittingChairId: 'chair-1', x: 1, animation: 'sit' }, 'session-1', 2, 1300);
   assert.equal(replica.player(player.id, 1300)?.animation, 'sit');
   publish({ ...player, x: 1.7 }, 'session-1', 2, 1450);
-  assert.equal(replica.acceptVisual(player.id, { ...visual, sequence: 6, streamSequence: 2, at: 1300 }, 1500), undefined);
+  assert.equal(
+    replica.acceptVisual(player.id, { ...visual, sequence: 6, streamSequence: 2, at: 1300 }, 1500),
+    undefined,
+  );
   publish(player, 'session-2', 0, 1800);
   assert.equal(replica.acceptVisual(player.id, visual, 1900), undefined);
   assert.equal(replica.player(player.id, 1900)?.x, 0);
@@ -226,7 +290,8 @@ test('remote pets interpolate checkpoints and discard stale poses after travel o
   const id = `pet:${player.id}`;
   const publish = (x: number, petId: string, at: number, full = false) => {
     writePlayer(writer.state, {
-      ...player, equippedPet: { petId, nickname: 'Companion', accessoryId: null, behavior: 'follow' },
+      ...player,
+      equippedPet: { petId, nickname: 'Companion', accessoryId: null, behavior: 'follow' },
     });
     writeEntity(writer.state, { id, kind: 'pet', ownerId: player.id, itemId: petId, x, y: 0, z: 0, rotationY: 0 });
     replica.apply(full ? writer.full() : writer.patch(), at);

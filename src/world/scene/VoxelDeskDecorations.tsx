@@ -15,13 +15,18 @@ import { VoxelInstancedGroup, type VoxelBoxSpec } from './VoxelInstancedGroup';
  */
 export function VoxelDeskDecorations() {
   const catalogVisualRevision = useWorldProjection((s) => s.catalogVisualRevision);
-  const layoutComposition = useWorldProjection((state) => JSON.stringify(Object.values(state.deskLayouts).map((layout) =>
-    [layout.deskId, layout.slots, layout.slotDefinitionVersions, layout.slotEnhancements])));
-
-  const deskById = useMemo(
-    () => new Map(OFFICE_MAP_DATA.desks.map((d) => [d.id, d])),
-    [],
+  const layoutComposition = useWorldProjection((state) =>
+    JSON.stringify(
+      Object.values(state.deskLayouts).map((layout) => [
+        layout.deskId,
+        layout.slots,
+        layout.slotDefinitionVersions,
+        layout.slotEnhancements,
+      ]),
+    ),
   );
+
+  const deskById = useMemo(() => new Map(OFFICE_MAP_DATA.desks.map((d) => [d.id, d])), []);
 
   const { decorBoxes, effectBoxes, nameplateBoxes } = useMemo(() => {
     const decor: VoxelBoxSpec[] = [];
@@ -66,13 +71,7 @@ export function VoxelDeskDecorations() {
         const tf = renderBindings.getDeskSlotWorldTransform(desk, slotId);
         const { body, effects: extras } = enhancedVoxelParts(item, layout.slotEnhancements?.[slotId]);
         if (extras.length) effects.push(...transformVoxelBoxesToWorld(extras, tf.x, tf.y, tf.z, tf.rotationY));
-        const worldBoxes = transformVoxelBoxesToWorld(
-          body,
-          tf.x,
-          tf.y,
-          tf.z,
-          tf.rotationY,
-        );
+        const worldBoxes = transformVoxelBoxesToWorld(body, tf.x, tf.y, tf.z, tf.rotationY);
         for (const wb of worldBoxes) {
           decor.push(wb);
         }
@@ -89,11 +88,17 @@ export function VoxelDeskDecorations() {
   return (
     <group name="my-desk-decorations">
       <DeskItemEffects />
-      {decorBoxes.length > 0 && (
-        <VoxelInstancedGroup boxes={decorBoxes} primitive="bevel" />
+      {decorBoxes.length > 0 && <VoxelInstancedGroup boxes={decorBoxes} primitive="bevel" />}
+      {effectBoxes.length > 0 && (
+        <VoxelInstancedGroup
+          boxes={effectBoxes}
+          roughness={0.36}
+          metalness={0.18}
+          emissive="#9271b3"
+          emissiveIntensity={0.18}
+          castShadow={false}
+        />
       )}
-      {effectBoxes.length > 0 && <VoxelInstancedGroup boxes={effectBoxes} roughness={0.36} metalness={0.18}
-        emissive="#9271b3" emissiveIntensity={0.18} castShadow={false} />}
       {nameplateBoxes.length > 0 && (
         <VoxelInstancedGroup boxes={nameplateBoxes} primitive="chamfer" material="brushedMetal" />
       )}
@@ -104,21 +109,39 @@ export function VoxelDeskDecorations() {
 function DeskItemEffects() {
   const layouts = useWorldProjection((state) => state.deskLayouts);
   useWorldProjection((state) => state.catalogVisualRevision);
-  return <>
-    <OfficeRadioPlayback />
-    {OFFICE_MAP_DATA.desks.map((desk) => {
-      const layout = layouts[desk.id];
-      if (!layout) return null;
-      return <Fragment key={desk.id}>{renderBindings.deskSlotIds.map((slot) => {
-        const id = layout.slots[slot];
-        const state = layout.slotInstances?.[slot];
-        if (!id) return null;
-        const item = renderBindings.getItemAppearance(id, state?.definitionVersion ?? layout.slotDefinitionVersions?.[slot]);
-        if (!item?.behaviors?.length) return null;
-        const tf = renderBindings.getDeskSlotWorldTransform(desk, slot);
-        return <FunctionalDeskItem key={state?.id ?? slot} model={item.baseModel} state={state?.behaviors}
-          palette={item.palette} scale={item.scale} position={[tf.x, tf.y, tf.z]} yaw={tf.rotationY} />;
-      })}</Fragment>;
-    })}
-  </>;
+  return (
+    <>
+      <OfficeRadioPlayback />
+      {OFFICE_MAP_DATA.desks.map((desk) => {
+        const layout = layouts[desk.id];
+        if (!layout) return null;
+        return (
+          <Fragment key={desk.id}>
+            {renderBindings.deskSlotIds.map((slot) => {
+              const id = layout.slots[slot];
+              const state = layout.slotInstances?.[slot];
+              if (!id) return null;
+              const item = renderBindings.getItemAppearance(
+                id,
+                state?.definitionVersion ?? layout.slotDefinitionVersions?.[slot],
+              );
+              if (!item?.behaviors?.length) return null;
+              const tf = renderBindings.getDeskSlotWorldTransform(desk, slot);
+              return (
+                <FunctionalDeskItem
+                  key={state?.id ?? slot}
+                  model={item.baseModel}
+                  state={state?.behaviors}
+                  palette={item.palette}
+                  scale={item.scale}
+                  position={[tf.x, tf.y, tf.z]}
+                  yaw={tf.rotationY}
+                />
+              );
+            })}
+          </Fragment>
+        );
+      })}
+    </>
+  );
 }

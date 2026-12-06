@@ -1,5 +1,16 @@
-import { serverMessage, type RoomCommand, type RoomServerMessage, type RoomProfile, type SfuOperation, type SfuResult } from '../../shared/multiplayer/protocol/messages';
-import { DEFAULT_VISIBILITY_RADIUS, PET_STATE_INTERVAL_MS, ROOM_HEARTBEAT_MS } from '../../shared/multiplayer/protocol/version';
+import {
+  serverMessage,
+  type RoomCommand,
+  type RoomServerMessage,
+  type RoomProfile,
+  type SfuOperation,
+  type SfuResult,
+} from '../../shared/multiplayer/protocol/messages';
+import {
+  DEFAULT_VISIBILITY_RADIUS,
+  PET_STATE_INTERVAL_MS,
+  ROOM_HEARTBEAT_MS,
+} from '../../shared/multiplayer/protocol/version';
 import type { OfficePropAction, RoomTransform, VisualPacket, WorldAction } from '../../shared/multiplayer/types/world';
 import type { NetworkEvents, NetworkJoinPayload, NetworkPort, RoomOfficePort } from '../kernel/ports/NetworkPort';
 import type { ReliableRoomTransport } from '../kernel/ports/MultiplayerTransportPort';
@@ -39,7 +50,9 @@ export class MultiplayerEngine implements NetworkPort {
   private join?: NetworkJoinPayload;
   private avatar: RoomProfile = {};
   private phase: 'disconnected' | 'reconnecting' | 'resyncing' | 'connected' = 'disconnected';
-  private get ready(): boolean { return this.phase === 'connected'; }
+  private get ready(): boolean {
+    return this.phase === 'connected';
+  }
   private epoch = '';
   private radius = DEFAULT_VISIBILITY_RADIUS;
   private sfuHz = 0;
@@ -87,16 +100,23 @@ export class MultiplayerEngine implements NetworkPort {
     if (local) this.localPlayerId = 'unbound-local-player';
     this.replication = new EntityReplicationAdapter(profile.interpolationMs, () => this.diagnostics.missed());
     this.prediction = new ClientPrediction(profile.correctionThreshold);
-    if (!local) this.sfu = new CloudflareSfuTransport(
-      (operation) => this.signal(operation), (id, packet) => this.receiveVisual(id, packet), () => this.hybrid.refreshVisual(),
-    );
-    this.hybrid = new HybridTransport({
-      checkpoint: (sequence, transform) => {
-        const sent = this.send({ type: 'MOVEMENT', sequence, transform });
-        if (sent) this.prediction.record(sequence, transform);
-        return sent;
+    if (!local)
+      this.sfu = new CloudflareSfuTransport(
+        (operation) => this.signal(operation),
+        (id, packet) => this.receiveVisual(id, packet),
+        () => this.hybrid.refreshVisual(),
+      );
+    this.hybrid = new HybridTransport(
+      {
+        checkpoint: (sequence, transform) => {
+          const sent = this.send({ type: 'MOVEMENT', sequence, transform });
+          if (sent) this.prediction.record(sequence, transform);
+          return sent;
+        },
       },
-    }, this.sfu, profile);
+      this.sfu,
+      profile,
+    );
   }
 
   connect(payload: NetworkJoinPayload, events: NetworkEvents = {}): Promise<void> {
@@ -106,28 +126,39 @@ export class MultiplayerEngine implements NetworkPort {
     this.phase = 'reconnecting';
     this.events = events;
     this.avatar = {
-      avatarPresetId: payload.avatarPresetId, clothingColorId: payload.clothingColorId,
-      hasGlasses: payload.hasGlasses, hasHeadphones: payload.hasHeadphones, workingStatus: payload.workingStatus,
+      avatarPresetId: payload.avatarPresetId,
+      clothingColorId: payload.clothingColorId,
+      hasGlasses: payload.hasGlasses,
+      hasHeadphones: payload.hasHeadphones,
+      workingStatus: payload.workingStatus,
     };
     return new Promise((resolve, reject) => {
       this.initial = { resolve, reject };
       this.handshake = setTimeout(() => this.initial?.reject(new Error('Office room handshake timed out')), 10_000);
       try {
-        this.reliable.open({
-          open: () => {
-            if (generation !== this.connectionGeneration) return;
-            this.phase = 'resyncing';
-            this.send({ type: 'JOIN_ROOM', profile: this.avatar }, true);
-            if (!this.local) {
-              this.beginHeartbeat();
-              if (!this.initial) this.handshake = setTimeout(() => {
-                if (!this.ready) this.reliable.reconnect?.();
-              }, 10_000);
-            }
+        this.reliable.open(
+          {
+            open: () => {
+              if (generation !== this.connectionGeneration) return;
+              this.phase = 'resyncing';
+              this.send({ type: 'JOIN_ROOM', profile: this.avatar }, true);
+              if (!this.local) {
+                this.beginHeartbeat();
+                if (!this.initial)
+                  this.handshake = setTimeout(() => {
+                    if (!this.ready) this.reliable.reconnect?.();
+                  }, 10_000);
+              }
+            },
+            close: (code) => {
+              if (generation === this.connectionGeneration) this.handleClose(code);
+            },
+            receive: (data) => {
+              if (generation === this.connectionGeneration) this.receive(data);
+            },
           },
-          close: (code) => { if (generation === this.connectionGeneration) this.handleClose(code); },
-          receive: (data) => { if (generation === this.connectionGeneration) this.receive(data); },
-        }, payload);
+          payload,
+        );
       } catch (error) {
         this.disconnect();
         reject(error);
@@ -165,11 +196,31 @@ export class MultiplayerEngine implements NetworkPort {
 
   updateMotion(transform: RoomTransform): void {
     if (!this.join || ![transform.x, transform.y, transform.z, transform.rotationY].every(Number.isFinite)) return;
-    const { x, y, z, rotationY, vx = 0, vy = 0, vz = 0, headYaw = 0, headPitch = 0, lookYaw = rotationY, lookPitch = 0 } = transform;
+    const {
+      x,
+      y,
+      z,
+      rotationY,
+      vx = 0,
+      vy = 0,
+      vz = 0,
+      headYaw = 0,
+      headPitch = 0,
+      lookYaw = rotationY,
+      lookPitch = 0,
+    } = transform;
     this.latest = {
-      x: quantize(x), y: quantize(y), z: quantize(z), rotationY: yaw(rotationY),
-      vx: quantize(vx), vy: quantize(vy), vz: quantize(vz),
-      headYaw: yaw(headYaw), headPitch: yaw(headPitch), lookYaw: yaw(lookYaw), lookPitch: yaw(lookPitch),
+      x: quantize(x),
+      y: quantize(y),
+      z: quantize(z),
+      rotationY: yaw(rotationY),
+      vx: quantize(vx),
+      vy: quantize(vy),
+      vz: quantize(vz),
+      headYaw: yaw(headYaw),
+      headPitch: yaw(headPitch),
+      lookYaw: yaw(lookYaw),
+      lookPitch: yaw(lookPitch),
       animation: transform.animation ?? 'idle',
     };
     if (this.local && this.ready) this.send({ type: 'MOVEMENT', sequence: 1, transform: this.latest });
@@ -185,31 +236,50 @@ export class MultiplayerEngine implements NetworkPort {
     if (!this.ready) return;
     const correction = this.prediction.consume(dt);
     if (correction) {
-      if (this.latest) this.latest = { ...this.latest, x: quantize(this.latest.x + correction.x), z: quantize(this.latest.z + correction.z) };
+      if (this.latest)
+        this.latest = {
+          ...this.latest,
+          x: quantize(this.latest.x + correction.x),
+          z: quantize(this.latest.z + correction.z),
+        };
       this.events.onPositionCorrection?.(correction);
     }
-    if (this.latest && !this.local && now >= this.travelDeadline) this.hybrid.tick(this.latest, this.epoch, this.sfuHz, now);
+    if (this.latest && !this.local && now >= this.travelDeadline)
+      this.hybrid.tick(this.latest, this.epoch, this.sfuHz, now);
     if (!this.local) this.publishPet(now);
     this.sfu?.tick(now);
   }
 
-  getLocalPose(): NetworkPlayerSnapshot | undefined { return this.replication.player(this.localPlayerId); }
+  getLocalPose(): NetworkPlayerSnapshot | undefined {
+    return this.replication.player(this.localPlayerId);
+  }
 
   getRemotePose(id: string): NetworkPlayerSnapshot | undefined {
     return id === this.localPlayerId ? undefined : this.replication.player(id, Date.now());
   }
 
   getRemotePlayers(): NetworkPlayerSnapshot[] {
-    return this.replication.players().filter((player) => this.visible(player)).map((player) => this.getRemotePose(player.id) ?? player);
+    return this.replication
+      .players()
+      .filter((player) => this.visible(player))
+      .map((player) => this.getRemotePose(player.id) ?? player);
   }
 
-  getWorldEntities() { return this.replication.worldEntities(); }
-  getOnlineCount(): number { return this.count; }
-  getOccupiedChairs(): Record<string, string> { return { ...this.chairs }; }
+  getWorldEntities() {
+    return this.replication.worldEntities();
+  }
+  getOnlineCount(): number {
+    return this.count;
+  }
+  getOccupiedChairs(): Record<string, string> {
+    return { ...this.chairs };
+  }
 
   getDiagnostics() {
-    return this.diagnostics.inspect(this.ready ? this.local ? 'in-process' : this.sfu?.ready ? 'sfu' : 'websocket' : 'offline',
-      this.sfu?.connectionState ?? 'disabled');
+    return this.diagnostics.inspect(
+      this.ready ? (this.local ? 'in-process' : this.sfu?.ready ? 'sfu' : 'websocket') : 'offline',
+      this.sfu?.connectionState ?? 'disabled',
+    );
   }
 
   requestTravel(target: Extract<RoomCommand, { type: 'TRAVEL' }>['target']): boolean {
@@ -225,7 +295,8 @@ export class MultiplayerEngine implements NetworkPort {
   }
 
   requestSitChair(chairId: string): boolean {
-    if (this.pendingChair || (Object.hasOwn(this.chairs, chairId) && this.chairs[chairId] !== this.localPlayerId)) return false;
+    if (this.pendingChair || (Object.hasOwn(this.chairs, chairId) && this.chairs[chairId] !== this.localPlayerId))
+      return false;
     const requestId = crypto.randomUUID();
     this.pendingChair = requestId;
     if (this.send({ type: 'REQUEST_SIT', chairId, requestId })) return true;
@@ -234,7 +305,8 @@ export class MultiplayerEngine implements NetworkPort {
   }
 
   async confirmSitChair(chairId: string, requestId: string): Promise<boolean> {
-    if (this.pendingChair || (Object.hasOwn(this.chairs, chairId) && this.chairs[chairId] !== this.localPlayerId)) return false;
+    if (this.pendingChair || (Object.hasOwn(this.chairs, chairId) && this.chairs[chairId] !== this.localPlayerId))
+      return false;
     this.pendingChair = requestId;
     try {
       const result = await this.request(this.chairRequests, requestId, { type: 'REQUEST_SIT', chairId, requestId });
@@ -254,13 +326,29 @@ export class MultiplayerEngine implements NetworkPort {
   sendChatMessage(text: string, channel = this.getActiveChannel()): ChatMessage | null {
     const clean = this.local?.sanitize(text) ?? this.sanitize(text);
     if (!clean || !this.send({ type: 'CHAT_MESSAGE', text: clean, channel })) return null;
-    return { id: crypto.randomUUID(), senderId: this.localPlayerId, senderName: this.join?.nickname ?? '', text: clean, timestamp: Date.now(), channel };
+    return {
+      id: crypto.randomUUID(),
+      senderId: this.localPlayerId,
+      senderName: this.join?.nickname ?? '',
+      text: clean,
+      timestamp: Date.now(),
+      channel,
+    };
   }
 
-  triggerEmote(emote: EmoteType): void { this.send({ type: 'TRIGGER_EMOTE', emote }); }
-  setHeldItem(heldItem: HeldItemType): void { this.updateLocalProfile({ heldItem }); }
-  setChatChannel(channel: ChatChannel): void { this.channel = channel; this.local?.setChannel(channel); }
-  getActiveChannel(): ChatChannel { return this.local?.channel() ?? this.channel; }
+  triggerEmote(emote: EmoteType): void {
+    this.send({ type: 'TRIGGER_EMOTE', emote });
+  }
+  setHeldItem(heldItem: HeldItemType): void {
+    this.updateLocalProfile({ heldItem });
+  }
+  setChatChannel(channel: ChatChannel): void {
+    this.channel = channel;
+    this.local?.setChannel(channel);
+  }
+  getActiveChannel(): ChatChannel {
+    return this.local?.channel() ?? this.channel;
+  }
 
   updateLocalProfile(profile: RoomProfile): void {
     this.avatar = { ...this.avatar, ...profile };
@@ -290,8 +378,12 @@ export class MultiplayerEngine implements NetworkPort {
     if (this.local) this.events.onDeskLayoutUpdated?.(layout, deskId);
     else this.send({ type: 'DESK_LAYOUT_UPDATE', deskId });
   }
-  sendGiftEvent(gift: GiftEventPayload): void { this.local?.gift(gift); }
-  broadcastCommunityGoal(goal: CommunityGoalState): void { if (this.local) this.events.onCommunityGoalUpdated?.(goal); }
+  sendGiftEvent(gift: GiftEventPayload): void {
+    this.local?.gift(gift);
+  }
+  broadcastCommunityGoal(goal: CommunityGoalState): void {
+    if (this.local) this.events.onCommunityGoalUpdated?.(goal);
+  }
 
   async submitWorldAction(action: WorldAction, key = crypto.randomUUID()): Promise<{ ok: boolean; error?: string }> {
     if (this.worldActions.has(key)) return { ok: false, error: 'WORLD_PENDING' };
@@ -312,7 +404,10 @@ export class MultiplayerEngine implements NetworkPort {
     }
   }
 
-  async interactWithProp(action: OfficePropAction, key = crypto.randomUUID()): Promise<{ ok: boolean; error?: string }> {
+  async interactWithProp(
+    action: OfficePropAction,
+    key = crypto.randomUUID(),
+  ): Promise<{ ok: boolean; error?: string }> {
     if (this.worldActions.has(key)) return { ok: false, error: 'WORLD_PENDING' };
     try {
       return await this.request(this.worldActions, key, { type: 'OFFICE_PROP', key, action });
@@ -329,10 +424,19 @@ export class MultiplayerEngine implements NetworkPort {
   private request<T>(pending: Map<string, Pending<T>>, key: string, command: RoomCommand): Promise<T> {
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => pending.get(key)?.reject(new Error('Room request timed out')), 15_000);
-      const done = () => { clearTimeout(timeout); pending.delete(key); };
+      const done = () => {
+        clearTimeout(timeout);
+        pending.delete(key);
+      };
       pending.set(key, {
-        resolve: (result) => { done(); resolve(result); },
-        reject: (error) => { done(); reject(error); },
+        resolve: (result) => {
+          done();
+          resolve(result);
+        },
+        reject: (error) => {
+          done();
+          reject(error);
+        },
       });
       if (!this.send(command)) pending.get(key)?.reject(new Error('Room disconnected'));
     });
@@ -477,15 +581,21 @@ export class MultiplayerEngine implements NetworkPort {
         if (chairRequest) chairRequest.resolve(event);
         else if (!event.accepted) this.events.onNetworkError?.('CHAIR_UNAVAILABLE', 'Không thể ngồi vào ghế này.');
         break;
-      case 'CHAT_MESSAGE': this.events.onChatMessage?.(event.message); break;
-      case 'OFFICE_MOMENTS_UPDATED': this.events.onOfficeMomentsUpdated?.(event.moments, event.revision); break;
+      case 'CHAT_MESSAGE':
+        this.events.onChatMessage?.(event.message);
+        break;
+      case 'OFFICE_MOMENTS_UPDATED':
+        this.events.onOfficeMomentsUpdated?.(event.moments, event.revision);
+        break;
       case 'DESK_LAYOUT_UPDATED':
         if (event.revision >= (this.deskRevisions.get(event.deskId) ?? -1)) {
           this.deskRevisions.set(event.deskId, event.revision);
           this.events.onDeskLayoutUpdated?.(event.layout, event.deskId, event.revision);
         }
         break;
-      case 'GIFT_RECEIVED': this.events.onGiftReceived?.(event.gift); break;
+      case 'GIFT_RECEIVED':
+        this.events.onGiftReceived?.(event.gift);
+        break;
       case 'COMMUNITY_GOAL_UPDATED':
         if (event.revision > this.communityRevision) {
           this.communityRevision = event.revision;
@@ -521,7 +631,9 @@ export class MultiplayerEngine implements NetworkPort {
         this.lastPong = Date.now();
         this.diagnostics.ping(event.at);
         break;
-      case 'ERROR': this.events.onNetworkError?.(event.code, event.message); break;
+      case 'ERROR':
+        this.events.onNetworkError?.(event.code, event.message);
+        break;
     }
   }
 
@@ -564,7 +676,9 @@ export class MultiplayerEngine implements NetworkPort {
       this.count = count;
       this.events.onOnlineCountChange?.(count);
     }
-    const chairs = Object.fromEntries(players.flatMap(({ id, sittingChairId }) => sittingChairId ? [[sittingChairId, id]] : []));
+    const chairs = Object.fromEntries(
+      players.flatMap(({ id, sittingChairId }) => (sittingChairId ? [[sittingChairId, id]] : [])),
+    );
     const chairFingerprint = JSON.stringify(chairs);
     if (force || chairFingerprint !== this.chairFingerprint) {
       this.chairFingerprint = chairFingerprint;
@@ -572,12 +686,29 @@ export class MultiplayerEngine implements NetworkPort {
       this.events.onChairOccupancyChange?.(this.getOccupiedChairs());
     }
     const remotes = players.filter((player) => this.visible(player));
-    const fingerprint = JSON.stringify(remotes.map((player) => [
-      player.id, player.nickname, player.avatarPresetId, player.clothingColorId, player.sittingChairId,
-      player.heldItem, player.workingStatus, player.hasGlasses, player.hasHeadphones, player.zoneId,
-      player.claimedDeskId, player.equippedPet?.petId, player.equippedPet?.accessoryId,
-      player.equippedPet?.nickname, player.activeBadgeId, player.actionLabelVi, player.speechBubble, player.emote, player.emoteUntil,
-    ]));
+    const fingerprint = JSON.stringify(
+      remotes.map((player) => [
+        player.id,
+        player.nickname,
+        player.avatarPresetId,
+        player.clothingColorId,
+        player.sittingChairId,
+        player.heldItem,
+        player.workingStatus,
+        player.hasGlasses,
+        player.hasHeadphones,
+        player.zoneId,
+        player.claimedDeskId,
+        player.equippedPet?.petId,
+        player.equippedPet?.accessoryId,
+        player.equippedPet?.nickname,
+        player.activeBadgeId,
+        player.actionLabelVi,
+        player.speechBubble,
+        player.emote,
+        player.emoteUntil,
+      ]),
+    );
     if (force || fingerprint !== this.remoteFingerprint) {
       this.remoteFingerprint = fingerprint;
       this.events.onRemotePlayersChange?.(remotes);

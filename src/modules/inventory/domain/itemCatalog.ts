@@ -42,36 +42,129 @@ export const CATALOG_CATEGORY_ORDER: readonly CatalogCategory[] = [
  */
 const sceneChoices = { kind: 'choice', values: ['Hoàng hôn', 'Núi xanh', 'Văn phòng'] } as const;
 const deskDevices = [
-  { id: 'decor-mini-fan', nameVi: 'Quạt để bàn', descriptionVi: 'Quạt mini với cánh quay.', baseModel: 'mini_fan',
+  {
+    id: 'decor-mini-fan',
+    nameVi: 'Quạt để bàn',
+    descriptionVi: 'Quạt mini với cánh quay.',
+    baseModel: 'mini_fan',
     palette: { primary: '#97b6bf', secondary: '#36525e', accent: '#ebc589' },
-    behaviors: [{ ...POWER_BEHAVIOR, labels: { active: 'Dừng quạt', inactive: 'Bật quạt' } }] },
-  { id: 'decor-digital-clock', nameVi: 'Đồng hồ số', descriptionVi: 'Hiển thị giờ địa phương của văn phòng.', baseModel: 'digital_clock',
+    behaviors: [{ ...POWER_BEHAVIOR, labels: { active: 'Dừng quạt', inactive: 'Bật quạt' } }],
+  },
+  {
+    id: 'decor-digital-clock',
+    nameVi: 'Đồng hồ số',
+    descriptionVi: 'Hiển thị giờ địa phương của văn phòng.',
+    baseModel: 'digital_clock',
     palette: { primary: '#182c39', secondary: '#3a4e59', accent: '#91e9bf' },
-    behaviors: [{ id: 'time', type: 'display', label: 'Xem giờ văn phòng', icon: '◷', initialState: true, state: { kind: 'boolean' } }] },
-  { id: 'decor-aquarium', nameVi: 'Bể cá mini', descriptionVi: 'Bể thủy sinh nhỏ với cá và bong bóng.', baseModel: 'aquarium',
+    behaviors: [
+      {
+        id: 'time',
+        type: 'display',
+        label: 'Xem giờ văn phòng',
+        icon: '◷',
+        initialState: true,
+        state: { kind: 'boolean' },
+      },
+    ],
+  },
+  {
+    id: 'decor-aquarium',
+    nameVi: 'Bể cá mini',
+    descriptionVi: 'Bể thủy sinh nhỏ với cá và bong bóng.',
+    baseModel: 'aquarium',
     palette: { primary: '#4b8194', secondary: '#243d4c', accent: '#70c5a2' },
     behaviors: [
-      { id: 'swim', type: 'animate', label: 'Chuyển động', icon: '◌', initialState: false, state: { kind: 'boolean' },
-        labels: { active: 'Tạm dừng bể cá', inactive: 'Bật bể cá' } },
-      { id: 'feed', type: 'use', label: 'Cho cá ăn', icon: '•', initialState: 0, state: { kind: 'integer', min: 0, max: 65535 },
-        requirements: { activeBehavior: 'swim' } },
-    ] },
-  { id: 'decor-desk-radio', nameVi: 'Radio để bàn', descriptionVi: 'Phát giai điệu nhẹ ở góc làm việc.', baseModel: 'desk_radio',
+      {
+        id: 'swim',
+        type: 'animate',
+        label: 'Chuyển động',
+        icon: '◌',
+        initialState: false,
+        state: { kind: 'boolean' },
+        labels: { active: 'Tạm dừng bể cá', inactive: 'Bật bể cá' },
+      },
+      {
+        id: 'feed',
+        type: 'use',
+        label: 'Cho cá ăn',
+        icon: '•',
+        initialState: 0,
+        state: { kind: 'integer', min: 0, max: 65535 },
+        requirements: { activeBehavior: 'swim' },
+      },
+    ],
+  },
+  {
+    id: 'decor-desk-radio',
+    nameVi: 'Radio để bàn',
+    descriptionVi: 'Phát giai điệu nhẹ ở góc làm việc.',
+    baseModel: 'desk_radio',
     palette: { primary: '#a96f4a', secondary: '#3e3e43', accent: '#e5b364' },
-    behaviors: [{ id: 'audio', type: 'play', label: 'Phát nhạc', icon: '♫', initialState: false, state: { kind: 'boolean' },
-      labels: { active: 'Dừng radio', inactive: 'Phát radio' } }] },
-  { id: 'decor-photo-interactive', nameVi: 'Khung ảnh đổi cảnh', descriptionVi: 'Chọn một trong ba cảnh cho góc bàn.', baseModel: 'photo_frame',
+    behaviors: [
+      {
+        id: 'audio',
+        type: 'play',
+        label: 'Phát nhạc',
+        icon: '♫',
+        initialState: false,
+        state: { kind: 'boolean' },
+        labels: { active: 'Dừng radio', inactive: 'Phát radio' },
+      },
+    ],
+  },
+  {
+    id: 'decor-photo-interactive',
+    nameVi: 'Khung ảnh đổi cảnh',
+    descriptionVi: 'Chọn một trong ba cảnh cho góc bàn.',
+    baseModel: 'photo_frame',
     palette: { primary: '#a66f4e', secondary: '#604637', accent: '#ffc88e' },
-    behaviors: [{ id: 'scene', type: 'display', label: 'Đổi ảnh', icon: '▧', initialState: 'Hoàng hôn', state: sceneChoices, input: sceneChoices }] },
-  { id: 'decor-living-plant', nameVi: 'Cây non để bàn', descriptionVi: 'Chăm sóc để cây phát triển qua ba giai đoạn.', baseModel: 'living_plant',
+    behaviors: [
+      {
+        id: 'scene',
+        type: 'display',
+        label: 'Đổi ảnh',
+        icon: '▧',
+        initialState: 'Hoàng hôn',
+        state: sceneChoices,
+        input: sceneChoices,
+      },
+    ],
+  },
+  {
+    id: 'decor-living-plant',
+    nameVi: 'Cây non để bàn',
+    descriptionVi: 'Chăm sóc để cây phát triển qua ba giai đoạn.',
+    baseModel: 'living_plant',
     palette: { primary: '#2e805f', secondary: '#ad745d', accent: '#9acc79' },
-    behaviors: [{ id: 'growth', type: 'grow', label: 'Chăm sóc cây', icon: '♧', initialState: 0, state: { kind: 'integer', min: 0, max: 2 } }] },
-] as const satisfies readonly { id: string; nameVi: string; descriptionVi: string; baseModel: CatalogItem['baseModel'];
-  palette: CatalogItem['palette']; behaviors: readonly ItemBehaviorDefinition[] }[];
+    behaviors: [
+      {
+        id: 'growth',
+        type: 'grow',
+        label: 'Chăm sóc cây',
+        icon: '♧',
+        initialState: 0,
+        state: { kind: 'integer', min: 0, max: 2 },
+      },
+    ],
+  },
+] as const satisfies readonly {
+  id: string;
+  nameVi: string;
+  descriptionVi: string;
+  baseModel: CatalogItem['baseModel'];
+  palette: CatalogItem['palette'];
+  behaviors: readonly ItemBehaviorDefinition[];
+}[];
 
 export const ITEM_CATALOG: readonly CatalogItem[] = [
   ...deskDevices.map((item): CatalogItem => ({
-    ...item, category: 'desk_decor', rank: 'B', price: 105, consumable: false, deskPlaceable: true, scale: 1,
+    ...item,
+    category: 'desk_decor',
+    rank: 'B',
+    price: 105,
+    consumable: false,
+    deskPlaceable: true,
+    scale: 1,
   })),
   // =========================================================================
   // 1. DESK DECOR (20 items)
@@ -781,55 +874,87 @@ export const ITEM_CATALOG: readonly CatalogItem[] = [
 ] as const;
 
 const catalogById = new Map(ITEM_CATALOG.map((item) => [item.id, item]));
-const definitions = new Map<string, ItemDefinition>(ITEM_CATALOG.map((item) => {
-  const ownershipKind = item.consumable ? 'stack' : item.category === 'avatar_style' ? 'entitlement' : 'instance';
-  return [item.id, {
-    ...item, ownershipKind, definitionVersion: 1, lifecycle: 'active',
-    binding: ownershipKind === 'entitlement' ? 'account' : 'unbound',
-    capabilities: {
-      drop: ownershipKind !== 'entitlement',
-      enhance: ownershipKind === 'instance' && item.deskPlaceable === true,
-      recycle: ownershipKind === 'instance' && item.deskPlaceable === true,
-      shop: item.category !== 'material',
-      gift: ownershipKind !== 'entitlement',
-      trade: ownershipKind !== 'entitlement',
-      consume: item.consumable,
-      equip: Boolean(item.avatarStylePayload) || item.category === 'pets' || item.category === 'pet_accessory',
-      place: item.deskPlaceable === true,
-      craft: item.category === 'material' || item.deskPlaceable === true,
-      showcase: ownershipKind !== 'stack',
-    },
-  }];
-}));
+const definitions = new Map<string, ItemDefinition>(
+  ITEM_CATALOG.map((item) => {
+    const ownershipKind = item.consumable ? 'stack' : item.category === 'avatar_style' ? 'entitlement' : 'instance';
+    return [
+      item.id,
+      {
+        ...item,
+        ownershipKind,
+        definitionVersion: 1,
+        lifecycle: 'active',
+        binding: ownershipKind === 'entitlement' ? 'account' : 'unbound',
+        capabilities: {
+          drop: ownershipKind !== 'entitlement',
+          enhance: ownershipKind === 'instance' && item.deskPlaceable === true,
+          recycle: ownershipKind === 'instance' && item.deskPlaceable === true,
+          shop: item.category !== 'material',
+          gift: ownershipKind !== 'entitlement',
+          trade: ownershipKind !== 'entitlement',
+          consume: item.consumable,
+          equip: Boolean(item.avatarStylePayload) || item.category === 'pets' || item.category === 'pet_accessory',
+          place: item.deskPlaceable === true,
+          craft: item.category === 'material' || item.deskPlaceable === true,
+          showcase: ownershipKind !== 'stack',
+        },
+      },
+    ];
+  }),
+);
 
-export function getItemDefinition(itemId: string, history?: readonly CatalogRevision[], version?: number): ItemDefinition | undefined {
-  const current = history?.slice().reverse().find((entry) => entry.itemId === itemId && (version === undefined || entry.version === version));
+export function getItemDefinition(
+  itemId: string,
+  history?: readonly CatalogRevision[],
+  version?: number,
+): ItemDefinition | undefined {
+  const current = history
+    ?.slice()
+    .reverse()
+    .find((entry) => entry.itemId === itemId && (version === undefined || entry.version === version));
   if (!current) return version === undefined || version === 1 ? definitions.get(itemId) : undefined;
   const base = definitions.get(current.templateId);
   if (!base) return undefined;
   return {
-    ...base, id: itemId, nameVi: current.nameVi, descriptionVi: current.descriptionVi, rank: current.rank, price: current.price,
-    nameEn: current.nameEn, descriptionEn: current.descriptionEn, edition: current.edition,
+    ...base,
+    id: itemId,
+    nameVi: current.nameVi,
+    descriptionVi: current.descriptionVi,
+    rank: current.rank,
+    price: current.price,
+    nameEn: current.nameEn,
+    descriptionEn: current.descriptionEn,
+    edition: current.edition,
     category: current.category ?? base.category,
     palette: { primary: current.primary, secondary: current.secondary, accent: current.accent },
-    definitionVersion: current.version, lifecycle: current.retired ? 'retired' : 'active', collectionIds: current.collectionIds,
-    capabilities: { ...base.capabilities, shop: !current.retired && base.capabilities.shop && current.shop,
-      enhance: base.capabilities.enhance && (current.allowEnhance ?? true), recycle: base.capabilities.recycle && (current.allowRecycle ?? true),
-      gift: base.capabilities.gift && (current.allowGift ?? true), trade: base.capabilities.trade && (current.allowTrade ?? true),
-      drop: base.capabilities.drop && (current.allowDrop ?? true) },
+    definitionVersion: current.version,
+    lifecycle: current.retired ? 'retired' : 'active',
+    collectionIds: current.collectionIds,
+    capabilities: {
+      ...base.capabilities,
+      shop: !current.retired && base.capabilities.shop && current.shop,
+      enhance: base.capabilities.enhance && (current.allowEnhance ?? true),
+      recycle: base.capabilities.recycle && (current.allowRecycle ?? true),
+      gift: base.capabilities.gift && (current.allowGift ?? true),
+      trade: base.capabilities.trade && (current.allowTrade ?? true),
+      drop: base.capabilities.drop && (current.allowDrop ?? true),
+    },
   };
 }
 
 export function catalogTemplateCategories(item: CatalogItem): readonly CatalogCategory[] {
   if (item.category === 'desk_decor') return ['desk_decor', 'furniture', 'electronics', 'collectible'];
   if (item.category === 'gift') return ['gift', 'consumable', 'pet_supplies'];
-  if (item.category === 'avatar_style') return item.avatarStylePayload?.clothingColorId ? ['avatar_style'] : ['avatar_style', 'avatar_accessory'];
+  if (item.category === 'avatar_style')
+    return item.avatarStylePayload?.clothingColorId ? ['avatar_style'] : ['avatar_style', 'avatar_accessory'];
   return [item.category];
 }
 
 export function officeCatalog(history: readonly CatalogRevision[] = []): ItemDefinition[] {
-  return [...new Set([...definitions.keys(), ...history.map((entry) => entry.itemId)])]
-    .flatMap((id) => { const item = getItemDefinition(id, history); return item ? [item] : []; });
+  return [...new Set([...definitions.keys(), ...history.map((entry) => entry.itemId)])].flatMap((id) => {
+    const item = getItemDefinition(id, history);
+    return item ? [item] : [];
+  });
 }
 
 export function getCatalogItemById(itemId: string): CatalogItem | undefined {

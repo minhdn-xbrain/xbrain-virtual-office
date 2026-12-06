@@ -16,7 +16,14 @@ import { OFFICE_MAP_DATA } from '../world/map/officeMapData';
 import { useWorldStore } from '../world/store/useWorldStore';
 import { networkAdapter } from '../world/store/worldBindings';
 import { authAdapter } from './authAdapter';
-import { applyLiveCommunityGoal, applyLiveDeskLayout, applyLiveOfficeMoments, clearOfficeSession, hydrateOfficeSession, refreshOfficeSession } from './officeSession';
+import {
+  applyLiveCommunityGoal,
+  applyLiveDeskLayout,
+  applyLiveOfficeMoments,
+  clearOfficeSession,
+  hydrateOfficeSession,
+  refreshOfficeSession,
+} from './officeSession';
 import { useNotificationStore } from '../ui/hud/useNotificationStore';
 import { persistenceAdapter } from './persistenceAdapter';
 
@@ -49,57 +56,71 @@ async function enterOffice(): Promise<boolean> {
       useNotificationStore.getState().pushToast('Không thể cập nhật dữ liệu văn phòng.', 'warning');
     });
   };
-  const connect = () => networkAdapter.connect({
-    playerId: user.id,
-    nickname,
-    avatarPresetId: state.avatarPresetId,
-    clothingColorId: state.clothingColorId,
-    spawnX: OFFICE_MAP_DATA.spawnPoint.x,
-    spawnZ: OFFICE_MAP_DATA.spawnPoint.z,
-    spawnYaw: OFFICE_MAP_DATA.spawnPoint.rotationY,
-    workingStatus: state.workingStatus,
-    hasGlasses: state.hasGlasses,
-    hasHeadphones: state.hasHeadphones,
-  }, {
-    onOnlineCountChange: (count) => useSocialStore.setState({ onlineCount: count }),
-    onNpcEnabledChange: (npcEnabled) => useWorldProjection.setState({ npcEnabled }),
-    onChairOccupancyChange: (occupiedChairs) => useWorldStore.setState({ occupiedChairs }),
-    onRemotePlayersChange: (remotePlayers) => useSocialStore.setState({ remotePlayers }),
-    onChatMessage: receiveChatMessage,
-    onWorldChange: applyWorld,
-    onDeskLayoutUpdated: applyLiveDeskLayout,
-    onOfficeMomentsUpdated: applyLiveOfficeMoments,
-    ...(networkAdapter.mode === 'multiplayer' ? {
-      onRoomReconnected: refreshOffice,
-      onInventoryChange: refreshOffice,
-      onLocalHeldItemChange: (heldItem: HeldItemType) => useWorldStore.setState({ heldItem }),
-      onPositionReset: (transform: RoomTransform) => {
-        useWorldStore.getState().applyNetworkChair(null);
-        if (Math.hypot(playerRuntime.x - transform.x, playerRuntime.z - transform.z) > 0.24) {
-          playerRuntime.positionRevision += 1;
-        }
-        applyPosition(transform);
+  const connect = () =>
+    networkAdapter.connect(
+      {
+        playerId: user.id,
+        nickname,
+        avatarPresetId: state.avatarPresetId,
+        clothingColorId: state.clothingColorId,
+        spawnX: OFFICE_MAP_DATA.spawnPoint.x,
+        spawnZ: OFFICE_MAP_DATA.spawnPoint.z,
+        spawnYaw: OFFICE_MAP_DATA.spawnPoint.rotationY,
+        workingStatus: state.workingStatus,
+        hasGlasses: state.hasGlasses,
+        hasHeadphones: state.hasHeadphones,
       },
-      onPositionCorrection: (offset: { x: number; z: number }) => {
-        playerRuntime.x += offset.x;
-        playerRuntime.z += offset.z;
+      {
+        onOnlineCountChange: (count) => useSocialStore.setState({ onlineCount: count }),
+        onNpcEnabledChange: (npcEnabled) => useWorldProjection.setState({ npcEnabled }),
+        onChairOccupancyChange: (occupiedChairs) => useWorldStore.setState({ occupiedChairs }),
+        onRemotePlayersChange: (remotePlayers) => useSocialStore.setState({ remotePlayers }),
+        onChatMessage: receiveChatMessage,
+        onWorldChange: applyWorld,
+        onDeskLayoutUpdated: applyLiveDeskLayout,
+        onOfficeMomentsUpdated: applyLiveOfficeMoments,
+        ...(networkAdapter.mode === 'multiplayer'
+          ? {
+              onRoomReconnected: refreshOffice,
+              onInventoryChange: refreshOffice,
+              onLocalHeldItemChange: (heldItem: HeldItemType) => useWorldStore.setState({ heldItem }),
+              onPositionReset: (transform: RoomTransform) => {
+                useWorldStore.getState().applyNetworkChair(null);
+                if (Math.hypot(playerRuntime.x - transform.x, playerRuntime.z - transform.z) > 0.24) {
+                  playerRuntime.positionRevision += 1;
+                }
+                applyPosition(transform);
+              },
+              onPositionCorrection: (offset: { x: number; z: number }) => {
+                playerRuntime.x += offset.x;
+                playerRuntime.z += offset.z;
+              },
+              onLocalChairChange: (chairId, transform) => {
+                if (
+                  transform &&
+                  (chairId ||
+                    playerRuntime.sitting ||
+                    (!playerRuntime.autoApproachActive &&
+                      Math.hypot(transform.x - playerRuntime.x, transform.z - playerRuntime.z) > 0.05))
+                ) {
+                  applyPosition(transform);
+                }
+                useWorldStore.getState().applyNetworkChair(chairId);
+              },
+              onCommunityGoalUpdated: applyLiveCommunityGoal,
+              onGiftReceived: (gift) =>
+                giftNotifications.terminal(gift.id, () => {
+                  if (useIdentityStore.getState().sessionUser?.id === user.id) {
+                    useNotificationStore
+                      .getState()
+                      .pushToast(`${gift.fromPlayerName} đã tặng bạn ${gift.itemNameVi}.`, 'success');
+                  }
+                }),
+              onNetworkError: (_code, message) => useNotificationStore.getState().pushToast(message, 'warning'),
+            }
+          : {}),
       },
-      onLocalChairChange: (chairId, transform) => {
-        if (transform && (chairId || playerRuntime.sitting ||
-            (!playerRuntime.autoApproachActive && Math.hypot(transform.x - playerRuntime.x, transform.z - playerRuntime.z) > 0.05))) {
-          applyPosition(transform);
-        }
-        useWorldStore.getState().applyNetworkChair(chairId);
-      },
-      onCommunityGoalUpdated: applyLiveCommunityGoal,
-      onGiftReceived: (gift) => giftNotifications.terminal(gift.id, () => {
-        if (useIdentityStore.getState().sessionUser?.id === user.id) {
-          useNotificationStore.getState().pushToast(`${gift.fromPlayerName} đã tặng bạn ${gift.itemNameVi}.`, 'success');
-        }
-      }),
-      onNetworkError: (_code, message) => useNotificationStore.getState().pushToast(message, 'warning'),
-    } : {}),
-  });
+    );
   try {
     if (networkAdapter.mode === 'multiplayer') {
       await hydrateOfficeSession(user);
@@ -137,24 +158,30 @@ export async function loginGuest(displayName: string) {
   if (persistenceAdapter.mode !== 'cloudflare-d1') {
     const world = await persistenceAdapter.loadOfficeWorldState(useIdentityStore.getState().sessionUser?.id);
     if (!world.guestAccessEnabled) {
-      return { ok: false, errorVi: 'Quyền truy cập Khách hiện đang tạm tắt. Vui lòng đăng nhập bằng tài khoản Nhân viên.' } as const;
+      return {
+        ok: false,
+        errorVi: 'Quyền truy cập Khách hiện đang tạm tắt. Vui lòng đăng nhập bằng tài khoản Nhân viên.',
+      } as const;
     }
   }
   const { avatarPresetId, clothingColorId } = useIdentityStore.getState();
   const result = await authAdapter.createGuestSession(displayName, avatarPresetId, clothingColorId);
   if (!result.ok) return result;
   setIdentitySession(result.user);
-  return await enterOffice() ? { ok: true } as const : enterError;
+  return (await enterOffice()) ? ({ ok: true } as const) : enterError;
 }
 
 export async function loginEmployee(username: string, password: string, useAccountAvatar = false) {
   const { avatarPresetId, clothingColorId } = useIdentityStore.getState();
   const result = await authAdapter.authenticateEmployee(
-    username, password, useAccountAvatar ? undefined : avatarPresetId, useAccountAvatar ? undefined : clothingColorId,
+    username,
+    password,
+    useAccountAvatar ? undefined : avatarPresetId,
+    useAccountAvatar ? undefined : clothingColorId,
   );
   if (!result.ok) return result;
   setIdentitySession(result.user);
-  return await enterOffice() ? { ok: true } as const : enterError;
+  return (await enterOffice()) ? ({ ok: true } as const) : enterError;
 }
 
 export async function restoreSession(): Promise<boolean> {

@@ -12,7 +12,10 @@ import { FOCUS_RING, getHudTheme } from '../../../ui/hud/hudTheme';
  * Upper-right Player Profile, Working Status & Quick Avatar Customization Popover.
  * Dismissal (Escape + outside-click) is handled centrally by OverlayManager.
  */
-export function ProfilePopover({ activeBadge, logout }: {
+export function ProfilePopover({
+  activeBadge,
+  logout,
+}: {
   activeBadge: { badgeColor: string; badgeLabelVi: string } | null;
   logout: () => Promise<void>;
 }) {
@@ -75,10 +78,7 @@ export function ProfilePopover({ activeBadge, logout }: {
               )}
             </div>
             <div className={`mt-0.5 flex items-center gap-1.5 text-xs font-medium ${theme.textMuted}`}>
-              <span
-                className="inline-block h-2 w-2 rounded-full"
-                style={{ backgroundColor: currentStatus.color }}
-              />
+              <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: currentStatus.color }} />
               <span>{currentStatus.labelVi}</span>
             </div>
           </div>
@@ -117,10 +117,7 @@ export function ProfilePopover({ activeBadge, logout }: {
                     : theme.subSurface
                 }`}
               >
-                <span
-                  className="h-2.5 w-2.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: st.color }}
-                />
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: st.color }} />
                 <span className="truncate">{st.labelVi}</span>
               </button>
             );
@@ -153,11 +150,7 @@ export function ProfilePopover({ activeBadge, logout }: {
                     : theme.subSurface
                 }`}
               >
-                <AvatarPreviewSvg
-                  presetId={preset.id}
-                  clothingColorId={preset.defaultShirtId}
-                  size={34}
-                />
+                <AvatarPreviewSvg presetId={preset.id} clothingColorId={preset.defaultShirtId} size={34} />
                 <span className={`mt-0.5 max-w-full truncate text-[10px] font-medium ${theme.textSecondary}`}>
                   {preset.id === 'minh'
                     ? 'Minh'
@@ -256,7 +249,9 @@ export function ProfilePopover({ activeBadge, logout }: {
       <div className={`mt-3.5 border-t pt-2.5 ${theme.borderDivider}`}>
         <button
           type="button"
-          onClick={() => { void logout(); }}
+          onClick={() => {
+            void logout();
+          }}
           className={`flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${FOCUS_RING} ${theme.subSurface}`}
         >
           <UserRoundCog className="h-3.5 w-3.5" />

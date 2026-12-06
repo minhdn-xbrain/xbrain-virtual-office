@@ -1,18 +1,7 @@
-export type OverlayKind =
-  | 'modal'
-  | 'popover'
-  | 'drawer'
-  | 'dropdown'
-  | 'character-card'
-  | 'chat';
+export type OverlayKind = 'modal' | 'popover' | 'drawer' | 'dropdown' | 'character-card' | 'chat';
 
 export type OverlayDismissPolicy =
-  | 'escape'
-  | 'outside-click'
-  | 'backdrop-click'
-  | 'escape-and-outside-click'
-  | 'escape-and-backdrop'
-  | 'explicit-only';
+  'escape' | 'outside-click' | 'backdrop-click' | 'escape-and-outside-click' | 'escape-and-backdrop' | 'explicit-only';
 
 export type OverlayId =
   | 'modal:announcements'

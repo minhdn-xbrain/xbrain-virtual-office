@@ -6,10 +6,7 @@ import { officeMapWithDoor } from '../engine/officeDoors';
 import { OFFICE_MAP_DATA, OFFICE_MEETING_DOOR } from '../map/officeMapData';
 import { audioManager } from '../engine/audioManager';
 import { inputManager } from '../engine/input/InputManager';
-import {
-  findNearestAvailableChair,
-  isWorkstationChair,
-} from '../engine/interaction';
+import { findNearestAvailableChair, isWorkstationChair } from '../engine/interaction';
 import {
   createLiveInteractionSnapshot,
   syncDynamicWorldTargets,
@@ -25,24 +22,35 @@ import {
   resolveMovementWithCollision,
 } from '../engine/movement';
 import { movementCoordinator } from '../engine/movement/MovementCoordinator';
-import {
-  cameraRuntime,
-  clearAutoApproachRuntime,
-  playerRuntime,
-} from '../engine/playerRuntime';
+import { cameraRuntime, clearAutoApproachRuntime, playerRuntime } from '../engine/playerRuntime';
 import { useWorldStore } from '../store/useWorldStore';
 import { networkAdapter } from '../store/worldBindings';
 
 function syncMotion(): void {
   const { x, y, z, rotationY, vx, vz, sitting, isTyping, isMoving, pickupAnimStartedAt } = playerRuntime;
-  const lookYaw = cameraRuntime.activeMode === 'firstPerson'
-    ? Math.atan2(cameraRuntime.forwardX, cameraRuntime.forwardZ) : rotationY;
+  const lookYaw =
+    cameraRuntime.activeMode === 'firstPerson' ? Math.atan2(cameraRuntime.forwardX, cameraRuntime.forwardZ) : rotationY;
   const lookPitch = cameraRuntime.activeMode === 'firstPerson' ? cameraRuntime.pitch : 0;
   networkAdapter.updateMotion?.({
-    x, y, z, rotationY, vx, vz, lookYaw, lookPitch,
-    headYaw: Math.atan2(Math.sin(lookYaw - rotationY), Math.cos(lookYaw - rotationY)), headPitch: lookPitch,
-    animation: sitting ? isTyping ? 'work' : 'sit'
-      : Date.now() - pickupAnimStartedAt < 420 ? 'pickup' : isMoving ? 'walk' : 'idle',
+    x,
+    y,
+    z,
+    rotationY,
+    vx,
+    vz,
+    lookYaw,
+    lookPitch,
+    headYaw: Math.atan2(Math.sin(lookYaw - rotationY), Math.cos(lookYaw - rotationY)),
+    headPitch: lookPitch,
+    animation: sitting
+      ? isTyping
+        ? 'work'
+        : 'sit'
+      : Date.now() - pickupAnimStartedAt < 420
+        ? 'pickup'
+        : isMoving
+          ? 'walk'
+          : 'idle',
   });
 }
 import type { ContextualInteractionTarget, InteractionActionType } from '../types/worldTypes';
@@ -61,10 +69,7 @@ function toContextualInteractionTarget(
   }
   return {
     type: res.actionId as InteractionActionType,
-    targetId:
-      res.actionId === 'OpenArcadeStation' && res.metadata?.gameId
-        ? res.metadata.gameId
-        : res.targetId,
+    targetId: res.actionId === 'OpenArcadeStation' && res.metadata?.gameId ? res.metadata.gameId : res.targetId,
     hintVi: res.hintVi,
     worldX: res.worldX,
     worldZ: res.worldZ,
@@ -114,18 +119,19 @@ export function PlayerController() {
     const worldKeyboardAllowed = inputManager.contextManager.isWorldKeyboardAllowed();
 
     // Block walking while sitting, typing in chat, or inside any blocking modal
-    if (store.sittingChairId || useWorldProjection.getState().chatOpen || useOfficeOverlayStore.getState().activeModal !== null || !worldKeyboardAllowed) {
+    if (
+      store.sittingChairId ||
+      useWorldProjection.getState().chatOpen ||
+      useOfficeOverlayStore.getState().activeModal !== null ||
+      !worldKeyboardAllowed
+    ) {
       playerRuntime.vx = 0;
       playerRuntime.vz = 0;
       playerRuntime.isMoving = false;
       playerRuntime.speed = 0;
       if (store.sittingChairId) {
         const chair = OFFICE_MAP_DATA.chairs.find((c) => c.id === store.sittingChairId);
-        playerRuntime.isTyping = isWorkstationChair(
-          chair,
-          store.snapSlotStates,
-          OFFICE_MAP_DATA.desks,
-        );
+        playerRuntime.isTyping = isWorkstationChair(chair, store.snapSlotStates, OFFICE_MAP_DATA.desks);
         store.setActivityStatus('sitting');
       } else {
         playerRuntime.isTyping = false;
@@ -150,11 +156,7 @@ export function PlayerController() {
     }
 
     const heldMove = inputManager.getHeldMovement();
-    const manualVec = computeCameraRelativeMoveVector(
-      heldMove,
-      cameraRuntime.forwardX,
-      cameraRuntime.forwardZ,
-    );
+    const manualVec = computeCameraRelativeMoveVector(heldMove, cameraRuntime.forwardX, cameraRuntime.forwardZ);
 
     let desiredDx = manualVec.dx;
     let desiredDz = manualVec.dz;
@@ -217,9 +219,11 @@ export function PlayerController() {
         dispX,
         dispZ,
         PLAYER_RADIUS,
-        officeMapWithDoor(useWorldProjection.getState().replicatedWorld.entities.some(
-          (entity) => entity.id === OFFICE_MEETING_DOOR.id && entity.active === false,
-        )),
+        officeMapWithDoor(
+          useWorldProjection
+            .getState()
+            .replicatedWorld.entities.some((entity) => entity.id === OFFICE_MEETING_DOOR.id && entity.active === false),
+        ),
       );
 
       const movedX = resolvedMove.x - prevX;
@@ -230,8 +234,7 @@ export function PlayerController() {
       playerRuntime.z = resolvedMove.z;
 
       if (isIntentMoving) {
-        const targetYaw =
-          movedDist > 0.002 ? Math.atan2(movedX, movedZ) : intendedYaw;
+        const targetYaw = movedDist > 0.002 ? Math.atan2(movedX, movedZ) : intendedYaw;
         playerRuntime.rotationY = dampAngle(playerRuntime.rotationY, targetYaw, 14, dt);
       }
 
@@ -265,11 +268,7 @@ export function PlayerController() {
     store.setActiveInteraction(toContextualInteractionTarget(resolvedCtx));
 
     // Check current office zone (automatically updates proximity vs meeting:A03 chat channel)
-    const zone = findZoneAtPosition(
-      playerRuntime.x,
-      playerRuntime.z,
-      OFFICE_MAP_DATA.zones,
-    );
+    const zone = findZoneAtPosition(playerRuntime.x, playerRuntime.z, OFFICE_MAP_DATA.zones);
     if (zone) {
       store.setCurrentZone(zone);
     }

@@ -17,7 +17,9 @@ export class SnapshotInterpolationAdapter {
     if (last && time <= last.time) return;
     const { x, y, z, rotationY, headYaw = 0, headPitch = 0, lookYaw = rotationY, lookPitch = 0 } = pose;
     stream.vault.add({
-      id: String(time), time, state: [{ id, x, y, z, rotationY, headYaw, headPitch, lookYaw, lookPitch }],
+      id: String(time),
+      time,
+      state: [{ id, x, y, z, rotationY, headYaw, headPitch, lookYaw, lookPitch }],
     });
   }
 
@@ -27,18 +29,36 @@ export class SnapshotInterpolationAdapter {
     if (!stream || !latest) return;
     const time = now - bufferMs;
     const pair = time < latest.time ? stream.vault.get(time) : undefined;
-    const interpolated = pair?.older && pair.newer && pair.older !== pair.newer
-      ? stream.interpolate(pair.newer, pair.older, time, 'x y z rotationY(rad) headYaw(rad) headPitch lookYaw(rad) lookPitch').state
-      : (time < latest.time ? stream.vault.get(time, true)?.state : latest.state);
+    const interpolated =
+      pair?.older && pair.newer && pair.older !== pair.newer
+        ? stream.interpolate(
+            pair.newer,
+            pair.older,
+            time,
+            'x y z rotationY(rad) headYaw(rad) headPitch lookYaw(rad) lookPitch',
+          ).state
+        : time < latest.time
+          ? stream.vault.get(time, true)?.state
+          : latest.state;
     const pose = Array.isArray(interpolated) ? interpolated[0] : undefined;
     if (pose) {
       return {
-        x: Number(pose.x), y: Number(pose.y), z: Number(pose.z), rotationY: Number(pose.rotationY),
-        headYaw: Number(pose.headYaw), headPitch: Number(pose.headPitch), lookYaw: Number(pose.lookYaw), lookPitch: Number(pose.lookPitch),
+        x: Number(pose.x),
+        y: Number(pose.y),
+        z: Number(pose.z),
+        rotationY: Number(pose.rotationY),
+        headYaw: Number(pose.headYaw),
+        headPitch: Number(pose.headPitch),
+        lookYaw: Number(pose.lookYaw),
+        lookPitch: Number(pose.lookPitch),
       };
     }
   }
 
-  remove(id: string): void { this.streams.delete(id); }
-  clear(): void { this.streams.clear(); }
+  remove(id: string): void {
+    this.streams.delete(id);
+  }
+  clear(): void {
+    this.streams.clear();
+  }
 }

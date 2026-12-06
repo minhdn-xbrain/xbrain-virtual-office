@@ -18,8 +18,20 @@ import { connectQuestsClient, useQuestsStore } from '../modules/activities/quest
 import { connectCommerceClient, useCommerceStore } from '../modules/commerce';
 import { connectCustomizationClient, ownedAvatarCosmetics, useCustomizationStore } from '../modules/customization';
 import { useWalletStore } from '../modules/economy';
-import { canEditDesk, connectOfficeAdminClient, createIdentityPort, getPermissionDeniedReason, useOfficeAdminStore } from '../modules/identity';
-import { buildDeskOwnerRegistry, connectInventoryClient, getItemDefinition, reservedInventoryAssets, useInventoryStore } from '../modules/inventory';
+import {
+  canEditDesk,
+  connectOfficeAdminClient,
+  createIdentityPort,
+  getPermissionDeniedReason,
+  useOfficeAdminStore,
+} from '../modules/identity';
+import {
+  buildDeskOwnerRegistry,
+  connectInventoryClient,
+  getItemDefinition,
+  reservedInventoryAssets,
+  useInventoryStore,
+} from '../modules/inventory';
 import { connectGiftsClient, useGiftsStore } from '../modules/social';
 import { useNotificationStore } from '../ui/hud/useNotificationStore';
 import { audioManager } from '../world/engine/audioManager';
@@ -45,7 +57,13 @@ function resetCommandSession(): void {
   retryCommands.clear();
 }
 
-const retryable = new Set(['NETWORK_ERROR', 'INTERNAL_ERROR', 'INVALID_RESPONSE', 'WRITE_CONFLICT', 'PERSISTENCE_ERROR']);
+const retryable = new Set([
+  'NETWORK_ERROR',
+  'INTERNAL_ERROR',
+  'INVALID_RESPONSE',
+  'WRITE_CONFLICT',
+  'PERSISTENCE_ERROR',
+]);
 
 function projectOrdered(snapshot: OfficeSnapshot): void {
   const revision = snapshot.revision ?? projectionRevision;
@@ -64,54 +82,94 @@ export function projectOfficeSnapshot(nextProfile: PlayerProfileState, nextWorld
   const { activeBadgeId, unlockedAchievements, claimedAchievements, stats } = profile;
   const { quests, questsDateKey, collectedHiddenIdsDateKey, collectedHiddenIds } = profile;
   const { deskLayouts, leaderboards, activeSeasonalEvent } = world;
-  const communityGoal = { ...world.communityGoal, claimedByPlayer: profile.communityClaimWeek === world.communityGoal.weekKey };
+  const communityGoal = {
+    ...world.communityGoal,
+    claimedByPlayer: profile.communityClaimWeek === world.communityGoal.weekKey,
+  };
   const { announcementMessage, guestAccessEnabled, auditLogs } = world;
 
   useWalletStore.setState({ walletBalance, transactions, dailyCaps });
   if (wishlistProjectionActor === nextProfile.playerId) {
-    useGiftsStore.setState({ assetGifts: nextProfile.assetGifts ?? [], acceptsAssetGifts: nextProfile.acceptsAssetGifts ?? true,
-      ...(nextProfile.campaignSchedules ? { campaignSchedules: nextProfile.campaignSchedules } : {}) });
+    useGiftsStore.setState({
+      assetGifts: nextProfile.assetGifts ?? [],
+      acceptsAssetGifts: nextProfile.acceptsAssetGifts ?? true,
+      ...(nextProfile.campaignSchedules ? { campaignSchedules: nextProfile.campaignSchedules } : {}),
+    });
     useCommerceStore.setState({
       commercePolicy: world.commercePolicy ?? DEFAULT_COMMERCE_POLICY,
       ...(world.commerceMetrics ? { commerceMetrics: world.commerceMetrics } : {}),
       showcase: nextProfile.showcase ?? null,
       ...(world.publicShowcases ? { publicShowcases: world.publicShowcases } : {}),
-      wishlistItemIds: nextProfile.wishlistItemIds ?? [], recentShopOrders: nextProfile.recentShopOrders ?? [],
-      discoveredCatalogItemIds: nextProfile.discoveredCatalogItemIds ?? [], claimedCollectionIds: nextProfile.claimedCollectionIds ?? [], marketListings: nextProfile.marketListings ?? [], shopOffers: nextProfile.shopOffers ?? [],
+      wishlistItemIds: nextProfile.wishlistItemIds ?? [],
+      recentShopOrders: nextProfile.recentShopOrders ?? [],
+      discoveredCatalogItemIds: nextProfile.discoveredCatalogItemIds ?? [],
+      claimedCollectionIds: nextProfile.claimedCollectionIds ?? [],
+      marketListings: nextProfile.marketListings ?? [],
+      shopOffers: nextProfile.shopOffers ?? [],
     });
   }
-  useInventoryStore.setState({ inventory, equippedPet, catalogRevisions: world.catalogRevisions ?? [],
-    catalogDrafts: wishlistProjectionActor === nextProfile.playerId ? nextProfile.catalogDrafts ?? [] : [],
-    inventoryAssets: wishlistProjectionActor === nextProfile.playerId ? nextProfile.inventoryAssets ?? [] : [],
-    protectedCatalogItemIds: wishlistProjectionActor === nextProfile.playerId ? nextProfile.protectedCatalogItemIds ?? [] : [],
-    quickbarItemIds: wishlistProjectionActor === nextProfile.playerId ? (nextProfile.quickbarItemIds ?? []).filter((id) => inventory.some((entry) => entry.itemId === id && entry.quantity > 0)) : [],
-    favoriteCatalogItemIds: wishlistProjectionActor === nextProfile.playerId ? nextProfile.favoriteCatalogItemIds ?? [] : [],
-    reservations: wishlistProjectionActor === nextProfile.playerId ? reservedInventoryAssets(profile, world) : new Map(),
+  useInventoryStore.setState({
+    inventory,
+    equippedPet,
+    catalogRevisions: world.catalogRevisions ?? [],
+    catalogDrafts: wishlistProjectionActor === nextProfile.playerId ? (nextProfile.catalogDrafts ?? []) : [],
+    inventoryAssets: wishlistProjectionActor === nextProfile.playerId ? (nextProfile.inventoryAssets ?? []) : [],
+    protectedCatalogItemIds:
+      wishlistProjectionActor === nextProfile.playerId ? (nextProfile.protectedCatalogItemIds ?? []) : [],
+    quickbarItemIds:
+      wishlistProjectionActor === nextProfile.playerId
+        ? (nextProfile.quickbarItemIds ?? []).filter((id) =>
+            inventory.some((entry) => entry.itemId === id && entry.quantity > 0),
+          )
+        : [],
+    favoriteCatalogItemIds:
+      wishlistProjectionActor === nextProfile.playerId ? (nextProfile.favoriteCatalogItemIds ?? []) : [],
+    reservations:
+      wishlistProjectionActor === nextProfile.playerId ? reservedInventoryAssets(profile, world) : new Map(),
   });
   const ownProfile = wishlistProjectionActor === nextProfile.playerId;
   useCustomizationStore.setState({
-    claimedDeskId, deskLayouts, officeMoments: world.officeMoments ?? [],
+    claimedDeskId,
+    deskLayouts,
+    officeMoments: world.officeMoments ?? [],
     deskShowcaseSettings: ownProfile ? nextProfile.deskShowcaseSettings : undefined,
     deskShowcaseVotes: ownProfile ? nextProfile.deskShowcaseVotes : undefined,
-    avatarCosmetics: ownProfile ? ownedAvatarCosmetics(profile, (id) => getItemDefinition(id, world.catalogRevisions)) : {},
-    avatarLoadouts: ownProfile ? profile.avatarLoadouts ?? [] : [],
-    deskPresets: ownProfile ? profile.deskPresets ?? [] : [],
-    deskPlacementAssetIds: ownProfile ? profile.deskPlacementAssetIds ?? {} : {},
+    avatarCosmetics: ownProfile
+      ? ownedAvatarCosmetics(profile, (id) => getItemDefinition(id, world.catalogRevisions))
+      : {},
+    avatarLoadouts: ownProfile ? (profile.avatarLoadouts ?? []) : [],
+    deskPresets: ownProfile ? (profile.deskPresets ?? []) : [],
+    deskPlacementAssetIds: ownProfile ? (profile.deskPlacementAssetIds ?? {}) : {},
   });
   useAchievementsStore.setState({ activeBadgeId, unlockedAchievements, claimedAchievements, stats });
   useQuestsStore.setState({
-    quests, questsDateKey, collectedHiddenIdsDateKey, collectedHiddenIds, activeSeasonalEvent, communityGoal,
+    quests,
+    questsDateKey,
+    collectedHiddenIdsDateKey,
+    collectedHiddenIds,
+    activeSeasonalEvent,
+    communityGoal,
   });
   useMinigamesStore.setState({ leaderboards });
   useOfficeAdminStore.setState({ announcementMessage, guestAccessEnabled, auditLogs });
-  useWorldProjection.setState({ deskLayouts, catalogVisualRevision: world.catalogRevisions?.length ?? 0, claimedDeskId, activeSeasonalEvent, collectedHiddenIds, collectedHiddenIdsDateKey, equippedPet });
+  useWorldProjection.setState({
+    deskLayouts,
+    catalogVisualRevision: world.catalogRevisions?.length ?? 0,
+    claimedDeskId,
+    activeSeasonalEvent,
+    collectedHiddenIds,
+    collectedHiddenIdsDateKey,
+    equippedPet,
+  });
 }
 
 async function readSnapshot(user: SessionUser): Promise<OfficeSnapshot> {
   const adapter = persistenceAdapter;
   if (adapter.loadSnapshot) return adapter.loadSnapshot(user.id);
   const [profile, world] = await Promise.all([
-    user.accountType === 'guest' ? Promise.resolve(createEphemeralGuestProfile(user.id)) : adapter.loadPlayerProfile(user.id),
+    user.accountType === 'guest'
+      ? Promise.resolve(createEphemeralGuestProfile(user.id))
+      : adapter.loadPlayerProfile(user.id),
     adapter.loadOfficeWorldState(user.id),
   ]);
   return { profile, world };
@@ -124,11 +182,35 @@ export async function hydrateOfficeSession(user: SessionUser): Promise<void> {
   latestRefresh = undefined;
   refreshRequested = false;
   wishlistProjectionActor = user.id;
-  useCommerceStore.setState({ marketListings: [], shopOffers: [], showcase: null, publicShowcases: [], commerceMetrics: null, commercePolicy: DEFAULT_COMMERCE_POLICY });
+  useCommerceStore.setState({
+    marketListings: [],
+    shopOffers: [],
+    showcase: null,
+    publicShowcases: [],
+    commerceMetrics: null,
+    commercePolicy: DEFAULT_COMMERCE_POLICY,
+  });
   useGiftsStore.setState({ assetGifts: [], acceptsAssetGifts: true, draftGiftRecipient: null, campaignSchedules: [] });
-  useInventoryStore.setState({ protectedCatalogItemIds: [], favoriteCatalogItemIds: [], quickbarItemIds: [], selectedItemId: null, inventoryAssets: [], reservations: new Map() });
-  useCustomizationStore.setState({ avatarCosmetics: {}, avatarLoadouts: [], deskPresets: [], deskPlacementAssetIds: {} });
-  useCommerceStore.setState({ wishlistItemIds: [], recentShopOrders: [], discoveredCatalogItemIds: [], claimedCollectionIds: [] });
+  useInventoryStore.setState({
+    protectedCatalogItemIds: [],
+    favoriteCatalogItemIds: [],
+    quickbarItemIds: [],
+    selectedItemId: null,
+    inventoryAssets: [],
+    reservations: new Map(),
+  });
+  useCustomizationStore.setState({
+    avatarCosmetics: {},
+    avatarLoadouts: [],
+    deskPresets: [],
+    deskPlacementAssetIds: {},
+  });
+  useCommerceStore.setState({
+    wishlistItemIds: [],
+    recentShopOrders: [],
+    discoveredCatalogItemIds: [],
+    claimedCollectionIds: [],
+  });
   resetCommandSession();
   projectionRevision = -1;
   projectionTimestamp = 0;
@@ -157,7 +239,9 @@ export function refreshOfficeSession(): Promise<void> {
     } while (refreshRequested);
   })();
   latestRefresh = refresh;
-  return refresh.finally(() => { if (latestRefresh === refresh) latestRefresh = undefined; });
+  return refresh.finally(() => {
+    if (latestRefresh === refresh) latestRefresh = undefined;
+  });
 }
 
 export async function recordLocalActivity(kind: ActivityKind, eventId: string): Promise<void> {
@@ -172,9 +256,27 @@ export async function recordLocalActivity(kind: ActivityKind, eventId: string): 
 export function clearOfficeSession(): void {
   sessionRevision += 1;
   wishlistProjectionActor = null;
-  useCommerceStore.setState({ marketListings: [], shopOffers: [], showcase: null, publicShowcases: [], commerceMetrics: null, commercePolicy: DEFAULT_COMMERCE_POLICY });
-  useInventoryStore.setState({ protectedCatalogItemIds: [], favoriteCatalogItemIds: [], quickbarItemIds: [], selectedItemId: null, inventoryAssets: [] });
-  useCommerceStore.setState({ wishlistItemIds: [], recentShopOrders: [], discoveredCatalogItemIds: [], claimedCollectionIds: [] });
+  useCommerceStore.setState({
+    marketListings: [],
+    shopOffers: [],
+    showcase: null,
+    publicShowcases: [],
+    commerceMetrics: null,
+    commercePolicy: DEFAULT_COMMERCE_POLICY,
+  });
+  useInventoryStore.setState({
+    protectedCatalogItemIds: [],
+    favoriteCatalogItemIds: [],
+    quickbarItemIds: [],
+    selectedItemId: null,
+    inventoryAssets: [],
+  });
+  useCommerceStore.setState({
+    wishlistItemIds: [],
+    recentShopOrders: [],
+    discoveredCatalogItemIds: [],
+    claimedCollectionIds: [],
+  });
   resetCommandSession();
   activeUser = null;
   latestRefresh = undefined;
@@ -185,7 +287,13 @@ export function clearOfficeSession(): void {
   projectOfficeSnapshot(createEphemeralGuestProfile('guest:logged-out'), world);
   useQuestsStore.getState().resetQuestOperations();
   useNotificationStore.setState({ toasts: [] });
-  useGiftsStore.setState({ recentGiftBurst: null, assetGifts: [], acceptsAssetGifts: true, draftGiftRecipient: null, campaignSchedules: [] });
+  useGiftsStore.setState({
+    recentGiftBurst: null,
+    assetGifts: [],
+    acceptsAssetGifts: true,
+    draftGiftRecipient: null,
+    campaignSchedules: [],
+  });
 }
 
 export function applyLiveDeskLayout(layout: DeskLayout | null, deskId: string, revision?: number): void {
@@ -201,7 +309,10 @@ export function applyLiveDeskLayout(layout: DeskLayout | null, deskId: string, r
   }
 }
 
-export function applyLiveOfficeMoments(moments: import('../kernel/types/officeMoment').OfficeMoment[], revision: number): void {
+export function applyLiveOfficeMoments(
+  moments: import('../kernel/types/officeMoment').OfficeMoment[],
+  revision: number,
+): void {
   if (!activeUser || revision < projectionRevision) return;
   projectOfficeSnapshot(profile, { ...world, officeMoments: moments });
   if (revision > projectionRevision) {
@@ -243,8 +354,9 @@ const client: OfficeClientPort = {
     if (adapter instanceof LocalPersistenceAdapter || adapter instanceof CloudflarePersistenceAdapter) return adapter;
     throw new Error('Trò chơi không khả dụng.');
   },
-  session: (actorId) => actorId === undefined ? activeUser : identity.getSession(actorId),
-  profile: (actorId) => actorId === undefined || actorId === profile.playerId ? profile : createEphemeralGuestProfile(actorId),
+  session: (actorId) => (actorId === undefined ? activeUser : identity.getSession(actorId)),
+  profile: (actorId) =>
+    actorId === undefined || actorId === profile.playerId ? profile : createEphemeralGuestProfile(actorId),
   world: () => world,
   deskLayout: customization.getDeskLayout,
   canEditDesk: (actorId, ownerId) => canEditDesk(identity.getSession(actorId), ownerId),
@@ -268,8 +380,13 @@ const client: OfficeClientPort = {
       try {
         result = await adapter.submitCommand(request, actorId);
       } catch (error) {
-        result = { ok: false, errorCode: error instanceof CloudflareApiError ? error.code : 'PERSISTENCE_ERROR',
-          errorVi: error instanceof Error ? error.message : 'Không thể lưu thay đổi.', profile, world };
+        result = {
+          ok: false,
+          errorCode: error instanceof CloudflareApiError ? error.code : 'PERSISTENCE_ERROR',
+          errorVi: error instanceof Error ? error.message : 'Không thể lưu thay đổi.',
+          profile,
+          world,
+        };
       }
       if (generation !== sessionRevision || activeUser?.id !== actorId) return stale();
       if (result.errorCode && retryable.has(result.errorCode)) {

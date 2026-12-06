@@ -4,7 +4,11 @@ import * as THREE from 'three';
 import type { EquippedPetLoadout, EquippedPetNetworkSnapshot } from '../../kernel/types/inventory';
 import { sharedPointerGesture } from '../engine/camera/pointerGesture';
 import { getGraphicsPreset } from '../engine/graphicsSettings';
-import { clearWorldTargetHover, handleWorldTargetClick, handleWorldTargetHover } from '../engine/interaction/officeInteractionRuntime';
+import {
+  clearWorldTargetHover,
+  handleWorldTargetClick,
+  handleWorldTargetHover,
+} from '../engine/interaction/officeInteractionRuntime';
 import { dampAngle } from '../engine/movement';
 import { PET_PERSONALITIES, resolvePetSpecies } from '../engine/petPersonality';
 import { renderBindings } from '../store/renderBindings';
@@ -32,9 +36,14 @@ function usePetAppearance(petId: string, accessoryId: string | null | undefined)
 function PetShadow({ scale }: { scale: number }) {
   const visible = useWorldProjection((s) => getGraphicsPreset(s.graphicsQuality).contactShadowsEnabled);
   return (
-    <mesh geometry={UNIT_CIRCLE_GEO} material={getSharedContactShadowMaterial()}
-      rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.023, 0]}
-      scale={[0.24 * scale, 0.32 * scale, 1]} visible={visible} />
+    <mesh
+      geometry={UNIT_CIRCLE_GEO}
+      material={getSharedContactShadowMaterial()}
+      rotation={[-Math.PI / 2, 0, 0]}
+      position={[0, 0.023, 0]}
+      scale={[0.24 * scale, 0.32 * scale, 1]}
+      visible={visible}
+    />
   );
 }
 
@@ -47,7 +56,10 @@ function LocalOfficePet({ loadout }: { loadout: EquippedPetLoadout }) {
   const targetId = `pet:${loadout.petId}`;
 
   return (
-    <group ref={root} name="local-office-pet" visible={false}
+    <group
+      ref={root}
+      name="local-office-pet"
+      visible={false}
       onPointerMove={(event) => {
         if (sharedPointerGesture.isCameraRotating) return;
         event.stopPropagation();
@@ -58,9 +70,14 @@ function LocalOfficePet({ loadout }: { loadout: EquippedPetLoadout }) {
         if (sharedPointerGesture.shouldIgnoreWorldClick()) return;
         event.stopPropagation();
         handleWorldTargetClick(targetId);
-      }}>
-      <mesh geometry={UNIT_BOX_GEO} material={INVISIBLE_HITBOX_MAT}
-        position={[0, 0.29 * item.scale, 0]} scale={[0.62 * item.scale, 0.64 * item.scale, 0.73 * item.scale]} />
+      }}
+    >
+      <mesh
+        geometry={UNIT_BOX_GEO}
+        material={INVISIBLE_HITBOX_MAT}
+        position={[0, 0.29 * item.scale, 0]}
+        scale={[0.62 * item.scale, 0.64 * item.scale, 0.73 * item.scale]}
+      />
       <PetShadow scale={item.scale} />
       <PetRig species={species} item={item} accessory={accessory} animation={animation} seed={loadout.petId} />
     </group>
@@ -127,10 +144,19 @@ export function OfficePets() {
   const remotePlayers = useWorldProjection((s) => s.remotePlayers);
   return (
     <group name="office-pets">
-      {equippedPet && <LocalOfficePet key={`${networkAdapter.localPlayerId}:${equippedPet.petId}`} loadout={equippedPet} />}
-      {remotePlayers.map((owner) => owner.equippedPet && (
-        <RemoteOfficePet key={`${owner.id}:${owner.equippedPet.petId}`} ownerId={owner.id} loadout={owner.equippedPet} />
-      ))}
+      {equippedPet && (
+        <LocalOfficePet key={`${networkAdapter.localPlayerId}:${equippedPet.petId}`} loadout={equippedPet} />
+      )}
+      {remotePlayers.map(
+        (owner) =>
+          owner.equippedPet && (
+            <RemoteOfficePet
+              key={`${owner.id}:${owner.equippedPet.petId}`}
+              ownerId={owner.id}
+              loadout={owner.equippedPet}
+            />
+          ),
+      )}
     </group>
   );
 }

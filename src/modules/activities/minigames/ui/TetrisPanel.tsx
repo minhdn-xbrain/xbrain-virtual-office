@@ -14,19 +14,28 @@ export function TetrisPanel({ onComplete }: { onComplete: CompleteGame }) {
   const running = game?.running;
   const latest = useRef(play);
   latest.current = play;
-  useEffect(() => inputManager.registerScope('minigame-tetris', 'minigame', (event, key, type) => {
-    if (type !== 'keydown') return false;
-    let action: GameInput | undefined;
-    if (key === 'arrowleft' || key === 'a') action = { type: 'left' };
-    else if (key === 'arrowright' || key === 'd') action = { type: 'right' };
-    else if (key === 'arrowdown' || key === 's') action = { type: 'down' };
-    else if (key === 'arrowup' || key === 'w') action = { type: 'up' };
-    else if (key === ' ') action = { type: 'drop' };
-    if (!action) return false;
-    event.preventDefault?.();
-    latest.current(action);
-    return true;
-  }, 10), []);
+  useEffect(
+    () =>
+      inputManager.registerScope(
+        'minigame-tetris',
+        'minigame',
+        (event, key, type) => {
+          if (type !== 'keydown') return false;
+          let action: GameInput | undefined;
+          if (key === 'arrowleft' || key === 'a') action = { type: 'left' };
+          else if (key === 'arrowright' || key === 'd') action = { type: 'right' };
+          else if (key === 'arrowdown' || key === 's') action = { type: 'down' };
+          else if (key === 'arrowup' || key === 'w') action = { type: 'up' };
+          else if (key === ' ') action = { type: 'drop' };
+          if (!action) return false;
+          event.preventDefault?.();
+          latest.current(action);
+          return true;
+        },
+        10,
+      ),
+    [],
+  );
 
   const displayBoard = useMemo(() => {
     const grid = state.board.map((row) => [...row]);
@@ -82,7 +91,8 @@ export function TetrisPanel({ onComplete }: { onComplete: CompleteGame }) {
           <strong style={{ color: TETROMINO_COLORS[state.nextKind] }}>{state.nextKind}</strong>
         </div>
         <div className="border-t border-slate-200 pt-2 text-[11px] leading-relaxed text-slate-600">
-          <strong className="text-slate-800">Phím điều khiển:</strong> A/D hoặc ◀/▶ di chuyển · W hoặc ▲ xoay · S hạ nhanh · Space thả rơi
+          <strong className="text-slate-800">Phím điều khiển:</strong> A/D hoặc ◀/▶ di chuyển · W hoặc ▲ xoay · S hạ
+          nhanh · Space thả rơi
         </div>
         <div className="grid grid-cols-2 gap-1.5 pt-1">
           <button

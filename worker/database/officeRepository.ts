@@ -19,24 +19,56 @@ const changed = (before: unknown, next: unknown) => encode(before) !== encode(ne
 
 function splitProfile(profile: PlayerProfileState) {
   const {
-    walletBalance, transactions, inventory, inventoryAssets, equippedPet, recentShopOrders, assetGifts: _giftBox, marketListings: _market, shopOffers: _offers, campaignSchedules: _schedules,
-    quests, questsDateKey, collectedHiddenIds, collectedHiddenIdsDateKey,
-    unlockedAchievements, claimedAchievements, activeBadgeId, stats, ...core
+    walletBalance,
+    transactions,
+    inventory,
+    inventoryAssets,
+    equippedPet,
+    recentShopOrders,
+    assetGifts: _giftBox,
+    marketListings: _market,
+    shopOffers: _offers,
+    campaignSchedules: _schedules,
+    quests,
+    questsDateKey,
+    collectedHiddenIds,
+    collectedHiddenIdsDateKey,
+    unlockedAchievements,
+    claimedAchievements,
+    activeBadgeId,
+    stats,
+    ...core
   } = profile;
   return {
-    core, walletBalance, transactions, inventory, inventoryAssets, equippedPet, recentShopOrders,
+    core,
+    walletBalance,
+    transactions,
+    inventory,
+    inventoryAssets,
+    equippedPet,
+    recentShopOrders,
     quests: { quests, questsDateKey, collectedHiddenIds, collectedHiddenIdsDateKey },
     achievements: { unlockedAchievements, claimedAchievements, activeBadgeId, stats },
   };
 }
 
 function splitWorld(world: OfficeWorldState) {
-  const { deskLayouts, deskOwners: _derived, leaderboards, auditLogs, publicShowcases: _showcases, commerceMetrics: _metrics, ...core } = world;
+  const {
+    deskLayouts,
+    deskOwners: _derived,
+    leaderboards,
+    auditLogs,
+    publicShowcases: _showcases,
+    commerceMetrics: _metrics,
+    ...core
+  } = world;
   return { core, deskLayouts, leaderboards, auditLogs };
 }
 
 function profileQuery(db: D1Database, playerId: string) {
-  return db.prepare(`
+  return db
+    .prepare(
+      `
     SELECT p.core_json, w.balance,
       (SELECT created_at FROM transactions WHERE player_id = p.player_id
         AND json_extract(payload, '$.source') = 'community_goal' ORDER BY created_at DESC LIMIT 1) AS last_community_claim, i.items_json, pet.loadout_json, q.state_json AS quests, a.state_json AS achievements,
@@ -57,7 +89,9 @@ function profileQuery(db: D1Database, playerId: string) {
     JOIN wallets w USING (player_id) JOIN inventory i USING (player_id)
     JOIN pet_loadouts pet USING (player_id) JOIN quests q USING (player_id)
     JOIN achievements a USING (player_id) WHERE p.player_id = ?
-  `).bind(MAX_TRANSACTION_HISTORY, MAX_RECENT_SHOP_ORDERS, playerId);
+  `,
+    )
+    .bind(MAX_TRANSACTION_HISTORY, MAX_RECENT_SHOP_ORDERS, playerId);
 }
 
 function worldQuery(db: D1Database) {
@@ -91,13 +125,24 @@ function decodeProfile(row: Row, playerId: string, now: number, timeZone?: strin
     equippedPet: JSON.parse(String(row.loadout_json)),
   };
   if (!isPlayerProfile(profile, playerId)) throw new Error('Invalid stored player profile');
-  const normalized = normalizeDailyQuestsAndHidden({
-    ...profile, inventory: inventoryFromAssets(profile.inventoryAssets ?? []), dailyCaps: normalizeDailyCaps(profile.dailyCaps, now, timeZone),
-  }, now, timeZone);
+  const normalized = normalizeDailyQuestsAndHidden(
+    {
+      ...profile,
+      inventory: inventoryFromAssets(profile.inventoryAssets ?? []),
+      dailyCaps: normalizeDailyCaps(profile.dailyCaps, now, timeZone),
+    },
+    now,
+    timeZone,
+  );
   const legacyClaim = row.last_community_claim;
-  const communityClaimWeek = normalized.communityClaimWeek ??
+  const communityClaimWeek =
+    normalized.communityClaimWeek ??
     (typeof legacyClaim === 'number' ? getIsoWeekKey(legacyClaim, timeZone) : undefined);
-  return { ...normalized, ...(communityClaimWeek ? { communityClaimWeek } : {}), unlockedAchievements: evaluateUnlockedAchievements(normalized) };
+  return {
+    ...normalized,
+    ...(communityClaimWeek ? { communityClaimWeek } : {}),
+    unlockedAchievements: evaluateUnlockedAchievements(normalized),
+  };
 }
 
 function decodeWorld(row: Row): { world: OfficeWorldState; revision: number } {
@@ -116,10 +161,10 @@ function decodeWorld(row: Row): { world: OfficeWorldState; revision: number } {
 async function initializeWorld(db: D1Database, now: number, timeZone?: string) {
   const { core, leaderboards } = splitWorld(createDefaultOfficeWorldState(false, now, timeZone));
   await db.batch([
-    db.prepare('INSERT OR IGNORE INTO office_world (id, state_json, updated_at) VALUES (1, ?, ?)')
+    db
+      .prepare('INSERT OR IGNORE INTO office_world (id, state_json, updated_at) VALUES (1, ?, ?)')
       .bind(encode(core), now),
-    db.prepare('INSERT OR IGNORE INTO leaderboards (world_id, state_json) VALUES (1, ?)')
-      .bind(encode(leaderboards)),
+    db.prepare('INSERT OR IGNORE INTO leaderboards (world_id, state_json) VALUES (1, ?)').bind(encode(leaderboards)),
   ]);
 }
 
@@ -144,7 +189,9 @@ async function initializeProfile(db: D1Database, playerId: string, now: number, 
     db.prepare('INSERT OR IGNORE INTO player_profiles VALUES (?, ?, ?)').bind(playerId, encode(state.core), now),
     db.prepare('INSERT OR IGNORE INTO wallets VALUES (?, ?)').bind(playerId, state.walletBalance),
     db.prepare('INSERT OR IGNORE INTO inventory VALUES (?, ?)').bind(playerId, encode(state.inventory)),
-    ...migrateInventoryAssets(playerId, state.inventory, 'starter').map((asset) => assetRowInsert(db, playerId, asset, true)),
+    ...migrateInventoryAssets(playerId, state.inventory, 'starter').map((asset) =>
+      assetRowInsert(db, playerId, asset, true),
+    ),
     db.prepare('INSERT OR IGNORE INTO pet_loadouts VALUES (?, ?)').bind(playerId, encode(state.equippedPet)),
     db.prepare('INSERT OR IGNORE INTO quests VALUES (?, ?)').bind(playerId, encode(state.quests)),
     db.prepare('INSERT OR IGNORE INTO achievements VALUES (?, ?)').bind(playerId, encode(state.achievements)),
@@ -162,10 +209,20 @@ export async function loadProfile(db: D1Database, playerId: string, now = Date.n
   return decodeProfile(initialized, playerId, now, timeZone);
 }
 
-export async function loadCommandSnapshot(db: D1Database, playerId: string, key: string, now: number, timeZone?: string) {
+export async function loadCommandSnapshot(
+  db: D1Database,
+  playerId: string,
+  key: string,
+  now: number,
+  timeZone?: string,
+) {
   const queries = [
-    profileQuery(db, playerId), worldQuery(db),
-    db.prepare('SELECT fingerprint, result_json, fingerprint_version FROM command_idempotency WHERE player_id = ? AND idempotency_key = ?')
+    profileQuery(db, playerId),
+    worldQuery(db),
+    db
+      .prepare(
+        'SELECT fingerprint, result_json, fingerprint_version FROM command_idempotency WHERE player_id = ? AND idempotency_key = ?',
+      )
       .bind(playerId, key),
   ];
   let [profile, world, command] = await db.batch<Row>(queries);
@@ -182,15 +239,21 @@ export async function loadCommandSnapshot(db: D1Database, playerId: string, key:
       fingerprint: String(command.results[0].fingerprint),
       version: Number(command.results[0].fingerprint_version),
       receipt: command.results[0].result_json
-        ? JSON.parse(String(command.results[0].result_json)) as Pick<EconomyCommandResult, 'coinsDelta' | 'meta'>
+        ? (JSON.parse(String(command.results[0].result_json)) as Pick<EconomyCommandResult, 'coinsDelta' | 'meta'>)
         : undefined,
     },
   };
 }
 
-function ledgerEntry(db: D1Database, playerId: string, transaction: PlayerProfileState['transactions'][number], seed = false) {
+function ledgerEntry(
+  db: D1Database,
+  playerId: string,
+  transaction: PlayerProfileState['transactions'][number],
+  seed = false,
+) {
   const insert = seed ? 'INSERT OR IGNORE' : 'INSERT';
-  return db.prepare(`${insert} INTO transactions VALUES (?, ?, ?, ?)`)
+  return db
+    .prepare(`${insert} INTO transactions VALUES (?, ?, ?, ?)`)
     .bind(playerId, transaction.idempotencyKey, transaction.createdAt, encode(transaction));
 }
 
@@ -198,10 +261,18 @@ export function profileWrites(db: D1Database, previous: PlayerProfileState, prof
   const before = splitProfile(previous);
   const next = splitProfile(profile);
   const id = profile.playerId;
-  const statements: D1PreparedStatement[] = inventoryAssetWrites(db, id, before.inventoryAssets ?? [], next.inventoryAssets ?? []);
+  const statements: D1PreparedStatement[] = inventoryAssetWrites(
+    db,
+    id,
+    before.inventoryAssets ?? [],
+    next.inventoryAssets ?? [],
+  );
   if (changed(before.core, next.core)) {
-    statements.push(db.prepare('UPDATE player_profiles SET core_json = ?, updated_at = ? WHERE player_id = ?')
-      .bind(encode(next.core), now, id));
+    statements.push(
+      db
+        .prepare('UPDATE player_profiles SET core_json = ?, updated_at = ? WHERE player_id = ?')
+        .bind(encode(next.core), now, id),
+    );
   }
   if (before.walletBalance !== next.walletBalance) {
     statements.push(db.prepare('UPDATE wallets SET balance = ? WHERE player_id = ?').bind(next.walletBalance, id));
@@ -211,9 +282,15 @@ export function profileWrites(db: D1Database, previous: PlayerProfileState, prof
     ['pet_loadouts', 'loadout_json', before.equippedPet, next.equippedPet],
     ['quests', 'state_json', before.quests, next.quests],
     // Refresh derived progress before committing a changed profile.
-    ['achievements', 'state_json', before.achievements, {
-      ...next.achievements, unlockedAchievements: evaluateUnlockedAchievements(profile),
-    }],
+    [
+      'achievements',
+      'state_json',
+      before.achievements,
+      {
+        ...next.achievements,
+        unlockedAchievements: evaluateUnlockedAchievements(profile),
+      },
+    ],
   ] as const) {
     if (changed(last, value)) {
       statements.push(db.prepare(`UPDATE ${table} SET ${column} = ? WHERE player_id = ?`).bind(encode(value), id));
@@ -226,27 +303,42 @@ export function profileWrites(db: D1Database, previous: PlayerProfileState, prof
   const knownOrders = new Set(before.recentShopOrders?.map((order) => order.id));
   const newOrders = (next.recentShopOrders ?? []).filter((order) => !knownOrders.has(order.id)).reverse();
   for (const order of newOrders) {
-    statements.push(db.prepare(
-      'INSERT INTO shop_orders (player_id, order_id, created_at, total) VALUES (?, ?, ?, ?)',
-    ).bind(id, order.id, order.createdAt, order.total));
+    statements.push(
+      db
+        .prepare('INSERT INTO shop_orders (player_id, order_id, created_at, total) VALUES (?, ?, ?, ?)')
+        .bind(id, order.id, order.createdAt, order.total),
+    );
     for (const [position, line] of order.lines.entries()) {
-      statements.push(db.prepare(
-        'INSERT INTO shop_order_lines (player_id, order_id, position, item_id, item_name, quantity, unit_price) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      ).bind(id, order.id, position, line.itemId, line.nameVi, line.quantity, line.unitPrice));
+      statements.push(
+        db
+          .prepare(
+            'INSERT INTO shop_order_lines (player_id, order_id, position, item_id, item_name, quantity, unit_price) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          )
+          .bind(id, order.id, position, line.itemId, line.nameVi, line.quantity, line.unitPrice),
+      );
     }
   }
   return statements;
 }
 
-export function worldWrites(db: D1Database, revision: number, previous: OfficeWorldState, world: OfficeWorldState, now: number) {
+export function worldWrites(
+  db: D1Database,
+  revision: number,
+  previous: OfficeWorldState,
+  world: OfficeWorldState,
+  now: number,
+) {
   const before = splitWorld(previous);
   const next = splitWorld(world);
   const statements = [
-    db.prepare('UPDATE office_world SET revision = ?, state_json = ?, updated_at = ? WHERE id = 1')
+    db
+      .prepare('UPDATE office_world SET revision = ?, state_json = ?, updated_at = ? WHERE id = 1')
       .bind(revision + 1, encode(next.core), now),
   ];
   if (changed(before.leaderboards, next.leaderboards)) {
-    statements.push(db.prepare('UPDATE leaderboards SET state_json = ? WHERE world_id = 1').bind(encode(next.leaderboards)));
+    statements.push(
+      db.prepare('UPDATE leaderboards SET state_json = ? WHERE world_id = 1').bind(encode(next.leaderboards)),
+    );
   }
   for (const deskId of Object.keys(before.deskLayouts)) {
     if (!Object.hasOwn(next.deskLayouts, deskId)) {
@@ -255,15 +347,22 @@ export function worldWrites(db: D1Database, revision: number, previous: OfficeWo
   }
   for (const [deskId, layout] of Object.entries(next.deskLayouts)) {
     if (changed(before.deskLayouts[deskId], layout)) {
-      statements.push(db.prepare(`INSERT INTO desk_layouts (desk_id, owner_id, payload) VALUES (?, ?, ?)
-        ON CONFLICT(desk_id) DO UPDATE SET owner_id = excluded.owner_id, payload = excluded.payload`)
-        .bind(deskId, layout.ownerId, encode(layout)));
+      statements.push(
+        db
+          .prepare(
+            `INSERT INTO desk_layouts (desk_id, owner_id, payload) VALUES (?, ?, ?)
+        ON CONFLICT(desk_id) DO UPDATE SET owner_id = excluded.owner_id, payload = excluded.payload`,
+          )
+          .bind(deskId, layout.ownerId, encode(layout)),
+      );
     }
   }
   const logged = new Set(before.auditLogs.map((entry) => entry.id));
   for (const entry of next.auditLogs) {
     if (!logged.has(entry.id)) {
-      statements.push(db.prepare('INSERT INTO audit_logs VALUES (?, ?, ?)').bind(entry.id, entry.timestamp, encode(entry)));
+      statements.push(
+        db.prepare('INSERT INTO audit_logs VALUES (?, ?, ?)').bind(entry.id, entry.timestamp, encode(entry)),
+      );
     }
   }
   return statements;
@@ -273,16 +372,35 @@ export function isRevisionConflict(error: unknown): boolean {
   return error instanceof Error && error.message.includes('OFFICE_REVISION_CONFLICT');
 }
 
-export function commandReceiptWrite(db: D1Database, playerId: string, key: string, fingerprint: string, now: number, result: EconomyCommandResult) {
-  return db.prepare(`INSERT INTO command_idempotency
-    (player_id, idempotency_key, fingerprint, created_at, result_json, fingerprint_version) VALUES (?, ?, ?, ?, ?, 2)`)
+export function commandReceiptWrite(
+  db: D1Database,
+  playerId: string,
+  key: string,
+  fingerprint: string,
+  now: number,
+  result: EconomyCommandResult,
+) {
+  return db
+    .prepare(
+      `INSERT INTO command_idempotency
+    (player_id, idempotency_key, fingerprint, created_at, result_json, fingerprint_version) VALUES (?, ?, ?, ?, ?, 2)`,
+    )
     .bind(playerId, key, fingerprint, now, encode({ coinsDelta: result.coinsDelta, meta: result.meta }));
 }
 
-export function entitlementWrite(db: D1Database, playerId: string, businessKey: string, commandId: string, now: number) {
+export function entitlementWrite(
+  db: D1Database,
+  playerId: string,
+  businessKey: string,
+  commandId: string,
+  now: number,
+) {
   return db.prepare('INSERT INTO command_entitlements VALUES (?, ?, ?, ?)').bind(playerId, businessKey, commandId, now);
 }
 
 export function isEntitlementConflict(error: unknown): boolean {
-  return error instanceof Error && error.message.includes('command_entitlements.player_id, command_entitlements.business_key');
+  return (
+    error instanceof Error &&
+    error.message.includes('command_entitlements.player_id, command_entitlements.business_key')
+  );
 }

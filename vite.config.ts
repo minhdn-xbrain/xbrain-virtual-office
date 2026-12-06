@@ -6,9 +6,12 @@ import { defineConfig } from 'vite';
 
 export default defineConfig(({ mode }) => {
   return {
-    define: mode === 'cloudflare' ? {
-      'import.meta.env.VITE_RUNTIME_MODE': JSON.stringify('cloudflare'),
-    } : {},
+    define:
+      mode === 'cloudflare'
+        ? {
+            'import.meta.env.VITE_RUNTIME_MODE': JSON.stringify('cloudflare'),
+          }
+        : {},
     plugins: [
       react(),
       tailwindcss(),

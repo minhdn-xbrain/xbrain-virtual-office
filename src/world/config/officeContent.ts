@@ -70,8 +70,7 @@ export const COMPANY_ANNOUNCEMENTS: readonly AnnouncementItem[] = [
     categoryLabelVi: 'Sự kiện sắp tới',
     titleVi: 'Teabreak & giao lưu Cờ Caro chiều thứ Sáu',
     dateVi: 'Thứ Sáu · 15:30',
-    summaryVi:
-      'Mời mọi người ghé góc cà phê A04 và bàn Cờ Caro tại khu giao lưu A06 để thư giãn cuối tuần.',
+    summaryVi: 'Mời mọi người ghé góc cà phê A04 và bàn Cờ Caro tại khu giao lưu A06 để thư giãn cuối tuần.',
   },
   {
     id: 'ann-03',
@@ -79,8 +78,7 @@ export const COMPANY_ANNOUNCEMENTS: readonly AnnouncementItem[] = [
     categoryLabelVi: 'Nhắc nhở quan trọng',
     titleVi: 'Giữ gìn không gian phòng họp A03',
     dateVi: 'Định kỳ',
-    summaryVi:
-      'Vui lòng tắt máy chiếu, thu gọn laptop và ly cà phê sau khi kết thúc buổi họp.',
+    summaryVi: 'Vui lòng tắt máy chiếu, thu gọn laptop và ly cà phê sau khi kết thúc buổi họp.',
   },
   {
     id: 'ann-04',
@@ -88,8 +86,7 @@ export const COMPANY_ANNOUNCEMENTS: readonly AnnouncementItem[] = [
     categoryLabelVi: 'Ghi chú nội bộ',
     titleVi: 'Cập nhật trạng thái làm việc trên hồ sơ',
     dateVi: 'Gợi ý sử dụng',
-    summaryVi:
-      'Chọn trạng thái "Tập trung" hoặc "Đang họp" ở góc phải màn hình để đồng nghiệp dễ dàng phối hợp.',
+    summaryVi: 'Chọn trạng thái "Tập trung" hoặc "Đang họp" ở góc phải màn hình để đồng nghiệp dễ dàng phối hợp.',
   },
 ];
 

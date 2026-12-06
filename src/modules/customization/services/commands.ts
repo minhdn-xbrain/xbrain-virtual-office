@@ -3,11 +3,19 @@ import type { OfficeCommandHandlers } from '../../../kernel/contracts/OfficeTran
 import { claimDeskInWorld, releaseDeskInWorld, updateDeskSlotsInWorld } from '../domain/deskSystem';
 import { cleanShowcaseSettings, voteForDesk } from '../domain/deskShowcase';
 import { avatarCosmeticItemMatches, ownedAvatarCosmetics } from '../domain/avatarCosmetics';
-import { MAX_CUSTOMIZATION_NAME, MAX_CUSTOMIZATION_PRESETS, type AvatarLoadout, type DeskLayout, type DeskPreset } from '../../../kernel/types/customization';
+import {
+  MAX_CUSTOMIZATION_NAME,
+  MAX_CUSTOMIZATION_PRESETS,
+  type AvatarLoadout,
+  type DeskLayout,
+  type DeskPreset,
+} from '../../../kernel/types/customization';
 import type { EconomyCommandResult, OfficeCommandPayloads } from '../../../kernel/ports/officeSave';
 
 function editPresets<T extends { id: string; name: string }>(
-  presets: readonly T[], request: OfficeCommandPayloads['MANAGE_DESK_PRESET'], create: (name: string) => T | undefined,
+  presets: readonly T[],
+  request: OfficeCommandPayloads['MANAGE_DESK_PRESET'],
+  create: (name: string) => T | undefined,
 ): T[] | undefined {
   if (request.action === 'delete') return presets.filter((entry) => entry.id !== request.id);
   if (request.action === 'apply') return undefined;
@@ -15,7 +23,7 @@ function editPresets<T extends { id: string; name: string }>(
   if (!name || name.length > MAX_CUSTOMIZATION_NAME) return undefined;
   if (request.action === 'rename') {
     if (!presets.some((entry) => entry.id === request.id)) return undefined;
-    return presets.map((entry) => entry.id === request.id ? { ...entry, name } : entry);
+    return presets.map((entry) => (entry.id === request.id ? { ...entry, name } : entry));
   }
   if (presets.length >= MAX_CUSTOMIZATION_PRESETS) return undefined;
   const entry = create(name);
@@ -23,11 +31,11 @@ function editPresets<T extends { id: string; name: string }>(
 }
 
 const saveDeskLayout: OfficeCommandHandlers<'SAVE_DESK_LAYOUT'>['SAVE_DESK_LAYOUT'] = (tx, command, now) => {
-
   let { profile, world } = tx;
   const { deskId, slots, slotAssets } = command.payload;
   const ownedSet = new Set(profile.inventory.filter((item) => item.quantity > 0).map((item) => item.itemId));
-  const canPlace = (itemId: string) => tx.inventory.getCatalogItem(command.playerId, itemId)?.capabilities.place === true;
+  const canPlace = (itemId: string) =>
+    tx.inventory.getCatalogItem(command.playerId, itemId)?.capabilities.place === true;
   const res = updateDeskSlotsInWorld(world.deskLayouts, command.playerId, deskId, slots, ownedSet, now, canPlace);
   if (!res.ok) return { ok: false, errorVi: res.errorVi, profile, world };
   const layout = res.deskLayouts[deskId];
@@ -38,18 +46,30 @@ const saveDeskLayout: OfficeCommandHandlers<'SAVE_DESK_LAYOUT'>['SAVE_DESK_LAYOU
   const slotDefinitionVersions: Partial<Record<DeskSlotId, number>> = {};
   const slotInstances: NonNullable<DeskLayout['slotInstances']> = {};
   const previousLayout = world.deskLayouts[deskId];
-  const previousByAsset = new Map(Object.entries(profile.deskPlacementAssetIds ?? {}).map(([slot, assetId]) =>
-    [assetId, previousLayout?.slotInstances?.[slot as DeskSlotId]]));
+  const previousByAsset = new Map(
+    Object.entries(profile.deskPlacementAssetIds ?? {}).map(([slot, assetId]) => [
+      assetId,
+      previousLayout?.slotInstances?.[slot as DeskSlotId],
+    ]),
+  );
   const placementAssetIds: Partial<Record<DeskSlotId, string>> = {};
-  const unavailable = { ok: false, errorVi: 'Bản thể không khả dụng hoặc không đủ số lượng để đặt cùng lúc.', profile, world };
-  function place(slot: DeskSlotId, asset: typeof assets[number]) {
+  const unavailable = {
+    ok: false,
+    errorVi: 'Bản thể không khả dụng hoặc không đủ số lượng để đặt cùng lúc.',
+    profile,
+    world,
+  };
+  function place(slot: DeskSlotId, asset: (typeof assets)[number]) {
     reserved.set(asset.assetId, (reserved.get(asset.assetId) ?? 0) + 1);
     if (asset.kind === 'instance') {
       placementAssetIds[slot] = asset.assetId;
       const item = tx.inventory.getCatalogItem(command.playerId, asset.itemId, asset.definitionVersion || undefined);
       const existing = previousByAsset.get(asset.assetId);
-      const instance = item && (existing?.definitionVersion === item.definitionVersion ? existing
-        : tx.itemBehaviors.initialize(`placed:${crypto.randomUUID()}`, item));
+      const instance =
+        item &&
+        (existing?.definitionVersion === item.definitionVersion
+          ? existing
+          : tx.itemBehaviors.initialize(`placed:${crypto.randomUUID()}`, item));
       if (instance) {
         slotInstances[slot] = instance;
         slotDefinitionVersions[slot] = instance.definitionVersion;
@@ -61,10 +81,11 @@ const saveDeskLayout: OfficeCommandHandlers<'SAVE_DESK_LAYOUT'>['SAVE_DESK_LAYOU
   for (const [key, assetId] of Object.entries(slotAssets ?? {})) {
     const slot = key as DeskSlotId;
     const asset = assetById.get(assetId);
-    if (!asset || asset.kind !== 'instance' || layout.slots[slot] !== asset.itemId || reserved.has(asset.assetId)) return unavailable;
+    if (!asset || asset.kind !== 'instance' || layout.slots[slot] !== asset.itemId || reserved.has(asset.assetId))
+      return unavailable;
     place(slot, asset);
   }
-  const eligible = (asset: typeof assets[number], itemId: string) =>
+  const eligible = (asset: (typeof assets)[number], itemId: string) =>
     asset.itemId === itemId && asset.quantity > (reserved.get(asset.assetId) ?? 0);
   if (profile.claimedDeskId === deskId) {
     for (const [key, assetId] of Object.entries(profile.deskPlacementAssetIds ?? {})) {
@@ -81,9 +102,24 @@ const saveDeskLayout: OfficeCommandHandlers<'SAVE_DESK_LAYOUT'>['SAVE_DESK_LAYOU
     if (!asset) return unavailable;
     place(slot, asset);
   }
-  world = { ...world, deskLayouts: { ...res.deskLayouts, [deskId]: { ...layout, slotEnhancements, slotDefinitionVersions, slotInstances } } };
-  profile = { ...profile, deskPlacementAssetIds: placementAssetIds, processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey) };
-  tx.publish('customization.deskUpdated', { actorId: command.playerId, occurredAt: now, deskId, placedCount: res.placedCount });
+  world = {
+    ...world,
+    deskLayouts: {
+      ...res.deskLayouts,
+      [deskId]: { ...layout, slotEnhancements, slotDefinitionVersions, slotInstances },
+    },
+  };
+  profile = {
+    ...profile,
+    deskPlacementAssetIds: placementAssetIds,
+    processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey),
+  };
+  tx.publish('customization.deskUpdated', {
+    actorId: command.playerId,
+    occurredAt: now,
+    deskId,
+    placedCount: res.placedCount,
+  });
   return { ok: true, coinsDelta: 0, profile, world };
 };
 
@@ -91,14 +127,7 @@ export const customizationCommands = {
   CLAIM_DESK: (tx, command, now) => {
     let { profile, world } = tx;
     const { deskId, playerName } = command.payload;
-    const claim = claimDeskInWorld(
-      world.deskLayouts,
-      tx.desks,
-      command.playerId,
-      playerName,
-      deskId,
-      now,
-    );
+    const claim = claimDeskInWorld(world.deskLayouts, tx.desks, command.playerId, playerName, deskId, now);
     if (!claim.ok || !claim.claimedDeskId) {
       return { ok: false, errorVi: claim.errorVi, profile, world };
     }
@@ -150,29 +179,50 @@ export const customizationCommands = {
     const layout = deskId ? world.deskLayouts[deskId] : undefined;
     const request = command.payload;
     const settings = request?.visible === true ? cleanShowcaseSettings(request) : undefined;
-    if (!deskId || !layout || layout.ownerId !== command.playerId ||
-        (!settings && request?.visible !== false)) return { ok: false, world, profile, errorVi: 'Hãy nhận bàn và chọn tiêu đề hợp lệ.' };
-    if (settings && !layout.showcase) tx.publish('customization.deskPublished', { actorId: command.playerId, deskId, occurredAt: now });
+    if (!deskId || !layout || layout.ownerId !== command.playerId || (!settings && request?.visible !== false))
+      return { ok: false, world, profile, errorVi: 'Hãy nhận bàn và chọn tiêu đề hợp lệ.' };
+    if (settings && !layout.showcase)
+      tx.publish('customization.deskPublished', { actorId: command.playerId, deskId, occurredAt: now });
     const next = {
-      ...layout, version: layout.version + 1, updatedAt: now,
+      ...layout,
+      version: layout.version + 1,
+      updatedAt: now,
       showcase: settings ? { ...settings, publishedAt: layout.showcase?.publishedAt ?? now } : undefined,
     };
-    return { ok: true, world: { ...world, deskLayouts: { ...world.deskLayouts, [deskId]: next } }, profile: {
-      ...profile, deskShowcaseSettings: settings ?? profile.deskShowcaseSettings,
-      processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey),
-    } };
+    return {
+      ok: true,
+      world: { ...world, deskLayouts: { ...world.deskLayouts, [deskId]: next } },
+      profile: {
+        ...profile,
+        deskShowcaseSettings: settings ?? profile.deskShowcaseSettings,
+        processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey),
+      },
+    };
   },
 
   VOTE_DESK_SHOWCASE: (tx, command, now) => {
     const { profile, world } = tx;
     const { deskId } = command.payload;
-    const vote = voteForDesk(Object.hasOwn(world.deskLayouts, deskId) ? world.deskLayouts[deskId] : undefined,
-      command.playerId, profile.deskShowcaseVotes, now, tx.timeZone);
-    if (!vote) return { ok: false, world, profile, errorVi: 'Bàn này không khả dụng hoặc bạn đã bình chọn trong tuần.' };
-    if (vote.milestone) tx.publish('customization.showcaseMilestone', { actorId: command.playerId, deskId, occurredAt: now });
-    return { ok: true, world: { ...world, deskLayouts: { ...world.deskLayouts, [deskId]: vote.layout } }, profile: {
-      ...profile, deskShowcaseVotes: vote.votes, processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey),
-    } };
+    const vote = voteForDesk(
+      Object.hasOwn(world.deskLayouts, deskId) ? world.deskLayouts[deskId] : undefined,
+      command.playerId,
+      profile.deskShowcaseVotes,
+      now,
+      tx.timeZone,
+    );
+    if (!vote)
+      return { ok: false, world, profile, errorVi: 'Bàn này không khả dụng hoặc bạn đã bình chọn trong tuần.' };
+    if (vote.milestone)
+      tx.publish('customization.showcaseMilestone', { actorId: command.playerId, deskId, occurredAt: now });
+    return {
+      ok: true,
+      world: { ...world, deskLayouts: { ...world.deskLayouts, [deskId]: vote.layout } },
+      profile: {
+        ...profile,
+        deskShowcaseVotes: vote.votes,
+        processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey),
+      },
+    };
   },
 
   MANAGE_DESK_PRESET: (tx, command, now) => {
@@ -181,19 +231,35 @@ export const customizationCommands = {
     const presets = profile.deskPresets ?? [];
     const deskId = profile.claimedDeskId;
     const layout = deskId ? world.deskLayouts[deskId] : undefined;
-    const failure: EconomyCommandResult = { ok: false, profile, world, errorVi: 'Không thể lưu hoặc áp dụng bố cục này.' };
+    const failure: EconomyCommandResult = {
+      ok: false,
+      profile,
+      world,
+      errorVi: 'Không thể lưu hoặc áp dụng bố cục này.',
+    };
     if (request.action === 'apply') {
       const preset = presets.find((entry) => entry.id === request.id);
       if (!deskId || layout?.ownerId !== command.playerId || !preset) return failure;
-      return saveDeskLayout(tx, { ...command, type: 'SAVE_DESK_LAYOUT', payload: { deskId, slots: preset.slots } }, now);
+      return saveDeskLayout(
+        tx,
+        { ...command, type: 'SAVE_DESK_LAYOUT', payload: { deskId, slots: preset.slots } },
+        now,
+      );
     }
-    const next = editPresets<DeskPreset>(presets, request, (name) => layout?.ownerId === command.playerId
-      ? { id: crypto.randomUUID(), name, slots: { ...layout.slots } } : undefined);
-    return next ? {
-      ok: true,
-      profile: { ...profile, deskPresets: next, processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey) },
-      world,
-    } : failure;
+    const next = editPresets<DeskPreset>(presets, request, (name) =>
+      layout?.ownerId === command.playerId ? { id: crypto.randomUUID(), name, slots: { ...layout.slots } } : undefined,
+    );
+    return next
+      ? {
+          ok: true,
+          profile: {
+            ...profile,
+            deskPresets: next,
+            processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey),
+          },
+          world,
+        }
+      : failure;
   },
 
   SET_AVATAR_COSMETIC: (tx, command) => {
@@ -202,11 +268,16 @@ export const customizationCommands = {
     const catalog = (id: string) => tx.inventory.getCatalogItem(command.playerId, id);
     const cosmetics = ownedAvatarCosmetics(profile, catalog);
     if (itemId === null) delete cosmetics[slot];
-    else if (tx.inventory.quantity(command.playerId, itemId) > 0 && avatarCosmeticItemMatches(catalog(itemId), slot)) cosmetics[slot] = itemId;
+    else if (tx.inventory.quantity(command.playerId, itemId) > 0 && avatarCosmeticItemMatches(catalog(itemId), slot))
+      cosmetics[slot] = itemId;
     else return { ok: false, errorVi: 'Bạn chưa sở hữu trang phục phù hợp.', profile, world };
     return {
       ok: true,
-      profile: { ...profile, avatarCosmetics: cosmetics, processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey) },
+      profile: {
+        ...profile,
+        avatarCosmetics: cosmetics,
+        processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey),
+      },
       world,
     };
   },
@@ -216,7 +287,12 @@ export const customizationCommands = {
     const request = command.payload;
     const loadouts = profile.avatarLoadouts ?? [];
     const catalog = (id: string) => tx.inventory.getCatalogItem(command.playerId, id);
-    const failure: EconomyCommandResult = { ok: false, profile, world, errorVi: 'Trang phục không còn đầy đủ hoặc danh sách đã đầy.' };
+    const failure: EconomyCommandResult = {
+      ok: false,
+      profile,
+      world,
+      errorVi: 'Trang phục không còn đầy đủ hoặc danh sách đã đầy.',
+    };
     if (request.action === 'apply') {
       const loadout = loadouts.find((entry) => entry.id === request.id);
       if (!loadout) return failure;
@@ -224,17 +300,38 @@ export const customizationCommands = {
       if (Object.keys(cosmetics).length !== Object.keys(loadout.cosmetics).length) return failure;
       return {
         ok: true,
-        profile: { ...profile, avatarCosmetics: cosmetics, processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey) },
+        profile: {
+          ...profile,
+          avatarCosmetics: cosmetics,
+          processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey),
+        },
         world,
       };
     }
     const next = editPresets<AvatarLoadout>(loadouts, request, (name) => ({
-      id: crypto.randomUUID(), name, cosmetics: ownedAvatarCosmetics(profile, catalog),
+      id: crypto.randomUUID(),
+      name,
+      cosmetics: ownedAvatarCosmetics(profile, catalog),
     }));
-    return next ? {
-      ok: true,
-      profile: { ...profile, avatarLoadouts: next, processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey) },
-      world,
-    } : failure;
+    return next
+      ? {
+          ok: true,
+          profile: {
+            ...profile,
+            avatarLoadouts: next,
+            processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey),
+          },
+          world,
+        }
+      : failure;
   },
-} satisfies OfficeCommandHandlers<'CLAIM_DESK' | 'RELEASE_DESK' | 'SAVE_DESK_LAYOUT' | 'SET_DESK_SHOWCASE' | 'VOTE_DESK_SHOWCASE' | 'MANAGE_DESK_PRESET' | 'SET_AVATAR_COSMETIC' | 'MANAGE_AVATAR_LOADOUT'>;
+} satisfies OfficeCommandHandlers<
+  | 'CLAIM_DESK'
+  | 'RELEASE_DESK'
+  | 'SAVE_DESK_LAYOUT'
+  | 'SET_DESK_SHOWCASE'
+  | 'VOTE_DESK_SHOWCASE'
+  | 'MANAGE_DESK_PRESET'
+  | 'SET_AVATAR_COSMETIC'
+  | 'MANAGE_AVATAR_LOADOUT'
+>;

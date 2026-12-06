@@ -154,17 +154,40 @@ export function WorldTargetingLayer() {
     return list;
   }, []);
 
-  const itemGeometry = useWorldProjection(useShallow((state) => getPlacedItemTargets(state).map((target) =>
-    JSON.stringify([target.id, target.worldX, target.worldY, target.worldZ, target.metadata?.placedItem?.rotationY,
-      target.metadata?.placedItem?.scale, target.metadata?.placedItem?.ownerId !== undefined]))));
-  const hitboxes = useMemo(() => [
-    ...itemGeometry.map((geometry): StaticHitboxEntry => {
-      const [targetId, x, y, z, rotY, scale, owned] = JSON.parse(geometry) as [string, number, number, number, number, number, boolean];
-      const size = owned ? Math.max(0.20, 0.32 * scale) : 0.40;
-      return { targetId, x, y: y + size * 0.54, z, rotY, sx: size, sy: size * 1.15, sz: size };
-    }),
-    ...staticHitboxes,
-  ], [itemGeometry, staticHitboxes]);
+  const itemGeometry = useWorldProjection(
+    useShallow((state) =>
+      getPlacedItemTargets(state).map((target) =>
+        JSON.stringify([
+          target.id,
+          target.worldX,
+          target.worldY,
+          target.worldZ,
+          target.metadata?.placedItem?.rotationY,
+          target.metadata?.placedItem?.scale,
+          target.metadata?.placedItem?.ownerId !== undefined,
+        ]),
+      ),
+    ),
+  );
+  const hitboxes = useMemo(
+    () => [
+      ...itemGeometry.map((geometry): StaticHitboxEntry => {
+        const [targetId, x, y, z, rotY, scale, owned] = JSON.parse(geometry) as [
+          string,
+          number,
+          number,
+          number,
+          number,
+          number,
+          boolean,
+        ];
+        const size = owned ? Math.max(0.2, 0.32 * scale) : 0.4;
+        return { targetId, x, y: y + size * 0.54, z, rotY, sx: size, sy: size * 1.15, sz: size };
+      }),
+      ...staticHitboxes,
+    ],
+    [itemGeometry, staticHitboxes],
+  );
 
   useLayoutEffect(() => {
     const mesh = instancedRef.current;
@@ -186,18 +209,9 @@ export function WorldTargetingLayer() {
     return getRemainingDailyHiddenObjects();
   }, [collectedIds, getRemainingDailyHiddenObjects]);
 
-  const hoverRingMat = useMemo(
-    () => getSharedBasicMaterial('#DF7138', 0.88, true, false),
-    [],
-  );
-  const hoverBlockedMat = useMemo(
-    () => getSharedBasicMaterial('#94a3b8', 0.7, true, false),
-    [],
-  );
-  const destRingMat = useMemo(
-    () => getSharedBasicMaterial('#DF7138', 0.85, true, false),
-    [],
-  );
+  const hoverRingMat = useMemo(() => getSharedBasicMaterial('#DF7138', 0.88, true, false), []);
+  const hoverBlockedMat = useMemo(() => getSharedBasicMaterial('#94a3b8', 0.7, true, false), []);
+  const destRingMat = useMemo(() => getSharedBasicMaterial('#DF7138', 0.85, true, false), []);
 
   // Animate hover ring & Click-to-Walk floor destination ring without React re-renders
   useFrame(({ clock }) => {
@@ -211,11 +225,7 @@ export function WorldTargetingLayer() {
         hRing.position.set(currentHover.worldX, 0.042, currentHover.worldZ);
         const pulse = 1 + Math.sin(t * 5.2) * 0.05;
         const baseScale =
-          currentHover.targetType === 'desk'
-            ? 0.72
-            : currentHover.targetType === 'gomoku-table'
-              ? 0.78
-              : 0.48;
+          currentHover.targetType === 'desk' ? 0.72 : currentHover.targetType === 'gomoku-table' ? 0.78 : 0.48;
         hRing.scale.set(baseScale * pulse, baseScale * pulse, 1);
         hRing.material = currentHover.available ? hoverRingMat : hoverBlockedMat;
       } else {

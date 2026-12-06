@@ -120,17 +120,12 @@ export class PointerGestureManager {
     wasCameraDrag: boolean;
     wasCleanPrimaryClick: boolean;
   } {
-    if (
-      pointerId !== undefined &&
-      this.activePointerId !== null &&
-      pointerId !== this.activePointerId
-    ) {
+    if (pointerId !== undefined && this.activePointerId !== null && pointerId !== this.activePointerId) {
       return { wasCameraDrag: false, wasCleanPrimaryClick: false };
     }
 
     const wasCameraDrag = this.mode === 'camera-rotate';
-    const wasCleanPrimaryClick =
-      this.mode === 'primary-press' && !this.movedPastThreshold;
+    const wasCleanPrimaryClick = this.mode === 'primary-press' && !this.movedPastThreshold;
 
     if (wasCameraDrag || this.movedPastThreshold) {
       this.suppressNextClick = true;
@@ -173,12 +168,7 @@ export class PointerGestureManager {
 export function shouldAllowCanvasWheelZoom(input: WheelZoomGateInput): boolean {
   if (input.screen !== 'playing') return false;
   if (!input.pointerOverCanvas) return false;
-  if (
-    input.activeModalOpen ||
-    input.chatOpen ||
-    input.popoverOpen ||
-    input.editableFocused
-  ) {
+  if (input.activeModalOpen || input.chatOpen || input.popoverOpen || input.editableFocused) {
     return false;
   }
   return true;

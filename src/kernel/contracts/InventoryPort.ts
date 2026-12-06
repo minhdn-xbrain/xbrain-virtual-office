@@ -8,7 +8,12 @@ export interface InventoryPort {
   reservations(actorId: EmployeeId, excluding?: { deskId?: string; pet?: boolean }): ReadonlyMap<string, number>;
   addItem(actorId: EmployeeId, itemId: ItemId, acquiredAt: number, quantity?: number, source?: AssetSource): void;
   takeCommerceInstance(actorId: EmployeeId, itemId: ItemId, selected: AssetSelection): InventoryAsset | null;
-  takeWorldItem(actorId: EmployeeId, itemId: ItemId, reservedQuantity: number, selected?: AssetSelection): InventoryAsset | null;
+  takeWorldItem(
+    actorId: EmployeeId,
+    itemId: ItemId,
+    reservedQuantity: number,
+    selected?: AssetSelection,
+  ): InventoryAsset | null;
   restoreWorldItem(actorId: EmployeeId, asset: InventoryAsset): void;
   consumeItem(actorId: EmployeeId, itemId: ItemId, quantity: number): { ok: boolean; errorVi?: string };
 }

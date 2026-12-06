@@ -1,4 +1,8 @@
-import { DEFAULT_COMMERCE_POLICY, type CommerceMetrics, type CommerceEconomyPolicy } from '../../../kernel/types/economy';
+import {
+  DEFAULT_COMMERCE_POLICY,
+  type CommerceMetrics,
+  type CommerceEconomyPolicy,
+} from '../../../kernel/types/economy';
 import type { ShowcaseCard, ShowcasePreference } from '../../../kernel/types/showcase';
 import { create } from 'zustand';
 import type { ShopOffer } from '../../../kernel/types/shopOffer';

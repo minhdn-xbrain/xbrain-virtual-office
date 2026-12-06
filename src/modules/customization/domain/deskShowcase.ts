@@ -1,4 +1,11 @@
-import { DESK_SHOWCASE_THEMES, MAX_SHOWCASE_TITLE, MAX_SHOWCASE_VOTES, type DeskLayout, type DeskShowcaseSettings, type DeskShowcaseVotes } from '../../../kernel/types/customization';
+import {
+  DESK_SHOWCASE_THEMES,
+  MAX_SHOWCASE_TITLE,
+  MAX_SHOWCASE_VOTES,
+  type DeskLayout,
+  type DeskShowcaseSettings,
+  type DeskShowcaseVotes,
+} from '../../../kernel/types/customization';
 import { getIsoWeekKey } from '../../../kernel/types/dateKeys';
 
 export function cleanShowcaseSettings(settings: DeskShowcaseSettings): DeskShowcaseSettings | undefined {
@@ -9,7 +16,11 @@ export function cleanShowcaseSettings(settings: DeskShowcaseSettings): DeskShowc
 }
 
 export function voteForDesk(
-  layout: DeskLayout | undefined, actorId: string, votes: DeskShowcaseVotes | undefined, now: number, timeZone?: string,
+  layout: DeskLayout | undefined,
+  actorId: string,
+  votes: DeskShowcaseVotes | undefined,
+  now: number,
+  timeZone?: string,
 ) {
   if (!layout?.showcase || layout.ownerId === actorId) return undefined;
   const weekKey = getIsoWeekKey(now, timeZone);

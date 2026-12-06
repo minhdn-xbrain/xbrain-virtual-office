@@ -14,10 +14,7 @@ export function isHotbarSlotIndex(value: number): value is HotbarSlotIndex {
 /**
  * Selects a hotbar slot or unequips/stows when the active slot is triggered again.
  */
-export function toggleHotbarSlot(
-  current: HotbarSlotIndex | null,
-  target: HotbarSlotIndex,
-): HotbarSlotIndex | null {
+export function toggleHotbarSlot(current: HotbarSlotIndex | null, target: HotbarSlotIndex): HotbarSlotIndex | null {
   return current === target ? null : target;
 }
 
@@ -26,10 +23,7 @@ export function toggleHotbarSlot(
  * Positive deltaY (scroll down) advances forward (0 -> 1 -> 2 -> 3 -> 0);
  * negative deltaY (scroll up) steps backward (0 -> 3 -> 2 -> 1 -> 0).
  */
-export function cycleHotbarSlot(
-  current: HotbarSlotIndex | null,
-  deltaY: number,
-): HotbarSlotIndex | null {
+export function cycleHotbarSlot(current: HotbarSlotIndex | null, deltaY: number): HotbarSlotIndex | null {
   if (!Number.isFinite(deltaY) || deltaY === 0) return current;
   if (deltaY > 0) {
     if (current === null) return 0;

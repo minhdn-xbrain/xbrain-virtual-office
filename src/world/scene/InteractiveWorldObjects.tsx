@@ -49,11 +49,7 @@ function pushLocalChairBox(
 /**
  * Builds the same chair in world space for static batches or at the origin for a moving instance.
  */
-function appendChairBoxes(
-  chair: ChairData,
-  metalBoxes: VoxelBoxSpec[],
-  cushionBoxes: VoxelBoxSpec[],
-) {
+function appendChairBoxes(chair: ChairData, metalBoxes: VoxelBoxSpec[], cushionBoxes: VoxelBoxSpec[]) {
   if (!chair.renderMesh) return;
 
   if (chair.kind === 'office' || chair.kind === 'executive') {
@@ -71,11 +67,17 @@ function appendChairBoxes(
       const cx = Math.sin(ang) * 0.22;
       const cz = Math.cos(ang) * 0.22;
       pushLocalChairBox(metalBoxes, chair, cx * 0.55, 0.068, cz * 0.55, 0.055, 0.038, 0.22, frameCol, {}, ang);
-      pushLocalChairBox(metalBoxes, chair, cx, 0.028, cz, 0.052, 0.048, 0.052, wheelCol, { primitive: 'cylinder', rotX: Math.PI / 2 });
+      pushLocalChairBox(metalBoxes, chair, cx, 0.028, cz, 0.052, 0.048, 0.052, wheelCol, {
+        primitive: 'cylinder',
+        rotX: Math.PI / 2,
+      });
     }
     // Central swivel gas-lift shaft + brushed silver piston collar
     pushLocalChairBox(metalBoxes, chair, 0, 0.23, 0, 0.072, 0.32, 0.072, frameCol, { primitive: 'cylinder' });
-    pushLocalChairBox(metalBoxes, chair, 0, 0.34, 0, 0.088, 0.045, 0.088, OFFICE_PALETTE.metalSilver, { primitive: 'cylinder', material: 'brushedMetal' });
+    pushLocalChairBox(metalBoxes, chair, 0, 0.34, 0, 0.088, 0.045, 0.088, OFFICE_PALETTE.metalSilver, {
+      primitive: 'cylinder',
+      material: 'brushedMetal',
+    });
     // Backrest spine bracket + armrest support brackets
     pushLocalChairBox(metalBoxes, chair, 0, 0.48, -0.235, 0.09, 0.22, 0.045, frameCol);
     pushLocalChairBox(metalBoxes, chair, -0.24, 0.56, 0, 0.048, 0.21, 0.052, frameCol);
@@ -146,11 +148,7 @@ export function VoxelCoffeeSteam({ baseY = 0.13 }: { baseY?: number }) {
       }
       m.visible = true;
       const phase = (t * 0.75 + i * 0.333) % 1;
-      m.position.set(
-        Math.sin(t * 2.2 + i * 2.1) * 0.022,
-        baseY + phase * 0.19,
-        Math.cos(t * 1.9 + i * 1.7) * 0.02,
-      );
+      m.position.set(Math.sin(t * 2.2 + i * 2.1) * 0.022, baseY + phase * 0.19, Math.cos(t * 1.9 + i * 1.7) * 0.02);
       const s = 0.028 * (1 - phase * 0.55);
       m.scale.set(s, s, s);
       const mat = m.material as THREE.MeshBasicMaterial;
@@ -184,15 +182,7 @@ export function VoxelCoffeeSteam({ baseY = 0.13 }: { baseY?: number }) {
  * - Gently slides slightly backward (<= 0.08m) and adjusts yaw (<= ±8 deg) when occupied
  * - Returns smoothly to its exact original anchor when unoccupied
  */
-function AnimatedChair({
-  chair,
-  isOccupied,
-  index,
-}: {
-  chair: ChairData;
-  isOccupied: boolean;
-  index: number;
-}) {
+function AnimatedChair({ chair, isOccupied, index }: { chair: ChairData; isOccupied: boolean; index: number }) {
   const groupRef = useRef<THREE.Group>(null);
   const currentSlideRef = useRef(0);
   const currentYawOffRef = useRef(0);
@@ -220,11 +210,7 @@ function AnimatedChair({
 
     const sinY = Math.sin(chair.facingYaw);
     const cosY = Math.cos(chair.facingYaw);
-    g.position.set(
-      chair.x - sinY * currentSlideRef.current,
-      0,
-      chair.z - cosY * currentSlideRef.current,
-    );
+    g.position.set(chair.x - sinY * currentSlideRef.current, 0, chair.z - cosY * currentSlideRef.current);
     g.rotation.set(0, chair.facingYaw + currentYawOffRef.current, 0);
   });
 
@@ -247,21 +233,14 @@ function SnapSlotItemMesh({ slot }: { slot: SnapSlotData }) {
   const isTargetedForPlace = useWorldStore(
     (s) =>
       s.heldItem !== null &&
-      (s.activeInteraction?.type === 'PlaceLaptop' ||
-        s.activeInteraction?.type === 'PlaceCoffee') &&
+      (s.activeInteraction?.type === 'PlaceLaptop' || s.activeInteraction?.type === 'PlaceCoffee') &&
       s.activeInteraction.targetId === slot.slotId,
   );
 
   const preset = getLightingPreset(lightingMode);
 
-  const laptopBodyMat = useMemo(
-    () => getSharedStandardMaterial(OFFICE_PALETTE.laptopBody, 0.34, 0.6),
-    [],
-  );
-  const laptopHingeMat = useMemo(
-    () => getSharedStandardMaterial(OFFICE_PALETTE.metalSilver, 0.28, 0.72),
-    [],
-  );
+  const laptopBodyMat = useMemo(() => getSharedStandardMaterial(OFFICE_PALETTE.laptopBody, 0.34, 0.6), []);
+  const laptopHingeMat = useMemo(() => getSharedStandardMaterial(OFFICE_PALETTE.metalSilver, 0.28, 0.72), []);
   const keyboardMat = useMemo(() => getSharedStandardMaterial('#1d2229', 0.6, 0.05), []);
   const keyAccentMat = useMemo(() => getSharedStandardMaterial(OFFICE_PALETTE.burntOrange, 0.55, 0.05), []);
   const touchpadMat = useMemo(() => getSharedStandardMaterial('#4b535e', 0.45, 0.25), []);
@@ -271,22 +250,56 @@ function SnapSlotItemMesh({ slot }: { slot: SnapSlotData }) {
   const placeRingMat = useMemo(() => getSharedBasicMaterial('#10b981', 0.85, true, false), []);
 
   return (
-    <group
-      position={[slot.position.x, slot.position.y, slot.position.z]}
-      rotation={[0, slot.rotationY, 0]}
-    >
+    <group position={[slot.position.x, slot.position.y, slot.position.z]} rotation={[0, slot.rotationY, 0]}>
       {currentItem === 'laptop' && (
         <group name={`placed-laptop-${slot.slotId}`}>
           {/* Layered chassis base + metallic hinge bar */}
-          <SoftVoxelMesh primitive="bevel" material={laptopBodyMat} position={[0, 0.018, 0]} scale={[0.44, 0.032, 0.31]} castShadow />
-          <mesh geometry={UNIT_BOX_GEO} material={laptopHingeMat} position={[0, 0.036, -0.132]} scale={[0.32, 0.018, 0.024]} />
+          <SoftVoxelMesh
+            primitive="bevel"
+            material={laptopBodyMat}
+            position={[0, 0.018, 0]}
+            scale={[0.44, 0.032, 0.31]}
+            castShadow
+          />
+          <mesh
+            geometry={UNIT_BOX_GEO}
+            material={laptopHingeMat}
+            position={[0, 0.036, -0.132]}
+            scale={[0.32, 0.018, 0.024]}
+          />
           {/* Distinct keycap deck + orange Esc accent + glass touchpad */}
-          <mesh geometry={UNIT_BOX_GEO} material={keyboardMat} position={[0, 0.037, -0.01]} scale={[0.36, 0.008, 0.16]} />
-          <mesh geometry={UNIT_BOX_GEO} material={keyAccentMat} position={[-0.162, 0.04, -0.072]} scale={[0.024, 0.008, 0.022]} />
-          <mesh geometry={UNIT_BOX_GEO} material={touchpadMat} position={[0, 0.036, 0.105]} scale={[0.11, 0.006, 0.06]} />
+          <mesh
+            geometry={UNIT_BOX_GEO}
+            material={keyboardMat}
+            position={[0, 0.037, -0.01]}
+            scale={[0.36, 0.008, 0.16]}
+          />
+          <mesh
+            geometry={UNIT_BOX_GEO}
+            material={keyAccentMat}
+            position={[-0.162, 0.04, -0.072]}
+            scale={[0.024, 0.008, 0.022]}
+          />
+          <mesh
+            geometry={UNIT_BOX_GEO}
+            material={touchpadMat}
+            position={[0, 0.036, 0.105]}
+            scale={[0.11, 0.006, 0.06]}
+          />
           {/* Multi-layer lid + glowing display */}
-          <SoftVoxelMesh primitive="bevel" material={laptopBodyMat} position={[0, 0.16, -0.14]} scale={[0.44, 0.26, 0.03]} castShadow />
-          <mesh geometry={UNIT_BOX_GEO} material={laptopHingeMat} position={[0, 0.16, -0.157]} scale={[0.075, 0.05, 0.006]} />
+          <SoftVoxelMesh
+            primitive="bevel"
+            material={laptopBodyMat}
+            position={[0, 0.16, -0.14]}
+            scale={[0.44, 0.26, 0.03]}
+            castShadow
+          />
+          <mesh
+            geometry={UNIT_BOX_GEO}
+            material={laptopHingeMat}
+            position={[0, 0.16, -0.157]}
+            scale={[0.075, 0.05, 0.006]}
+          />
           <mesh geometry={UNIT_BOX_GEO} position={[0, 0.16, -0.12]} scale={[0.38, 0.21, 0.015]}>
             <meshStandardMaterial
               color="#66a6e0"
@@ -300,10 +313,31 @@ function SnapSlotItemMesh({ slot }: { slot: SnapSlotData }) {
 
       {currentItem === 'coffee' && (
         <group name={`placed-coffee-${slot.slotId}`}>
-          <SoftVoxelMesh primitive="cylinder" material={cupMat} position={[0, 0.065, 0]} scale={[0.1, 0.13, 0.1]} castShadow />
-          <SoftVoxelMesh primitive="cylinder" material={sleeveMat} position={[0, 0.06, 0]} scale={[0.106, 0.05, 0.106]} />
-          <SoftVoxelMesh primitive="cylinder" material={coffeeMat} position={[0, 0.128, 0]} scale={[0.082, 0.012, 0.082]} />
-          <SoftVoxelMesh primitive="bevel" material={cupMat} position={[0.062, 0.065, 0]} scale={[0.03, 0.065, 0.025]} />
+          <SoftVoxelMesh
+            primitive="cylinder"
+            material={cupMat}
+            position={[0, 0.065, 0]}
+            scale={[0.1, 0.13, 0.1]}
+            castShadow
+          />
+          <SoftVoxelMesh
+            primitive="cylinder"
+            material={sleeveMat}
+            position={[0, 0.06, 0]}
+            scale={[0.106, 0.05, 0.106]}
+          />
+          <SoftVoxelMesh
+            primitive="cylinder"
+            material={coffeeMat}
+            position={[0, 0.128, 0]}
+            scale={[0.082, 0.012, 0.082]}
+          />
+          <SoftVoxelMesh
+            primitive="bevel"
+            material={cupMat}
+            position={[0.062, 0.065, 0]}
+            scale={[0.03, 0.065, 0.025]}
+          />
           <VoxelCoffeeSteam baseY={0.145} />
         </group>
       )}
@@ -330,14 +364,8 @@ function ActiveWorkstationMonitors() {
   const lightingMode = useWorldStore((s) => s.lightingMode);
   const preset = getLightingPreset(lightingMode);
 
-  const chairById = useMemo(
-    () => new Map(OFFICE_MAP_DATA.chairs.map((c) => [c.id, c])),
-    [],
-  );
-  const deskById = useMemo(
-    () => new Map(OFFICE_MAP_DATA.desks.map((d) => [d.id, d])),
-    [],
-  );
+  const chairById = useMemo(() => new Map(OFFICE_MAP_DATA.chairs.map((c) => [c.id, c])), []);
+  const deskById = useMemo(() => new Map(OFFICE_MAP_DATA.desks.map((d) => [d.id, d])), []);
 
   const glowingScreens = useMemo(() => {
     const items: Array<{
@@ -374,9 +402,7 @@ function ActiveWorkstationMonitors() {
         });
       } else if (desk.hasLaptop) {
         const offsets =
-          desk.laptopOffsets && desk.laptopOffsets.length > 0
-            ? desk.laptopOffsets
-            : [{ x: 0, z: 0.08, facingYaw: 0 }];
+          desk.laptopOffsets && desk.laptopOffsets.length > 0 ? desk.laptopOffsets : [{ x: 0, z: 0.08, facingYaw: 0 }];
         const slotIdx = chair.workstationSlotIndex ?? 0;
         const off = offsets[slotIdx] ?? offsets[0];
         const lyaw = rotY + off.facingYaw;
@@ -561,10 +587,7 @@ function CoffeeMachineIndicator() {
   const lightingMode = useWorldStore((s) => s.lightingMode);
   const graphicsQuality = useWorldProjection((s) => s.graphicsQuality);
   const baseIntensity = lightingMode === 'overtime' ? 1.8 : 0.75;
-  const cmAnchor = useMemo(
-    () => OFFICE_MAP_DATA.interactables.find((i) => i.kind === 'coffee-machine'),
-    [],
-  );
+  const cmAnchor = useMemo(() => OFFICE_MAP_DATA.interactables.find((i) => i.kind === 'coffee-machine'), []);
 
   const greenMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const amberMatRef = useRef<THREE.MeshStandardMaterial>(null);
@@ -589,20 +612,10 @@ function CoffeeMachineIndicator() {
   return (
     <group position={[cmAnchor.x, 1.22, cmAnchor.z + 0.04]}>
       <mesh geometry={UNIT_BOX_GEO} position={[-0.08, 0.02, 0]} scale={[0.032, 0.032, 0.018]}>
-        <meshStandardMaterial
-          ref={greenMatRef}
-          color="#34d399"
-          emissive="#10b981"
-          emissiveIntensity={baseIntensity}
-        />
+        <meshStandardMaterial ref={greenMatRef} color="#34d399" emissive="#10b981" emissiveIntensity={baseIntensity} />
       </mesh>
       <mesh geometry={UNIT_BOX_GEO} position={[-0.02, 0.02, 0]} scale={[0.032, 0.032, 0.018]}>
-        <meshStandardMaterial
-          ref={amberMatRef}
-          color="#fbbf24"
-          emissive="#f59e0b"
-          emissiveIntensity={baseIntensity}
-        />
+        <meshStandardMaterial ref={amberMatRef} color="#fbbf24" emissive="#f59e0b" emissiveIntensity={baseIntensity} />
       </mesh>
       {/* Ambient espresso steam drifting gently above the dual brew spout */}
       <group position={[0, -0.14, 0.04]}>
@@ -618,10 +631,7 @@ function CoffeeMachineIndicator() {
 function PrinterStatusIndicator() {
   const lightingMode = useWorldStore((s) => s.lightingMode);
   const graphicsQuality = useWorldProjection((s) => s.graphicsQuality);
-  const printer = useMemo(
-    () => OFFICE_MAP_DATA.props.find((p) => p.kind === 'printer'),
-    [],
-  );
+  const printer = useMemo(() => OFFICE_MAP_DATA.props.find((p) => p.kind === 'printer'), []);
 
   const readyLedRef = useRef<THREE.MeshStandardMaterial>(null);
   const activityLedRef = useRef<THREE.MeshStandardMaterial>(null);
@@ -649,12 +659,7 @@ function PrinterStatusIndicator() {
   return (
     <group position={[printer.x + w * 0.34, 0.905, printer.z + d * 0.488]}>
       <mesh geometry={UNIT_BOX_GEO} position={[-0.02, 0, 0]} scale={[0.018, 0.018, 0.014]}>
-        <meshStandardMaterial
-          ref={readyLedRef}
-          color="#34d399"
-          emissive="#10b981"
-          emissiveIntensity={baseIntensity}
-        />
+        <meshStandardMaterial ref={readyLedRef} color="#34d399" emissive="#10b981" emissiveIntensity={baseIntensity} />
       </mesh>
       <mesh geometry={UNIT_BOX_GEO} position={[0.018, 0, 0]} scale={[0.018, 0.018, 0.014]}>
         <meshStandardMaterial
@@ -759,12 +764,7 @@ export function InteractiveWorldObjects() {
 
       {/* Occupied / smoothly returning chairs only (bounded <=0.08m slide & <=±8° swivel) */}
       {activeChairs.map(({ chair, idx }) => (
-        <AnimatedChair
-          key={chair.id}
-          chair={chair}
-          isOccupied={Boolean(occupiedChairs[chair.id])}
-          index={idx}
-        />
+        <AnimatedChair key={chair.id} chair={chair} isOccupied={Boolean(occupiedChairs[chair.id])} index={idx} />
       ))}
 
       {/* Generic Snap-to-Slot World Items (Laptop & Coffee Cup) */}

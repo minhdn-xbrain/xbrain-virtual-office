@@ -1,10 +1,5 @@
 import type { OfficeMapData } from '../../types/worldTypes';
-import {
-  findSafeApproachPoint,
-  findWalkablePath,
-  isPointBlocked,
-  type GridPoint,
-} from '../navigation';
+import { findSafeApproachPoint, findWalkablePath, isPointBlocked, type GridPoint } from '../navigation';
 import { PLAYER_RADIUS } from '../movement.ts';
 
 export type NavPoint = GridPoint;

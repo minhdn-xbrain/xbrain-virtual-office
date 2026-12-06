@@ -4,16 +4,36 @@ import type { ActiveModalType } from '../kernel/types/world';
 import { useMinigamesStore } from '../modules/activities/minigames';
 import { useQuestsStore } from '../modules/activities/quests';
 import {
-  avatarCosmeticAppearance, DESK_SLOT_IDS, DESK_SURFACE_Y, DESK_VARIANT_META, getDeskDisplayLabelVi, getDeskMatSpecForVariant,
-  getDeskSlotWorldTransform, getDeskVariantForId, isClaimableA02Desk, resolveVisibleDefaultDeskProps, useCustomizationStore,
+  avatarCosmeticAppearance,
+  DESK_SLOT_IDS,
+  DESK_SURFACE_Y,
+  DESK_VARIANT_META,
+  getDeskDisplayLabelVi,
+  getDeskMatSpecForVariant,
+  getDeskSlotWorldTransform,
+  getDeskVariantForId,
+  isClaimableA02Desk,
+  resolveVisibleDefaultDeskProps,
+  useCustomizationStore,
 } from '../modules/customization';
-import { connectIdentityNetwork, createIdentityPort, getPermissionDeniedReason, getWorldActionPermission, permissionEvaluator, useIdentityStore } from '../modules/identity';
+import {
+  connectIdentityNetwork,
+  createIdentityPort,
+  getPermissionDeniedReason,
+  getWorldActionPermission,
+  permissionEvaluator,
+  useIdentityStore,
+} from '../modules/identity';
 import { getCatalogItemById, getItemDefinition, useInventoryStore } from '../modules/inventory';
 import { configureSocialStore, syncChatChannel, useSocialStore } from '../modules/social';
 import { useNotificationStore } from '../ui/hud/useNotificationStore';
 import { audioManager } from '../world/engine/audioManager';
 import { configureOfficeOverlay, useOfficeOverlayStore } from '../ui/overlay/useOfficeOverlayStore';
-import { interactionCoordinator, triggerUnifiedContextualInteraction, useSelectedWorldItem } from '../world/engine/interaction/officeInteractionRuntime';
+import {
+  interactionCoordinator,
+  triggerUnifiedContextualInteraction,
+  useSelectedWorldItem,
+} from '../world/engine/interaction/officeInteractionRuntime';
 import { configureInteractionPolicy } from '../world/engine/interaction/interactionPolicy';
 import { configureRenderBindings } from '../world/store/renderBindings';
 import { movementCoordinator } from '../world/engine/movement/MovementCoordinator';
@@ -34,7 +54,11 @@ export function bootstrapOffice(network: NetworkPort = createOfficeNetwork()): v
   bootstrapped = true;
   wireOfficeSession();
   configureInteractionPolicy({
-    getDeskDisplayLabelVi, getPermissionDeniedReason, getWorldActionPermission, isClaimableA02Desk, permissionEvaluator,
+    getDeskDisplayLabelVi,
+    getPermissionDeniedReason,
+    getWorldActionPermission,
+    isClaimableA02Desk,
+    permissionEvaluator,
   });
   configureRenderBindings({
     getItemAppearance: (id, version) => getItemDefinition(id, useInventoryStore.getState().catalogRevisions, version),
@@ -61,9 +85,8 @@ export function bootstrapOffice(network: NetworkPort = createOfficeNetwork()): v
 
   configureOfficeOverlay({
     canOpenModal(modal) {
-      const permission = modal && modal in modalPermissions
-        ? modalPermissions[modal as keyof typeof modalPermissions]
-        : null;
+      const permission =
+        modal && modal in modalPermissions ? modalPermissions[modal as keyof typeof modalPermissions] : null;
       if (!permission || permissionEvaluator.hasPermission(currentUser(), permission)) return true;
       notify(getPermissionDeniedReason(permission), 'warning');
       return false;
@@ -89,47 +112,52 @@ export function bootstrapOffice(network: NetworkPort = createOfficeNetwork()): v
     joinedAt = state.screen === 'playing' ? officeBusinessTime().now : 0;
     lastMinute = -1;
   });
-  if (typeof window !== 'undefined') window.setInterval(() => {
-    if (!joinedAt || !currentUser()) return;
-    const { now, timeZone } = officeBusinessTime();
-    const date = getLocalDateKey(now, timeZone);
-    if (date !== currentDate) {
-      currentDate = date;
-      void refreshOfficeSession().catch(() => {});
-    }
-    const minute = Math.floor(now / 60_000) - 1;
-    const hour = getOfficeHour(minute * 60_000, timeZone);
-    if (minute > lastMinute && joinedAt <= minute * 60_000 && (hour < 8 || hour >= 18)) {
-      lastMinute = minute;
-      recordActivity('overtime', String(minute));
-    }
-  }, 5_000);
+  if (typeof window !== 'undefined')
+    window.setInterval(() => {
+      if (!joinedAt || !currentUser()) return;
+      const { now, timeZone } = officeBusinessTime();
+      const date = getLocalDateKey(now, timeZone);
+      if (date !== currentDate) {
+        currentDate = date;
+        void refreshOfficeSession().catch(() => {});
+      }
+      const minute = Math.floor(now / 60_000) - 1;
+      const hour = getOfficeHour(minute * 60_000, timeZone);
+      if (minute > lastMinute && joinedAt <= minute * 60_000 && (hour < 8 || hour >= 18)) {
+        lastMinute = minute;
+        recordActivity('overtime', String(minute));
+      }
+    }, 5_000);
 
-  configureWorldBindings({
-    officeTime: officeBusinessTime,
-    identity,
-    cancelInteraction: () => interactionCoordinator.cancel(),
-    triggerContextualInteraction: triggerUnifiedContextualInteraction,
-    changeZone: syncChatChannel,
-    getRemainingDailyHiddenObjects: () => {
-      const policy = runtimeCommandPolicies.COLLECT_HIDDEN_OBJECT[runtimeMode];
-      return policy === 'evidence-required' && canRunOfficeCommand(currentUser(), 'COLLECT_HIDDEN_OBJECT')
-        ? useQuestsStore.getState().getRemainingDailyHiddenObjects() : [];
+  configureWorldBindings(
+    {
+      officeTime: officeBusinessTime,
+      identity,
+      cancelInteraction: () => interactionCoordinator.cancel(),
+      triggerContextualInteraction: triggerUnifiedContextualInteraction,
+      changeZone: syncChatChannel,
+      getRemainingDailyHiddenObjects: () => {
+        const policy = runtimeCommandPolicies.COLLECT_HIDDEN_OBJECT[runtimeMode];
+        return policy === 'evidence-required' && canRunOfficeCommand(currentUser(), 'COLLECT_HIDDEN_OBJECT')
+          ? useQuestsStore.getState().getRemainingDailyHiddenObjects()
+          : [];
+      },
+      recordActivityEvent: recordActivity,
+      selectGame: useMinigamesStore.getState().setActiveGameTab,
+      async collectHiddenObject(id, interactionId) {
+        const result = await useQuestsStore.getState().collectHiddenObject(id, undefined, interactionId);
+        return { ok: result.ok, reasonVi: result.errorVi, notified: true };
+      },
+      inspectDesk(deskId) {
+        const layout = useCustomizationStore.getState().deskLayouts[deskId];
+        if (layout) useOfficeOverlayStore.getState().openDeskShowcase(deskId);
+        else notify(`Bàn ${deskId} hiện chưa có chủ.`, 'info');
+      },
+      triggerEmote: useSocialStore.getState().triggerEmote,
+      notify,
     },
-    recordActivityEvent: recordActivity,
-    selectGame: useMinigamesStore.getState().setActiveGameTab,
-    async collectHiddenObject(id, interactionId) {
-      const result = await useQuestsStore.getState().collectHiddenObject(id, undefined, interactionId);
-      return { ok: result.ok, reasonVi: result.errorVi, notified: true };
-    },
-    inspectDesk(deskId) {
-      const layout = useCustomizationStore.getState().deskLayouts[deskId];
-      if (layout) useOfficeOverlayStore.getState().openDeskShowcase(deskId);
-      else notify(`Bàn ${deskId} hiện chưa có chủ.`, 'info');
-    },
-    triggerEmote: useSocialStore.getState().triggerEmote,
-    notify,
-  }, network);
+    network,
+  );
   connectIdentityNetwork(network);
   configureSocialStore({
     network,
@@ -156,8 +184,9 @@ export function bootstrapOffice(network: NetworkPort = createOfficeNetwork()): v
 
   const projectIdentity = () => {
     const { avatarPresetId, clothingColorId, hasGlasses, hasHeadphones } = useIdentityStore.getState();
-    const appearance = avatarCosmeticAppearance(useCustomizationStore.getState().avatarCosmetics,
-      (id) => getItemDefinition(id, useInventoryStore.getState().catalogRevisions));
+    const appearance = avatarCosmeticAppearance(useCustomizationStore.getState().avatarCosmetics, (id) =>
+      getItemDefinition(id, useInventoryStore.getState().catalogRevisions),
+    );
     useWorldProjection.setState({ avatarPresetId, clothingColorId, hasGlasses, hasHeadphones, ...appearance });
   };
   projectIdentity();

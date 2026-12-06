@@ -1,11 +1,15 @@
 import type { InventoryAsset } from './inventoryAsset';
 
-interface AssetAdminTarget { username: string; reason: string }
-export type AssetAdminRequest = AssetAdminTarget & (
-  { action: 'inspect' } |
-  { action: 'grant'; itemId: string; quantity: number } |
-  { action: 'revoke'; assetId: string }
-);
+interface AssetAdminTarget {
+  username: string;
+  reason: string;
+}
+export type AssetAdminRequest = AssetAdminTarget &
+  (
+    | { action: 'inspect' }
+    | { action: 'grant'; itemId: string; quantity: number }
+    | { action: 'revoke'; assetId: string }
+  );
 export interface AssetInspection {
   playerId: string;
   displayName: string;

@@ -1,4 +1,10 @@
-import type { OfficePropAction, RoomTransform, WorldAction, WorldEntity, WorldProjectionSnapshot } from '../../../shared/multiplayer/types/world';
+import type {
+  OfficePropAction,
+  RoomTransform,
+  WorldAction,
+  WorldEntity,
+  WorldProjectionSnapshot,
+} from '../../../shared/multiplayer/types/world';
 import type { ZoneId } from '../types/zone';
 import type { EmployeeId } from '../types/actor';
 import type { AvatarCustomization, WorkingStatus } from '../types/identity';
@@ -7,7 +13,6 @@ import type { HeldItemType, NetworkPlayerSnapshot } from '../types/world';
 import type { CommunityGoalState } from '../types/activity';
 import type { DeskLayout } from '../types/customization';
 import type { EquippedPetNetworkSnapshot } from '../types/inventory';
-
 
 export interface NetworkJoinPayload {
   playerId: EmployeeId;
@@ -85,11 +90,14 @@ export interface RoomOfficePort {
     actorId?: EmployeeId,
   ): void;
   /** Optional office state synchronization hooks */
-  updateLocalOfficeMetadata?(meta: {
-    claimedDeskId?: string | null;
-    activeBadgeId?: string | null;
-    equippedPet?: EquippedPetNetworkSnapshot | null;
-  }, actorId?: EmployeeId): void;
+  updateLocalOfficeMetadata?(
+    meta: {
+      claimedDeskId?: string | null;
+      activeBadgeId?: string | null;
+      equippedPet?: EquippedPetNetworkSnapshot | null;
+    },
+    actorId?: EmployeeId,
+  ): void;
   broadcastDeskLayout?(deskLayout: DeskLayout | null, deskId: string, actorId?: EmployeeId): void;
   sendGiftEvent?(gift: GiftEventPayload, actorId?: EmployeeId): void;
   broadcastCommunityGoal?(goal: CommunityGoalState, actorId?: EmployeeId): void;

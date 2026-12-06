@@ -12,22 +12,24 @@
   "observability": {
     "enabled": true,
     "logs": { "enabled": true, "invocation_logs": false },
-    "traces": { "enabled": true, "head_sampling_rate": 0.01 }
+    "traces": { "enabled": true, "head_sampling_rate": 0.01 },
   },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
     "run_worker_first": ["/api/*"],
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
   },
-  "d1_databases": [{
-    "binding": "DB",
-    "database_name": "xbrain-virtual-office",
-    "database_id": "28d34151-b1dc-42dd-b750-f75816f69f26",
-    "migrations_dir": "migrations"
-  }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "xbrain-virtual-office",
+      "database_id": "28d34151-b1dc-42dd-b750-f75816f69f26",
+      "migrations_dir": "migrations",
+    },
+  ],
   "durable_objects": {
-    "bindings": [{ "name": "OFFICE_ROOM", "class_name": "OfficeRoomDurableObject" }]
+    "bindings": [{ "name": "OFFICE_ROOM", "class_name": "OfficeRoomDurableObject" }],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["OfficeRoomDurableObject"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["OfficeRoomDurableObject"] }],
 }

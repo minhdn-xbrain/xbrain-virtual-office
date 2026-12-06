@@ -9,11 +9,7 @@ import type {
 } from './overlayTypes';
 
 function allowsEscape(policy: OverlayDismissPolicy): boolean {
-  return (
-    policy === 'escape' ||
-    policy === 'escape-and-outside-click' ||
-    policy === 'escape-and-backdrop'
-  );
+  return policy === 'escape' || policy === 'escape-and-outside-click' || policy === 'escape-and-backdrop';
 }
 
 function allowsOutsideClick(policy: OverlayDismissPolicy): boolean {
@@ -25,12 +21,7 @@ function allowsBackdropClick(policy: OverlayDismissPolicy): boolean {
 }
 
 function isTransientPopoverKind(kind: OverlayKind): boolean {
-  return (
-    kind === 'popover' ||
-    kind === 'dropdown' ||
-    kind === 'character-card' ||
-    kind === 'drawer'
-  );
+  return kind === 'popover' || kind === 'dropdown' || kind === 'character-card' || kind === 'drawer';
 }
 
 function captureCurrentFocus(): FocusableElementLike | null {
@@ -89,10 +80,7 @@ export class OverlayManager {
 
   public isWorldInputBlocked(): boolean {
     return this.stack.some(
-      (entry) =>
-        entry.blocksWorldInput === true ||
-        entry.kind === 'modal' ||
-        entry.kind === 'chat',
+      (entry) => entry.blocksWorldInput === true || entry.kind === 'modal' || entry.kind === 'chat',
     );
   }
 
@@ -158,9 +146,7 @@ export class OverlayManager {
 
     this.stack.push({
       ...descriptor,
-      blocksWorldInput:
-        descriptor.blocksWorldInput ??
-        (descriptor.kind === 'modal' || descriptor.kind === 'chat'),
+      blocksWorldInput: descriptor.blocksWorldInput ?? (descriptor.kind === 'modal' || descriptor.kind === 'chat'),
       previousFocus,
     });
 

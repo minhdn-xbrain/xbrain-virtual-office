@@ -4,8 +4,8 @@ XBrain Office is a browser-based voxel office with shared spaces, chat, desk cus
 
 [![First-person view of the XBrain Office workspace](docs/screenshots/first-person-office.png)](docs/screenshots/first-person-office.png)
 
-| Office pet | Main menu |
-| --- | --- |
+| Office pet                                                                                                                  | Main menu                                                                                                            |
+| --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | [![A voxel corgi accompanying an employee in the office](docs/screenshots/office-pet.png)](docs/screenshots/office-pet.png) | [![Welcome screen with avatar and outfit selection](docs/screenshots/main-menu.png)](docs/screenshots/main-menu.png) |
 
 ## Local development
@@ -17,15 +17,15 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
-| Command | Purpose |
-| --- | --- |
-| `bun run format:check <file> [...]` | Check formatting for the given files. |
-| `bun run format <file> [...]` | Apply Prettier to the given files. |
-| `bun run check:source` | Type-check the app and Worker, then run the app tests. |
-| `bun run build` | Build the frontend with the default runtime. |
-| `bun run check` | Run source checks, build the Cloudflare frontend, validate assets, and package the Worker in dry-run mode. |
-| `bun run check:ci` | Run the same checks as GitHub Actions, including both builds and Worker integration tests. |
-| `bun run clean` | Remove generated build outputs `dist/` and `server.js`. |
+| Command                             | Purpose                                                                                                    |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `bun run format:check <file> [...]` | Check formatting for the given files.                                                                      |
+| `bun run format <file> [...]`       | Apply Prettier to the given files.                                                                         |
+| `bun run check:source`              | Type-check the app and Worker, then run the app tests.                                                     |
+| `bun run build`                     | Build the frontend with the default runtime.                                                               |
+| `bun run check`                     | Run source checks, build the Cloudflare frontend, validate assets, and package the Worker in dry-run mode. |
+| `bun run check:ci`                  | Run the same checks as GitHub Actions, including both builds and Worker integration tests.                 |
+| `bun run clean`                     | Remove generated build outputs `dist/` and `server.js`.                                                    |
 
 ## Cloudflare runtime
 
@@ -37,13 +37,13 @@ See the [Cloudflare Free deployment guide](docs/deployment/cloudflare-free-gitop
 
 The local adapters use one schema marker, `schemaVersion: 1`. Employee profiles, office state, graphics settings, and employee sessions use localStorage. Guest sessions use sessionStorage and their profiles are ephemeral.
 
-| Record | Storage key |
-| --- | --- |
-| Employee profile | `xbrain_office.profile.<employeeId>` |
-| Shared office state | `xbrain_office.world` |
-| Graphics settings | `xbrain_office.graphics` |
-| Employee session | `xbrain_office.employee-session` |
-| Guest session | `xbrain_office.guest-session` |
+| Record              | Storage key                          |
+| ------------------- | ------------------------------------ |
+| Employee profile    | `xbrain_office.profile.<employeeId>` |
+| Shared office state | `xbrain_office.world`                |
+| Graphics settings   | `xbrain_office.graphics`             |
+| Employee session    | `xbrain_office.employee-session`     |
+| Guest session       | `xbrain_office.guest-session`        |
 
 Missing, malformed, or incompatible saves fall back to defaults. If no valid session remains, the app starts signed out. On first access, compatible records from the previous naming scheme move to the `xbrain_office` namespace.
 

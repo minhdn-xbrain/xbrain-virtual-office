@@ -9,10 +9,16 @@ import { resolveOffice } from '../realtime/roomRegistry';
 import { requireAdmin, requireSession } from '../services/auth';
 import { displayName, employeePassword, username } from '../services/identityValidation';
 
-const organizationField = z.string().trim().max(80).regex(/^[^\p{Cc}]*$/u).nullable()
+const organizationField = z
+  .string()
+  .trim()
+  .max(80)
+  .regex(/^[^\p{Cc}]*$/u)
+  .nullable()
   .transform((value) => value || null);
 const fields = z.strictObject({
-  username, displayName,
+  username,
+  displayName,
   department: organizationField,
   jobTitle: organizationField,
   role: z.enum(EMPLOYEE_ROLES),
@@ -30,7 +36,10 @@ const createInput = fields.extend({
   clothingColorId: fields.shape.clothingColorId.default(CLOTHING_COLORS[0].id),
   password: employeePassword,
 });
-const updateInput = fields.partial().extend({ revision }).refine((input) => Object.keys(input).length > 1);
+const updateInput = fields
+  .partial()
+  .extend({ revision })
+  .refine((input) => Object.keys(input).length > 1);
 const resetInput = z.strictObject({ revision, password: employeePassword });
 const queryInput = z.strictObject({
   page: z.coerce.number().int().min(1).max(100_000).default(1),
@@ -50,8 +59,11 @@ async function administrator(request: Request, env: Env) {
 export async function giftDirectory(request: Request, env: Env): Promise<Response> {
   const { user } = await requireSession(request, env.DB);
   if (!hasPermission(user, 'gift.send')) throw new ApiError(403, 'FORBIDDEN', 'Gift directory is for employees.');
-  const rows = await env.DB.prepare("SELECT id, display_name AS displayName FROM employee_accounts WHERE status = 'active' AND id <> ? ORDER BY display_name, id LIMIT 100")
-    .bind(user.id).all<{ id: string; displayName: string }>();
+  const rows = await env.DB.prepare(
+    "SELECT id, display_name AS displayName FROM employee_accounts WHERE status = 'active' AND id <> ? ORDER BY display_name, id LIMIT 100",
+  )
+    .bind(user.id)
+    .all<{ id: string; displayName: string }>();
   return new Response(JSON.stringify({ recipients: rows.results }), {
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store' },
   });
@@ -72,20 +84,37 @@ export async function createEmployee(request: Request, env: Env): Promise<Respon
   return json({ employee: result.employee }, 201);
 }
 
-export async function changeEmployee(request: Request, env: Env, ctx: ExecutionContext, id: string, reset: boolean): Promise<Response> {
+export async function changeEmployee(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  id: string,
+  reset: boolean,
+): Promise<Response> {
   const session = await administrator(request, env);
   const body = await readJson(request);
   const { revision, ...details } = (reset ? resetInput : updateInput).parse(body);
-  const result = 'password' in details
-    ? await updateEmployee(env.DB, session, id, revision, {}, await resolveOffice(env).hashEmployeePassword(details.password))
-    : await updateEmployee(env.DB, session, id, revision, details);
+  const result =
+    'password' in details
+      ? await updateEmployee(
+          env.DB,
+          session,
+          id,
+          revision,
+          {},
+          await resolveOffice(env).hashEmployeePassword(details.password),
+        )
+      : await updateEmployee(env.DB, session, id, revision, details);
   if (result.revoked.length) {
     const room = resolveOffice(env);
     try {
       await room.revokeRoomSessions(result.revoked);
     } catch {
-      ctx.waitUntil(resolveOffice(env).revokeRoomSessions(result.revoked)
-        .catch(() => console.error('Unable to close revoked employee connections')));
+      ctx.waitUntil(
+        resolveOffice(env)
+          .revokeRoomSessions(result.revoked)
+          .catch(() => console.error('Unable to close revoked employee connections')),
+      );
     }
   }
   return json({ employee: result.employee });
@@ -93,7 +122,12 @@ export async function changeEmployee(request: Request, env: Env, ctx: ExecutionC
 
 export function decodeEmployeeId(value: string): string {
   try {
-    return z.string().min(1).max(128).regex(/^[a-z0-9:_-]+$/i).parse(decodeURIComponent(value));
+    return z
+      .string()
+      .min(1)
+      .max(128)
+      .regex(/^[a-z0-9:_-]+$/i)
+      .parse(decodeURIComponent(value));
   } catch {
     throw new ApiError(400, 'INVALID_REQUEST', 'The employee identifier is invalid.');
   }

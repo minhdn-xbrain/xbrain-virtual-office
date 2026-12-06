@@ -19,7 +19,19 @@ import { FOCUS_RING, getHudTheme } from '../../../ui/hud/hudTheme';
  * Click-to-Interact Character Profile Card for NPCs / remote colleagues.
  * Anchored cleanly below top-right controls and workspace bar so zero overlap occurs at 1280×720 or 1440×900.
  */
-export function CharacterProfileCard({ nickname, inventory, getCatalogItemById, openShop, composeGift, canSendPersistentGift, visitDesk, openGame, publicCollections, badgeName, canPlay }: {
+export function CharacterProfileCard({
+  nickname,
+  inventory,
+  getCatalogItemById,
+  openShop,
+  composeGift,
+  canSendPersistentGift,
+  visitDesk,
+  openGame,
+  publicCollections,
+  badgeName,
+  canPlay,
+}: {
   nickname: string;
   inventory: InventoryEntry[];
   getCatalogItemById: (itemId: string) => CatalogItem | undefined;
@@ -103,10 +115,7 @@ export function CharacterProfileCard({ nickname, inventory, getCatalogItemById, 
           />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span
-                data-testid="character-card-name"
-                className={`truncate text-sm font-bold ${theme.textPrimary}`}
-              >
+              <span data-testid="character-card-name" className={`truncate text-sm font-bold ${theme.textPrimary}`}>
                 {character.nickname}
               </span>
               {character.isNpc && (
@@ -153,77 +162,166 @@ export function CharacterProfileCard({ nickname, inventory, getCatalogItemById, 
       </div>
 
       <dl className={`mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs ${theme.textSecondary}`}>
-        <dt>Hiện diện</dt><dd>{character.isNpc ? 'Có mặt trong văn phòng' : 'Đang trực tuyến'}</dd>
-        <dt>Bàn làm việc</dt><dd>{character.claimedDeskId ?? 'Chưa nhận bàn'}</dd>
-        <dt>Thú cưng</dt><dd>{character.equippedPet?.nickname ?? 'Chưa dẫn thú cưng'}</dd>
-        <dt>Huy hiệu</dt><dd>{character.activeBadgeId ? badgeName(character.activeBadgeId) : 'Chưa trang bị'}</dd>
+        <dt>Hiện diện</dt>
+        <dd>{character.isNpc ? 'Có mặt trong văn phòng' : 'Đang trực tuyến'}</dd>
+        <dt>Bàn làm việc</dt>
+        <dd>{character.claimedDeskId ?? 'Chưa nhận bàn'}</dd>
+        <dt>Thú cưng</dt>
+        <dd>{character.equippedPet?.nickname ?? 'Chưa dẫn thú cưng'}</dd>
+        <dt>Huy hiệu</dt>
+        <dd>{character.activeBadgeId ? badgeName(character.activeBadgeId) : 'Chưa trang bị'}</dd>
       </dl>
       <div className="mt-3 grid grid-cols-2 gap-1.5" aria-label="Tương tác nhanh">
-        <button type="button" data-testid="character-wave-btn" className={quick} onClick={() => waveAtCharacter(character.id)}>
-          <Hand size={14} />Vẫy tay
+        <button
+          type="button"
+          data-testid="character-wave-btn"
+          className={quick}
+          onClick={() => waveAtCharacter(character.id)}
+        >
+          <Hand size={14} />
+          Vẫy tay
         </button>
         <button type="button" className={quick} aria-expanded={emotesOpen} onClick={() => setEmotesOpen(!emotesOpen)}>
-          <Smile size={14} />Biểu cảm
+          <Smile size={14} />
+          Biểu cảm
         </button>
-        <button type="button" className={quick} onClick={() => {
-          selectCharacter(null);
-          const social = useSocialStore.getState();
-          social.setActiveChatChannel('proximity');
-          social.setChatOpen(true);
-        }}><MessageSquare size={14} />Trò chuyện gần</button>
-        {canGift && <button type="button" data-testid="character-gift-btn" className={quick} onClick={() => {
-          if (character.isNpc) setGiftPickerOpen(!giftPickerOpen);
-          else { composeGift({ id: character.id, displayName: character.nickname }); selectCharacter(null); }
-        }}><Gift size={14} />Tặng quà</button>}
+        <button
+          type="button"
+          className={quick}
+          onClick={() => {
+            selectCharacter(null);
+            const social = useSocialStore.getState();
+            social.setActiveChatChannel('proximity');
+            social.setChatOpen(true);
+          }}
+        >
+          <MessageSquare size={14} />
+          Trò chuyện gần
+        </button>
+        {canGift && (
+          <button
+            type="button"
+            data-testid="character-gift-btn"
+            className={quick}
+            onClick={() => {
+              if (character.isNpc) setGiftPickerOpen(!giftPickerOpen);
+              else {
+                composeGift({ id: character.id, displayName: character.nickname });
+                selectCharacter(null);
+              }
+            }}
+          >
+            <Gift size={14} />
+            Tặng quà
+          </button>
+        )}
       </div>
-      {emotesOpen && <EmoteWheel className="mx-auto mt-2" triggerEmote={useSocialStore.getState().triggerEmote} close={() => setEmotesOpen(false)} />}
+      {emotesOpen && (
+        <EmoteWheel
+          className="mx-auto mt-2"
+          triggerEmote={useSocialStore.getState().triggerEmote}
+          close={() => setEmotesOpen(false)}
+        />
+      )}
 
       <details key={`interact-${character.id}`} className={`mt-2 rounded-lg border p-2 text-xs ${theme.subSurface}`}>
         <summary className="cursor-pointer font-semibold">Tương tác</summary>
         <div className="mt-2 grid grid-cols-2 gap-1">
-          <button type="button" data-testid="character-approach-btn" className={quick} onClick={() => approachCharacter(character.id)}>Tới gần</button>
-          <button type="button" disabled={!character.claimedDeskId} className={`${quick} disabled:opacity-50`}
-            onClick={() => { if (character.claimedDeskId) visitDesk(character.claimedDeskId); }}>Thăm bàn</button>
+          <button
+            type="button"
+            data-testid="character-approach-btn"
+            className={quick}
+            onClick={() => approachCharacter(character.id)}
+          >
+            Tới gần
+          </button>
+          <button
+            type="button"
+            disabled={!character.claimedDeskId}
+            className={`${quick} disabled:opacity-50`}
+            onClick={() => {
+              if (character.claimedDeskId) visitDesk(character.claimedDeskId);
+            }}
+          >
+            Thăm bàn
+          </button>
         </div>
-        {canPlay && !character.isNpc && <form className="mt-2 space-y-1" onSubmit={(event) => {
-          event.preventDefault();
-          const local = networkAdapter.getLocalPose?.();
-          const remote = networkAdapter.getRemotePose?.(character.id) ?? character;
-          if (!local || Math.hypot(local.x - remote.x, local.z - remote.z) > PROXIMITY_CHAT_RADIUS_M ||
-              (local.zoneId === 'A03') !== (remote.zoneId === 'A03')) {
-            worldBindings.notify('Hãy tới gần đồng nghiệp để gửi lời mời.', 'info');
-            return;
-          }
-          if (useSocialStore.getState().sendChat(gameInvitation(game, character.nickname), 'proximity')) {
-            selectCharacter(null);
-            openGame(game);
-          }
-        }}>
-          <label className="flex items-center justify-between gap-2">Thử thách điểm số
-            <select value={game} onChange={(event) => setGame(event.target.value as MiniGameId)} className={`min-h-8 rounded-md px-1 ${theme.input}`}>
-              {Object.entries(INVITABLE_GAMES).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-            </select>
-          </label>
-          <button type="submit" className={quick}>Mời chơi qua chat gần</button>
-        </form>}
+        {canPlay && !character.isNpc && (
+          <form
+            className="mt-2 space-y-1"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const local = networkAdapter.getLocalPose?.();
+              const remote = networkAdapter.getRemotePose?.(character.id) ?? character;
+              if (
+                !local ||
+                Math.hypot(local.x - remote.x, local.z - remote.z) > PROXIMITY_CHAT_RADIUS_M ||
+                (local.zoneId === 'A03') !== (remote.zoneId === 'A03')
+              ) {
+                worldBindings.notify('Hãy tới gần đồng nghiệp để gửi lời mời.', 'info');
+                return;
+              }
+              if (useSocialStore.getState().sendChat(gameInvitation(game, character.nickname), 'proximity')) {
+                selectCharacter(null);
+                openGame(game);
+              }
+            }}
+          >
+            <label className="flex items-center justify-between gap-2">
+              Thử thách điểm số
+              <select
+                value={game}
+                onChange={(event) => setGame(event.target.value as MiniGameId)}
+                className={`min-h-8 rounded-md px-1 ${theme.input}`}
+              >
+                {Object.entries(INVITABLE_GAMES).map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="submit" className={quick}>
+              Mời chơi qua chat gần
+            </button>
+          </form>
+        )}
       </details>
 
       <details key={`profile-${character.id}`} className={`mt-2 rounded-lg border p-2 text-xs ${theme.subSurface}`}>
         <summary className="cursor-pointer font-semibold">Hồ sơ công khai</summary>
-        <details className="mt-2"><summary className="cursor-pointer">Thành tích và huy hiệu</summary>
-          <p className="pl-2">{character.activeBadgeId ? badgeName(character.activeBadgeId) : 'Chưa có huy hiệu đang hiển thị.'}</p>
+        <details className="mt-2">
+          <summary className="cursor-pointer">Thành tích và huy hiệu</summary>
+          <p className="pl-2">
+            {character.activeBadgeId ? badgeName(character.activeBadgeId) : 'Chưa có huy hiệu đang hiển thị.'}
+          </p>
         </details>
-        <details className="mt-2"><summary className="cursor-pointer">Sưu tập và vật phẩm trưng bày</summary>
+        <details className="mt-2">
+          <summary className="cursor-pointer">Sưu tập và vật phẩm trưng bày</summary>
           {collection?.badgeId && <p className="pl-2">{badgeName(collection.badgeId)}</p>}
-          {collection?.items.length ? <ul className="list-inside list-disc pl-2">
-            {collection.items.map((item, index) => <li key={`${item.itemId}-${index}`}>
-              {getCatalogItemById(item.itemId)?.nameVi ?? item.itemId}{item.enhancement > 0 ? ` +${item.enhancement}` : ''}
-            </li>)}
-          </ul> : <p className="pl-2">Chưa có vật phẩm trưng bày công khai.</p>}
+          {collection?.items.length ? (
+            <ul className="list-inside list-disc pl-2">
+              {collection.items.map((item, index) => (
+                <li key={`${item.itemId}-${index}`}>
+                  {getCatalogItemById(item.itemId)?.nameVi ?? item.itemId}
+                  {item.enhancement > 0 ? ` +${item.enhancement}` : ''}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="pl-2">Chưa có vật phẩm trưng bày công khai.</p>
+          )}
         </details>
-        <details className="mt-2"><summary className="cursor-pointer">Thông tin thú cưng</summary>
-          <p className="pl-2">{character.equippedPet ? `${character.equippedPet.nickname} · ${getCatalogItemById(character.equippedPet.petId)?.nameVi ?? 'Thú cưng văn phòng'}` : 'Chưa dẫn thú cưng.'}</p>
-          {character.equippedPet?.accessoryId && <p className="pl-2">{getCatalogItemById(character.equippedPet.accessoryId)?.nameVi}</p>}
+        <details className="mt-2">
+          <summary className="cursor-pointer">Thông tin thú cưng</summary>
+          <p className="pl-2">
+            {character.equippedPet
+              ? `${character.equippedPet.nickname} · ${getCatalogItemById(character.equippedPet.petId)?.nameVi ?? 'Thú cưng văn phòng'}`
+              : 'Chưa dẫn thú cưng.'}
+          </p>
+          {character.equippedPet?.accessoryId && (
+            <p className="pl-2">{getCatalogItemById(character.equippedPet.accessoryId)?.nameVi}</p>
+          )}
         </details>
       </details>
 
@@ -263,7 +361,9 @@ export function CharacterProfileCard({ nickname, inventory, getCatalogItemById, 
                   }`}
                 >
                   <span className="truncate">{item.nameVi}</span>
-                  <span className={`shrink-0 text-[10px] font-bold ${theme.isDark ? 'text-pink-300' : 'text-pink-700'}`}>
+                  <span
+                    className={`shrink-0 text-[10px] font-bold ${theme.isDark ? 'text-pink-300' : 'text-pink-700'}`}
+                  >
                     Còn {entry.quantity} · Tặng
                   </span>
                 </button>

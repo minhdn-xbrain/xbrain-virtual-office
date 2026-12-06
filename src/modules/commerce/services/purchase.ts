@@ -1,6 +1,11 @@
 import type { OfficeTransaction } from '../../../kernel/contracts/OfficeTransaction';
 import type { EmployeeId, ItemId } from '../../../kernel/types/actor';
-import { MAX_RECENT_SHOP_ORDERS, MAX_SHOP_CART_LINES, type QuotedShopCartLine, type ShopOrderLine } from '../../../kernel/types/inventory';
+import {
+  MAX_RECENT_SHOP_ORDERS,
+  MAX_SHOP_CART_LINES,
+  type QuotedShopCartLine,
+  type ShopOrderLine,
+} from '../../../kernel/types/inventory';
 import { quoteShopPurchase } from '../domain/shopPricing';
 
 export function purchaseItems(
@@ -45,7 +50,10 @@ export function purchaseItems(
   if (total > 0) {
     tx.economy.debit(actorId, {
       id: JSON.stringify(['shop_purchase', actorId, idempotencyKey]),
-      idempotencyKey, type: 'spend', amount: total, source: 'shop_purchase',
+      idempotencyKey,
+      type: 'spend',
+      amount: total,
+      source: 'shop_purchase',
       labelVi: lines.length === 1 ? `Mua ${label}` : `Mua giỏ hàng (${lines.length} loại vật phẩm)`,
       createdAt: now,
     });

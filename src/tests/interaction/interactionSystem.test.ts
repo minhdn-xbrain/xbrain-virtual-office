@@ -4,10 +4,7 @@ import test from 'node:test';
 import { ARCADE_STATIONS } from '../../world/config/arcadeStations';
 import { isWorkstationChair } from '../../world/engine/interaction';
 import { InteractionCoordinator } from '../../world/engine/interaction/InteractionCoordinator';
-import {
-  buildOfficeInteractionTargets,
-  InteractionRegistry,
-} from '../../world/engine/interaction/InteractionRegistry';
+import { buildOfficeInteractionTargets, InteractionRegistry } from '../../world/engine/interaction/InteractionRegistry';
 import {
   evaluateInteractionTarget,
   resolveWorldContextualInteraction,
@@ -16,9 +13,7 @@ import type { InteractionWorldSnapshot } from '../../world/engine/interaction/in
 import { MovementCoordinator } from '../../world/engine/movement/MovementCoordinator';
 import { OFFICE_MAP_DATA } from '../../world/map/officeMapData';
 
-function makeBaseSnapshot(
-  overrides: Partial<InteractionWorldSnapshot> = {},
-): InteractionWorldSnapshot {
+function makeBaseSnapshot(overrides: Partial<InteractionWorldSnapshot> = {}): InteractionWorldSnapshot {
   return {
     playerId: 'local-player',
     sessionUser: {
@@ -72,7 +67,6 @@ test('InteractionRegistry rejects duplicate IDs, supports register/unregister, a
   assert.equal(reg.unregisterTarget(targets[0].id), true);
   assert.equal(reg.getTarget(targets[0].id), undefined);
 });
-
 
 test('Pure resolver enforces 6-level E-key priority, deterministic tie-breaking, and Vietnamese unavailable reasons', () => {
   const targets = buildOfficeInteractionTargets({
@@ -174,7 +168,6 @@ test('Pure resolver enforces 6-level E-key priority, deterministic tie-breaking,
   assert.equal(deskEval?.available, true);
 });
 
-
 test('isWorkstationChair resolves the interactive laptop slot ID', () => {
   const deskWithLaptop = OFFICE_MAP_DATA.desks.find((d) => Boolean(d.interactiveLaptopSlotId));
   assert.ok(deskWithLaptop && deskWithLaptop.interactiveLaptopSlotId);
@@ -213,7 +206,6 @@ test('isWorkstationChair resolves the interactive laptop slot ID', () => {
     false,
   );
 });
-
 
 test('InteractionCoordinator: E/Click parity, duplicate execution guard, auto-approach, arrival revalidation, and cancellation', () => {
   const reg = new InteractionRegistry();

@@ -39,22 +39,29 @@ export function useGameTable<K extends MiniGameId>(gameId: K, onComplete: Comple
     setBusy(true);
     if (startKey.current?.restart !== restart) startKey.current = { restart, key: crypto.randomUUID() };
     try {
-      const next = table.current = openGame(gameId, startKey.current.key, restart === 0);
-      void next.start().catch(() => next.start()).then((view) => {
-        if (mount.current !== generation) return;
-        if (view.gameId !== gameId) throw new Error('Ván chơi không hợp lệ.');
-        current.current = view;
-        setGame(view as Extract<GameSessionView, { gameId: K }>);
-      }).catch((error) => {
-        if (mount.current === generation) fail(error);
-      }).finally(() => {
-        if (mount.current === generation) setBusy(false);
-      });
+      const next = (table.current = openGame(gameId, startKey.current.key, restart === 0));
+      void next
+        .start()
+        .catch(() => next.start())
+        .then((view) => {
+          if (mount.current !== generation) return;
+          if (view.gameId !== gameId) throw new Error('Ván chơi không hợp lệ.');
+          current.current = view;
+          setGame(view as Extract<GameSessionView, { gameId: K }>);
+        })
+        .catch((error) => {
+          if (mount.current === generation) fail(error);
+        })
+        .finally(() => {
+          if (mount.current === generation) setBusy(false);
+        });
     } catch (error) {
       fail(error);
       setBusy(false);
     }
-    return () => { mount.current = undefined; };
+    return () => {
+      mount.current = undefined;
+    };
   }, [gameId, openGame, restart]);
 
   const play = (input: GameInput) => {
@@ -66,31 +73,41 @@ export function useGameTable<K extends MiniGameId>(gameId: K, onComplete: Comple
       if (input.type !== 'poll') queuedInput.current = input;
       return;
     }
-    const token = request.current = {};
+    const token = (request.current = {});
     const prior = attempt.current ?? { sequence: view.sequence, input };
     attempt.current = prior;
     if (input.type !== 'poll') setError(undefined);
-    void active.play(view.id, prior.sequence, prior.input).then((next) => {
-      if (mount.current !== generation) return;
-      if (next.id !== view.id || next.gameId !== gameId || next.sequence < view.sequence) return;
-      attempt.current = undefined;
-      current.current = next;
-      setGame(next as Extract<GameSessionView, { gameId: K }>);
-    }).catch((error) => {
-      if (mount.current !== generation) return;
-      // A rejected move can be discarded. A transport failure is retried with the same sequence.
-      if (typeof error === 'object' && error && 'status' in error && Number(error.status) >= 400 && Number(error.status) < 500) {
+    void active
+      .play(view.id, prior.sequence, prior.input)
+      .then((next) => {
+        if (mount.current !== generation) return;
+        if (next.id !== view.id || next.gameId !== gameId || next.sequence < view.sequence) return;
         attempt.current = undefined;
-      }
-      fail(error);
-    }).finally(() => {
-      if (request.current === token) {
-        request.current = undefined;
-        const queued = queuedInput.current;
-        queuedInput.current = undefined;
-        if (queued && mount.current === generation) play(queued);
-      }
-    });
+        current.current = next;
+        setGame(next as Extract<GameSessionView, { gameId: K }>);
+      })
+      .catch((error) => {
+        if (mount.current !== generation) return;
+        // A rejected move can be discarded. A transport failure is retried with the same sequence.
+        if (
+          typeof error === 'object' &&
+          error &&
+          'status' in error &&
+          Number(error.status) >= 400 &&
+          Number(error.status) < 500
+        ) {
+          attempt.current = undefined;
+        }
+        fail(error);
+      })
+      .finally(() => {
+        if (request.current === token) {
+          request.current = undefined;
+          const queued = queuedInput.current;
+          queuedInput.current = undefined;
+          if (queued && mount.current === generation) play(queued);
+        }
+      });
   };
 
   const polling = game?.running || (game && 'locked' in game.state && game.state.locked);
@@ -107,17 +124,24 @@ export function useGameTable<K extends MiniGameId>(gameId: K, onComplete: Comple
     claim.current = game.id;
     const generation = mount.current;
     setBusy(true);
-    void complete.current(game.id).then((result) => {
-      if (mount.current === generation && !result.ok) setError(result.errorVi ?? 'Không thể ghi nhận kết quả.');
-    }).catch((error) => {
-      if (mount.current === generation) fail(error);
-    }).finally(() => {
-      if (mount.current === generation) setBusy(false);
-    });
+    void complete
+      .current(game.id)
+      .then((result) => {
+        if (mount.current === generation && !result.ok) setError(result.errorVi ?? 'Không thể ghi nhận kết quả.');
+      })
+      .catch((error) => {
+        if (mount.current === generation) fail(error);
+      })
+      .finally(() => {
+        if (mount.current === generation) setBusy(false);
+      });
   }, [game?.id, game?.result, claimRetry]);
 
   return {
-    game, play, busy, error,
+    game,
+    play,
+    busy,
+    error,
     restart: () => setRestart((value) => value + 1),
     retry: () => {
       setError(undefined);
@@ -131,12 +155,19 @@ export function useGameTable<K extends MiniGameId>(gameId: K, onComplete: Comple
 }
 
 export function GameTableStatus({ busy, error, retry }: { busy: boolean; error?: string; retry: () => void }) {
-  if (busy) return <p role="status" className="text-xs text-slate-600">Đang xử lý trò chơi…</p>;
+  if (busy)
+    return (
+      <p role="status" className="text-xs text-slate-600">
+        Đang xử lý trò chơi…
+      </p>
+    );
   if (!error) return null;
   return (
     <div role="status" className="flex items-center gap-2 text-xs text-rose-800">
       {error}
-      <button type="button" className="rounded border px-2 py-1" onClick={retry}>Thử lại</button>
+      <button type="button" className="rounded border px-2 py-1" onClick={retry}>
+        Thử lại
+      </button>
     </div>
   );
 }

@@ -37,8 +37,7 @@ export function OfficeCeiling() {
     const group = groupRef.current;
     if (!group) return;
     const isVisible =
-      visibleByModeRef.current &&
-      (!cameraRuntime.transitioning || camera.position.y < CEILING_BASE_Y + 0.12);
+      visibleByModeRef.current && (!cameraRuntime.transitioning || camera.position.y < CEILING_BASE_Y + 0.12);
     group.visible = isVisible;
     if (lastCeilingVisibleRef.current !== isVisible) {
       lastCeilingVisibleRef.current = isVisible;
@@ -70,9 +69,7 @@ export function OfficeCeiling() {
     const hd = OFFICE_MAP_DATA.halfDepth;
     const cc = OFFICE_MAP_DATA.curvedCorner;
     const insideCeiling = (x: number, z: number, margin = 0.45) =>
-      Math.abs(x) <= hw - margin &&
-      Math.abs(z) <= hd - margin &&
-      !isOutsideCurvedCorner(x, z, margin, cc);
+      Math.abs(x) <= hw - margin && Math.abs(z) <= hd - margin && !isOutsideCurvedCorner(x, z, margin, cc);
 
     const { charcoal, base, deep } = CORPORATE_COZY_PALETTE.industrialCeiling;
     const { mainRed, darkRed, hangerDark } = CORPORATE_COZY_PALETTE.ceilingPipes;
@@ -137,7 +134,8 @@ export function OfficeCeiling() {
       redPipes.push({
         pos: [rx, CEILING_BASE_Y - 0.165, 0],
         scale: [0.072, OFFICE_MAP_DATA.depth - 0.8, 0.072],
-        rotX: Math.PI / 2, primitive: 'cylinder',
+        rotX: Math.PI / 2,
+        primitive: 'cylinder',
         color: mainRed,
       });
       // Dark pipe hangers clamping main red riser to ceiling slab
@@ -160,7 +158,8 @@ export function OfficeCeiling() {
       redPipes.push({
         pos: [0, CEILING_BASE_Y - 0.165, rz],
         scale: [0.052, OFFICE_MAP_DATA.width - 1.0, 0.052],
-        rotZ: Math.PI / 2, primitive: 'cylinder',
+        rotZ: Math.PI / 2,
+        primitive: 'cylinder',
         color: mainRed,
       });
       // Dark-red T-connection joints at main riser intersections
@@ -182,7 +181,8 @@ export function OfficeCeiling() {
         });
         redPipes.push({
           pos: [sx, CEILING_BASE_Y - 0.215, rz],
-          scale: [0.036, 0.075, 0.036], primitive: 'cylinder',
+          scale: [0.036, 0.075, 0.036],
+          primitive: 'cylinder',
           color: darkRed,
         });
         // Dark ceiling strap hanger nearby
@@ -279,21 +279,12 @@ export function OfficeCeiling() {
     return { ducts, redPipes, lights, cassettes };
   }, []);
 
-  const deckEmissive =
-    lightingMode === 'overtime'
-      ? '#161b24'
-      : lightingMode === 'sunset'
-        ? '#241e1a'
-        : '#1a1c1e';
+  const deckEmissive = lightingMode === 'overtime' ? '#161b24' : lightingMode === 'sunset' ? '#241e1a' : '#1a1c1e';
 
   return (
     <group ref={groupRef} name="smart-office-ceiling">
       {/* Exposed Matte Industrial Black Structural Ceiling Slab (#252525) */}
-      <mesh
-        geometry={ceilingDeckGeo}
-        rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, CEILING_BASE_Y + 0.02, 0]}
-      >
+      <mesh geometry={ceilingDeckGeo} rotation={[-Math.PI / 2, 0, 0]} position={[0, CEILING_BASE_Y + 0.02, 0]}>
         <meshStandardMaterial
           color={OFFICE_PALETTE.ceilingCharcoal}
           roughness={0.95}

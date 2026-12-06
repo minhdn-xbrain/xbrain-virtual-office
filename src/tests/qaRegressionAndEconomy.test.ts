@@ -95,13 +95,18 @@ test('DEF-01 regression: zero-bonus SEND_GIFT and non-wallet commands record ide
   // Claim a desk first so MANAGE_DESK_PRESET can save a preset, then verify idempotency recording & deduplication.
   const claimableDesk = OFFICE_MAP_DATA.desks.find((d) => isClaimableA02Desk(d));
   assert.ok(claimableDesk);
-  const claimDeskRes = applyOfficeCommand(loadoutRes.profile, loadoutRes.world, {
-    idempotencyKey: 'desk:claim-1',
-    type: 'CLAIM_DESK' as const,
-    playerId: 'sender-1',
-    clientTimestamp: NOW,
-    payload: { deskId: claimableDesk.id, playerName: 'Sender 1' },
-  }, NOW);
+  const claimDeskRes = applyOfficeCommand(
+    loadoutRes.profile,
+    loadoutRes.world,
+    {
+      idempotencyKey: 'desk:claim-1',
+      type: 'CLAIM_DESK' as const,
+      playerId: 'sender-1',
+      clientTimestamp: NOW,
+      payload: { deskId: claimableDesk.id, playerName: 'Sender 1' },
+    },
+    NOW,
+  );
   assert.equal(claimDeskRes.ok, true, claimDeskRes.errorVi);
 
   const presetCmd = {
@@ -132,52 +137,102 @@ test('DEF-01 regression: zero-bonus SEND_GIFT and non-wallet commands record ide
 
 test('DEF-03 regression: walletPort rejects invalid/negative/overflow amounts and 0-OC purchase avoids noisy spend ledger rows', () => {
   let current = makeProfile('wallet-guard', 100);
-  const economy = createEconomyPort({ read: () => current, write: (_, next) => { current = next; } });
+  const economy = createEconomyPort({
+    read: () => current,
+    write: (_, next) => {
+      current = next;
+    },
+  });
 
   for (const badAmount of [-1, -100, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
-    assert.throws(() => economy.credit('wallet-guard', {
-      id: `bad-credit-${String(badAmount)}`, idempotencyKey: 'k1', createdAt: NOW, type: 'earn',
-      source: 'initial_grant', amount: badAmount, labelVi: 'Bad',
-    }));
-    assert.throws(() => economy.debit('wallet-guard', {
-      id: `bad-debit-${String(badAmount)}`, idempotencyKey: 'k2', createdAt: NOW, type: 'spend',
-      source: 'shop_purchase', amount: badAmount, labelVi: 'Bad',
-    }));
+    assert.throws(() =>
+      economy.credit('wallet-guard', {
+        id: `bad-credit-${String(badAmount)}`,
+        idempotencyKey: 'k1',
+        createdAt: NOW,
+        type: 'earn',
+        source: 'initial_grant',
+        amount: badAmount,
+        labelVi: 'Bad',
+      }),
+    );
+    assert.throws(() =>
+      economy.debit('wallet-guard', {
+        id: `bad-debit-${String(badAmount)}`,
+        idempotencyKey: 'k2',
+        createdAt: NOW,
+        type: 'spend',
+        source: 'shop_purchase',
+        amount: badAmount,
+        labelVi: 'Bad',
+      }),
+    );
   }
 
   // Debit exceeding balance throws and leaves balance unchanged.
-  assert.throws(() => economy.debit('wallet-guard', {
-    id: 'overdraft', idempotencyKey: 'k3', createdAt: NOW, type: 'spend',
-    source: 'shop_purchase', amount: 101, labelVi: 'Overdraft',
-  }));
+  assert.throws(() =>
+    economy.debit('wallet-guard', {
+      id: 'overdraft',
+      idempotencyKey: 'k3',
+      createdAt: NOW,
+      type: 'spend',
+      source: 'shop_purchase',
+      amount: 101,
+      labelVi: 'Overdraft',
+    }),
+  );
   assert.equal(current.walletBalance, 100);
 
   // Credit overflowing MAX_SAFE_INTEGER throws.
   current = { ...current, walletBalance: Number.MAX_SAFE_INTEGER - 5 };
-  assert.throws(() => economy.credit('wallet-guard', {
-    id: 'overflow', idempotencyKey: 'k4', createdAt: NOW, type: 'earn',
-    source: 'initial_grant', amount: 10, labelVi: 'Overflow',
-  }));
+  assert.throws(() =>
+    economy.credit('wallet-guard', {
+      id: 'overflow',
+      idempotencyKey: 'k4',
+      createdAt: NOW,
+      type: 'earn',
+      source: 'initial_grant',
+      amount: 10,
+      labelVi: 'Overflow',
+    }),
+  );
   assert.equal(current.walletBalance, Number.MAX_SAFE_INTEGER - 5);
 
   // Purchasing a 0-OC custom shop item does not append a 0-OC spend transaction.
   const freeWorld = {
     ...makeWorld(),
-    catalogRevisions: [{
-      itemId: 'gift-free-sticker', templateId: 'gift-milk-tea', version: 1,
-      nameVi: 'Sticker miễn phí', descriptionVi: 'Quà 0 OC.', rank: 'D' as const,
-      primary: '#ffffff', secondary: '#eeeeee', accent: '#111111',
-      price: 0, shop: true, retired: false, publishedAt: NOW, publishedBy: 'admin',
-    }],
+    catalogRevisions: [
+      {
+        itemId: 'gift-free-sticker',
+        templateId: 'gift-milk-tea',
+        version: 1,
+        nameVi: 'Sticker miễn phí',
+        descriptionVi: 'Quà 0 OC.',
+        rank: 'D' as const,
+        primary: '#ffffff',
+        secondary: '#eeeeee',
+        accent: '#111111',
+        price: 0,
+        shop: true,
+        retired: false,
+        publishedAt: NOW,
+        publishedBy: 'admin',
+      },
+    ],
   };
   const buyer = makeProfile('free-buyer', 100);
-  const bought = applyOfficeCommand(buyer, freeWorld, {
-    idempotencyKey: 'buy:free-0',
-    type: 'PURCHASE_ITEM',
-    playerId: 'free-buyer',
-    clientTimestamp: NOW,
-    payload: { itemId: 'gift-free-sticker', quantity: 1 },
-  }, NOW);
+  const bought = applyOfficeCommand(
+    buyer,
+    freeWorld,
+    {
+      idempotencyKey: 'buy:free-0',
+      type: 'PURCHASE_ITEM',
+      playerId: 'free-buyer',
+      clientTimestamp: NOW,
+      payload: { itemId: 'gift-free-sticker', quantity: 1 },
+    },
+    NOW,
+  );
   assert.equal(bought.ok, true);
   assert.equal(bought.profile.walletBalance, 100);
   assert.equal(bought.profile.transactions.length, buyer.transactions.length);
@@ -197,50 +252,73 @@ test('DEF-04 regression: EQUIP_ITEM enforces capabilities.equip and rejects non-
   const world = makeWorld();
 
   for (const nonEquippable of ['gift-milk-tea', 'decor-cactus-mini', POLISHING_MATERIAL_ID]) {
-    const res = applyOfficeCommand(profile, world, {
-      idempotencyKey: `equip-deny:${nonEquippable}`,
-      type: 'EQUIP_ITEM',
-      playerId: 'equip-tester',
-      clientTimestamp: NOW,
-      payload: { itemId: nonEquippable },
-    }, NOW);
+    const res = applyOfficeCommand(
+      profile,
+      world,
+      {
+        idempotencyKey: `equip-deny:${nonEquippable}`,
+        type: 'EQUIP_ITEM',
+        playerId: 'equip-tester',
+        clientTimestamp: NOW,
+        payload: { itemId: nonEquippable },
+      },
+      NOW,
+    );
     assert.equal(res.ok, false, `Expected ${nonEquippable} to be rejected by EQUIP_ITEM`);
   }
 
-  const allowed = applyOfficeCommand(profile, world, {
-    idempotencyKey: 'equip-allow:glasses',
-    type: 'EQUIP_ITEM',
-    playerId: 'equip-tester',
-    clientTimestamp: NOW,
-    payload: { itemId: 'style-glasses-titan' },
-  }, NOW);
+  const allowed = applyOfficeCommand(
+    profile,
+    world,
+    {
+      idempotencyKey: 'equip-allow:glasses',
+      type: 'EQUIP_ITEM',
+      playerId: 'equip-tester',
+      clientTimestamp: NOW,
+      payload: { itemId: 'style-glasses-titan' },
+    },
+    NOW,
+  );
   assert.equal(allowed.ok, true);
 });
 
 test('DEF-05 regression: RECYCLE_ASSET preserves collection discovery history for migrated legacy profiles', () => {
   const world = makeWorld();
   // Buy a cactus pink instance, then strip discoveredCatalogItemIds to simulate a migrated legacy profile.
-  const bought = applyOfficeCommand(makeProfile('recycler-1', 500), world, {
-    idempotencyKey: 'buy:cactus-pink',
-    type: 'PURCHASE_ITEM',
-    playerId: 'recycler-1',
-    clientTimestamp: NOW,
-    payload: { itemId: 'decor-cactus-pink', quantity: 1 },
-  }, NOW);
+  const bought = applyOfficeCommand(
+    makeProfile('recycler-1', 500),
+    world,
+    {
+      idempotencyKey: 'buy:cactus-pink',
+      type: 'PURCHASE_ITEM',
+      playerId: 'recycler-1',
+      clientTimestamp: NOW,
+      payload: { itemId: 'decor-cactus-pink', quantity: 1 },
+    },
+    NOW,
+  );
   assert.equal(bought.ok, true);
   const instance = bought.profile.inventoryAssets?.find((asset) => asset.itemId === 'decor-cactus-pink');
   assert.ok(instance);
 
   const legacyProfile = { ...bought.profile, discoveredCatalogItemIds: undefined };
-  const recycled = applyOfficeCommand(legacyProfile, world, {
-    idempotencyKey: 'recycle:cactus-pink',
-    type: 'RECYCLE_ASSET',
-    playerId: 'recycler-1',
-    clientTimestamp: NOW,
-    payload: { assetId: instance.assetId, expectedLevel: 0 },
-  }, NOW);
+  const recycled = applyOfficeCommand(
+    legacyProfile,
+    world,
+    {
+      idempotencyKey: 'recycle:cactus-pink',
+      type: 'RECYCLE_ASSET',
+      playerId: 'recycler-1',
+      clientTimestamp: NOW,
+      payload: { assetId: instance.assetId, expectedLevel: 0 },
+    },
+    NOW,
+  );
   assert.equal(recycled.ok, true);
-  assert.equal(recycled.profile.inventory.some((entry) => entry.itemId === 'decor-cactus-pink'), false);
+  assert.equal(
+    recycled.profile.inventory.some((entry) => entry.itemId === 'decor-cactus-pink'),
+    false,
+  );
   assert.ok(
     recycled.profile.discoveredCatalogItemIds?.includes('decor-cactus-pink'),
     'Recycled item must remain recorded in discoveredCatalogItemIds',
@@ -260,13 +338,18 @@ test('DEF-06 regression: EQUIP_BADGE does not mutate input profile.unlockedAchie
   };
   const snapshotBefore = [...originalUnlocked];
 
-  const res = applyOfficeCommand(profile, makeWorld(), {
-    idempotencyKey: 'badge:immutable',
-    type: 'EQUIP_BADGE',
-    playerId: 'badge-tester',
-    clientTimestamp: NOW,
-    payload: { achievementId: 'ach_newcomer' },
-  }, NOW);
+  const res = applyOfficeCommand(
+    profile,
+    makeWorld(),
+    {
+      idempotencyKey: 'badge:immutable',
+      type: 'EQUIP_BADGE',
+      playerId: 'badge-tester',
+      clientTimestamp: NOW,
+      payload: { achievementId: 'ach_newcomer' },
+    },
+    NOW,
+  );
   assert.equal(res.ok, true);
   assert.deepEqual(originalUnlocked, snapshotBefore, 'Input unlockedAchievements array must never be mutated in place');
 });
@@ -282,7 +365,11 @@ test('Economy invariants: ledger reconciliation and crafting/recycling non-minti
     { idempotencyKey: 'e3', type: 'CRAFT_ITEM' as const, payload: { recipeId: 'tea-break-desk-set' } },
     { idempotencyKey: 'e4', type: 'PURCHASE_ITEM' as const, payload: { itemId: 'decor-cactus-pink', quantity: 1 } },
     { idempotencyKey: 'e5', type: 'PURCHASE_ITEM' as const, payload: { itemId: 'gift-milk-tea', quantity: 1 } },
-    { idempotencyKey: 'e6', type: 'SEND_GIFT' as const, payload: { itemId: 'gift-milk-tea', toPlayerId: 'colleague-a', toPlayerName: 'An' } },
+    {
+      idempotencyKey: 'e6',
+      type: 'SEND_GIFT' as const,
+      payload: { itemId: 'gift-milk-tea', toPlayerId: 'colleague-a', toPlayerName: 'An' },
+    },
   ];
 
   for (const step of steps) {
@@ -300,9 +387,10 @@ test('Economy invariants: ledger reconciliation and crafting/recycling non-minti
   for (const recipe of CRAFTING_RECIPES.filter((entry) => entry.status === 'active')) {
     const output = getItemDefinition(recipe.outputId);
     assert.ok(output, `Missing output item for recipe ${recipe.id}`);
-    const inputCost = recipe.coinCost
-      + recipe.inputs.reduce((sum, line) => sum + (getItemDefinition(line.itemId)?.price ?? 0) * line.quantity, 0)
-      + (recipe.inputInstanceId ? (getItemDefinition(recipe.inputInstanceId)?.price ?? 0) : 0);
+    const inputCost =
+      recipe.coinCost +
+      recipe.inputs.reduce((sum, line) => sum + (getItemDefinition(line.itemId)?.price ?? 0) * line.quantity, 0) +
+      (recipe.inputInstanceId ? (getItemDefinition(recipe.inputInstanceId)?.price ?? 0) : 0);
     const yieldValue = output.capabilities.recycle ? recycleYield(output.rank) * polishingUnitValue : 0;
     assert.ok(
       yieldValue < inputCost,
@@ -333,12 +421,22 @@ test('Economy invariants: ledger reconciliation and crafting/recycling non-minti
 
 test('Security & RBAC boundaries: guest and non-admin blocked from privileged commands; self-gift rejected', () => {
   const guest: SessionUser = {
-    id: 'guest:anon', displayName: 'Khách', accountType: 'guest', roles: ['guest'],
-    avatarPresetId: 'minh', clothingColorId: 'sky', createdAt: NOW,
+    id: 'guest:anon',
+    displayName: 'Khách',
+    accountType: 'guest',
+    roles: ['guest'],
+    avatarPresetId: 'minh',
+    clothingColorId: 'sky',
+    createdAt: NOW,
   };
   const employee: SessionUser = {
-    id: 'emp-1', displayName: 'Nhân viên', accountType: 'employee', roles: ['employee'],
-    avatarPresetId: 'minh', clothingColorId: 'sky', createdAt: NOW,
+    id: 'emp-1',
+    displayName: 'Nhân viên',
+    accountType: 'employee',
+    roles: ['employee'],
+    avatarPresetId: 'minh',
+    clothingColorId: 'sky',
+    createdAt: NOW,
   };
 
   assert.equal(canRunOfficeCommand(guest, 'PURCHASE_ITEM'), false);
@@ -395,27 +493,31 @@ test('D1 SQL migrations 0001..0029 pass fresh install and 0016->0029 legacy upgr
       upgradeDb.exec(readFileSync(resolve(migrationsDir, file), 'utf8'));
     }
 
-    upgradeDb.prepare(
-      `INSERT INTO employee_accounts (id, username, display_name, password_hash, is_admin, avatar_preset_id, clothing_color_id, created_at)
+    upgradeDb
+      .prepare(
+        `INSERT INTO employee_accounts (id, username, display_name, password_hash, is_admin, avatar_preset_id, clothing_color_id, created_at)
        VALUES (?, ?, ?, ?, 0, 'minh', 'sky', ?)`,
-    ).run('legacy-emp-1', 'legacy_user', 'Legacy User', 'pbkdf2$100000$aa$bb', NOW);
+      )
+      .run('legacy-emp-1', 'legacy_user', 'Legacy User', 'pbkdf2$100000$aa$bb', NOW);
 
-    upgradeDb.prepare(
-      `INSERT INTO player_profiles (player_id, core_json, updated_at)
+    upgradeDb
+      .prepare(
+        `INSERT INTO player_profiles (player_id, core_json, updated_at)
        VALUES (?, ?, ?)`,
-    ).run('legacy-emp-1', JSON.stringify(makeProfile('legacy-emp-1', 150)), NOW);
+      )
+      .run('legacy-emp-1', JSON.stringify(makeProfile('legacy-emp-1', 150)), NOW);
 
-    upgradeDb.prepare(
-      `INSERT INTO inventory (player_id, items_json) VALUES (?, ?)`,
-    ).run('legacy-emp-1', JSON.stringify([{ itemId: 'decor-cactus-mini', quantity: 1, acquiredAt: NOW }]));
+    upgradeDb
+      .prepare(`INSERT INTO inventory (player_id, items_json) VALUES (?, ?)`)
+      .run('legacy-emp-1', JSON.stringify([{ itemId: 'decor-cactus-mini', quantity: 1, acquiredAt: NOW }]));
 
     for (const file of post) {
       upgradeDb.exec(readFileSync(resolve(migrationsDir, file), 'utf8'));
     }
 
-    const preserved = upgradeDb.prepare(
-      `SELECT id, username, status FROM employee_accounts WHERE id = ?`,
-    ).get('legacy-emp-1') as { id: string; username: string; status: string };
+    const preserved = upgradeDb
+      .prepare(`SELECT id, username, status FROM employee_accounts WHERE id = ?`)
+      .get('legacy-emp-1') as { id: string; username: string; status: string };
     assert.equal(preserved.id, 'legacy-emp-1');
     assert.equal(preserved.status, 'active');
 

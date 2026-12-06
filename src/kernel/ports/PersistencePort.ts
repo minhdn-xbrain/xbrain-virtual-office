@@ -1,5 +1,12 @@
 import type { EmployeeId } from '../types/actor';
-import type { OfficeCommandRequest, OfficeSnapshot, EconomyCommandResult, OfficeWorldPatch, OfficeWorldState, PlayerProfileState } from './officeSave';
+import type {
+  OfficeCommandRequest,
+  OfficeSnapshot,
+  EconomyCommandResult,
+  OfficeWorldPatch,
+  OfficeWorldState,
+  PlayerProfileState,
+} from './officeSave';
 import type { GraphicsQuality } from '../types/world';
 
 /**

@@ -1,7 +1,13 @@
 import type { SessionUser } from '../../kernel/types/identity';
 import type { AuthAdapter, LocalDevEmployeeAccount } from '../../kernel/ports/AuthPort';
 import { SCHEMA_VERSION } from '../../kernel/ports/officeSave';
-import { EMPLOYEE_SESSION_KEY, GUEST_SESSION_KEY, isRecord, readSchemaRecord, withBrandStorageKeys } from './storageSchema';
+import {
+  EMPLOYEE_SESSION_KEY,
+  GUEST_SESSION_KEY,
+  isRecord,
+  readSchemaRecord,
+  withBrandStorageKeys,
+} from './storageSchema';
 
 const SEEDED_LOCAL_ACCOUNTS: readonly LocalDevEmployeeAccount[] = [
   {
@@ -62,11 +68,7 @@ function configuredAccounts(): readonly LocalDevEmployeeAccount[] {
   return import.meta.env?.DEV === false ? [] : SEEDED_LOCAL_ACCOUNTS;
 }
 
-function toSessionUser(
-  account: LocalDevEmployeeAccount,
-  avatarPresetId: string,
-  clothingColorId: string,
-): SessionUser {
+function toSessionUser(account: LocalDevEmployeeAccount, avatarPresetId: string, clothingColorId: string): SessionUser {
   return {
     id: account.id,
     username: account.username,
@@ -116,9 +118,10 @@ function parseSession(raw: string | null, accounts: readonly LocalDevEmployeeAcc
 }
 
 function makeEphemeralId(): string {
-  const random = typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  const random =
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
   return `guest:${random}`;
 }
 
@@ -172,7 +175,11 @@ export class LocalAuthAdapter implements AuthAdapter {
     if (!account) {
       return { ok: false, errorVi: 'Tên đăng nhập hoặc mật khẩu chưa chính xác.' };
     }
-    const user = toSessionUser(account, avatarPresetId || account.avatarPresetId, clothingColorId || account.clothingColorId);
+    const user = toSessionUser(
+      account,
+      avatarPresetId || account.avatarPresetId,
+      clothingColorId || account.clothingColorId,
+    );
     this.sessionStorage?.removeItem(GUEST_SESSION_KEY);
     this.localStorage?.setItem(EMPLOYEE_SESSION_KEY, JSON.stringify({ schemaVersion: SCHEMA_VERSION, user }));
     return { ok: true, user };
@@ -191,11 +198,6 @@ export class LocalAuthAdapter implements AuthAdapter {
   }
 
   async listEmployees(): Promise<SessionUser[]> {
-    return this.accounts.map((account) => toSessionUser(
-      account,
-      account.avatarPresetId,
-      account.clothingColorId,
-    ));
+    return this.accounts.map((account) => toSessionUser(account, account.avatarPresetId, account.clothingColorId));
   }
 }
-

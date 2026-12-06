@@ -30,9 +30,7 @@ export function MemoryPanel({ onComplete }: { onComplete: CompleteGame }) {
               key={card.id}
               type="button"
               data-testid={`memory-card-${idx}`}
-              aria-label={
-                revealed ? `Thẻ ${card.labelVi}${card.matched ? ' (đã ghép)' : ''}` : `Úp thẻ số ${idx + 1}`
-              }
+              aria-label={revealed ? `Thẻ ${card.labelVi}${card.matched ? ' (đã ghép)' : ''}` : `Úp thẻ số ${idx + 1}`}
               disabled={revealed || state.locked || !table.game}
               onClick={() => table.play({ type: 'card', index: idx })}
               className={`flex h-20 w-20 flex-col items-center justify-center rounded-xl border-2 text-xs font-bold transition-all ${FOCUS_RING} ${

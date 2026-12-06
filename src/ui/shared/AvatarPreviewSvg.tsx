@@ -40,25 +40,15 @@ export function AvatarPreviewSvg({
       {/* Optional Headphones behind/around head */}
       {hasHeadphones && (
         <g>
-          <path
-            d="M15 27 C15 11, 49 11, 49 27"
-            stroke="#222730"
-            strokeWidth="3.5"
-            strokeLinecap="round"
-            fill="none"
-          />
+          <path d="M15 27 C15 11, 49 11, 49 27" stroke="#222730" strokeWidth="3.5" strokeLinecap="round" fill="none" />
           <rect x="11" y="23" width="6" height="12" rx="2" fill="#3b82f6" />
           <rect x="47" y="23" width="6" height="12" rx="2" fill="#3b82f6" />
         </g>
       )}
 
       {/* Hair back volume for bob / bun */}
-      {preset.hairStyle === 'bob' && (
-        <rect x="15" y="16" width="34" height="27" rx="2" fill={preset.hairColor} />
-      )}
-      {preset.hairStyle === 'bun' && (
-        <rect x="24" y="6" width="16" height="10" rx="2" fill={preset.hairColor} />
-      )}
+      {preset.hairStyle === 'bob' && <rect x="15" y="16" width="34" height="27" rx="2" fill={preset.hairColor} />}
+      {preset.hairStyle === 'bun' && <rect x="24" y="6" width="16" height="10" rx="2" fill={preset.hairColor} />}
 
       {/* Shoulders & business casual shirt */}
       <rect x="14" y="42" width="36" height="22" rx="3" fill={clothing.primary} />
@@ -74,9 +64,7 @@ export function AvatarPreviewSvg({
 
       {/* Hair top & bangs */}
       <rect x="18" y="11" width="28" height="8" rx="2" fill={preset.hairColor} />
-      {preset.hairStyle === 'short' && (
-        <rect x="19" y="17" width="26" height="4" fill={preset.hairColor} />
-      )}
+      {preset.hairStyle === 'short' && <rect x="19" y="17" width="26" height="4" fill={preset.hairColor} />}
       {preset.hairStyle === 'parted' && (
         <>
           <rect x="19" y="17" width="17" height="5" fill={preset.hairColor} />
@@ -90,9 +78,7 @@ export function AvatarPreviewSvg({
           <rect x="19" y="17" width="26" height="4" fill={preset.hairColor} />
         </>
       )}
-      {preset.hairStyle === 'bun' && (
-        <rect x="19" y="17" width="26" height="4" fill={preset.hairColor} />
-      )}
+      {preset.hairStyle === 'bun' && <rect x="19" y="17" width="26" height="4" fill={preset.hairColor} />}
       {preset.hairStyle === 'curly' && (
         <>
           <rect x="16" y="9" width="11" height="8" rx="2" fill={preset.hairColor} />

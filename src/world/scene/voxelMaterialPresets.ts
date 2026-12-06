@@ -25,10 +25,7 @@ export const voxelMaterialPresets = {
 
 const sharedMaterials = new Map<string, MeshStandardMaterial>();
 
-export function getSharedVoxelSurface(
-  surface: VoxelMaterial,
-  primitive: VoxelPrimitive,
-) {
+export function getSharedVoxelSurface(surface: VoxelMaterial, primitive: VoxelPrimitive) {
   const key = `${surface}:${primitive}`;
   let material = sharedMaterials.get(key);
   if (!material) {

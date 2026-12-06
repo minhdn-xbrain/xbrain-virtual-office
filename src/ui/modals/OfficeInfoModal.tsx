@@ -3,7 +3,10 @@ import { useOfficeAdminStore } from '../../modules/identity';
 import { COMPANY_ANNOUNCEMENTS, MEETING_NOTES_A03 } from '../../world/config/officeContent';
 import { FOCUS_RING } from '../hud/hudTheme';
 
-export function OfficeInfoModal({ activeModal, closeActiveModal }: {
+export function OfficeInfoModal({
+  activeModal,
+  closeActiveModal,
+}: {
   activeModal: 'announcements' | 'meetingNotes';
   closeActiveModal: () => void;
 }) {
@@ -28,10 +31,7 @@ export function OfficeInfoModal({ activeModal, closeActiveModal }: {
                 <Megaphone className="h-4.5 w-4.5" aria-hidden="true" />
               </div>
               <div>
-                <h2
-                  id="announcements-modal-title"
-                  className="text-base font-bold text-slate-900"
-                >
+                <h2 id="announcements-modal-title" className="text-base font-bold text-slate-900">
                   Bảng thông báo công ty
                 </h2>
                 <p className="text-xs text-slate-600">Khu vực A01 – Lễ tân · Bản tin nội bộ</p>
@@ -49,8 +49,13 @@ export function OfficeInfoModal({ activeModal, closeActiveModal }: {
           </div>
 
           <div className="flex-1 divide-y divide-slate-200/80 overflow-y-auto px-5 py-2">
-            <article className="my-3 rounded-xl border border-[#D8BB8E] bg-[#fff8ee] p-3.5" data-testid="shared-office-announcement">
-              <div className="text-[11px] font-bold uppercase tracking-wide text-[#a94f25]">Thông báo mới nhất từ văn phòng</div>
+            <article
+              className="my-3 rounded-xl border border-[#D8BB8E] bg-[#fff8ee] p-3.5"
+              data-testid="shared-office-announcement"
+            >
+              <div className="text-[11px] font-bold uppercase tracking-wide text-[#a94f25]">
+                Thông báo mới nhất từ văn phòng
+              </div>
               <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-slate-800">{announcementMessage}</p>
             </article>
             {COMPANY_ANNOUNCEMENTS.map((item) => (
@@ -100,10 +105,7 @@ export function OfficeInfoModal({ activeModal, closeActiveModal }: {
                 <ClipboardList className="h-4.5 w-4.5" aria-hidden="true" />
               </div>
               <div>
-                <h2
-                  id="meeting-notes-modal-title"
-                  className="text-base font-bold text-slate-900"
-                >
+                <h2 id="meeting-notes-modal-title" className="text-base font-bold text-slate-900">
                   {MEETING_NOTES_A03.titleVi}
                 </h2>
                 <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-600">

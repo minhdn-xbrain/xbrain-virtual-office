@@ -34,9 +34,24 @@ export interface VoxelModelPalette {
 export type VoxelPrimitive = 'box' | 'chamfer' | 'bevel' | 'soft' | 'panel' | 'cylinder' | 'cone';
 
 export type VoxelMaterial =
-  | 'oak' | 'walnut' | 'paintedWood' | 'powderCoat' | 'brushedMetal'
-  | 'mattePlastic' | 'glossyPlastic' | 'fabric' | 'ceramic'
-  | 'stone' | 'paper' | 'foliage' | 'soil' | 'screen' | 'glass' | 'frostedGlass' | 'leather' | 'fur';
+  | 'oak'
+  | 'walnut'
+  | 'paintedWood'
+  | 'powderCoat'
+  | 'brushedMetal'
+  | 'mattePlastic'
+  | 'glossyPlastic'
+  | 'fabric'
+  | 'ceramic'
+  | 'stone'
+  | 'paper'
+  | 'foliage'
+  | 'soil'
+  | 'screen'
+  | 'glass'
+  | 'frostedGlass'
+  | 'leather'
+  | 'fur';
 
 export interface VoxelBoxSpecData {
   pos: [number, number, number];

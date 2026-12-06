@@ -3,7 +3,13 @@ import type { GameResultProof, MiniGameId } from '../../../../kernel/types/activ
 import { applyGomokuMove, checkGomokuWinner, createGomokuBoard, isGomokuDraw, selectBotGomokuMove } from './gomoku';
 import { createInitialMemoryState, flipMemoryCard, resolveMemoryMismatch } from './memoryEngine';
 import { createInitialSnakeState, queueSnakeDirection, stepSnakeState, SNAKE_GRID_SIZE } from './snakeEngine';
-import { createInitialTetrisState, hardDropTetrisPiece, moveTetrisPiece, rotateTetrisPiece, tickTetrisGravity } from './tetrisEngine';
+import {
+  createInitialTetrisState,
+  hardDropTetrisPiece,
+  moveTetrisPiece,
+  rotateTetrisPiece,
+  tickTetrisGravity,
+} from './tetrisEngine';
 
 export type GameSession = GameSessionView & {
   startedAt: number;
@@ -18,23 +24,55 @@ const SNAKE_TICK = 155;
 const gravity = (level: number) => Math.max(180, 560 - (level - 1) * 45);
 
 export function createGameSession(gameId: MiniGameId, now: number, id: string, random: () => number): GameSession {
-  const fields = { id, sequence: 0, startedAt: now, expiresAt: now + SESSION_LIFETIME,
-    nextTickAt: 0, inputAt: 0, running: false, result: null };
+  const fields = {
+    id,
+    sequence: 0,
+    startedAt: now,
+    expiresAt: now + SESSION_LIFETIME,
+    nextTickAt: 0,
+    inputAt: 0,
+    running: false,
+    result: null,
+  };
   switch (gameId) {
-    case 'gomoku': return { ...fields, gameId, state: { board: createGomokuBoard(), lastMove: null, movesCount: 0 } };
-    case 'memory': return { ...fields, gameId, state: createInitialMemoryState(random) };
-    case 'snake': return { ...fields, gameId, state: createInitialSnakeState(SNAKE_GRID_SIZE, SNAKE_GRID_SIZE, random) };
-    case 'tetris': return { ...fields, gameId, state: createInitialTetrisState(random) };
+    case 'gomoku':
+      return { ...fields, gameId, state: { board: createGomokuBoard(), lastMove: null, movesCount: 0 } };
+    case 'memory':
+      return { ...fields, gameId, state: createInitialMemoryState(random) };
+    case 'snake':
+      return { ...fields, gameId, state: createInitialSnakeState(SNAKE_GRID_SIZE, SNAKE_GRID_SIZE, random) };
+    case 'tetris':
+      return { ...fields, gameId, state: createInitialTetrisState(random) };
   }
 }
 
-function finish(session: GameSession, now: number, score: number, movesCount: number, outcome: GameResultProof['outcome']): GameSession {
-  return { ...session, running: false, result: {
-    gameId: session.gameId, clientTimestamp: now, durationMs: now - session.startedAt, score, movesCount, outcome,
-  } };
+function finish(
+  session: GameSession,
+  now: number,
+  score: number,
+  movesCount: number,
+  outcome: GameResultProof['outcome'],
+): GameSession {
+  return {
+    ...session,
+    running: false,
+    result: {
+      gameId: session.gameId,
+      clientTimestamp: now,
+      durationMs: now - session.startedAt,
+      score,
+      movesCount,
+      outcome,
+    },
+  };
 }
 
-export function advanceGame(session: GameSession, input: GameInput, now: number, random: () => number): GameSession | null {
+export function advanceGame(
+  session: GameSession,
+  input: GameInput,
+  now: number,
+  random: () => number,
+): GameSession | null {
   if (now >= session.expiresAt) return null;
   if (session.result) return session;
   const next = { ...session, sequence: session.sequence + 1 };
@@ -79,14 +117,16 @@ export function advanceGame(session: GameSession, input: GameInput, now: number,
     }
     case 'snake':
     case 'tetris': {
-      if (input.type === 'cell' || input.type === 'card' || (next.gameId === 'snake' && input.type === 'drop')) return null;
+      if (input.type === 'cell' || input.type === 'card' || (next.gameId === 'snake' && input.type === 'drop'))
+        return null;
       for (let ticks = 0; next.running && now >= next.nextTickAt; ticks++) {
         if (ticks >= 256) return null;
         const tickAt = next.nextTickAt;
         if (next.gameId === 'snake') {
           next.state = stepSnakeState(next.state, random);
           next.nextTickAt += SNAKE_TICK;
-          if (next.state.gameOver) return finish(next, tickAt, next.state.score, next.state.movesCount, next.state.won ? 'win' : 'complete');
+          if (next.state.gameOver)
+            return finish(next, tickAt, next.state.score, next.state.movesCount, next.state.won ? 'win' : 'complete');
         } else {
           next.state = tickTetrisGravity(next.state, random);
           next.nextTickAt += gravity(next.state.level);
@@ -104,11 +144,21 @@ export function advanceGame(session: GameSession, input: GameInput, now: number,
         if (input.type !== 'drop') next.state = queueSnakeDirection(next.state, input.type);
       } else {
         switch (input.type) {
-          case 'left': next.state = moveTetrisPiece(next.state, -1, 0); break;
-          case 'right': next.state = moveTetrisPiece(next.state, 1, 0); break;
-          case 'up': next.state = rotateTetrisPiece(next.state); break;
-          case 'down': next.state = tickTetrisGravity(next.state, random); break;
-          case 'drop': next.state = hardDropTetrisPiece(next.state, random); break;
+          case 'left':
+            next.state = moveTetrisPiece(next.state, -1, 0);
+            break;
+          case 'right':
+            next.state = moveTetrisPiece(next.state, 1, 0);
+            break;
+          case 'up':
+            next.state = rotateTetrisPiece(next.state);
+            break;
+          case 'down':
+            next.state = tickTetrisGravity(next.state, random);
+            break;
+          case 'drop':
+            next.state = hardDropTetrisPiece(next.state, random);
+            break;
         }
         if (next.state.gameOver) return finish(next, now, next.state.score, next.state.movesCount, 'complete');
       }
@@ -119,10 +169,27 @@ export function advanceGame(session: GameSession, input: GameInput, now: number,
 
 export function projectGame({ id, sequence, running, result, gameId, state }: GameSession): GameSessionView {
   if (gameId !== 'memory') return { id, sequence, running, result, gameId, state } as GameSessionView;
-  return { id, sequence, running, result, gameId, state: {
-    ...state,
-    cards: state.cards.map((card, index) => card.flipped || card.matched ? { ...card, id: String(index) } : {
-      id: String(index), pairId: '', labelVi: '', accentColor: '', symbol: '', flipped: false, matched: false,
-    }),
-  } };
+  return {
+    id,
+    sequence,
+    running,
+    result,
+    gameId,
+    state: {
+      ...state,
+      cards: state.cards.map((card, index) =>
+        card.flipped || card.matched
+          ? { ...card, id: String(index) }
+          : {
+              id: String(index),
+              pairId: '',
+              labelVi: '',
+              accentColor: '',
+              symbol: '',
+              flipped: false,
+              matched: false,
+            },
+      ),
+    },
+  };
 }

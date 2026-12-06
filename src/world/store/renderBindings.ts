@@ -1,5 +1,10 @@
 import type { DeskSlotId } from '../../kernel/types/customization';
-import type { DefaultDeskPropPiece, DeskConflictContext, DeskVariantId, DeskVariantStyleMeta } from '../../kernel/types/deskPresentation';
+import type {
+  DefaultDeskPropPiece,
+  DeskConflictContext,
+  DeskVariantId,
+  DeskVariantStyleMeta,
+} from '../../kernel/types/deskPresentation';
 import type { PetAccessoryStyle } from '../../kernel/types/inventory';
 import type { VoxelBaseModelId, VoxelBoxSpecData, VoxelModelPalette } from '../../kernel/types/voxel';
 

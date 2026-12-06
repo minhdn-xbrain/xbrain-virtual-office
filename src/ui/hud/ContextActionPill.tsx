@@ -60,19 +60,11 @@ export function ContextActionPill() {
   const pending = useSyncExternalStore(subscribeInteraction, () => interactionCoordinator.isPending(targetId));
   const theme = getHudTheme(lightingMode);
 
-  const fallbackHint = sittingChairId
-    ? 'Đứng dậy'
-    : nearbyChairId
-      ? 'Ngồi xuống'
-      : null;
+  const fallbackHint = sittingChairId ? 'Đứng dậy' : nearbyChairId ? 'Ngồi xuống' : null;
 
   const rawHint = activeInteraction?.hintVi ?? fallbackHint;
-  const cleanLabel = rawHint
-    ? rawHint.replace(/^Nhấn E để\s*/i, (m) => (m ? '' : m))
-    : null;
-  const formattedLabel = cleanLabel
-    ? cleanLabel.charAt(0).toUpperCase() + cleanLabel.slice(1)
-    : null;
+  const cleanLabel = rawHint ? rawHint.replace(/^Nhấn E để\s*/i, (m) => (m ? '' : m)) : null;
+  const formattedLabel = cleanLabel ? cleanLabel.charAt(0).toUpperCase() + cleanLabel.slice(1) : null;
 
   if (!formattedLabel) return null;
 
@@ -94,9 +86,7 @@ export function ContextActionPill() {
     >
       <ActionIcon type={activeInteraction?.type ?? (sittingChairId ? 'StandFromChair' : 'SitOnChair')} />
       <span>{pending ? 'Đang xử lý…' : formattedLabel}</span>
-      <kbd className="font-mono-num rounded bg-[#DF7138] px-1.5 py-0.5 text-[11px] font-bold text-white">
-        E
-      </kbd>
+      <kbd className="font-mono-num rounded bg-[#DF7138] px-1.5 py-0.5 text-[11px] font-bold text-white">E</kbd>
     </button>
   );
 }

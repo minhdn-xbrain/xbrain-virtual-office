@@ -8,13 +8,22 @@ import { isPointBlocked } from '../world/engine/navigation';
 import { PLAYER_RADIUS } from '../world/engine/movement';
 
 const join = {
-  playerId: 'stationary-human', nickname: 'Stationary Human', avatarPresetId: 'minh', clothingColorId: 'sky',
-  spawnX: OFFICE_MAP_DATA.spawnPoint.x, spawnZ: OFFICE_MAP_DATA.spawnPoint.z, spawnYaw: OFFICE_MAP_DATA.spawnPoint.rotationY,
+  playerId: 'stationary-human',
+  nickname: 'Stationary Human',
+  avatarPresetId: 'minh',
+  clothingColorId: 'sky',
+  spawnX: OFFICE_MAP_DATA.spawnPoint.x,
+  spawnZ: OFFICE_MAP_DATA.spawnPoint.z,
+  spawnYaw: OFFICE_MAP_DATA.spawnPoint.rotationY,
 };
 
-const makeDemo = () => new LocalOfficeSimulation({
-  getChannelForZone, sanitizeChatMessage, shouldDeliverChatMessage, getNpcGiftThankYouLine: () => 'Cảm ơn!',
-});
+const makeDemo = () =>
+  new LocalOfficeSimulation({
+    getChannelForZone,
+    sanitizeChatMessage,
+    shouldDeliverChatMessage,
+    getNpcGiftThankYouLine: () => 'Cảm ơn!',
+  });
 
 const poses = (demo: LocalOfficeSimulation) => demo.getRemotePlayers().map(({ x, z }) => [x, z]);
 

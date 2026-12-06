@@ -1,4 +1,9 @@
-import type { DefaultDeskPropPiece, DeskConflictContext, DeskVariantId, DeskVariantStyleMeta } from '../../../kernel/types/deskPresentation';
+import type {
+  DefaultDeskPropPiece,
+  DeskConflictContext,
+  DeskVariantId,
+  DeskVariantStyleMeta,
+} from '../../../kernel/types/deskPresentation';
 import type { DeskSlotId } from '../../../kernel/types/customization';
 import type { VoxelBoxSpecData } from '../../../kernel/types/voxel';
 import { CORPORATE_COZY_PALETTE } from '../../../kernel/types/voxelPalette';
@@ -324,10 +329,7 @@ export function resolveVisibleDefaultDeskProps(
     if (piece.conflictsWithSnapSlot === 'right' && context.hasRightSnapSlotItem) {
       continue;
     }
-    if (
-      piece.conflictsWithSnapSlot === 'any' &&
-      (context.hasCenterSnapSlotItem || context.hasRightSnapSlotItem)
-    ) {
+    if (piece.conflictsWithSnapSlot === 'any' && (context.hasCenterSnapSlotItem || context.hasRightSnapSlotItem)) {
       continue;
     }
 
@@ -341,10 +343,7 @@ export function resolveVisibleDefaultDeskProps(
  * Returns the desk mat spec for a desk variant (flat non-blocking 0.008m mat beneath keyboard/mouse).
  * Hidden if an interactive laptop occupies the center snap-slot.
  */
-export function getDeskMatSpecForVariant(
-  variant: DeskVariantId,
-  hasCenterSnapSlotItem = false,
-): VoxelBoxSpecData[] {
+export function getDeskMatSpecForVariant(variant: DeskVariantId, hasCenterSnapSlotItem = false): VoxelBoxSpecData[] {
   if (hasCenterSnapSlotItem) return [];
   const meta = DESK_VARIANT_META[variant];
   return [

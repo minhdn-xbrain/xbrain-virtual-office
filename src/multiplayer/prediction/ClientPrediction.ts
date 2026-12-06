@@ -41,5 +41,9 @@ export class ClientPrediction {
     return { x, z };
   }
 
-  reset(): void { this.sent.clear(); this.acknowledgedSequence = 0; this.dx = this.dz = 0; }
+  reset(): void {
+    this.sent.clear();
+    this.acknowledgedSequence = 0;
+    this.dx = this.dz = 0;
+  }
 }

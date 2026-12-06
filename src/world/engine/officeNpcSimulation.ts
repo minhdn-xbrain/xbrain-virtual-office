@@ -98,10 +98,7 @@ export function createInitialNpcAgents(): OfficeNpcAgent[] {
           actionLabelVi: 'Đang pha cà phê ở Góc cà phê A04',
           heldItem: 'coffee',
           dwellSeconds: 11,
-          linesVi: [
-            'Làm một ly cà phê ở Góc cà phê A04 cho tỉnh táo nào!',
-            'Cà phê ở quầy A04 hôm nay thơm quá.',
-          ],
+          linesVi: ['Làm một ly cà phê ở Góc cà phê A04 cho tỉnh táo nào!', 'Cà phê ở quầy A04 hôm nay thơm quá.'],
         },
       ],
       stopIndex: 0,
@@ -216,10 +213,7 @@ export function createInitialNpcAgents(): OfficeNpcAgent[] {
           actionLabelVi: 'Đang thư giãn tại Khu giao lưu A06',
           heldItem: null,
           dwellSeconds: 14,
-          linesVi: [
-            'Có ai muốn thử một ván Cờ Caro 9x9 không?',
-            'Khu giao lưu A06 hôm nay thoải mái quá.',
-          ],
+          linesVi: ['Có ai muốn thử một ván Cờ Caro 9x9 không?', 'Khu giao lưu A06 hôm nay thoải mái quá.'],
         },
       ],
       stopIndex: 0,
@@ -296,7 +290,9 @@ export function createInitialNpcAgents(): OfficeNpcAgent[] {
 }
 
 export function reserveNpcChairs(
-  agents: OfficeNpcAgent[], occupiedChairs: Record<string, string>, map = OFFICE_MAP_DATA,
+  agents: OfficeNpcAgent[],
+  occupiedChairs: Record<string, string>,
+  map = OFFICE_MAP_DATA,
 ): void {
   for (const { snapshot } of agents) {
     const chairId = snapshot.sittingChairId;

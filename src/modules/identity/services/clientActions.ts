@@ -25,16 +25,21 @@ export function createOfficeAdminActions(resolveClient: () => OfficeClientPort) 
         return false;
       }
       const now = client.clock.now(actorId);
-      return saveSettings(client, actorId, {
-        guestAccessEnabled,
-        auditEntry: {
-          id: `audit-${now}-${Math.random().toString(36).slice(2, 8)}`,
-          timestamp: now,
-          actorId,
-          action: 'admin.office.configure',
-          detail: `Cập nhật quyền truy cập Khách: ${guestAccessEnabled ? 'bật' : 'tắt'}`,
+      return saveSettings(
+        client,
+        actorId,
+        {
+          guestAccessEnabled,
+          auditEntry: {
+            id: `audit-${now}-${Math.random().toString(36).slice(2, 8)}`,
+            timestamp: now,
+            actorId,
+            action: 'admin.office.configure',
+            detail: `Cập nhật quyền truy cập Khách: ${guestAccessEnabled ? 'bật' : 'tắt'}`,
+          },
         },
-      }, 'Đã lưu cấu hình văn phòng.');
+        'Đã lưu cấu hình văn phòng.',
+      );
     },
 
     broadcastAnnouncement: async (message: string, requestedActorId?: EmployeeId) => {
@@ -51,16 +56,21 @@ export function createOfficeAdminActions(resolveClient: () => OfficeClientPort) 
         return false;
       }
       const now = client.clock.now(actorId);
-      return saveSettings(client, actorId, {
-        announcementMessage: cleanMessage,
-        auditEntry: {
-          id: `audit-${now}-${Math.random().toString(36).slice(2, 8)}`,
-          timestamp: now,
-          actorId,
-          action: 'admin.announcement.broadcast',
-          detail: cleanMessage,
+      return saveSettings(
+        client,
+        actorId,
+        {
+          announcementMessage: cleanMessage,
+          auditEntry: {
+            id: `audit-${now}-${Math.random().toString(36).slice(2, 8)}`,
+            timestamp: now,
+            actorId,
+            action: 'admin.announcement.broadcast',
+            detail: cleanMessage,
+          },
         },
-      }, 'Thông báo đã được phát tới toàn văn phòng.');
+        'Thông báo đã được phát tới toàn văn phòng.',
+      );
     },
 
     setSeasonalEvent: async (eventId: SeasonalEventId, requestedActorId?: EmployeeId) => {

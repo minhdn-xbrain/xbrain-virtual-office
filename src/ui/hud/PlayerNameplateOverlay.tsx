@@ -25,13 +25,10 @@ export function PlayerNameplateOverlay() {
   const anchorRef = useRef<HTMLDivElement>(null);
 
   const activeEmoteDef = useMemo(
-    () => (activeEmote ? EMOTES.find((e) => e.type === activeEmote.type) ?? null : null),
+    () => (activeEmote ? (EMOTES.find((e) => e.type === activeEmote.type) ?? null) : null),
     [activeEmote],
   );
-  const statusDef = useMemo(
-    () => getWorkingStatusDefinition(workingStatus),
-    [workingStatus],
-  );
+  const statusDef = useMemo(() => getWorkingStatusDefinition(workingStatus), [workingStatus]);
 
   useEffect(() => {
     if (cameraMode === 'firstPerson') return;

@@ -6,22 +6,32 @@ import type { EconomyCommandEnvelope } from '../../../kernel/ports/officeSave';
 import type { OfficeClientPort } from '../../../kernel/contracts/OfficeClientPort';
 import type { GiftBurstNotice } from './giftPresentation';
 
-export function createGiftsActions(resolveClient: () => OfficeClientPort, showGiftBurst: (burst: GiftBurstNotice) => void) {
-  async function submitAssetGift<K extends 'SEND_ASSET_GIFT' | 'SETTLE_ASSET_GIFT' | 'SET_ASSET_GIFT_PREFERENCE' | 'THANK_ASSET_GIFT'>(
-    type: K, payload: OfficeCommandPayloads[K],
-  ) {
+export function createGiftsActions(
+  resolveClient: () => OfficeClientPort,
+  showGiftBurst: (burst: GiftBurstNotice) => void,
+) {
+  async function submitAssetGift<
+    K extends 'SEND_ASSET_GIFT' | 'SETTLE_ASSET_GIFT' | 'SET_ASSET_GIFT_PREFERENCE' | 'THANK_ASSET_GIFT',
+  >(type: K, payload: OfficeCommandPayloads[K]) {
     const client = resolveClient();
     const actorId = client.session()?.id;
     const permission = type === 'SEND_ASSET_GIFT' ? 'gift.send' : 'inventory.manage';
     if (!actorId || !client.identity.hasPermission(actorId, permission)) return false;
     const command: EconomyCommandEnvelope<K> = {
-      type, payload, playerId: actorId, idempotencyKey: client.makeCommandKey('asset-gift', actorId),
+      type,
+      payload,
+      playerId: actorId,
+      idempotencyKey: client.makeCommandKey('asset-gift', actorId),
       clientTimestamp: client.clock.now(actorId),
     };
     const result = await client.submit(command, actorId);
     if (!result.ok && result.errorVi) client.notify(actorId, result.errorVi, 'warning');
     if (result.ok && !result.deduplicated && type === 'SEND_ASSET_GIFT') {
-      client.notify(actorId, 'trade' in payload && payload.trade ? 'Đã gửi đề nghị trao đổi.' : 'Đã gửi quà.', 'success');
+      client.notify(
+        actorId,
+        'trade' in payload && payload.trade ? 'Đã gửi đề nghị trao đổi.' : 'Đã gửi quà.',
+        'success',
+      );
     }
     return result.ok;
   }
@@ -30,9 +40,16 @@ export function createGiftsActions(resolveClient: () => OfficeClientPort, showGi
       const client = resolveClient();
       const actorId = client.session()?.id;
       if (!actorId || !client.identity.hasPermission(actorId, 'admin.gift.campaign')) return false;
-      const result = await client.submit({ type: 'MANAGE_GIFT_CAMPAIGN', payload, playerId: actorId,
-        idempotencyKey: client.makeCommandKey('campaign-schedule', actorId), clientTimestamp: client.clock.now(actorId),
-      }, actorId);
+      const result = await client.submit(
+        {
+          type: 'MANAGE_GIFT_CAMPAIGN',
+          payload,
+          playerId: actorId,
+          idempotencyKey: client.makeCommandKey('campaign-schedule', actorId),
+          clientTimestamp: client.clock.now(actorId),
+        },
+        actorId,
+      );
       if (!result.ok && result.errorVi) client.notify(actorId, result.errorVi, 'warning');
       return result.ok;
     },
@@ -40,20 +57,31 @@ export function createGiftsActions(resolveClient: () => OfficeClientPort, showGi
       const client = resolveClient();
       const actorId = client.session()?.id;
       if (!actorId || !client.identity.hasPermission(actorId, 'admin.gift.campaign')) return false;
-      const result = await client.submit({ type: 'LAUNCH_GIFT_CAMPAIGN', payload, playerId: actorId,
-        idempotencyKey: client.makeCommandKey('gift-campaign', actorId), clientTimestamp: client.clock.now(actorId),
-      }, actorId);
+      const result = await client.submit(
+        {
+          type: 'LAUNCH_GIFT_CAMPAIGN',
+          payload,
+          playerId: actorId,
+          idempotencyKey: client.makeCommandKey('gift-campaign', actorId),
+          clientTimestamp: client.clock.now(actorId),
+        },
+        actorId,
+      );
       if (!result.ok && result.errorVi) client.notify(actorId, result.errorVi, 'warning');
       return result.ok;
     },
     thankAssetGift: (giftId: string) => submitAssetGift('THANK_ASSET_GIFT', { giftId }),
     sendAssetGift: (request: AssetGiftRequest) => submitAssetGift('SEND_ASSET_GIFT', request),
-    settleAssetGift: (giftId: string, decision: AssetGiftDecision) => submitAssetGift('SETTLE_ASSET_GIFT', { giftId, decision }),
+    settleAssetGift: (giftId: string, decision: AssetGiftDecision) =>
+      submitAssetGift('SETTLE_ASSET_GIFT', { giftId, decision }),
     setAcceptsAssetGifts: (accepts: boolean) => submitAssetGift('SET_ASSET_GIFT_PREFERENCE', { accepts }),
-    sendGiftToColleague: async (itemId: string,
+    sendGiftToColleague: async (
+      itemId: string,
       fromPlayerName: string,
       toPlayerId: string,
-      toPlayerName: string, requestedActorId?: EmployeeId) => {
+      toPlayerName: string,
+      requestedActorId?: EmployeeId,
+    ) => {
       const client = resolveClient();
       const actorId = requestedActorId ?? client.session()?.id ?? client.profile().playerId;
       if (!client.identity.hasPermission(actorId, 'gift.send')) {
@@ -62,10 +90,7 @@ export function createGiftsActions(resolveClient: () => OfficeClientPort, showGi
         return { result: { ok: false, errorVi, profile: client.profile(actorId), world: client.world(actorId) } };
       }
       const now = client.clock.now(actorId);
-      const cmd: EconomyCommandEnvelope<
-        'SEND_GIFT',
-        { itemId: string; toPlayerId: string; toPlayerName: string }
-      > = {
+      const cmd: EconomyCommandEnvelope<'SEND_GIFT', { itemId: string; toPlayerId: string; toPlayerName: string }> = {
         idempotencyKey: client.makeCommandKey(`gift-${toPlayerId}`, actorId),
         playerId: actorId,
         clientTimestamp: now,

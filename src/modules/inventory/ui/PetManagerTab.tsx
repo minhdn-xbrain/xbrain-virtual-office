@@ -8,25 +8,48 @@ import { FOCUS_RING } from '../../../ui/hud/hudTheme';
 
 export function ItemVoxelBadge({ item, compact = false }: { item: CatalogItem; compact?: boolean }) {
   const body = getItemPreviewParts(item).body;
-  const pieces = body.slice(0, 28).map((part) => {
-    const [x, y, z] = part.pos;
-    const [width, height, depth] = part.scale;
-    return { x: x - z * .36, y: -y + (x + z) * .25, width: width + depth * .2, height, far: x + z, color: part.color };
-  }).sort((a, b) => a.far - b.far);
+  const pieces = body
+    .slice(0, 28)
+    .map((part) => {
+      const [x, y, z] = part.pos;
+      const [width, height, depth] = part.scale;
+      return {
+        x: x - z * 0.36,
+        y: -y + (x + z) * 0.25,
+        width: width + depth * 0.2,
+        height,
+        far: x + z,
+        color: part.color,
+      };
+    })
+    .sort((a, b) => a.far - b.far);
   const left = Math.min(0, ...pieces.map((part) => part.x - part.width / 2));
   const top = Math.min(0, ...pieces.map((part) => part.y - part.height / 2));
-  const right = Math.max(.01, ...pieces.map((part) => part.x + part.width / 2));
-  const bottom = Math.max(.01, ...pieces.map((part) => part.y + part.height / 2));
-  const fit = .76 * 36 / Math.max(right - left, bottom - top);
-  const originX = 18 - (left + right) / 2 * fit;
-  const originY = 18 - (top + bottom) / 2 * fit;
+  const right = Math.max(0.01, ...pieces.map((part) => part.x + part.width / 2));
+  const bottom = Math.max(0.01, ...pieces.map((part) => part.y + part.height / 2));
+  const fit = (0.76 * 36) / Math.max(right - left, bottom - top);
+  const originX = 18 - ((left + right) / 2) * fit;
+  const originY = 18 - ((top + bottom) / 2) * fit;
   return (
-    <div className={`flex shrink-0 items-center justify-center rounded-lg border border-slate-200/80 shadow-inner ${compact ? 'h-8 w-8' : 'h-12 w-12'}`}
-      style={{ backgroundColor: `${item.palette.primary}18` }}>
+    <div
+      className={`flex shrink-0 items-center justify-center rounded-lg border border-slate-200/80 shadow-inner ${compact ? 'h-8 w-8' : 'h-12 w-12'}`}
+      style={{ backgroundColor: `${item.palette.primary}18` }}
+    >
       <svg viewBox="0 0 36 36" className={compact ? 'h-7 w-7' : 'h-10 w-10'} aria-hidden="true">
-        {pieces.map((part, index) => <rect key={index} fill={part.color} stroke="#111827" strokeOpacity={.13} strokeWidth={.25}
-          x={originX + (part.x - part.width / 2) * fit} y={originY + (part.y - part.height / 2) * fit}
-          width={Math.max(1, part.width * fit)} height={Math.max(1, part.height * fit)} rx={.6} />)}
+        {pieces.map((part, index) => (
+          <rect
+            key={index}
+            fill={part.color}
+            stroke="#111827"
+            strokeOpacity={0.13}
+            strokeWidth={0.25}
+            x={originX + (part.x - part.width / 2) * fit}
+            y={originY + (part.y - part.height / 2) * fit}
+            width={Math.max(1, part.width * fit)}
+            height={Math.max(1, part.height * fit)}
+            rx={0.6}
+          />
+        ))}
       </svg>
     </div>
   );
@@ -60,8 +83,7 @@ export const PetManagerTab: React.FC<PetManagerTabProps> = ({
 
   const handleSelectPet = async (petItem: CatalogItem, petAssetId?: string) => {
     const nextNick =
-      petNicknameInput.trim() ||
-      (equippedPet?.petId === petItem.id ? equippedPet.nickname : petItem.nameVi);
+      petNicknameInput.trim() || (equippedPet?.petId === petItem.id ? equippedPet.nickname : petItem.nameVi);
     await onEquipPet({
       petId: petItem.id,
       ...(petAssetId ? { petAssetId } : {}),
@@ -85,9 +107,7 @@ export const PetManagerTab: React.FC<PetManagerTabProps> = ({
       <div className="rounded-xl border border-orange-200 bg-orange-50/75 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="text-xs font-bold uppercase tracking-wide text-orange-800">
-              Thú cưng đang đồng hành
-            </div>
+            <div className="text-xs font-bold uppercase tracking-wide text-orange-800">Thú cưng đang đồng hành</div>
             <div className="mt-0.5 text-sm font-bold text-slate-900">
               {equippedPet
                 ? `${equippedPet.nickname} (${
@@ -142,9 +162,7 @@ export const PetManagerTab: React.FC<PetManagerTabProps> = ({
 
       {/* Owned Pets */}
       <div>
-        <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-600">
-          Thú cưng đã sở hữu
-        </h3>
+        <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-600">Thú cưng đã sở hữu</h3>
         {ownedPets.length === 0 ? (
           <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-6 text-center">
             <p className="max-w-md text-xs text-slate-600">
@@ -163,28 +181,34 @@ export const PetManagerTab: React.FC<PetManagerTabProps> = ({
             {ownedPets.map(({ item }) => {
               const active = equippedPet?.petId === item.id;
               const instances = assets.filter((asset) => asset.itemId === item.id && asset.kind === 'instance');
-              return <div key={item.id}>
-                <button
-                  type="button"
-                  onClick={() => void handleSelectPet(item)}
-                  data-testid={`equip-pet-${item.id}`}
-                  className={`flex min-h-[64px] w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors ${FOCUS_RING} ${
-                    active
-                      ? 'border-orange-500 bg-orange-50'
-                      : 'border-slate-200 bg-white hover:bg-slate-50'
-                  }`}
-                >
-                  <ItemVoxelBadge item={item} />
-                  <div>
-                    <div className="text-sm font-bold text-slate-900">{item.nameVi}</div>
-                    <div className="text-[11px] font-medium text-orange-800">
-                      {active ? 'Đang đi theo bạn' : 'Nhấn để dẫn đi'}
+              return (
+                <div key={item.id}>
+                  <button
+                    type="button"
+                    onClick={() => void handleSelectPet(item)}
+                    data-testid={`equip-pet-${item.id}`}
+                    className={`flex min-h-[64px] w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors ${FOCUS_RING} ${
+                      active ? 'border-orange-500 bg-orange-50' : 'border-slate-200 bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <ItemVoxelBadge item={item} />
+                    <div>
+                      <div className="text-sm font-bold text-slate-900">{item.nameVi}</div>
+                      <div className="text-[11px] font-medium text-orange-800">
+                        {active ? 'Đang đi theo bạn' : 'Nhấn để dẫn đi'}
+                      </div>
                     </div>
-                  </div>
-                </button>
-                {instances.length > 1 && <InstancePicker name={item.nameVi} assets={instances}
-                  selected={active ? equippedPet.petAssetId : undefined} select={(id) => handleSelectPet(item, id)} />}
-              </div>;
+                  </button>
+                  {instances.length > 1 && (
+                    <InstancePicker
+                      name={item.nameVi}
+                      assets={instances}
+                      selected={active ? equippedPet.petAssetId : undefined}
+                      select={(id) => handleSelectPet(item, id)}
+                    />
+                  )}
+                </div>
+              );
             })}
           </div>
         )}
@@ -192,9 +216,7 @@ export const PetManagerTab: React.FC<PetManagerTabProps> = ({
 
       {/* Owned Accessories */}
       <div>
-        <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-600">
-          Phụ kiện thú cưng
-        </h3>
+        <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-600">Phụ kiện thú cưng</h3>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
@@ -210,22 +232,30 @@ export const PetManagerTab: React.FC<PetManagerTabProps> = ({
           {ownedPetAccessories.map(({ item }) => {
             const active = equippedPet?.accessoryId === item.id;
             const instances = assets.filter((asset) => asset.itemId === item.id && asset.kind === 'instance');
-            return <div key={item.id}>
-              <button
-                type="button"
-                onClick={() => void onSelectAccessory(item.id)}
-                data-testid={`equip-pet-acc-${item.id}`}
-                className={`min-h-[36px] rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${FOCUS_RING} ${
-                  active
-                    ? 'border-orange-700 bg-orange-700 text-white'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                {item.nameVi}
-              </button>
-              {instances.length > 1 && <InstancePicker name={item.nameVi} assets={instances}
-                selected={active ? equippedPet.accessoryAssetId : undefined} select={(id) => onSelectAccessory(item.id, id)} />}
-            </div>;
+            return (
+              <div key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => void onSelectAccessory(item.id)}
+                  data-testid={`equip-pet-acc-${item.id}`}
+                  className={`min-h-[36px] rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${FOCUS_RING} ${
+                    active
+                      ? 'border-orange-700 bg-orange-700 text-white'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  {item.nameVi}
+                </button>
+                {instances.length > 1 && (
+                  <InstancePicker
+                    name={item.nameVi}
+                    assets={instances}
+                    selected={active ? equippedPet.accessoryAssetId : undefined}
+                    select={(id) => onSelectAccessory(item.id, id)}
+                  />
+                )}
+              </div>
+            );
           })}
         </div>
       </div>
@@ -233,14 +263,34 @@ export const PetManagerTab: React.FC<PetManagerTabProps> = ({
   );
 };
 
-function InstancePicker({ name, assets, selected, select }: {
-  name: string; assets: readonly InventoryAsset[]; selected?: string; select: (id: string) => Promise<void>;
+function InstancePicker({
+  name,
+  assets,
+  selected,
+  select,
+}: {
+  name: string;
+  assets: readonly InventoryAsset[];
+  selected?: string;
+  select: (id: string) => Promise<void>;
 }) {
-  return <label className="block pt-1 text-xs">Bản thể {name}
-    <select className={`ml-1 rounded border border-slate-300 bg-white p-1 ${FOCUS_RING}`} value={selected ?? ''}
-      onChange={(event) => { if (event.target.value) void select(event.target.value); }}>
-      <option value="">Chọn bản thể</option>
-      {assets.map((asset) => <option key={asset.assetId} value={asset.assetId}>+{asset.enhancement} · {asset.assetId.slice(-8)}</option>)}
-    </select>
-  </label>;
+  return (
+    <label className="block pt-1 text-xs">
+      Bản thể {name}
+      <select
+        className={`ml-1 rounded border border-slate-300 bg-white p-1 ${FOCUS_RING}`}
+        value={selected ?? ''}
+        onChange={(event) => {
+          if (event.target.value) void select(event.target.value);
+        }}
+      >
+        <option value="">Chọn bản thể</option>
+        {assets.map((asset) => (
+          <option key={asset.assetId} value={asset.assetId}>
+            +{asset.enhancement} · {asset.assetId.slice(-8)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 }

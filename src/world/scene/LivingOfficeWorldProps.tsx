@@ -40,12 +40,7 @@ function FloatingHiddenObject({ item, index }: { item: HiddenObjectSpawn; index:
       {/* Spinning glowing voxel crystal / parcel */}
       <group ref={groupRef} position={[0, 0.28, 0]}>
         <SoftVoxelMesh primitive="bevel" scale={[0.22, 0.22, 0.22]}>
-          <meshStandardMaterial
-            color={item.color}
-            emissive={item.color}
-            emissiveIntensity={0.54}
-            roughness={0.28}
-          />
+          <meshStandardMaterial color={item.color} emissive={item.color} emissiveIntensity={0.54} roughness={0.28} />
         </SoftVoxelMesh>
         <SoftVoxelMesh primitive="bevel" position={[0, 0.14, 0]} scale={[0.1, 0.08, 0.1]}>
           <meshStandardMaterial
@@ -93,9 +88,7 @@ export function LivingOfficeWorldProps() {
 
   return (
     <group name="living-office-world-props">
-      {seasonalBoxes.length > 0 && (
-        <VoxelInstancedGroup boxes={seasonalBoxes} roughness={0.62} metalness={0.12} />
-      )}
+      {seasonalBoxes.length > 0 && <VoxelInstancedGroup boxes={seasonalBoxes} roughness={0.62} metalness={0.12} />}
 
       {remainingHiddenObjects.map((obj, idx) => (
         <FloatingHiddenObject key={obj.id} item={obj} index={idx} />

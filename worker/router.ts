@@ -46,7 +46,8 @@ export async function routeRequest(request: Request, env: Env, context: Executio
     return await handler(request, env, context);
   } catch (error) {
     if (error instanceof ApiError) return errorResponse(error);
-    if (error instanceof ZodError) return errorResponse(new ApiError(400, 'INVALID_REQUEST', 'The request fields are invalid.'));
+    if (error instanceof ZodError)
+      return errorResponse(new ApiError(400, 'INVALID_REQUEST', 'The request fields are invalid.'));
     console.error('Unhandled API error', request.method, pathname, error instanceof Error ? error.name : typeof error);
     return errorResponse(new ApiError(500, 'INTERNAL_ERROR', 'The office could not complete the request.'));
   }

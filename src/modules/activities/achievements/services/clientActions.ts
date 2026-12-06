@@ -23,7 +23,8 @@ export function createAchievementsActions(resolveClient: () => OfficeClientPort)
       const res = await client.submit(cmd, actorId);
       if (res.ok && !res.deduplicated) {
         client.play(actorId, 'playAchievementUnlock');
-        if (typeof res.coinsDelta === 'number') client.notify(actorId, `Mở khóa thưởng thành tích (+${res.coinsDelta} OC)!`, 'success');
+        if (typeof res.coinsDelta === 'number')
+          client.notify(actorId, `Mở khóa thưởng thành tích (+${res.coinsDelta} OC)!`, 'success');
       } else if (res.errorVi) {
         client.notify(actorId, res.errorVi, 'warning');
       }
@@ -47,10 +48,7 @@ export function createAchievementsActions(resolveClient: () => OfficeClientPort)
       };
       const res = await client.submit(cmd, actorId);
       if (res.ok && !res.deduplicated) {
-        client.notify(actorId, 
-          achievementId ? 'Đã gắn huy hiệu lên bảng tên!' : 'Đã gỡ huy hiệu.',
-          'info',
-        );
+        client.notify(actorId, achievementId ? 'Đã gắn huy hiệu lên bảng tên!' : 'Đã gỡ huy hiệu.', 'info');
       }
       return res;
     },

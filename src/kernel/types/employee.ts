@@ -2,8 +2,8 @@ import type { SessionUser } from './identity';
 
 export const EMPLOYEE_STATUSES = ['active', 'suspended', 'deactivated'] as const;
 export const EMPLOYEE_ROLES = ['employee', 'admin'] as const;
-export type EmployeeStatus = typeof EMPLOYEE_STATUSES[number];
-export type EmployeeRole = typeof EMPLOYEE_ROLES[number];
+export type EmployeeStatus = (typeof EMPLOYEE_STATUSES)[number];
+export type EmployeeRole = (typeof EMPLOYEE_ROLES)[number];
 
 export interface EmployeeAccount extends SessionUser {
   accountType: 'employee';

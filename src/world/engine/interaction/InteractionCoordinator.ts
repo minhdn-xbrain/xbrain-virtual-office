@@ -2,10 +2,7 @@ import type { ItemBehaviorValue } from '../../../kernel/types/itemBehavior';
 import type { OfficeMapData } from '../../types/worldTypes';
 import type { MovementCoordinator } from '../movement/MovementCoordinator';
 import type { InteractionRegistry } from './InteractionRegistry';
-import {
-  evaluateInteractionTarget,
-  resolveWorldContextualInteraction,
-} from './interactionResolver';
+import { evaluateInteractionTarget, resolveWorldContextualInteraction } from './interactionResolver';
 import type {
   InteractionCoordinatorPhase,
   InteractionExecutionOutcome,
@@ -45,7 +42,9 @@ export class InteractionCoordinator {
   private generation = 0;
   private listeners = new Set<(state: InteractionCoordinatorState) => void>();
 
-  constructor(registry: InteractionRegistry, movement: MovementCoordinator,
+  constructor(
+    registry: InteractionRegistry,
+    movement: MovementCoordinator,
     private readonly notifyFailure?: (reason: string) => void,
   ) {
     this.registry = registry;
@@ -92,9 +91,7 @@ export class InteractionCoordinator {
   /**
    * Entry point shared identically by keyboard `E` and `ContextActionPill` click.
    */
-  public triggerContextual(
-    snapshot: InteractionWorldSnapshot,
-  ): InteractionExecutionOutcome {
+  public triggerContextual(snapshot: InteractionWorldSnapshot): InteractionExecutionOutcome {
     if (snapshot.inputLocked) {
       return { ok: false, phase: 'failed', reasonVi: 'Giao diện đang khóa tương tác thế giới' };
     }
@@ -102,10 +99,7 @@ export class InteractionCoordinator {
       return { ok: false, phase: 'executing', reasonVi: 'Đang xử lý tương tác trước đó' };
     }
 
-    const resolved = resolveWorldContextualInteraction(
-      this.registry.getAllTargets(),
-      snapshot,
-    );
+    const resolved = resolveWorldContextualInteraction(this.registry.getAllTargets(), snapshot);
     if (!resolved) {
       return { ok: false, phase: 'idle' };
     }
@@ -302,15 +296,17 @@ export class InteractionCoordinator {
     try {
       const result = handler(resolution, snapshot, interactionId);
       if (result instanceof Promise) {
-        const completion = result.then(
-          (answer) => this.finishAsync(generation, identity, answer),
-          () => this.finishAsync(generation, identity, { ok: false }),
-        ).finally(() => {
-          if (this.pending.get(key)?.interactionId === interactionId) {
-            this.pending.delete(key);
-            this.setPhase(this.pending.size ? 'pending' : 'idle', this.lastErrorVi);
-          }
-        });
+        const completion = result
+          .then(
+            (answer) => this.finishAsync(generation, identity, answer),
+            () => this.finishAsync(generation, identity, { ok: false }),
+          )
+          .finally(() => {
+            if (this.pending.get(key)?.interactionId === interactionId) {
+              this.pending.delete(key);
+              this.setPhase(this.pending.size ? 'pending' : 'idle', this.lastErrorVi);
+            }
+          });
         const outcome: InteractionExecutionOutcome = { ...identity, ok: false, phase: 'pending', completion };
         this.pending.set(key, outcome);
         this.setPhase('pending', null);
@@ -336,7 +332,7 @@ export class InteractionCoordinator {
   ): InteractionExecutionOutcome {
     if (generation !== this.generation) return { ...identity, ok: false, phase: 'idle' };
     const ok = answer?.ok !== false;
-    const reasonVi = ok ? undefined : answer?.reasonVi ?? 'Không thể thực hiện hành động';
+    const reasonVi = ok ? undefined : (answer?.reasonVi ?? 'Không thể thực hiện hành động');
     this.setPhase(ok ? 'committed' : 'rejected', reasonVi ?? null);
     if (reasonVi && !answer?.notified) this.notifyFailure?.(reasonVi);
     this.setPhase('completed', reasonVi ?? null);

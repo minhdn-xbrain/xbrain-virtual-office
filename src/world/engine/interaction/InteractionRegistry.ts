@@ -54,10 +54,7 @@ export class InteractionRegistry {
     this.targets.clear();
   }
 
-  public registerActionHandler(
-    actionId: InteractionActionId,
-    handler: InteractionActionHandler,
-  ): () => void {
+  public registerActionHandler(actionId: InteractionActionId, handler: InteractionActionHandler): () => void {
     this.handlers.set(actionId, handler);
     return () => {
       if (this.handlers.get(actionId) === handler) {
@@ -98,9 +95,7 @@ export interface OfficeTargetsSource {
  * Pure builder producing canonical InteractionTarget records for all interactive
  * objects in the 32m × 24m XBrain Office map.
  */
-export function buildOfficeInteractionTargets(
-  source: OfficeTargetsSource,
-): InteractionTarget[] {
+export function buildOfficeInteractionTargets(source: OfficeTargetsSource): InteractionTarget[] {
   const targets: InteractionTarget[] = [];
 
   // 1. Chairs (81 seats)

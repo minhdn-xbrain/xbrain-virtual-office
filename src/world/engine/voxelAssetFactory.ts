@@ -51,7 +51,9 @@ function box(
   finish?: number | Omit<VoxelBoxSpecData, 'pos' | 'scale' | 'color'>,
 ): VoxelBoxSpecData {
   return {
-    pos: [x, y, z], scale: [sx, sy, sz], color,
+    pos: [x, y, z],
+    scale: [sx, sy, sz],
+    color,
     ...(typeof finish === 'number' ? { rotY: finish } : finish),
   };
 }
@@ -60,10 +62,7 @@ function box(
  * Pure procedural voxel model builder.
  * Every model pivots at bottom-center (y = 0) so props sit flush on desks/floors without floating.
  */
-function buildRecipe(
-  baseModel: VoxelBaseModelId,
-  palette: VoxelModelPalette,
-): VoxelBoxSpecData[] {
+function buildRecipe(baseModel: VoxelBaseModelId, palette: VoxelModelPalette): VoxelBoxSpecData[] {
   const { primary, secondary, accent } = palette;
 
   switch (baseModel) {
@@ -126,52 +125,51 @@ function buildRecipe(
         box(0, 0.115, 0, 0.048, 0.14, 0.048, secondary),
         // Warm fabric drum shade
         box(0, 0.225, 0, 0.165, 0.12, 0.165, primary, { primitive: 'cylinder', material: 'fabric' }),
-        box(0, 0.172, 0, 0.168, 0.012, 0.168, secondary,
-          { primitive: 'cylinder', material: 'brushedMetal' }),
+        box(0, 0.172, 0, 0.168, 0.012, 0.168, secondary, { primitive: 'cylinder', material: 'brushedMetal' }),
         box(0, 0.168, 0, 0.145, 0.016, 0.145, accent),
         box(0, 0.292, 0, 0.035, 0.02, 0.035, secondary),
       ];
 
     case 'mini_fan':
       return [
-        box(0, .022, 0, .18, .044, .14, secondary, { primitive: 'chamfer' }),
-        box(0, .105, 0, .032, .16, .035, secondary),
-        box(0, .19, -.015, .16, .16, .045, primary, { primitive: 'bevel' }),
-        box(0, .19, .032, .032, .032, .018, accent, { primitive: 'bevel' }),
+        box(0, 0.022, 0, 0.18, 0.044, 0.14, secondary, { primitive: 'chamfer' }),
+        box(0, 0.105, 0, 0.032, 0.16, 0.035, secondary),
+        box(0, 0.19, -0.015, 0.16, 0.16, 0.045, primary, { primitive: 'bevel' }),
+        box(0, 0.19, 0.032, 0.032, 0.032, 0.018, accent, { primitive: 'bevel' }),
       ];
 
     case 'digital_clock':
       return [
-        box(0, .062, 0, .24, .124, .09, secondary, { primitive: 'bevel' }),
-        box(0, .065, .047, .204, .09, .015, primary, { material: 'screen' }),
-        box(0, .105, -.015, .055, .04, .025, accent),
+        box(0, 0.062, 0, 0.24, 0.124, 0.09, secondary, { primitive: 'bevel' }),
+        box(0, 0.065, 0.047, 0.204, 0.09, 0.015, primary, { material: 'screen' }),
+        box(0, 0.105, -0.015, 0.055, 0.04, 0.025, accent),
       ];
 
     case 'aquarium':
       return [
-        box(0, .022, 0, .28, .044, .17, secondary),
-        box(0, .235, 0, .28, .026, .17, primary),
-        ...[-.133, .133].flatMap((x) => [-.079, .079].map((z) => box(x, .134, z, .012, .206, .012, primary))),
-        box(0, .052, 0, .247, .026, .135, '#dbbc85'),
-        box(-.081, .083, -.029, .016, .06, .016, accent),
-        box(-.076, .104, -.024, .038, .016, .018, '#70b782', { rotZ: .3 }),
+        box(0, 0.022, 0, 0.28, 0.044, 0.17, secondary),
+        box(0, 0.235, 0, 0.28, 0.026, 0.17, primary),
+        ...[-0.133, 0.133].flatMap((x) => [-0.079, 0.079].map((z) => box(x, 0.134, z, 0.012, 0.206, 0.012, primary))),
+        box(0, 0.052, 0, 0.247, 0.026, 0.135, '#dbbc85'),
+        box(-0.081, 0.083, -0.029, 0.016, 0.06, 0.016, accent),
+        box(-0.076, 0.104, -0.024, 0.038, 0.016, 0.018, '#70b782', { rotZ: 0.3 }),
       ];
 
     case 'desk_radio':
       return [
-        box(0, .074, 0, .235, .148, .11, primary, { primitive: 'bevel', material: 'paintedWood' }),
-        box(-.06, .076, .06, .085, .096, .012, secondary, { material: 'fabric' }),
-        box(.044, .102, .062, .085, .044, .012, '#193f3c', { material: 'screen' }),
-        box(.042, .044, .064, .034, .028, .018, accent, { primitive: 'bevel' }),
-        box(.07, .169, -.028, .012, .09, .012, secondary, { rotZ: -.32 }),
+        box(0, 0.074, 0, 0.235, 0.148, 0.11, primary, { primitive: 'bevel', material: 'paintedWood' }),
+        box(-0.06, 0.076, 0.06, 0.085, 0.096, 0.012, secondary, { material: 'fabric' }),
+        box(0.044, 0.102, 0.062, 0.085, 0.044, 0.012, '#193f3c', { material: 'screen' }),
+        box(0.042, 0.044, 0.064, 0.034, 0.028, 0.018, accent, { primitive: 'bevel' }),
+        box(0.07, 0.169, -0.028, 0.012, 0.09, 0.012, secondary, { rotZ: -0.32 }),
       ];
 
     case 'living_plant':
       return [
-        box(0, .045, 0, .14, .09, .14, secondary, { primitive: 'cylinder', material: 'ceramic' }),
-        box(0, .09, 0, .123, .018, .123, '#543c2c', { primitive: 'cylinder', material: 'soil' }),
-        box(0, .127, 0, .02, .072, .02, primary),
-        box(0, .16, 0, .052, .029, .038, accent, { rotZ: .35 }),
+        box(0, 0.045, 0, 0.14, 0.09, 0.14, secondary, { primitive: 'cylinder', material: 'ceramic' }),
+        box(0, 0.09, 0, 0.123, 0.018, 0.123, '#543c2c', { primitive: 'cylinder', material: 'soil' }),
+        box(0, 0.127, 0, 0.02, 0.072, 0.02, primary),
+        box(0, 0.16, 0, 0.052, 0.029, 0.038, accent, { rotZ: 0.35 }),
       ];
 
     case 'figure_robot':
@@ -214,7 +212,7 @@ function buildRecipe(
     case 'mug_artisan':
       return [
         box(0, 0.008, 0, 0.125, 0.016, 0.125, secondary, { material: 'walnut' }),
-        box(0, 0.070, 0, 0.093, 0.11, 0.093, primary),
+        box(0, 0.07, 0, 0.093, 0.11, 0.093, primary),
         box(0, 0.064, 0, 0.095, 0.028, 0.095, accent),
         box(0.055, 0.095, 0, 0.034, 0.018, 0.021, primary, { primitive: 'soft' }),
         box(0.055, 0.048, 0, 0.034, 0.018, 0.021, primary, { primitive: 'soft' }),
@@ -225,12 +223,11 @@ function buildRecipe(
     case 'book_stack':
       return [
         box(0, 0.02, 0, 0.18, 0.04, 0.135, primary),
-        box(0.007, 0.020, 0.008, 0.172, 0.026, 0.129, '#f4f1ea', { material: 'paper' }),
+        box(0.007, 0.02, 0.008, 0.172, 0.026, 0.129, '#f4f1ea', { material: 'paper' }),
         box(-0.008, 0.058, -0.005, 0.165, 0.036, 0.125, secondary, 0.12),
-        box(-0.003, 0.058, 0.001, 0.158, 0.024, 0.120, '#e8dfce', { material: 'paper', rotY: 0.12 }),
+        box(-0.003, 0.058, 0.001, 0.158, 0.024, 0.12, '#e8dfce', { material: 'paper', rotY: 0.12 }),
         box(0.006, 0.094, 0.004, 0.15, 0.036, 0.115, accent, -0.1),
-        box(0.017, 0.114, 0.008, 0.060, 0.004, 0.035, '#f3e9cd',
-          { material: 'paper', rotY: -0.10, detail: true }),
+        box(0.017, 0.114, 0.008, 0.06, 0.004, 0.035, '#f3e9cd', { material: 'paper', rotY: -0.1, detail: true }),
       ];
 
     case 'photo_frame':
@@ -248,8 +245,16 @@ function buildRecipe(
     case 'mini_speaker':
       return [
         box(0, 0.065, 0, 0.17, 0.13, 0.095, primary),
-        box(-0.042, 0.065, 0.049, 0.058, 0.012, 0.058, secondary, { primitive: 'cylinder', rotX: Math.PI / 2, material: 'fabric' }),
-        box(0.042, 0.065, 0.049, 0.058, 0.012, 0.058, secondary, { primitive: 'cylinder', rotX: Math.PI / 2, material: 'fabric' }),
+        box(-0.042, 0.065, 0.049, 0.058, 0.012, 0.058, secondary, {
+          primitive: 'cylinder',
+          rotX: Math.PI / 2,
+          material: 'fabric',
+        }),
+        box(0.042, 0.065, 0.049, 0.058, 0.012, 0.058, secondary, {
+          primitive: 'cylinder',
+          rotX: Math.PI / 2,
+          material: 'fabric',
+        }),
         box(-0.042, 0.065, 0.056, 0.026, 0.008, 0.026, accent, { primitive: 'cylinder', rotX: Math.PI / 2 }),
         box(0.042, 0.065, 0.056, 0.026, 0.008, 0.026, accent, { primitive: 'cylinder', rotX: Math.PI / 2 }),
         box(0, 0.134, 0, 0.12, 0.012, 0.04, accent),
@@ -384,7 +389,7 @@ export function getVoxelAssetBoxes(descriptor: VoxelRecipeDescriptor): readonly 
  * Generates accessory voxels positioned cleanly on the pet's head/neck anchor.
  */
 const ACCESSORY_ANCHORS = {
-  pet_corgi: { eyeY: 0.326, faceZ: 0.325, crownY: 0.400, headZ: 0.184, neckY: 0.243, neckZ: 0.133 },
+  pet_corgi: { eyeY: 0.326, faceZ: 0.325, crownY: 0.4, headZ: 0.184, neckY: 0.243, neckZ: 0.133 },
   pet_cat: { eyeY: 0.331, faceZ: 0.29, crownY: 0.401, headZ: 0.176, neckY: 0.246, neckZ: 0.116 },
   pet_shiba: { eyeY: 0.365, faceZ: 0.317, crownY: 0.449, headZ: 0.187, neckY: 0.275, neckZ: 0.139 },
   pet_duck: { eyeY: 0.339, faceZ: 0.232, crownY: 0.406, headZ: 0.111, neckY: 0.245, neckZ: 0.103 },
@@ -416,8 +421,7 @@ export function buildPetAccessoryBoxes(
     case 'party_hat':
       return [
         box(0, crownY + 0.007, headZ, 0.12, 0.022, 0.12, palette.primary, fabric),
-        box(0, crownY + 0.074, headZ, 0.104, 0.128, 0.104, palette.secondary,
-          { primitive: 'cone', material: 'paper' }),
+        box(0, crownY + 0.074, headZ, 0.104, 0.128, 0.104, palette.secondary, { primitive: 'cone', material: 'paper' }),
         box(0, crownY + 0.143, headZ, 0.037, 0.035, 0.037, palette.accent, fabric),
       ];
     case 'scarf':
@@ -451,11 +455,7 @@ export function transformVoxelBoxesToWorld(
     const lz = b.pos[2];
     return {
       ...b,
-      pos: [
-        originX + lx * cos + lz * sin,
-        originY + ly,
-        originZ - lx * sin + lz * cos,
-      ],
+      pos: [originX + lx * cos + lz * sin, originY + ly, originZ - lx * sin + lz * cos],
       rotY: rotY + (b.rotY ?? 0),
     };
   });
