@@ -35,11 +35,12 @@ import { useQuestsStore } from '../../modules/activities/quests';
 import { hasPermission, useIdentityStore } from '../../modules/identity';
 
 import { useNotificationStore } from '../hud/useNotificationStore';
-import React, { useMemo, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 
 import type { CatalogCategory, CatalogItem } from '../../kernel/types/inventory';
 import { FOCUS_RING } from '../hud/hudTheme';
+import { overlayManager } from '../overlay/OverlayManager';
 import { networkAdapter } from '../../world/store/worldBindings';
 
 const giftDirectory = async () =>
@@ -53,6 +54,31 @@ const offerBusinessNow = () => officeBusinessTime().now;
 
 export const ShopInventoryModal: React.FC = () => {
   const closeActiveModal = useOfficeOverlayStore((s) => s.closeActiveModal);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const headerCloseRef = useRef<HTMLButtonElement>(null);
+  const footerCloseRef = useRef<HTMLButtonElement>(null);
+  const backdropPressRef = useRef(false);
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    const opener = document.activeElement;
+    dialog.showModal();
+    headerCloseRef.current?.focus({ preventScroll: true });
+
+    return () => {
+      dialog.close();
+      if (useOfficeOverlayStore.getState().activeModal) return;
+      if (opener instanceof HTMLElement && opener.isConnected && opener !== document.body) {
+        opener.focus({ preventScroll: true });
+        if (document.activeElement === opener) return;
+      }
+      // The Shop and Pets items disappear when the Office menu closes.
+      document.querySelector<HTMLElement>('[data-testid="dock-office-menu-btn"]')?.focus({ preventScroll: true });
+    };
+  }, []);
+
   const avatarCosmetics = useCustomizationStore((s) => s.avatarCosmetics);
   const setAvatarCosmetic = useCustomizationStore((s) => s.setAvatarCosmetic);
   const avatarPresetId = useIdentityStore((s) => s.avatarPresetId);
@@ -181,14 +207,42 @@ export const ShopInventoryModal: React.FC = () => {
   };
 
   return (
-    <div
-      role="dialog"
+    <dialog
+      ref={dialogRef}
       aria-modal="true"
       aria-labelledby="shop-modal-title"
-      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 sm:p-4"
+      className="pointer-events-auto fixed inset-0 m-0 h-full max-h-none w-full max-w-none items-center justify-center bg-transparent p-3 backdrop:bg-slate-950/55 open:flex sm:p-4"
+      data-overlay-id="modal:shop"
       data-testid="shop-inventory-modal"
+      onCancel={(e) => {
+        if (e.target !== e.currentTarget) return;
+        e.preventDefault();
+        const topmost = overlayManager.getTopmostOverlay();
+        if (!topmost || topmost.id === 'modal:shop') closeActiveModal();
+      }}
+      onKeyDown={(e) => {
+        if (e.defaultPrevented || !(e.target instanceof Element) || e.target.closest('dialog') !== e.currentTarget) {
+          return;
+        }
+        // The input bridge handles ordinary Escape as a single-layer dismissal.
+        if (e.key === 'Escape' && e.repeat) e.preventDefault();
+        if (e.key !== 'Tab') return;
+        // Keep the browser's native tab order between the two fixed endpoints.
+        if (e.shiftKey && e.target === headerCloseRef.current) {
+          e.preventDefault();
+          footerCloseRef.current?.focus();
+        } else if (!e.shiftKey && e.target === footerCloseRef.current) {
+          e.preventDefault();
+          headerCloseRef.current?.focus();
+        }
+      }}
+      onPointerDown={(e) => {
+        const topmost = overlayManager.getTopmostOverlay();
+        backdropPressRef.current = e.target === e.currentTarget && (!topmost || topmost.id === 'modal:shop');
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) closeActiveModal();
+        if (backdropPressRef.current && e.target === e.currentTarget) closeActiveModal();
+        backdropPressRef.current = false;
       }}
     >
       <div className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-300 bg-[#fbfaf7] shadow-2xl">
@@ -211,6 +265,7 @@ export const ShopInventoryModal: React.FC = () => {
               <span>{walletBalance.toLocaleString('vi-VN')} OC</span>
             </div>
             <button
+              ref={headerCloseRef}
               type="button"
               onClick={closeActiveModal}
               data-testid="close-shop-modal-btn"
@@ -502,6 +557,7 @@ export const ShopInventoryModal: React.FC = () => {
         <div className="flex items-center justify-between border-t border-slate-200 bg-white px-5 py-2.5 text-xs text-slate-600">
           <span>Nhấn Esc để đóng Cửa hàng &amp; Kho đồ</span>
           <button
+            ref={footerCloseRef}
             type="button"
             onClick={closeActiveModal}
             className={`min-h-[34px] rounded-lg bg-[#223042] px-3.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#192433] ${FOCUS_RING}`}
@@ -510,7 +566,7 @@ export const ShopInventoryModal: React.FC = () => {
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 };
 

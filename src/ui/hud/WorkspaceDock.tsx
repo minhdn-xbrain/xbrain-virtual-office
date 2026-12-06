@@ -511,10 +511,7 @@ export function WorkspaceDock() {
             data-testid="dock-all-items-btn"
             aria-label="Tất cả"
             aria-pressed={isInventoryActive}
-            onClick={(e) => {
-              handleOpenAllInventory();
-              e.currentTarget.blur();
-            }}
+            onClick={handleOpenAllInventory}
             className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-all duration-150 lg:h-11 lg:w-11 ${FOCUS_RING} ${
               isInventoryActive ? actionSlotOpenClass : actionSlotIdleClass
             }`}
