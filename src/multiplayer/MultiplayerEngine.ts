@@ -57,6 +57,13 @@ export class MultiplayerEngine implements NetworkPort {
   private radius = DEFAULT_VISIBILITY_RADIUS;
   private sfuHz = 0;
   private channel: ChatChannel = 'proximity';
+  private pendingChat?: {
+    text: string;
+    channel: ChatChannel;
+    epoch: string;
+    finish(message: ChatMessage | null): void;
+  };
+  private expiredChatEpoch?: string;
   private officeMetadata?: Parameters<NonNullable<RoomOfficePort['updateLocalOfficeMetadata']>>[0];
   private latest?: RoomTransform;
   private lastPet = '';
@@ -324,8 +331,12 @@ export class MultiplayerEngine implements NetworkPort {
   }
 
   sendChatMessage(text: string, channel = this.getActiveChannel()): ChatMessage | null {
-    const clean = this.local?.sanitize(text) ?? this.sanitize(text);
-    if (!clean || !this.send({ type: 'CHAT_MESSAGE', text: clean, channel })) return null;
+    const clean = this.local?.sanitize(text) ?? this.canonicalChatText(text);
+    if (!clean) return null;
+    const sent = this.local
+      ? this.send({ type: 'CHAT_MESSAGE', text: clean, channel })
+      : this.queueChatConfirmation(clean, channel) !== null;
+    if (!sent) return null;
     return {
       id: crypto.randomUUID(),
       senderId: this.localPlayerId,
@@ -334,6 +345,41 @@ export class MultiplayerEngine implements NetworkPort {
       timestamp: Date.now(),
       channel,
     };
+  }
+
+  sendChatMessageConfirmed(text: string, channel = this.getActiveChannel()): Promise<ChatMessage | null> {
+    if (this.local) return Promise.resolve(this.sendChatMessage(text, channel));
+    return this.queueChatConfirmation(this.canonicalChatText(text), channel) ?? Promise.resolve(null);
+  }
+
+  private canonicalChatText(text: string): string {
+    return this.sanitize(text.replace(/[\p{Cc}\p{Cf}]/gu, ' ')).trim();
+  }
+
+  private queueChatConfirmation(text: string, channel: ChatChannel): Promise<ChatMessage | null> | null {
+    if (!text || this.pendingChat || this.expiredChatEpoch !== undefined) return null;
+
+    const epoch = this.epoch;
+    let resolveConfirmation!: (message: ChatMessage | null) => void;
+    const confirmation = new Promise<ChatMessage | null>((resolve) => {
+      resolveConfirmation = resolve;
+    });
+    const finish = (message: ChatMessage | null) => {
+      clearTimeout(timeout);
+      if (this.pendingChat?.finish === finish) this.pendingChat = undefined;
+      resolveConfirmation(message);
+    };
+    const timeout = setTimeout(() => {
+      // A late echo has no request ID; use a fresh connection before another send can match it.
+      this.expiredChatEpoch = epoch;
+      finish(null);
+      this.events.onNetworkError?.('CHAT_UNCONFIRMED', 'Chưa xác nhận được tin nhắn. Kiểm tra trước khi gửi lại.');
+      this.reliable.reconnect?.();
+    }, 10_000);
+    this.pendingChat = { text, channel, epoch, finish };
+    if (this.send({ type: 'CHAT_MESSAGE', text, channel })) return confirmation;
+    finish(null);
+    return null;
   }
 
   triggerEmote(emote: EmoteType): void {
@@ -444,6 +490,8 @@ export class MultiplayerEngine implements NetworkPort {
 
   private handleClose(code: number): void {
     this.phase = this.join && code !== 4001 && code !== 4401 ? 'reconnecting' : 'disconnected';
+    this.pendingChat?.finish(null);
+    this.expiredChatEpoch = undefined;
     this.epoch = '';
     this.sfuHz = 0;
     this.pendingChair = undefined;
@@ -581,9 +629,20 @@ export class MultiplayerEngine implements NetworkPort {
         if (chairRequest) chairRequest.resolve(event);
         else if (!event.accepted) this.events.onNetworkError?.('CHAIR_UNAVAILABLE', 'Không thể ngồi vào ghế này.');
         break;
-      case 'CHAT_MESSAGE':
+      case 'CHAT_MESSAGE': {
+        const pending = this.pendingChat;
+        if (
+          pending &&
+          pending.epoch === this.epoch &&
+          event.message.senderId === this.localPlayerId &&
+          event.message.channel === pending.channel &&
+          event.message.text === pending.text
+        ) {
+          pending.finish(event.message);
+        }
         this.events.onChatMessage?.(event.message);
         break;
+      }
       case 'OFFICE_MOMENTS_UPDATED':
         this.events.onOfficeMomentsUpdated?.(event.moments, event.revision);
         break;
@@ -632,6 +691,9 @@ export class MultiplayerEngine implements NetworkPort {
         this.diagnostics.ping(event.at);
         break;
       case 'ERROR':
+        if (event.code === 'INVALID_CHAT' || event.code === 'CHAT_FORBIDDEN' || event.code === 'CHAT_RATE_LIMIT') {
+          this.pendingChat?.finish(null);
+        }
         this.events.onNetworkError?.(event.code, event.message);
         break;
     }
@@ -640,6 +702,8 @@ export class MultiplayerEngine implements NetworkPort {
   private finishJoin(): void {
     const player = this.replication.player(this.localPlayerId);
     if (!player) throw new Error('Room identity missing from snapshot');
+    if (this.pendingChat && this.pendingChat.epoch !== this.epoch) this.pendingChat.finish(null);
+    if (this.expiredChatEpoch !== this.epoch) this.expiredChatEpoch = undefined;
     this.phase = 'connected';
     clearTimeout(this.handshake);
     const initial = this.initial;

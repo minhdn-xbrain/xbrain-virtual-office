@@ -28,6 +28,9 @@ export function OfficeChatPanel({
   const sendChat = useSocialStore((s) => s.sendChat);
 
   const [draft, setDraft] = useState('');
+  const draftRevision = useRef(0);
+  const pendingSend = useRef(false);
+  const [sending, setSending] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const listEndRef = useRef<HTMLDivElement>(null);
   const theme = getHudTheme(lightingMode);
@@ -46,12 +49,22 @@ export function OfficeChatPanel({
 
   const handleChatSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const sent = sendChat(draft);
-    if (sent) {
+    if (pendingSend.current) return;
+    const revision = draftRevision.current;
+    const finishSend = (sent: boolean) => {
+      if (!sent || draftRevision.current !== revision) return;
       setDraft('');
       setChatOpen(false);
       inputRef.current?.blur();
-    }
+    };
+    const sent = sendChat(draft);
+    if (typeof sent === 'boolean') return finishSend(sent);
+    pendingSend.current = true;
+    setSending(true);
+    void sent.then(finishSend).finally(() => {
+      pendingSend.current = false;
+      setSending(false);
+    });
   };
 
   const isMeetingChannel = activeChatChannel === 'meeting:A03';
@@ -136,13 +149,16 @@ export function OfficeChatPanel({
       {/* Chat Composer */}
       <div className={`border-t p-2 ${theme.borderDivider}`}>
         {chatOpen ? (
-          <form onSubmit={handleChatSubmit} className="flex items-center gap-1.5">
+          <form onSubmit={handleChatSubmit} aria-busy={sending} className="flex items-center gap-1.5">
             <input
               ref={inputRef}
               type="text"
               maxLength={140}
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => {
+                draftRevision.current++;
+                setDraft(e.target.value);
+              }}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing && e.key === 'Enter') {
                   e.preventDefault();
@@ -162,7 +178,8 @@ export function OfficeChatPanel({
             <button
               type="submit"
               aria-label="Gửi tin nhắn"
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${FOCUS_RING} ${
+              disabled={sending}
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors disabled:opacity-50 ${FOCUS_RING} ${
                 theme.isDark ? 'bg-sky-600 text-white hover:bg-sky-500' : 'bg-[#223042] text-white hover:bg-[#182331]'
               }`}
             >

@@ -261,10 +261,14 @@ export function CharacterProfileCard({
                 worldBindings.notify('Hãy tới gần đồng nghiệp để gửi lời mời.', 'info');
                 return;
               }
-              if (useSocialStore.getState().sendChat(gameInvitation(game, character.nickname), 'proximity')) {
+              const openAfterSend = (sent: boolean) => {
+                if (!sent || useOfficeOverlayStore.getState().selectedCharacterId !== character.id) return;
                 selectCharacter(null);
                 openGame(game);
-              }
+              };
+              const sent = useSocialStore.getState().sendChat(gameInvitation(game, character.nickname), 'proximity');
+              if (typeof sent === 'boolean') openAfterSend(sent);
+              else void sent.then(openAfterSend);
             }}
           >
             <label className="flex items-center justify-between gap-2">

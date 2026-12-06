@@ -60,6 +60,7 @@ export interface RoomSessionPort {
 
 export interface RoomSocialPort {
   sendChatMessage(text: string, channel?: ChatChannel, actorId?: EmployeeId): ChatMessage | null;
+  sendChatMessageConfirmed?(text: string, channel?: ChatChannel): Promise<ChatMessage | null>;
   triggerEmote(emote: EmoteType, actorId?: EmployeeId): void;
   setChatChannel?(channel: ChatChannel, actorId?: EmployeeId): void;
   getActiveChannel?(actorId?: EmployeeId): ChatChannel;
