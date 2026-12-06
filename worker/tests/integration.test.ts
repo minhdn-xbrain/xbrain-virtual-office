@@ -10,7 +10,7 @@ import test from 'node:test';
 import WebSocket from 'ws';
 import { serverMessage, type RoomServerMessage } from '../../shared/multiplayer/protocol/messages';
 import { OFFSCREEN_COORDINATE } from '../realtime/RoomVisibility';
-import { ROOM_PROTOCOL_VERSION } from '../../shared/multiplayer/protocol/version';
+import { CHECKPOINT_INTERVAL_MS, ROOM_PROTOCOL_VERSION } from '../../shared/multiplayer/protocol/version';
 import { createWorldReader, type WorldState } from '../../shared/multiplayer/schema/WorldState';
 import { blockKey, chunkKey } from '../../shared/multiplayer/types/world';
 import { MultiplayerEngine } from '../../src/multiplayer/MultiplayerEngine';
@@ -729,7 +729,7 @@ test(
       second.socket.on('message', record);
       try {
         for (let sequence = 1; sequence <= count; sequence++) {
-          await delay(25);
+          await delay(CHECKPOINT_INTERVAL_MS);
           replacement.send({
             type: 'MOVEMENT',
             sequence,
@@ -737,20 +737,32 @@ test(
           });
         }
         await until(
-          () => observed.has(count),
+          () => replacement.messages.some((message) => message.type === 'MOVEMENT_ACK' && message.sequence === count),
+          () => `Timed out waiting for checkpoint acknowledgment ${count}`,
+        );
+        const accepted = replacement.messages
+          .filter((message) => message.type === 'MOVEMENT_ACK')
+          .filter((message) => !message.retry);
+        assert.ok(accepted.length >= count * 0.75, `Only ${accepted.length} of ${count} checkpoints were accepted`);
+        const latest = accepted.at(-1)!;
+        await until(
+          () => observed.has(latest.sequence),
           () =>
             JSON.stringify({
               observed: observed.size,
               max: Math.max(...observed),
+              expectedSequence: latest.sequence,
               viewer: second.state?.players.get(secondJoined.playerId)?.transform.toJSON(),
               peer: second.state?.players.get(firstJoined.playerId)?.toJSON(),
               observerClose: second.closeInfo,
               publisherClose: replacement.closeInfo,
-              lastAcks: replacement.messages.filter((message) => message.type === 'MOVEMENT_ACK').slice(-4),
               errors: replacement.messages.filter((message) => message.type === 'ERROR').slice(-4),
             }),
         );
-        assert.ok(observed.size >= 135, `Only ${observed.size} of ${count} checkpoints were relayed`);
+        // A world patch can coalesce checkpoints; require sustained updates and the latest accepted pose.
+        const relayed = accepted.filter(({ sequence }) => observed.has(sequence)).length;
+        assert.ok(relayed >= count / 2, `Only ${relayed} of ${count} checkpoints were observed in world patches`);
+        assert.equal(second.state?.players.get(firstJoined.playerId)?.transform.headYaw, latest.transform.headYaw);
         assert.equal(replacement.socket.readyState, WebSocket.OPEN);
       } finally {
         second.socket.off('message', record);
