@@ -3,7 +3,7 @@ import test from 'node:test';
 
 const origin = new URL(process.env.XBRAIN_BROWSER_ORIGIN ?? 'http://127.0.0.1:4391').origin;
 
-test('Admin dialog restores its opener on Escape without stealing pointer focus', { timeout: 90_000 }, async (t) => {
+test('Admin dialog traps Tab and restores its opener on Escape', { timeout: 90_000 }, async (t) => {
   assert.match(origin, /^http:\/\/(127\.0\.0\.1|localhost):\d+$/);
   const headers = { Origin: origin, 'Content-Type': 'application/json' };
   const admin = { username: 'browser-focus-admin', password: 'browser-focus-password-2026' };
@@ -27,6 +27,7 @@ test('Admin dialog restores its opener on Escape without stealing pointer focus'
   for (const [width, height] of [
     [320, 568],
     [390, 844],
+    [1280, 850],
   ]) {
     await t.test(`${width}px`, async () => {
       const page = await browser.newPage({ viewport: { width, height } });
@@ -62,8 +63,35 @@ test('Admin dialog restores its opener on Escape without stealing pointer focus'
         await opener.press('Enter');
         await close.waitFor({ state: 'visible' });
         assert.equal(await close.evaluate((el: Element) => document.activeElement === el), true);
+        const assertFocused = async (control: typeof close, message: string) => {
+          assert.equal(await control.evaluate((el: Element) => document.activeElement === el), true, message);
+        };
+        const assertTabCycle = async (last: typeof close) => {
+          await assertFocused(close, 'Close starts the tab sequence');
+          await page.keyboard.press('Shift+Tab');
+          await assertFocused(last, 'Shift+Tab from Close wraps to the last enabled control in Admin');
+          await page.keyboard.press('Tab');
+          await assertFocused(close, 'Tab from the last control wraps back to Close');
+        };
+        await assertTabCycle(dialog.getByRole('button', { name: 'Lưu & cập nhật bảng tin' }));
         await page.keyboard.press('Tab');
-        assert.equal(await dialog.evaluate((el: Element) => el.contains(document.activeElement)), true);
+        await assertFocused(dialog.getByRole('button', { name: 'Cấu hình chung' }), 'interior order remains native');
+
+        await inner.press('Enter');
+        assert.equal(await inner.getAttribute('aria-pressed'), 'true');
+        await close.focus();
+        const broadcast = dialog.getByRole('button', { name: 'Phát thông báo' });
+        await assertTabCycle(broadcast);
+
+        // A disabled endpoint is no longer a candidate, even if the tab stays mounted.
+        await broadcast.focus();
+        await broadcast.evaluate((el: HTMLButtonElement) => {
+          el.disabled = true;
+          el.blur();
+        });
+        await page.keyboard.press('Tab');
+        await assertFocused(close, 'Tab recovers focus lost when an Admin control becomes disabled');
+        await assertTabCycle(dialog.getByRole('textbox', { name: 'Nội dung phát thông báo' }));
         await close.click();
         await dialog.waitFor({ state: 'hidden' });
         assert.notEqual(await focused(), 'hud-open-admin-console-btn');
