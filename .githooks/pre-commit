@@ -1,0 +1,30 @@
+#!/usr/bin/env node
+import { execFileSync } from 'node:child_process';
+import { check, getFileInfo, resolveConfig } from 'prettier';
+
+function git(...args) {
+  return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+}
+
+// Raw entries pair each path with its staged mode and blob ID.
+const entries = git('diff', '--cached', '--raw', '--no-abbrev', '--no-renames', '--diff-filter=AMT', '-z').split('\0');
+
+for (let index = 0; index < entries.length - 1; index += 2) {
+  const [, mode, , blob] = entries[index].split(' ');
+  const file = entries[index + 1];
+  if (mode !== '100644' && mode !== '100755') continue;
+
+  const { ignored, inferredParser } = await getFileInfo(file, { ignorePath: ['.gitignore', '.prettierignore'] });
+  if (ignored || !inferredParser) continue;
+
+  const config = await resolveConfig(file, { editorconfig: true });
+  const contents = git('cat-file', 'blob', blob);
+  if (!(await check(contents, { ...config, filepath: file, parser: inferredParser }))) {
+    console.error(`[prettier] ${JSON.stringify(file)}`);
+    process.exitCode = 1;
+  }
+}
+
+if (process.exitCode) {
+  console.error('Run bun run format <file> for the paths above, then stage the intended changes.');
+}

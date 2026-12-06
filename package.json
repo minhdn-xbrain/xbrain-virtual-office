@@ -16,6 +16,7 @@
     "deploy:cloudflare:dry-run": "wrangler deploy --dry-run",
     "format": "prettier --write",
     "format:check": "prettier --check",
+    "hooks:install": "git config --local core.hooksPath .githooks",
     "lint": "bun run typecheck",
     "typecheck": "bun run typecheck:app && bun run typecheck:worker",
     "typecheck:app": "tsc --project tsconfig.json",
