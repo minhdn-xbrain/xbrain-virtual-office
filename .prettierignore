@@ -3,5 +3,6 @@
 /build/
 /coverage/
 /dist/
+/dist-local/
 /.wrangler/
 /server.js

@@ -5,31 +5,26 @@ import path from 'path';
 import { defineConfig } from 'vite';
 
 export default defineConfig(({ mode }) => {
+  const isCloudflare = mode === 'cloudflare';
+
   return {
-    define:
-      mode === 'cloudflare'
-        ? {
-            'import.meta.env.VITE_RUNTIME_MODE': JSON.stringify('cloudflare'),
-          }
-        : {},
+    define: isCloudflare
+      ? {
+          'import.meta.env.VITE_RUNTIME_MODE': JSON.stringify('cloudflare'),
+        }
+      : {},
     plugins: [
       react(),
       tailwindcss(),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      // Keep URLs such as /src/assets/images/... (e.g. generate_image output)
+      // available in both production builds.
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
-        closeBundle(error?: Error): void {
-          if (error) {
-            return;
-          }
-          const distDir = path.resolve(import.meta.dirname, 'dist');
+        writeBundle({ dir }): void {
           const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
-          const distAssets = path.resolve(distDir, 'src/assets');
-          if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
+          if (dir && fs.existsSync(srcAssets)) {
+            fs.cpSync(srcAssets, path.resolve(dir, 'src/assets'), { recursive: true, force: true });
           }
         },
       },
@@ -40,6 +35,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     build: {
+      outDir: isCloudflare ? 'dist' : 'dist-local',
       chunkSizeWarningLimit: 900,
       rolldownOptions: {
         output: {

@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { resolveConfig } from 'vite';
 import { createAuthAdapter } from '../app/authAdapter';
 import { createPersistenceAdapter } from '../app/persistenceAdapter';
 import { resolveRuntimeMode, runtimeMode } from '../app/runtimeMode';
@@ -39,6 +40,14 @@ test('Cloudflare selects all three adapters and the default office room', () => 
       'ws://localhost:8787/api/rooms/office/ws',
     );
   }
+});
+
+test('Vite keeps local builds separate from the assets directory served by Wrangler', async () => {
+  const local = await resolveConfig({}, 'build', 'production');
+  const cloudflare = await resolveConfig({ mode: 'cloudflare' }, 'build', 'production');
+
+  assert.equal(local.build.outDir, 'dist-local');
+  assert.equal(cloudflare.build.outDir, 'dist');
 });
 
 test('asset validation checks formats, file count, duplicates, and hard size limits', (t) => {

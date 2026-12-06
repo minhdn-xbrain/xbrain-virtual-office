@@ -22,14 +22,15 @@ bun run dev
 | `bun run format:check <file> [...]` | Check formatting for the given files.                                                                      |
 | `bun run format <file> [...]`       | Apply Prettier to the given files.                                                                         |
 | `bun run check:source`              | Type-check the app and Worker, then run the app tests.                                                     |
-| `bun run build`                     | Build the frontend with the default runtime.                                                               |
+| `bun run build`                     | Build the frontend with the default runtime into `dist-local/`.                                            |
+| `bun run preview`                   | Serve the existing default build from `dist-local/` on your machine.                                       |
 | `bun run check`                     | Run source checks, build the Cloudflare frontend, validate assets, and package the Worker in dry-run mode. |
 | `bun run check:ci`                  | Run the same checks as GitHub Actions, including both builds and Worker integration tests.                 |
-| `bun run clean`                     | Remove generated build outputs `dist/` and `server.js`.                                                    |
+| `bun run clean`                     | Remove `dist/`, `dist-local/`, and the legacy `server.js` build output.                                    |
 
 ## Cloudflare runtime
 
-`bun run dev:cloudflare` builds the Cloudflare frontend, applies D1 migrations locally via `bun run db:migrate:local`, and starts Wrangler. Use `bun run test:cloudflare` to build the frontend and run the Cloudflare adapter and Worker tests against disposable local state. Use `bun run test:worker` to rerun the Worker tests with an existing Cloudflare build.
+`bun run build:cloudflare` builds and validates the Cloudflare frontend in `dist/`. `bun run dev:cloudflare` also applies D1 migrations locally via `bun run db:migrate:local` and starts Wrangler. Use `bun run test:cloudflare` to build the frontend and run the Cloudflare adapter and Worker tests. Use `bun run test:worker` to rerun the Worker tests with an existing Cloudflare build. The Worker integration tests use disposable local state.
 
 See the [Cloudflare Free deployment guide](docs/deployment/cloudflare-free-gitops.md) for account setup, administrator provisioning, CI/CD, and isolated previews.
 
