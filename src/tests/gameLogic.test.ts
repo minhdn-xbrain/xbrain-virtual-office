@@ -26,7 +26,17 @@ import {
   resolveThirdPersonCameraDistance,
 } from '../world/engine/cameraMath';
 import { audioManager } from '../world/engine/audioManager';
-import { applySnapSlotPickup, applySnapSlotPlacement, canPlaceItemInSlot, computeChairAnimationOffset, computeSafeStandPosition, findNearestAvailableChair, isWorkstationChair, normalizeKeySafe, resolveContextualInteraction } from '../world/engine/interaction';
+import {
+  applySnapSlotPickup,
+  applySnapSlotPlacement,
+  canPlaceItemInSlot,
+  computeChairAnimationOffset,
+  computeSafeStandPosition,
+  findNearestAvailableChair,
+  isWorkstationChair,
+  normalizeKeySafe,
+  resolveContextualInteraction,
+} from '../world/engine/interaction';
 import {
   sanitizeChatMessage,
   appendUniqueChatMessage,
@@ -36,11 +46,7 @@ import {
   shouldDeliverChatMessage,
   getNpcGiftThankYouLine,
 } from '../modules/social';
-import {
-  isCeilingVisibleForCameraMode,
-  isMonitorActivelyGlowing,
-  LIGHTING_PRESETS,
-} from '../world/engine/lighting';
+import { isCeilingVisibleForCameraMode, isMonitorActivelyGlowing, LIGHTING_PRESETS } from '../world/engine/lighting';
 import {
   findSafeApproachPoint,
   findWalkablePath,
@@ -75,11 +81,7 @@ import type { ZoneId } from '../kernel/types/zone';
 import { createLocalOfficeNetwork } from '../app/localNetwork';
 import { getCatalogItemById, ITEM_CATALOG } from '../modules/inventory';
 import { ARCADE_STATIONS } from '../world/config/arcadeStations';
-import {
-  ALL_VOXEL_BASE_MODELS,
-  buildPetAccessoryBoxes,
-  getVoxelAssetBoxes,
-} from '../world/engine/voxelAssetFactory';
+import { ALL_VOXEL_BASE_MODELS, buildPetAccessoryBoxes, getVoxelAssetBoxes } from '../world/engine/voxelAssetFactory';
 import {
   DEFAULT_GRAPHICS_QUALITY,
   GRAPHICS_PRESETS,
@@ -95,13 +97,10 @@ import {
   INITIAL_WALLET_COINS,
 } from '../modules/economy';
 
-
 import { SCHEMA_VERSION } from '../kernel/ports/officeSave';
 import { createLocalOfficePersistence } from '../app/localPersistence';
 import { createDefaultOfficeWorldState, createDefaultPlayerProfile } from '../app/persistenceDefaults';
 import { applyOfficeCommand } from '../app/officeCommands';
-
-
 
 import {
   DESK_SLOT_DEFINITIONS,
@@ -128,8 +127,12 @@ import {
   type PetSimState,
 } from '../world/engine/petBehavior';
 import { ACHIEVEMENT_DEFINITIONS } from '../modules/activities/achievements';
-import { DAILY_QUEST_DEFINITIONS, HIDDEN_OBJECT_REWARD_OC, getDailyHiddenObjects, SEASONAL_EVENTS } from '../modules/activities/quests';
-
+import {
+  DAILY_QUEST_DEFINITIONS,
+  HIDDEN_OBJECT_REWARD_OC,
+  getDailyHiddenObjects,
+  SEASONAL_EVENTS,
+} from '../modules/activities/quests';
 
 import { getSeasonalWorldProps } from '../world/config/seasonalProps';
 import {
@@ -188,11 +191,7 @@ test('isometric movement normalizes diagonal speed to unit length', () => {
 test('spawn point is completely clear of all colliders and inside Reception (A01)', () => {
   const { x, z } = OFFICE_MAP_DATA.spawnPoint;
   for (const box of OFFICE_MAP_DATA.colliders) {
-    assert.equal(
-      circleIntersectsAABB(x, z, PLAYER_RADIUS, box),
-      false,
-      `Spawn collides with ${box.id}`,
-    );
+    assert.equal(circleIntersectsAABB(x, z, PLAYER_RADIUS, box), false, `Spawn collides with ${box.id}`);
   }
   const zone = findZoneAtPosition(x, z, OFFICE_MAP_DATA.zones);
   assert.equal(zone?.id, 'A01');
@@ -200,37 +199,16 @@ test('spawn point is completely clear of all colliders and inside Reception (A01
 
 test('collision solver prevents walking through outer walls and furniture', () => {
   // Attempt to walk straight through the West exterior glass wall in A03 Meeting Room (x = -16.0, inner face -15.75)
-  const clampedWest = resolveMovementWithCollision(
-    -15.0,
-    7.5,
-    -5.0,
-    0,
-    PLAYER_RADIUS,
-    OFFICE_MAP_DATA,
-  );
+  const clampedWest = resolveMovementWithCollision(-15.0, 7.5, -5.0, 0, PLAYER_RADIUS, OFFICE_MAP_DATA);
   assert.ok(clampedWest.x >= -15.45, `Expected x >= -15.45, got ${clampedWest.x}`);
 
   // Attempt to walk through the conference table in A03 Meeting Room (centered at -11.0, +7.5)
-  const conferenceTableBox = OFFICE_MAP_DATA.colliders.find(
-    (c) => c.id === 'col-prop-meeting-table',
-  );
+  const conferenceTableBox = OFFICE_MAP_DATA.colliders.find((c) => c.id === 'col-prop-meeting-table');
   assert.ok(conferenceTableBox, 'Conference table collider must exist');
 
-  const blockedByTable = resolveMovementWithCollision(
-    -11.0,
-    5.5,
-    0,
-    2.5,
-    PLAYER_RADIUS,
-    OFFICE_MAP_DATA,
-  );
+  const blockedByTable = resolveMovementWithCollision(-11.0, 5.5, 0, 2.5, PLAYER_RADIUS, OFFICE_MAP_DATA);
   assert.equal(
-    circleIntersectsAABB(
-      blockedByTable.x,
-      blockedByTable.z,
-      PLAYER_RADIUS - 0.01,
-      conferenceTableBox,
-    ),
+    circleIntersectsAABB(blockedByTable.x, blockedByTable.z, PLAYER_RADIUS - 0.01, conferenceTableBox),
     false,
     'Player should not clip into conference table',
   );
@@ -272,13 +250,7 @@ test('chair proximity finds nearest unoccupied chair and respects occupancy', ()
 
   // If occupied by someone else, it should not be returned
   const busyOccupied = new Set<string>([targetChair.id]);
-  const skipped = findNearestAvailableChair(
-    targetChair.x,
-    targetChair.z,
-    OFFICE_MAP_DATA.chairs,
-    busyOccupied,
-    null,
-  );
+  const skipped = findNearestAvailableChair(targetChair.x, targetChair.z, OFFICE_MAP_DATA.chairs, busyOccupied, null);
   assert.notEqual(skipped?.id, targetChair.id);
 });
 
@@ -381,20 +353,10 @@ test('wall sliding preserves tangential movement when walking diagonally into a 
   // Standing near West glazed wall in Meeting Room (x = -15.75 inner face), radius 0.34 -> safe x >= -15.41
   const startX = -15.1;
   const startZ = 8.0;
-  const slid = resolveMovementWithCollision(
-    startX,
-    startZ,
-    -1.2,
-    -1.2,
-    PLAYER_RADIUS,
-    OFFICE_MAP_DATA,
-  );
+  const slid = resolveMovementWithCollision(startX, startZ, -1.2, -1.2, PLAYER_RADIUS, OFFICE_MAP_DATA);
 
   assert.ok(slid.x >= -15.45, `Must not penetrate West wall, got x=${slid.x}`);
-  assert.ok(
-    slid.z < startZ - 0.95,
-    `Must slide freely along wall on Z axis, start=${startZ}, got z=${slid.z}`,
-  );
+  assert.ok(slid.z < startZ - 0.95, `Must slide freely along wall on Z axis, start=${startZ}, got z=${slid.z}`);
 });
 
 test('third-person multi-ray camera collision pulls camera in front of solid walls', () => {
@@ -403,31 +365,12 @@ test('third-person multi-ray camera collision pulls camera in front of solid wal
 
   // Target inside Meeting Room near West wall (x = -14.5, y = 1.32, z = 7.5),
   // desired camera behind West wall at x = -19.0 (through wall at x = -15.875)
-  const blocked = resolveThirdPersonCameraDistance(
-    -14.5,
-    1.32,
-    7.5,
-    -19.0,
-    2.4,
-    7.5,
-    obstacles,
-  );
+  const blocked = resolveThirdPersonCameraDistance(-14.5, 1.32, 7.5, -19.0, 2.4, 7.5, obstacles);
   assert.equal(blocked.obstructed, true);
-  assert.ok(
-    blocked.distance < 1.35,
-    `Camera should pull safely inside West wall, got dist=${blocked.distance}`,
-  );
+  assert.ok(blocked.distance < 1.35, `Camera should pull safely inside West wall, got dist=${blocked.distance}`);
 
   // Open sightline along the clear 2.0m Central Spine Corridor (x = -5.0) should NOT be obstructed
-  const clear = resolveThirdPersonCameraDistance(
-    -5.0,
-    1.32,
-    -3.0,
-    -5.0,
-    2.4,
-    2.0,
-    obstacles,
-  );
+  const clear = resolveThirdPersonCameraDistance(-5.0, 1.32, -3.0, -5.0, 2.4, 2.0, obstacles);
   assert.equal(clear.obstructed, false);
 });
 
@@ -467,10 +410,7 @@ test('Office enforces 32m x 24m (768m²) footprint, exact 50 A02 desks, and 81 t
       const b = OFFICE_MAP_DATA.zones[j];
       const overlapX = Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX);
       const overlapZ = Math.min(a.maxZ, b.maxZ) - Math.max(a.minZ, b.minZ);
-      assert.ok(
-        overlapX <= 1e-6 || overlapZ <= 1e-6,
-        `Zones ${a.id} and ${b.id} must not overlap`,
-      );
+      assert.ok(overlapX <= 1e-6 || overlapZ <= 1e-6, `Zones ${a.id} and ${b.id} must not overlap`);
     }
   }
   const spineArea =
@@ -481,10 +421,7 @@ test('Office enforces 32m x 24m (768m²) footprint, exact 50 A02 desks, and 81 t
 
   // Ergonomic aisle checks: desk-to-desk aisle >= 2.25m, chair-back aisle >= 2.0m
   const deskToDeskAisle = WORKSPACE_POD_SPEC.rowPitchZ - WORKSPACE_POD_SPEC.podDepth;
-  assert.ok(
-    deskToDeskAisle >= 2.25,
-    `Expected desk-to-desk aisle >= 2.25m, got ${deskToDeskAisle}`,
-  );
+  assert.ok(deskToDeskAisle >= 2.25, `Expected desk-to-desk aisle >= 2.25m, got ${deskToDeskAisle}`);
   assert.ok(WORKSPACE_POD_SPEC.colGapX >= 2.0, 'Pod column cross-aisle must be >= 2.0m');
 });
 
@@ -507,14 +444,8 @@ test('Every wall, desk, chair, prop, and zone anchor aligns cleanly to the 0.125
   }
 
   for (const chair of OFFICE_MAP_DATA.chairs) {
-    assert.ok(
-      isAlignedToGrid(chair.x, VOXEL_SIZE / 2),
-      `Chair ${chair.id} X misaligned: ${chair.x}`,
-    );
-    assert.ok(
-      isAlignedToGrid(chair.z, VOXEL_SIZE / 2),
-      `Chair ${chair.id} Z misaligned: ${chair.z}`,
-    );
+    assert.ok(isAlignedToGrid(chair.x, VOXEL_SIZE / 2), `Chair ${chair.id} X misaligned: ${chair.x}`);
+    assert.ok(isAlignedToGrid(chair.z, VOXEL_SIZE / 2), `Chair ${chair.id} Z misaligned: ${chair.z}`);
     assert.ok(chair.x > -halfW && chair.x < halfW);
     assert.ok(chair.z > -halfD && chair.z < halfD);
   }
@@ -576,8 +507,6 @@ function createTestSlotStates(): Record<string, SnapSlotState> {
   return map;
 }
 
-
-
 function buildResolverCtx(
   overrides: Partial<Parameters<typeof resolveContextualInteraction>[0]>,
 ): Parameters<typeof resolveContextualInteraction>[0] {
@@ -626,9 +555,7 @@ test('E-key resolver enforces modal/chat locks and safe undefined key normalizat
 
 test('E-key resolver prioritizes StandFromChair > Place > Pickup > Functional > Chair', () => {
   const p1LaptopSlot = OFFICE_MAP_DATA.snapSlots.find((s) => s.slotId === 'slot-a02-p1-laptop')!;
-  const a03LaptopSlot = OFFICE_MAP_DATA.snapSlots.find(
-    (s) => s.slotId === 'slot-a03-meeting-laptop',
-  )!;
+  const a03LaptopSlot = OFFICE_MAP_DATA.snapSlots.find((s) => s.slotId === 'slot-a03-meeting-laptop')!;
   const coffeeMachine = OFFICE_MAP_DATA.interactables.find((i) => i.kind === 'coffee-machine')!;
   const annBoard = OFFICE_MAP_DATA.interactables.find((i) => i.kind === 'announcement-board')!;
   const gomokuTable = OFFICE_MAP_DATA.interactables.find((i) => i.kind === 'gomoku-table')!;
@@ -704,13 +631,8 @@ test('Snap-to-slot pickup, validation, and placement work atomically without dup
   assert.equal(pick.nextSlotStates['slot-a02-p1-laptop'].currentItem, null);
 
   // Reject placing laptop into coffee-only slot
-  const coffeeOnlySlot = OFFICE_MAP_DATA.snapSlots.find(
-    (s) => s.slotId === 'slot-a03-meeting-coffee',
-  )!;
-  assert.equal(
-    canPlaceItemInSlot(coffeeOnlySlot, pick.nextSlotStates['slot-a03-meeting-coffee'], 'laptop'),
-    false,
-  );
+  const coffeeOnlySlot = OFFICE_MAP_DATA.snapSlots.find((s) => s.slotId === 'slot-a03-meeting-coffee')!;
+  assert.equal(canPlaceItemInSlot(coffeeOnlySlot, pick.nextSlotStates['slot-a03-meeting-coffee'], 'laptop'), false);
   const badPlace = applySnapSlotPlacement(
     'slot-a03-meeting-coffee',
     'laptop',
@@ -753,11 +675,9 @@ test('Ceiling visibility toggles by camera mode and 3 lighting presets behave di
   assert.notEqual(LIGHTING_PRESETS.day.backgroundColor, LIGHTING_PRESETS.overtime.backgroundColor);
   assert.notEqual(LIGHTING_PRESETS.sunset.keyColor, LIGHTING_PRESETS.day.keyColor);
   assert.ok(
-    LIGHTING_PRESETS.overtime.ceilingLightEmissiveIntensity >
-      LIGHTING_PRESETS.day.ceilingLightEmissiveIntensity,
+    LIGHTING_PRESETS.overtime.ceilingLightEmissiveIntensity > LIGHTING_PRESETS.day.ceilingLightEmissiveIntensity,
     'Overtime ceiling LEDs should glow brighter than daytime',
   );
-
 
   // Monitor glows actively when worker is seated OR softly lit during Overtime mode
   assert.equal(isMonitorActivelyGlowing(true, 'day'), true);
@@ -856,10 +776,7 @@ test('Demo NPCs spawn only when supportsDemoNPCs=true, respect chair reservation
   assert.equal(demoAdapter.supportsDemoNPCs, true);
   const npcs = demoAdapter.getRemotePlayers();
   assert.equal(npcs.length, 4);
-  assert.deepEqual(
-    npcs.map((n) => n.nickname).sort(),
-    ['An', 'Huy', 'Linh', 'Minh'],
-  );
+  assert.deepEqual(npcs.map((n) => n.nickname).sort(), ['An', 'Huy', 'Linh', 'Minh']);
 
   // Local player cannot steal a chair occupied by an NPC (Minh sits on chair-p3-s-2)
   assert.equal(demoAdapter.requestSitChair('chair-p3-s-2'), false);
@@ -1085,7 +1002,10 @@ test('Catalog has 45+ Vietnamese items and Voxel Asset Factory builds valid fini
   for (const item of ITEM_CATALOG) {
     assert.ok(item.nameVi.length > 0, `Item ${item.id} must have Vietnamese name`);
     assert.ok(Number.isInteger(item.price) && item.price >= 0, `Item ${item.id} price must be non-negative int`);
-    assert.ok(registeredModels.has(item.baseModel), `Item ${item.id} must use a registered voxel base model (${item.baseModel})`);
+    assert.ok(
+      registeredModels.has(item.baseModel),
+      `Item ${item.id} must use a registered voxel base model (${item.baseModel})`,
+    );
     const boxes = getVoxelAssetBoxes(item);
     assert.ok(boxes.length > 0, `Item ${item.id} (${item.baseModel}) must generate >= 1 voxel box`);
     for (const b of boxes) {
@@ -1124,10 +1044,24 @@ test('Economy enforces integer wallet, duplicate non-consumable rejection, stack
   assert.equal(profile.walletBalance, INITIAL_WALLET_COINS);
 
   // Purchase non-consumable decor item
-  const applyPurchaseToProfile = (profile: ReturnType<typeof createDefaultPlayerProfile>, itemId: string, idempotencyKey: string, now: number) =>
-    applyOfficeCommand(profile, createDefaultOfficeWorldState(false, now), {
-      type: 'PURCHASE_ITEM', playerId: profile.playerId, clientTimestamp: now, idempotencyKey, payload: { itemId },
-    }, now);
+  const applyPurchaseToProfile = (
+    profile: ReturnType<typeof createDefaultPlayerProfile>,
+    itemId: string,
+    idempotencyKey: string,
+    now: number,
+  ) =>
+    applyOfficeCommand(
+      profile,
+      createDefaultOfficeWorldState(false, now),
+      {
+        type: 'PURCHASE_ITEM',
+        playerId: profile.playerId,
+        clientTimestamp: now,
+        idempotencyKey,
+        payload: { itemId },
+      },
+      now,
+    );
   const buy1 = applyPurchaseToProfile(profile, 'decor-bonsai-zen', 'idem-buy-1', t0);
   assert.equal(buy1.ok, true);
   assert.ok(Number.isInteger(buy1.profile.walletBalance) && buy1.profile.walletBalance >= 0);
@@ -1330,7 +1264,11 @@ test('LocalPersistenceAdapter resets malformed, incomplete, and mismatched saves
     assert.deepEqual(JSON.parse(storage.getItem(profileKey) ?? 'null'), persistedProfile, scenario.name);
 
     const loadedWorld = await adapter.loadOfficeWorldState();
-    assert.equal(loadedWorld.announcementMessage, createDefaultOfficeWorldState(false).announcementMessage, scenario.name);
+    assert.equal(
+      loadedWorld.announcementMessage,
+      createDefaultOfficeWorldState(false).announcementMessage,
+      scenario.name,
+    );
     assert.equal(loadedWorld.schemaVersion, SCHEMA_VERSION, scenario.name);
     assert.deepEqual(JSON.parse(storage.getItem(worldKey) ?? 'null'), loadedWorld, scenario.name);
     assert.equal(adapter.loadGraphicsQuality(), DEFAULT_GRAPHICS_QUALITY, scenario.name);
@@ -1382,12 +1320,7 @@ test('Tetris supports movement, rotation, hard drop, and full line clearing', ()
       kind: 'I' as const,
       x: 4,
       y: 0,
-      matrix: [
-        [1],
-        [1],
-        [1],
-        [1],
-      ],
+      matrix: [[1], [1], [1], [1]],
     },
   };
   const dropped = hardDropTetrisPiece(rigged, () => 0.2);
@@ -1607,7 +1540,8 @@ test('Living Office daily hidden objects are 100% collision-free, quests/achieve
   // End-to-end persistence test: collect hidden object + claim quest + claim achievement + send gift + NPC thank-you
   const mem = createMemoryStorage();
   const adapter = createLocalOfficePersistence({
-    supportsDemoNPCs: true, storage: mem,
+    supportsDemoNPCs: true,
+    storage: mem,
     position: () => ({ ...getDailyHiddenObjects(getLocalDateKey())[0], y: 0 }),
   });
   const init = await adapter.loadPlayerProfile('local-player');
@@ -1809,14 +1743,8 @@ test('VoxelAssetFactory models & pet accessories produce grounded finite boxes w
 
     for (const box of boxes) {
       assert.equal(isValidHexColor(box.color), true, `Invalid color ${box.color} in ${model}`);
-      assert.ok(
-        box.scale[0] > 0 && box.scale[1] > 0 && box.scale[2] > 0,
-        `Non-positive scale in ${model}`,
-      );
-      assert.ok(
-        box.pos.every(Number.isFinite) && box.scale.every(Number.isFinite),
-        `Non-finite transform in ${model}`,
-      );
+      assert.ok(box.scale[0] > 0 && box.scale[1] > 0 && box.scale[2] > 0, `Non-positive scale in ${model}`);
+      assert.ok(box.pos.every(Number.isFinite) && box.scale.every(Number.isFinite), `Non-finite transform in ${model}`);
       const bottomY = box.pos[1] - box.scale[1] / 2;
       assert.ok(bottomY >= -0.02, `Model ${model} sinks below floor/surface (bottomY=${bottomY})`);
     }
@@ -1855,10 +1783,7 @@ test('Six deterministic desk variants span all 50 A02 desks and strictly obey My
 
   for (const v of ALL_DESK_VARIANTS) {
     const count = counts.get(v) ?? 0;
-    assert.ok(
-      count >= 6 && count <= 12,
-      `Desk variant '${v}' should be balanced across 50 desks (got ${count})`,
-    );
+    assert.ok(count >= 6 && count <= 12, `Desk variant '${v}' should be balanced across 50 desks (got ${count})`);
   }
 
   // My Desk 8-slot override hides ONLY conflicting default pieces, keeping non-conflicting ones visible
@@ -1994,6 +1919,3 @@ test('Office gameplay invariants (32x24m map, 6 zones, 50 A02 desks, 81 seats, 8
   );
   assert.ok(path.length > 0, 'A* navigation between A01 Reception and A04 Coffee Corner must remain walkable');
 });
-
-
-

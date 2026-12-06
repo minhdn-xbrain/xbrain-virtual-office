@@ -4,14 +4,23 @@ import type { AuthAdapter, EmployeeManagementService } from '../../../kernel/por
 import { CLOUDFLARE_REST_ENDPOINTS as api, employeePath } from '../../persistence/CloudflareAdapterContract';
 import { cloudApi, CloudflareApiError, invalidResponse, sessionUserSchema } from '../api';
 
-const employeeSchema = z.intersection(sessionUserSchema, z.object({
-  accountType: z.literal('employee'), username: z.string(),
-  department: z.string().nullable(), jobTitle: z.string().nullable(),
-  status: z.enum(EMPLOYEE_STATUSES), revision: z.number().int().nonnegative(),
-}));
+const employeeSchema = z.intersection(
+  sessionUserSchema,
+  z.object({
+    accountType: z.literal('employee'),
+    username: z.string(),
+    department: z.string().nullable(),
+    jobTitle: z.string().nullable(),
+    status: z.enum(EMPLOYEE_STATUSES),
+    revision: z.number().int().nonnegative(),
+  }),
+);
 const employeePageSchema = z.object({
-  employees: z.array(employeeSchema), departments: z.array(z.string()),
-  total: z.number().int().nonnegative(), page: z.number().int().positive(), pageSize: z.number().int().positive(),
+  employees: z.array(employeeSchema),
+  departments: z.array(z.string()),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  pageSize: z.number().int().positive(),
 });
 
 function validated<T>(schema: z.ZodType<T>, payload: unknown): T {
@@ -76,12 +85,18 @@ export class CloudflareAuthAdapter implements AuthAdapter {
       return validated(employeeSchema, (await cloudApi(employeePath(id), 'PATCH', fields)).employee);
     },
     async resetPassword(id, revision, password) {
-      return validated(employeeSchema, (await cloudApi(`${employeePath(id)}/reset-password`, 'POST', { revision, password })).employee);
+      return validated(
+        employeeSchema,
+        (await cloudApi(`${employeePath(id)}/reset-password`, 'POST', { revision, password })).employee,
+      );
     },
   };
 
   async listGiftRecipients() {
-    return validated(z.array(z.strictObject({ id: z.string(), displayName: z.string() })), (await cloudApi(api.giftDirectory)).recipients);
+    return validated(
+      z.array(z.strictObject({ id: z.string(), displayName: z.string() })),
+      (await cloudApi(api.giftDirectory)).recipients,
+    );
   }
 
   async listEmployees() {

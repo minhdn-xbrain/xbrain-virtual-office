@@ -55,9 +55,10 @@ export function withBrandStorageKeys(storage: StorageLike | null): StorageLike |
       const record = readSchemaRecord(previous);
       if (previous === null || record === null) return null;
 
-      const value = key === WORLD_STORAGE_KEY && record.announcementMessage === previousWelcomeAnnouncement
-        ? JSON.stringify({ ...record, announcementMessage: OFFICE_WELCOME_ANNOUNCEMENT })
-        : previous;
+      const value =
+        key === WORLD_STORAGE_KEY && record.announcementMessage === previousWelcomeAnnouncement
+          ? JSON.stringify({ ...record, announcementMessage: OFFICE_WELCOME_ANNOUNCEMENT })
+          : previous;
       try {
         storage.setItem(key, value);
         storage.removeItem(previousKey);

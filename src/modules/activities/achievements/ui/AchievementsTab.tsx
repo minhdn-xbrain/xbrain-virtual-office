@@ -4,11 +4,15 @@ import { FOCUS_RING } from '../../../../ui/hud/hudTheme';
 import { ACHIEVEMENT_DEFINITIONS, getAchievementProgress } from '../domain/achievements';
 import { useAchievementsStore } from '../store/useAchievementsStore';
 
-export function AchievementsTab({ equippedPet, onBadgeEquipped }: {
+export function AchievementsTab({
+  equippedPet,
+  onBadgeEquipped,
+}: {
   equippedPet: EquippedPetLoadout | null;
   onBadgeEquipped: (badgeId: AchievementId | null) => void;
 }) {
-  const { activeBadgeId, claimedAchievements, claimAchievement, equipBadge, stats, unlockedAchievements } = useAchievementsStore();
+  const { activeBadgeId, claimedAchievements, claimAchievement, equipBadge, stats, unlockedAchievements } =
+    useAchievementsStore();
   const handleEquipBadge = async (achievementId: AchievementId | null) => {
     const result = await equipBadge(achievementId);
     if (result.ok) onBadgeEquipped(result.profile.activeBadgeId);
@@ -38,9 +42,7 @@ export function AchievementsTab({ equippedPet, onBadgeEquipped }: {
                 >
                   {ach.badgeLabelVi}
                 </span>
-                <span className="text-[11px] font-bold text-amber-800">
-                  +{ach.rewardOc} OC
-                </span>
+                <span className="text-[11px] font-bold text-amber-800">+{ach.rewardOc} OC</span>
               </div>
               <h3 className="mt-2 text-sm font-bold text-slate-900">{ach.titleVi}</h3>
               <p className="mt-0.5 text-xs text-slate-600">{ach.descriptionVi}</p>
@@ -74,9 +76,7 @@ export function AchievementsTab({ equippedPet, onBadgeEquipped }: {
                   {isEquipped ? 'Đang gắn huy hiệu' : 'Gắn huy hiệu'}
                 </button>
               )}
-              {!unlocked && (
-                <span className="py-1 text-[11px] font-medium text-slate-600">Chưa mở khóa</span>
-              )}
+              {!unlocked && <span className="py-1 text-[11px] font-medium text-slate-600">Chưa mở khóa</span>}
             </div>
           </div>
         );

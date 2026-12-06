@@ -23,13 +23,19 @@ export const socialCommands = {
     const policy = world.commercePolicy ?? DEFAULT_COMMERCE_POLICY;
     const dateKey = getLocalDateKey(now, tx.timeZone);
     const recipients = profile.gestureRewardDay?.dateKey === dateKey ? profile.gestureRewardDay.recipientIds : [];
-    const eligible = !toPlayerId.startsWith('npc') && !toPlayerId.startsWith('guest:') &&
-      recipients.length < policy.rewardedGesturesPerDay && !recipients.includes(toPlayerId);
+    const eligible =
+      !toPlayerId.startsWith('npc') &&
+      !toPlayerId.startsWith('guest:') &&
+      recipients.length < policy.rewardedGesturesPerDay &&
+      !recipients.includes(toPlayerId);
     const giftBonusOc = eligible ? policy.gestureReward : 0;
     if (giftBonusOc > 0) {
       tx.rewards.grant(command.playerId, {
-        amount: giftBonusOc, source: 'gift_bonus', labelVi: `Thưởng gắn kết: tặng ${item.nameVi} cho ${toPlayerName}`,
-        idempotencyKey: command.idempotencyKey, occurredAt: now,
+        amount: giftBonusOc,
+        source: 'gift_bonus',
+        labelVi: `Thưởng gắn kết: tặng ${item.nameVi} cho ${toPlayerName}`,
+        idempotencyKey: command.idempotencyKey,
+        occurredAt: now,
       });
       tx.profile = { ...tx.profile, gestureRewardDay: { dateKey, recipientIds: [...recipients, toPlayerId] } };
     } else {

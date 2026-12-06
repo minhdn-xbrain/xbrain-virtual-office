@@ -5,8 +5,14 @@ function dateFormatter(timeZone: string): Intl.DateTimeFormat {
   let formatter = formatters.get(timeZone);
   if (!formatter) {
     formatter = new Intl.DateTimeFormat('en-CA', {
-      timeZone, calendar: 'iso8601', numberingSystem: 'latn',
-      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23',
+      timeZone,
+      calendar: 'iso8601',
+      numberingSystem: 'latn',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      hourCycle: 'h23',
     });
     formatters.set(timeZone, formatter);
   }
@@ -14,12 +20,20 @@ function dateFormatter(timeZone: string): Intl.DateTimeFormat {
 }
 
 export function getLocalDateKey(timestampMs = Date.now(), timeZone = DEFAULT_OFFICE_TIME_ZONE): string {
-  const parts = Object.fromEntries(dateFormatter(timeZone).formatToParts(timestampMs).map(({ type, value }) => [type, value]));
+  const parts = Object.fromEntries(
+    dateFormatter(timeZone)
+      .formatToParts(timestampMs)
+      .map(({ type, value }) => [type, value]),
+  );
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
 export function getOfficeHour(timestampMs: number, timeZone = DEFAULT_OFFICE_TIME_ZONE): number {
-  return Number(dateFormatter(timeZone).formatToParts(timestampMs).find(({ type }) => type === 'hour')?.value);
+  return Number(
+    dateFormatter(timeZone)
+      .formatToParts(timestampMs)
+      .find(({ type }) => type === 'hour')?.value,
+  );
 }
 
 export function getIsoWeekKey(timestampMs = Date.now(), timeZone = DEFAULT_OFFICE_TIME_ZONE): string {

@@ -6,9 +6,11 @@ export class LogicalOperations {
   run<T>(key: string, execute: () => Promise<T>): Promise<T> {
     const previous = this.pending.get(key);
     if (previous) return previous as Promise<T>;
-    const task = Promise.resolve().then(execute).finally(() => {
-      if (this.pending.get(key) === task) this.pending.delete(key);
-    });
+    const task = Promise.resolve()
+      .then(execute)
+      .finally(() => {
+        if (this.pending.get(key) === task) this.pending.delete(key);
+      });
     this.pending.set(key, task);
     return task;
   }

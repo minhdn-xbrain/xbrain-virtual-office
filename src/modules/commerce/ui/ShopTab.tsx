@@ -1,8 +1,21 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react';
 import { ItemRankBadge } from '../../../ui/hud/ItemRankBadge';
-import { CatalogBrowseControls, compareCatalogItems, matchesCatalogText, type CatalogRankFilter, type CatalogSort } from '../../../ui/hud/CatalogBrowseControls';
+import {
+  CatalogBrowseControls,
+  compareCatalogItems,
+  matchesCatalogText,
+  type CatalogRankFilter,
+  type CatalogSort,
+} from '../../../ui/hud/CatalogBrowseControls';
 import type { SeasonalEventId } from '../../../kernel/types/activity';
-import { CATALOG_CATEGORIES, MAX_SHOP_CART_LINES, MAX_SHOP_PURCHASE_QUANTITY, type CatalogCategory, type CatalogItem, type QuotedShopCartLine } from '../../../kernel/types/inventory';
+import {
+  CATALOG_CATEGORIES,
+  MAX_SHOP_CART_LINES,
+  MAX_SHOP_PURCHASE_QUANTITY,
+  type CatalogCategory,
+  type CatalogItem,
+  type QuotedShopCartLine,
+} from '../../../kernel/types/inventory';
 import type { ItemDefinition } from '../../../kernel/types/inventoryAsset';
 import { FOCUS_RING } from '../../../ui/hud/hudTheme';
 
@@ -29,8 +42,23 @@ interface ShopTabProps {
 }
 
 export function ShopTab({
-  categoryFilter, setCategoryFilter, walletBalance, canPurchase, filteredCatalog, quantityOf, initialQuery = '',
-  activeSeasonalEvent, busyItemId, handleBuy, purchaseCart, ItemVoxelBadge, categoryLabels, wishlistItemIds, setWishlistItem, avatarPresetId, buyAsGift,
+  categoryFilter,
+  setCategoryFilter,
+  walletBalance,
+  canPurchase,
+  filteredCatalog,
+  quantityOf,
+  initialQuery = '',
+  activeSeasonalEvent,
+  busyItemId,
+  handleBuy,
+  purchaseCart,
+  ItemVoxelBadge,
+  categoryLabels,
+  wishlistItemIds,
+  setWishlistItem,
+  avatarPresetId,
+  buyAsGift,
 }: ShopTabProps) {
   const [query, setQuery] = useState(initialQuery);
   const [rank, setRank] = useState<CatalogRankFilter>('all');
@@ -52,7 +80,9 @@ export function ShopTab({
     if (!canPurchase || checkingOut || busyItemId || !cartEntries.length || cartTotal > walletBalance) return;
     setCheckingOut(true);
     try {
-      const ok = await purchaseCart(cartEntries.map(({ item, quantity }) => ({ itemId: item.id, quantity, expectedUnitPrice: item.price })));
+      const ok = await purchaseCart(
+        cartEntries.map(({ item, quantity }) => ({ itemId: item.id, quantity, expectedUnitPrice: item.price })),
+      );
       if (ok) {
         setCart({});
         setConfirmCart(false);
@@ -66,7 +96,8 @@ export function ShopTab({
   const wishlist = new Set(wishlistItemIds);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [ownership, setOwnership] = useState<'all' | 'owned' | 'unowned'>('all');
-  const hasActiveFilters = categoryFilter !== 'all' || rank !== 'all' || query.trim() !== '' || savedOnly || ownership !== 'all';
+  const hasActiveFilters =
+    categoryFilter !== 'all' || rank !== 'all' || query.trim() !== '' || savedOnly || ownership !== 'all';
   const clearFilters = () => {
     setCategoryFilter('all');
     setRank('all');
@@ -76,12 +107,16 @@ export function ShopTab({
     setOwnership('all');
   };
   const visibleCatalog = filteredCatalog
-    .filter((item) => (categoryFilter === 'all' || item.category === categoryFilter) &&
-      (rank === 'all' || item.rank === rank) && matchesCatalogText(item, query))
+    .filter(
+      (item) =>
+        (categoryFilter === 'all' || item.category === categoryFilter) &&
+        (rank === 'all' || item.rank === rank) &&
+        matchesCatalogText(item, query),
+    )
     .filter((item) => !savedOnly || wishlist.has(item.id))
-    .filter((item) => ownership === 'all' || (quantityOf(item.id) > 0) === (ownership === 'owned'))
+    .filter((item) => ownership === 'all' || quantityOf(item.id) > 0 === (ownership === 'owned'))
     .sort((a, b) => compareCatalogItems(a, b, sort));
-  const previewItem = previewId ? filteredCatalog.find((item) => item.id === previewId) ?? null : null;
+  const previewItem = previewId ? (filteredCatalog.find((item) => item.id === previewId) ?? null) : null;
   const toggleWishlist = async (itemId: string) => {
     if (!canPurchase || updatingWishlist) return;
     setUpdatingWishlist(itemId);
@@ -93,8 +128,10 @@ export function ShopTab({
   };
   const categories = [
     { id: 'all', labelVi: 'Tất cả' },
-    ...CATALOG_CATEGORIES.filter((id) => filteredCatalog.some((item) => item.category === id))
-      .map((id) => ({ id, labelVi: categoryLabels[id] })),
+    ...CATALOG_CATEGORIES.filter((id) => filteredCatalog.some((item) => item.category === id)).map((id) => ({
+      id,
+      labelVi: categoryLabels[id],
+    })),
   ] satisfies Array<{ id: 'all' | CatalogCategory; labelVi: string }>;
   return (
     <div className="space-y-4">
@@ -117,12 +154,23 @@ export function ShopTab({
         ))}
       </div>
 
-      <CatalogBrowseControls query={query} setQuery={setQuery} rank={rank} setRank={setRank} sort={sort} setSort={setSort} withPrice />
+      <CatalogBrowseControls
+        query={query}
+        setQuery={setQuery}
+        rank={rank}
+        setRank={setRank}
+        sort={sort}
+        setSort={setSort}
+        withPrice
+      />
       <div className="flex flex-wrap items-center gap-3">
         <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
           Sở hữu
-          <select className={`min-h-9 rounded-lg border border-slate-300 bg-white px-2 text-slate-900 ${FOCUS_RING}`}
-            value={ownership} onChange={(event) => setOwnership(event.currentTarget.value as typeof ownership)}>
+          <select
+            className={`min-h-9 rounded-lg border border-slate-300 bg-white px-2 text-slate-900 ${FOCUS_RING}`}
+            value={ownership}
+            onChange={(event) => setOwnership(event.currentTarget.value as typeof ownership)}
+          >
             <option value="all">Tất cả</option>
             <option value="owned">Đã sở hữu</option>
             <option value="unowned">Chưa sở hữu</option>
@@ -130,10 +178,17 @@ export function ShopTab({
         </label>
         {canPurchase ? (
           <label className="inline-flex min-h-9 items-center gap-2 text-xs font-semibold text-slate-700">
-            <input type="checkbox" className="h-4 w-4 accent-[#223042]" checked={savedOnly} onChange={(event) => setSavedOnly(event.currentTarget.checked)} />
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-[#223042]"
+              checked={savedOnly}
+              onChange={(event) => setSavedOnly(event.currentTarget.checked)}
+            />
             Danh sách mong muốn riêng tư ({wishlist.size})
           </label>
-        ) : <p className="text-xs text-slate-600">Đăng nhập với tài khoản nhân viên có quyền mua để sử dụng cửa hàng.</p>}
+        ) : (
+          <p className="text-xs text-slate-600">Đăng nhập với tài khoản nhân viên có quyền mua để sử dụng cửa hàng.</p>
+        )}
         {hasActiveFilters && (
           <button
             type="button"
@@ -146,7 +201,10 @@ export function ShopTab({
       </div>
 
       {visibleCatalog.length === 0 && (
-        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-slate-300 bg-white p-4 text-sm text-slate-600">
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-slate-300 bg-white p-4 text-sm text-slate-600"
+        >
           <span>Không tìm thấy vật phẩm phù hợp với bộ lọc hiện tại.</span>
           {hasActiveFilters && (
             <button
@@ -163,17 +221,27 @@ export function ShopTab({
       {cartEntries.length > 0 && (
         <section aria-label="Giỏ hàng" className="space-y-2.5 rounded-xl border border-slate-300 bg-white p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-slate-900">Giỏ hàng ({cartEntries.length} loại · {cartTotalUnits} món)</h3>
+            <h3 className="text-sm font-bold text-slate-900">
+              Giỏ hàng ({cartEntries.length} loại · {cartTotalUnits} món)
+            </h3>
             <span className="text-xs font-semibold text-amber-800">Tổng: {cartTotal.toLocaleString('vi-VN')} OC</span>
           </div>
           <ul className="space-y-1.5">
             {cartEntries.map(({ item, quantity }) => (
-              <li key={item.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-sm">
+              <li
+                key={item.id}
+                className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-sm"
+              >
                 <span className="text-slate-800">
                   {quantity} × {item.nameVi}
-                  <span className="ml-1.5 text-xs text-slate-600">({(item.price * quantity).toLocaleString('vi-VN')} OC)</span>
+                  <span className="ml-1.5 text-xs text-slate-600">
+                    ({(item.price * quantity).toLocaleString('vi-VN')} OC)
+                  </span>
                 </span>
-                <button type="button" disabled={checkingOut} aria-label={`Bỏ ${item.nameVi} khỏi giỏ`}
+                <button
+                  type="button"
+                  disabled={checkingOut}
+                  aria-label={`Bỏ ${item.nameVi} khỏi giỏ`}
                   onClick={() => {
                     setConfirmCart(false);
                     setCart((previous) => {
@@ -182,7 +250,10 @@ export function ShopTab({
                       return next;
                     });
                   }}
-                  className={`min-h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 ${FOCUS_RING}`}>Bỏ</button>
+                  className={`min-h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 ${FOCUS_RING}`}
+                >
+                  Bỏ
+                </button>
               </li>
             ))}
           </ul>
@@ -196,22 +267,34 @@ export function ShopTab({
                 <strong>{Math.max(0, walletBalance - cartTotal).toLocaleString('vi-VN')} OC</strong>
               </p>
               <div className="flex flex-wrap gap-2">
-                <button type="button" disabled={checkingOut || Boolean(busyItemId) || cartTotal > walletBalance}
+                <button
+                  type="button"
+                  disabled={checkingOut || Boolean(busyItemId) || cartTotal > walletBalance}
                   onClick={() => void checkout()}
-                  className={`min-h-9 rounded-lg bg-[#223042] px-3 text-xs font-semibold text-white hover:bg-[#192433] disabled:bg-slate-500 ${FOCUS_RING}`}>
+                  className={`min-h-9 rounded-lg bg-[#223042] px-3 text-xs font-semibold text-white hover:bg-[#192433] disabled:bg-slate-500 ${FOCUS_RING}`}
+                >
                   {checkingOut ? 'Đang thanh toán…' : `Xác nhận trả ${cartTotal.toLocaleString('vi-VN')} OC`}
                 </button>
-                <button type="button" disabled={checkingOut} onClick={() => setConfirmCart(false)}
-                  className={`min-h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 ${FOCUS_RING}`}>
+                <button
+                  type="button"
+                  disabled={checkingOut}
+                  onClick={() => setConfirmCart(false)}
+                  className={`min-h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 ${FOCUS_RING}`}
+                >
                   Hủy
                 </button>
               </div>
             </div>
           ) : (
-            <button type="button" disabled={checkingOut || Boolean(busyItemId) || cartTotal > walletBalance}
+            <button
+              type="button"
+              disabled={checkingOut || Boolean(busyItemId) || cartTotal > walletBalance}
               onClick={() => setConfirmCart(true)}
-              className={`min-h-9 rounded-lg bg-[#223042] px-3.5 text-xs font-semibold text-white hover:bg-[#192433] disabled:bg-slate-500 ${FOCUS_RING}`}>
-              {cartTotal > walletBalance ? `Thiếu ${(cartTotal - walletBalance).toLocaleString('vi-VN')} OC` : `Xem thanh toán (${cartTotal.toLocaleString('vi-VN')} OC)`}
+              className={`min-h-9 rounded-lg bg-[#223042] px-3.5 text-xs font-semibold text-white hover:bg-[#192433] disabled:bg-slate-500 ${FOCUS_RING}`}
+            >
+              {cartTotal > walletBalance
+                ? `Thiếu ${(cartTotal - walletBalance).toLocaleString('vi-VN')} OC`
+                : `Xem thanh toán (${cartTotal.toLocaleString('vi-VN')} OC)`}
             </button>
           )}
         </section>
@@ -219,7 +302,13 @@ export function ShopTab({
 
       {/* Dedicated Full-Width 3D Preview Panel (avoids stretching neighbor cards in the grid) */}
       {previewItem && (
-        <Suspense fallback={<p role="status" className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-600">Đang tải mô hình…</p>}>
+        <Suspense
+          fallback={
+            <p role="status" className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-600">
+              Đang tải mô hình…
+            </p>
+          }
+        >
           <ItemModelPreview
             key={previewItem.id}
             item={previewItem}
@@ -234,17 +323,19 @@ export function ShopTab({
         {visibleCatalog.map((item) => {
           const qty = quantityOf(item.id);
           const alreadyOwned = !item.consumable && qty > 0;
-          const quantity = item.consumable ? quantities[item.id] ?? 1 : 1;
+          const quantity = item.consumable ? (quantities[item.id] ?? 1) : 1;
           const inCart = cart[item.id]?.quantity ?? 0;
-          const canAddToCart = canPurchase && !checkingOut && !alreadyOwned && (inCart > 0 || cartEntries.length < MAX_SHOP_CART_LINES) &&
+          const canAddToCart =
+            canPurchase &&
+            !checkingOut &&
+            !alreadyOwned &&
+            (inCart > 0 || cartEntries.length < MAX_SHOP_CART_LINES) &&
             inCart + quantity <= (item.consumable ? MAX_SHOP_PURCHASE_QUANTITY : 1);
           const reviewOpen = reviewItemId === item.id;
           const total = item.price * quantity;
           const remainingAfterBuy = walletBalance - total;
           const canAfford = walletBalance >= total;
-          const isFeaturedSeasonal =
-            activeSeasonalEvent !== 'normal' &&
-            item.seasonalEventId === activeSeasonalEvent;
+          const isFeaturedSeasonal = activeSeasonalEvent !== 'normal' && item.seasonalEventId === activeSeasonalEvent;
 
           const buyTitle = alreadyOwned
             ? 'Bạn đã sở hữu vật phẩm này'
@@ -257,24 +348,26 @@ export function ShopTab({
               key={item.id}
               data-testid={`shop-item-${item.id}`}
               className={`flex flex-col justify-between rounded-xl border p-3.5 transition-shadow hover:shadow-sm ${
-                isFeaturedSeasonal
-                  ? 'border-rose-300 bg-rose-50/50'
-                  : 'border-slate-200 bg-white'
+                isFeaturedSeasonal ? 'border-rose-300 bg-rose-50/50' : 'border-slate-200 bg-white'
               }`}
             >
               <div className="flex items-start gap-3">
                 <ItemVoxelBadge item={item} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
-                    <h3 className="text-sm font-bold leading-snug text-slate-900">
-                      {item.nameVi}
-                    </h3>
-                    {canPurchase && <button type="button" aria-label={`Lưu ${item.nameVi} vào danh sách mong muốn`}
-                      aria-pressed={wishlist.has(item.id)} disabled={updatingWishlist !== null}
-                      onClick={() => void toggleWishlist(item.id)}
-                      className={`flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-base text-slate-800 hover:bg-slate-50 ${FOCUS_RING}`}>
-                      <span aria-hidden="true">{wishlist.has(item.id) ? '★' : '☆'}</span>
-                    </button>}
+                    <h3 className="text-sm font-bold leading-snug text-slate-900">{item.nameVi}</h3>
+                    {canPurchase && (
+                      <button
+                        type="button"
+                        aria-label={`Lưu ${item.nameVi} vào danh sách mong muốn`}
+                        aria-pressed={wishlist.has(item.id)}
+                        disabled={updatingWishlist !== null}
+                        onClick={() => void toggleWishlist(item.id)}
+                        className={`flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-base text-slate-800 hover:bg-slate-50 ${FOCUS_RING}`}
+                      >
+                        <span aria-hidden="true">{wishlist.has(item.id) ? '★' : '☆'}</span>
+                      </button>
+                    )}
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-1.5">
                     <ItemRankBadge rank={item.rank} />
@@ -284,60 +377,77 @@ export function ShopTab({
                       </span>
                     )}
                   </div>
-                  <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-600">
-                    {item.descriptionVi}
-                  </p>
+                  <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-600">{item.descriptionVi}</p>
                 </div>
               </div>
 
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
                 <span className="text-xs font-bold text-amber-800">
                   {total.toLocaleString('vi-VN')} OC
-                  {qty > 0 && (
-                    <span className="ml-1.5 text-[11px] font-semibold text-emerald-700">
-                      (Có {qty})
-                    </span>
-                  )}
+                  {qty > 0 && <span className="ml-1.5 text-[11px] font-semibold text-emerald-700">(Có {qty})</span>}
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <button type="button" aria-expanded={previewId === item.id} aria-label={`Xem mô hình ${item.nameVi}`}
+                  <button
+                    type="button"
+                    aria-expanded={previewId === item.id}
+                    aria-label={`Xem mô hình ${item.nameVi}`}
                     onClick={() => setPreviewId(previewId === item.id ? null : item.id)}
                     className={`min-h-9 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${FOCUS_RING} ${
                       previewId === item.id
                         ? 'border-blue-600 bg-blue-50 text-blue-800'
                         : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-                    }`}>
+                    }`}
+                  >
                     {previewId === item.id ? 'Đóng mô hình' : 'Xem mô hình'}
                   </button>
-                  {buyAsGift && item.capabilities.gift && <button type="button" onClick={() => buyAsGift(item.id, quantity)}
-                    className={`min-h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 ${FOCUS_RING}`}>Mua làm quà</button>}
+                  {buyAsGift && item.capabilities.gift && (
+                    <button
+                      type="button"
+                      onClick={() => buyAsGift(item.id, quantity)}
+                      className={`min-h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 ${FOCUS_RING}`}
+                    >
+                      Mua làm quà
+                    </button>
+                  )}
                   {item.consumable && (
                     <label className="inline-flex items-center gap-1 text-xs font-medium text-slate-700">
                       SL
-                      <select aria-label={`Số lượng ${item.nameVi}`} className={`min-h-9 rounded-lg border border-slate-300 bg-white px-1.5 ${FOCUS_RING}`}
-                        value={quantity} disabled={!canPurchase || busyItemId === item.id || reviewOpen}
+                      <select
+                        aria-label={`Số lượng ${item.nameVi}`}
+                        className={`min-h-9 rounded-lg border border-slate-300 bg-white px-1.5 ${FOCUS_RING}`}
+                        value={quantity}
+                        disabled={!canPurchase || busyItemId === item.id || reviewOpen}
                         onChange={(event) => {
                           const value = Number(event.currentTarget.value);
                           setQuantities((previous) => ({ ...previous, [item.id]: value }));
-                        }}>
+                        }}
+                      >
                         {Array.from({ length: MAX_SHOP_PURCHASE_QUANTITY }, (_, index) => (
-                          <option key={index + 1} value={index + 1}>{index + 1}</option>
+                          <option key={index + 1} value={index + 1}>
+                            {index + 1}
+                          </option>
                         ))}
                       </select>
                     </label>
                   )}
-                  <button type="button" disabled={!canAddToCart}
+                  <button
+                    type="button"
+                    disabled={!canAddToCart}
                     onClick={() => {
                       setConfirmCart(false);
                       setCart((previous) => {
                         const current = previous[item.id]?.quantity ?? 0;
-                        if ((!current && Object.keys(previous).length >= MAX_SHOP_CART_LINES) ||
-                            current + quantity > (item.consumable ? MAX_SHOP_PURCHASE_QUANTITY : 1)) return previous;
+                        if (
+                          (!current && Object.keys(previous).length >= MAX_SHOP_CART_LINES) ||
+                          current + quantity > (item.consumable ? MAX_SHOP_PURCHASE_QUANTITY : 1)
+                        )
+                          return previous;
                         return { ...previous, [item.id]: { item, quantity: current + quantity } };
                       });
                     }}
                     aria-label={`Thêm ${item.nameVi} vào giỏ`}
-                    className={`min-h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 ${FOCUS_RING}`}>
+                    className={`min-h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 ${FOCUS_RING}`}
+                  >
                     + Giỏ{inCart > 0 ? ` (${inCart})` : ''}
                   </button>
                   <button
@@ -366,26 +476,36 @@ export function ShopTab({
                 </div>
               </div>
               {reviewOpen && (
-                <section aria-label={`Xác nhận mua ${item.nameVi}`} className="mt-2.5 space-y-2 rounded-lg border border-amber-200 bg-amber-50/70 p-2.5 text-xs text-slate-800">
+                <section
+                  aria-label={`Xác nhận mua ${item.nameVi}`}
+                  className="mt-2.5 space-y-2 rounded-lg border border-amber-200 bg-amber-50/70 p-2.5 text-xs text-slate-800"
+                >
                   <p className="font-semibold">
                     {quantity} × {item.nameVi}
-                    {quantity > 1 ? ` (${item.price.toLocaleString('vi-VN')} OC/món)` : ''} · Tổng {total.toLocaleString('vi-VN')} OC
+                    {quantity > 1 ? ` (${item.price.toLocaleString('vi-VN')} OC/món)` : ''} · Tổng{' '}
+                    {total.toLocaleString('vi-VN')} OC
                   </p>
                   <p className="text-slate-700">
                     Số dư hiện tại: <strong>{walletBalance.toLocaleString('vi-VN')} OC</strong> · Còn lại dự kiến:{' '}
                     <strong>{Math.max(0, remainingAfterBuy).toLocaleString('vi-VN')} OC</strong>
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" disabled={!canPurchase || !canAfford || alreadyOwned || checkingOut || Boolean(busyItemId)}
+                    <button
+                      type="button"
+                      disabled={!canPurchase || !canAfford || alreadyOwned || checkingOut || Boolean(busyItemId)}
                       onClick={() => {
                         setReviewItemId(null);
                         void handleBuy(item, quantity);
                       }}
-                      className={`min-h-9 rounded-lg bg-[#223042] px-3 text-xs font-semibold text-white hover:bg-[#192433] disabled:bg-slate-500 ${FOCUS_RING}`}>
+                      className={`min-h-9 rounded-lg bg-[#223042] px-3 text-xs font-semibold text-white hover:bg-[#192433] disabled:bg-slate-500 ${FOCUS_RING}`}
+                    >
                       Xác nhận mua
                     </button>
-                    <button type="button" onClick={() => setReviewItemId(null)}
-                      className={`min-h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 ${FOCUS_RING}`}>
+                    <button
+                      type="button"
+                      onClick={() => setReviewItemId(null)}
+                      className={`min-h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 ${FOCUS_RING}`}
+                    >
                       Hủy
                     </button>
                   </div>

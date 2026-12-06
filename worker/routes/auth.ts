@@ -4,8 +4,14 @@ import type { Env } from '../env';
 import { ApiError, json, readJson } from '../middleware/http';
 import { resolveOffice } from '../realtime/roomRegistry';
 import {
-  employeeUser, issueSession, matchesSecret, readSession, readTokenHash, sessionCookie,
-  throttleAuth, type EmployeeRow,
+  employeeUser,
+  issueSession,
+  matchesSecret,
+  readSession,
+  readTokenHash,
+  sessionCookie,
+  throttleAuth,
+  type EmployeeRow,
 } from '../services/auth';
 import { loadWorld } from '../database/officeRepository';
 
@@ -15,7 +21,12 @@ const guestInput = avatar.extend({ displayName });
 const loginInput = avatar.partial().extend({ username, password: z.string().min(1).max(256) });
 const bootstrapInput = avatar.extend({ username, displayName, password: employeePassword });
 
-async function startSession(request: Request, env: Env, user: SessionUser, employeeRevision?: number): Promise<Response> {
+async function startSession(
+  request: Request,
+  env: Env,
+  user: SessionUser,
+  employeeRevision?: number,
+): Promise<Response> {
   const { cookie, previous } = await issueSession(request, env.DB, user, employeeRevision);
   if (previous) await closeRevokedConnection(env, previous);
   return json({ user }, 200, { 'Set-Cookie': cookie });
@@ -37,8 +48,13 @@ export async function createGuest(request: Request, env: Env): Promise<Response>
     throw new ApiError(403, 'GUEST_ACCESS_DISABLED', 'Guest access is currently disabled.');
   }
   const user: SessionUser = {
-    id: `guest:${crypto.randomUUID()}`, accountType: 'guest', roles: ['guest'],
-    displayName, avatarPresetId, clothingColorId, createdAt: Date.now(),
+    id: `guest:${crypto.randomUUID()}`,
+    accountType: 'guest',
+    roles: ['guest'],
+    displayName,
+    avatarPresetId,
+    clothingColorId,
+    createdAt: Date.now(),
   };
   return startSession(request, env, user);
 }
@@ -50,15 +66,24 @@ export async function login(request: Request, env: Env): Promise<Response> {
   const { username, password, avatarPresetId, clothingColorId } = inputs.data;
   await throttleAuth(request, env.DB, 'employee', 90, username);
   const account = await env.DB.prepare('SELECT * FROM employee_accounts WHERE username = ?')
-    .bind(username).first<EmployeeRow & { password_hash: string }>();
-  if (!await resolveOffice(env).verifyEmployeePassword(password, account?.password_hash ?? null) || account?.status !== 'active') {
+    .bind(username)
+    .first<EmployeeRow & { password_hash: string }>();
+  if (
+    !(await resolveOffice(env).verifyEmployeePassword(password, account?.password_hash ?? null)) ||
+    account?.status !== 'active'
+  ) {
     throw invalid;
   }
-  return startSession(request, env, {
-    ...employeeUser(account),
-    avatarPresetId: avatarPresetId ?? account.avatar_preset_id,
-    clothingColorId: clothingColorId ?? account.clothing_color_id,
-  }, account.revision);
+  return startSession(
+    request,
+    env,
+    {
+      ...employeeUser(account),
+      avatarPresetId: avatarPresetId ?? account.avatar_preset_id,
+      clothingColorId: clothingColorId ?? account.clothing_color_id,
+    },
+    account.revision,
+  );
 }
 
 export async function logout(request: Request, env: Env): Promise<Response> {
@@ -77,8 +102,7 @@ export async function restoreSession(request: Request, env: Env): Promise<Respon
 export async function bootstrapAdmin(request: Request, env: Env): Promise<Response> {
   const secret = env.FIRST_ADMIN_SECRET;
   const supplied = request.headers.get('Authorization') ?? '';
-  if (!secret || secret.length < 32 || supplied.length > 1024 ||
-      !await matchesSecret(supplied, `Bearer ${secret}`)) {
+  if (!secret || secret.length < 32 || supplied.length > 1024 || !(await matchesSecret(supplied, `Bearer ${secret}`))) {
     throw new ApiError(403, 'FORBIDDEN', 'Administrator provisioning is unavailable.');
   }
   const setupFlag = env.DB.prepare("SELECT value FROM system_settings WHERE key = 'first_admin_provisioned'");
@@ -90,11 +114,11 @@ export async function bootstrapAdmin(request: Request, env: Env): Promise<Respon
   try {
     await env.DB.batch([
       env.DB.prepare("INSERT INTO system_settings (key, value) VALUES ('first_admin_provisioned', 'true')"),
-      env.DB.prepare(`INSERT INTO employee_accounts
+      env.DB.prepare(
+        `INSERT INTO employee_accounts
         (id, username, display_name, password_hash, is_admin, avatar_preset_id, clothing_color_id, created_at)
-        VALUES (?, ?, ?, ?, 1, ?, ?, ?)`).bind(
-        id, input.username, input.displayName, hash, input.avatarPresetId, input.clothingColorId, Date.now(),
-      ),
+        VALUES (?, ?, ?, ?, 1, ?, ?, ?)`,
+      ).bind(id, input.username, input.displayName, hash, input.avatarPresetId, input.clothingColorId, Date.now()),
     ]);
   } catch (error) {
     if (await setupFlag.first()) throw completed;

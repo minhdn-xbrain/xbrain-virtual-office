@@ -31,10 +31,7 @@ function GameCooldownBadge({
 }) {
   const [nowTick, setNowTick] = useState(() => officeBusinessTime().now);
 
-  const initialRemainingMs =
-    activeGameTab === 'leaderboard'
-      ? 0
-      : remainingCooldown(dailyCaps, activeGameTab, nowTick);
+  const initialRemainingMs = activeGameTab === 'leaderboard' ? 0 : remainingCooldown(dailyCaps, activeGameTab, nowTick);
 
   useEffect(() => {
     if (initialRemainingMs <= 0) return;
@@ -63,7 +60,12 @@ interface GameCenterProps {
 }
 
 export const GameCenterModal: React.FC<GameCenterProps> = ({
-  canEarnOc, walletBalance, dailyCaps, dailyGameCoinCap, normalizeDailyCaps, remainingCooldown,
+  canEarnOc,
+  walletBalance,
+  dailyCaps,
+  dailyGameCoinCap,
+  normalizeDailyCaps,
+  remainingCooldown,
 }) => {
   const closeActiveModal = useOfficeOverlayStore((s) => s.closeActiveModal);
 
@@ -83,9 +85,7 @@ export const GameCenterModal: React.FC<GameCenterProps> = ({
   const completeGame = useCallback(
     async (sessionId: string) => {
       const res = await submitGameResult(sessionId);
-      const evalMeta = res.meta?.rewardEvaluation as
-        | { grantedOc: number; reasonVi: string }
-        | undefined;
+      const evalMeta = res.meta?.rewardEvaluation as { grantedOc: number; reasonVi: string } | undefined;
       if (evalMeta && !res.deduplicated) {
         setRewardBanner({
           grantedOc: evalMeta.grantedOc,
@@ -123,7 +123,9 @@ export const GameCenterModal: React.FC<GameCenterProps> = ({
                 Trung tâm Game A06 Arcade
               </h2>
               <p className="text-xs text-slate-600">
-                {canEarnOc ? 'Giải trí giờ nghỉ & nhận thưởng Office Coins (OC) mỗi ngày' : 'Chế độ Khách: chơi thử không lưu điểm OC'}
+                {canEarnOc
+                  ? 'Giải trí giờ nghỉ & nhận thưởng Office Coins (OC) mỗi ngày'
+                  : 'Chế độ Khách: chơi thử không lưu điểm OC'}
               </p>
             </div>
           </div>
@@ -149,28 +151,32 @@ export const GameCenterModal: React.FC<GameCenterProps> = ({
 
         {/* Daily Cap Bar & Isolated Cooldown Badge */}
         {canEarnOc ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-2 text-xs">
-          <div className="flex flex-1 items-center gap-2.5">
-            <span className="font-semibold text-slate-800 whitespace-nowrap" data-testid="daily-cap-label">
-              Đã nhận {normalizedCaps.gameCoinsEarned} / {dailyGameCoinCap} OC hôm nay
-            </span>
-            <div className="h-2 w-36 overflow-hidden rounded-full bg-slate-200">
-              <div
-                className={`h-full rounded-full transition-all ${capReached ? 'bg-emerald-600' : 'bg-amber-500'}`}
-                style={{ width: `${capPct}%` }}
-              />
-            </div>
-            {capReached && (
-              <span
-                title="Hết hạn mức OC hôm nay"
-                className="rounded-md bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-700"
-              >
-                Hết hạn mức OC hôm nay
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-2 text-xs">
+            <div className="flex flex-1 items-center gap-2.5">
+              <span className="font-semibold text-slate-800 whitespace-nowrap" data-testid="daily-cap-label">
+                Đã nhận {normalizedCaps.gameCoinsEarned} / {dailyGameCoinCap} OC hôm nay
               </span>
-            )}
+              <div className="h-2 w-36 overflow-hidden rounded-full bg-slate-200">
+                <div
+                  className={`h-full rounded-full transition-all ${capReached ? 'bg-emerald-600' : 'bg-amber-500'}`}
+                  style={{ width: `${capPct}%` }}
+                />
+              </div>
+              {capReached && (
+                <span
+                  title="Hết hạn mức OC hôm nay"
+                  className="rounded-md bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-700"
+                >
+                  Hết hạn mức OC hôm nay
+                </span>
+              )}
+            </div>
+            <GameCooldownBadge
+              dailyCaps={dailyCaps}
+              activeGameTab={activeGameTab}
+              remainingCooldown={remainingCooldown}
+            />
           </div>
-          <GameCooldownBadge dailyCaps={dailyCaps} activeGameTab={activeGameTab} remainingCooldown={remainingCooldown} />
-        </div>
         ) : (
           <div className="border-b border-slate-200 bg-[#fff8ee] px-5 py-2 text-xs text-[#8a482a]">
             Bạn có thể chơi toàn bộ mini-game ở chế độ luyện tập; kết quả và OC không được lưu vào tài khoản.
@@ -203,9 +209,7 @@ export const GameCenterModal: React.FC<GameCenterProps> = ({
                 setActiveGameTab(tab.id);
               }}
               className={`min-h-[36px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${FOCUS_RING} ${
-                activeGameTab === tab.id
-                  ? 'bg-[#223042] text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                activeGameTab === tab.id ? 'bg-[#223042] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
               {tab.label}
@@ -256,10 +260,7 @@ export const GameCenterModal: React.FC<GameCenterProps> = ({
 
               <div className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white">
                 {(leaderboards[boardFilter] ?? []).map((entry, index) => (
-                  <div
-                    key={entry.playerId}
-                    className="flex items-center justify-between px-4 py-2.5 text-xs"
-                  >
+                  <div key={entry.playerId} className="flex items-center justify-between px-4 py-2.5 text-xs">
                     <div className="flex items-center gap-2.5">
                       <span
                         className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold ${

@@ -41,9 +41,7 @@ export function InventoryQuickbarEditor({
     >
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <h3 className="text-xs font-bold text-slate-900">Thanh nhanh</h3>
-        <span className="truncate text-[11px] text-slate-500">
-          Kéo vật phẩm vào ô hoặc kéo giữa các ô để sắp xếp
-        </span>
+        <span className="truncate text-[11px] text-slate-500">Kéo vật phẩm vào ô hoặc kéo giữa các ô để sắp xếp</span>
       </div>
 
       <div className="grid min-w-0 grid-cols-4 gap-1.5 sm:grid-cols-8">

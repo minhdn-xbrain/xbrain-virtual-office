@@ -12,7 +12,10 @@ test('collection definitions use unique IDs, valid items and positive rewards', 
     const ids = [...collection.itemIds, ...(collection.optionalIds ?? [])];
     assert.equal(new Set(ids).size, ids.length);
     assert.ok(collection.itemIds.length > 0 && collection.reward > 0);
-    assert.ok(ids.every((id) => getCatalogItemById(id)), collection.id);
+    assert.ok(
+      ids.every((id) => getCatalogItemById(id)),
+      collection.id,
+    );
   }
 });
 

@@ -29,7 +29,9 @@ export class InProcessTransport implements ReliableRoomTransport {
     return true;
   }
 
-  tick(dt: number): void { this.room.tick?.(dt); }
+  tick(dt: number): void {
+    this.room.tick?.(dt);
+  }
 
   close(): void {
     if (!this.listener) return;

@@ -73,9 +73,7 @@ export function GomokuPanel({ onComplete }: { onComplete: CompleteGame }) {
       </div>
 
       <div className="flex items-center gap-3">
-        <span className="text-[11px] font-medium text-slate-600">
-          Nhấn vào ô trống để xếp 5 quân X liên tiếp
-        </span>
+        <span className="text-[11px] font-medium text-slate-600">Nhấn vào ô trống để xếp 5 quân X liên tiếp</span>
         <button
           type="button"
           data-testid="gomoku-restart"

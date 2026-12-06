@@ -1,4 +1,11 @@
-import type { OwnershipContext, OwnershipPolicyHook, PermissionId, PermissionEvaluator, RoleId, SessionUser } from '../../../kernel/types/identity';
+import type {
+  OwnershipContext,
+  OwnershipPolicyHook,
+  PermissionId,
+  PermissionEvaluator,
+  RoleId,
+  SessionUser,
+} from '../../../kernel/types/identity';
 
 const GUEST_PERMISSIONS: readonly PermissionId[] = [
   'world.move',
@@ -48,9 +55,7 @@ export const ROLE_PERMISSIONS: Readonly<Record<string, readonly PermissionId[]>>
 export function getEffectivePermissions(user: SessionUser | null): ReadonlySet<PermissionId> {
   if (!user) return new Set<PermissionId>();
   const roles = new Set<RoleId>(
-    user.accountType === 'guest'
-      ? ['guest']
-      : ['employee', ...user.roles.filter((role) => role !== 'guest')],
+    user.accountType === 'guest' ? ['guest'] : ['employee', ...user.roles.filter((role) => role !== 'guest')],
   );
   const permissions = new Set<PermissionId>();
   for (const role of roles) {
@@ -59,17 +64,11 @@ export function getEffectivePermissions(user: SessionUser | null): ReadonlySet<P
   return permissions;
 }
 
-export function hasPermission(
-  user: SessionUser | null,
-  permission: PermissionId,
-): boolean {
+export function hasPermission(user: SessionUser | null, permission: PermissionId): boolean {
   return getEffectivePermissions(user).has(permission);
 }
 
-export function canAccessChatChannel(
-  user: SessionUser | null,
-  channel: 'proximity' | 'meeting:A03',
-): boolean {
+export function canAccessChatChannel(user: SessionUser | null, channel: 'proximity' | 'meeting:A03'): boolean {
   return hasPermission(user, channel === 'proximity' ? 'chat.public' : 'chat.meeting');
 }
 
@@ -95,10 +94,7 @@ const ACTION_PERMISSIONS: Readonly<Record<string, PermissionId>> = {
 };
 
 /** Evaluates a world action by capability, including the desk ownership boundary. */
-export function getWorldActionPermission(
-  actionId: string,
-  ownership?: OwnershipContext,
-): PermissionId | null {
+export function getWorldActionPermission(actionId: string, ownership?: OwnershipContext): PermissionId | null {
   if (actionId === 'OpenDeskEditor') {
     return ownership?.ownerId ? 'desk.edit.own' : 'desk.claim';
   }
@@ -159,10 +155,7 @@ export function canEditDesk(user: SessionUser | null, ownerId: string | null): b
   return Boolean(user && ownerId === user.id && hasPermission(user, 'desk.edit.own'));
 }
 
-export function canEditOwnedResource(
-  user: SessionUser | null,
-  ownership: OwnershipContext,
-): boolean {
+export function canEditOwnedResource(user: SessionUser | null, ownership: OwnershipContext): boolean {
   if (ownership.resourceType === 'desk') return canEditDesk(user, ownership.ownerId);
   return Boolean(user && ownership.ownerId === user.id && hasPermission(user, 'inventory.manage'));
 }

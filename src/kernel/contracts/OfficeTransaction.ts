@@ -1,7 +1,11 @@
 import type { DomainEventMap } from '../events/DomainEventMap';
 import type {
-  EconomyCommandEnvelope, EconomyCommandResult, EconomyCommandType,
-  OfficeAuditLogEntry, OfficeWorldState, PlayerProfileState,
+  EconomyCommandEnvelope,
+  EconomyCommandResult,
+  EconomyCommandType,
+  OfficeAuditLogEntry,
+  OfficeWorldState,
+  PlayerProfileState,
 } from '../ports/officeSave';
 import type { EmployeeId } from '../types/actor';
 import type { GameResultProof } from '../types/activity';

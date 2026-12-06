@@ -2,11 +2,20 @@ import type { OfficeCommandHandlers, OfficeTransaction, ProfileDraft } from '../
 import { DEFAULT_COMMERCE_POLICY } from '../kernel/types/economy';
 import type { DomainEventMap } from '../kernel/events/DomainEventMap';
 import type {
-  EconomyCommandEnvelope, EconomyCommandResult, EconomyCommandType, OfficeWorldState, PlayerProfileState,
+  EconomyCommandEnvelope,
+  EconomyCommandResult,
+  EconomyCommandType,
+  OfficeWorldState,
+  PlayerProfileState,
 } from '../kernel/ports/officeSave';
 import { achievementsCommands } from '../modules/activities/achievements';
 import { minigamesCommands } from '../modules/activities/minigames';
-import { normalizeCommunityGoal, normalizeDailyQuestsAndHidden, questsCommands, seasonalCommands } from '../modules/activities/quests';
+import {
+  normalizeCommunityGoal,
+  normalizeDailyQuestsAndHidden,
+  questsCommands,
+  seasonalCommands,
+} from '../modules/activities/quests';
 import { commerceCommands } from '../modules/commerce';
 import { customizationCommands } from '../modules/customization';
 import { createEconomyPort, evaluateGameReward, normalizeDailyCaps } from '../modules/economy';
@@ -28,11 +37,26 @@ const handlers: OfficeCommandHandlers<EconomyCommandType> = {
   ...questsCommands,
   ...rewardsCommands,
   ...socialCommands,
-  ADMIN_ASSET_ACTION: ({ profile, world }) => ({ ok: false, profile, world, errorVi: 'Thiếu ngữ cảnh quản trị tài sản.' }),
+  ADMIN_ASSET_ACTION: ({ profile, world }) => ({
+    ok: false,
+    profile,
+    world,
+    errorVi: 'Thiếu ngữ cảnh quản trị tài sản.',
+  }),
   SAVE_CATALOG_DRAFT: saveCatalogDraft,
   PUBLISH_CATALOG_ITEM: publishCatalogItem,
-  MANAGE_GIFT_CAMPAIGN: ({ profile, world }) => ({ ok: false, profile, world, errorVi: 'Thiếu ngữ cảnh lịch chiến dịch.' }),
-  LAUNCH_GIFT_CAMPAIGN: ({ profile, world }) => ({ ok: false, profile, world, errorVi: 'Thiếu ngữ cảnh chiến dịch quà.' }),
+  MANAGE_GIFT_CAMPAIGN: ({ profile, world }) => ({
+    ok: false,
+    profile,
+    world,
+    errorVi: 'Thiếu ngữ cảnh lịch chiến dịch.',
+  }),
+  LAUNCH_GIFT_CAMPAIGN: ({ profile, world }) => ({
+    ok: false,
+    profile,
+    world,
+    errorVi: 'Thiếu ngữ cảnh chiến dịch quà.',
+  }),
   PUBLISH_SHOP_OFFER: ({ profile, world }) => ({ ok: false, profile, world, errorVi: 'Thiếu ngữ cảnh ưu đãi.' }),
   CLOSE_SHOP_OFFER: ({ profile, world }) => ({ ok: false, profile, world, errorVi: 'Thiếu ngữ cảnh ưu đãi.' }),
   SEND_OFFER_GIFT: ({ profile, world }) => ({ ok: false, profile, world, errorVi: 'Thiếu ngữ cảnh quà ưu đãi.' }),
@@ -42,20 +66,49 @@ const handlers: OfficeCommandHandlers<EconomyCommandType> = {
     const previous = world.commercePolicy ?? DEFAULT_COMMERCE_POLICY;
     const requested = command.payload;
     const bounded = (n: number, max: number) => Number.isInteger(n) && n >= 0 && n <= max;
-    if (!requested || requested.revision !== previous.revision || !bounded(requested.marketFeePercent, 15) ||
-        !bounded(requested.gestureReward, 10) || !bounded(requested.rewardedGesturesPerDay, 5) ||
-        (requested.giftLifetimeDays !== undefined && (!bounded(requested.giftLifetimeDays, 90) || requested.giftLifetimeDays < 1))) {
+    if (
+      !requested ||
+      requested.revision !== previous.revision ||
+      !bounded(requested.marketFeePercent, 15) ||
+      !bounded(requested.gestureReward, 10) ||
+      !bounded(requested.rewardedGesturesPerDay, 5) ||
+      (requested.giftLifetimeDays !== undefined &&
+        (!bounded(requested.giftLifetimeDays, 90) || requested.giftLifetimeDays < 1))
+    ) {
       return { ok: false, world, profile, errorVi: 'Chính sách không hợp lệ hoặc đã đổi phiên bản.' };
     }
-    const commercePolicy = { marketFeePercent: requested.marketFeePercent, giftLifetimeDays: requested.giftLifetimeDays ?? previous.giftLifetimeDays ?? 30,
+    const commercePolicy = {
+      marketFeePercent: requested.marketFeePercent,
+      giftLifetimeDays: requested.giftLifetimeDays ?? previous.giftLifetimeDays ?? 30,
       gestureReward: requested.gestureReward,
-      rewardedGesturesPerDay: requested.rewardedGesturesPerDay, revision: previous.revision + 1 };
-    return { ok: true, profile: { ...profile, processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey) }, world: { ...world, commercePolicy, auditLogs: [...world.auditLogs, {
-      id: JSON.stringify(['commerce-policy', command.playerId, command.idempotencyKey]), timestamp: now, actorId: command.playerId,
-      action: command.type, detail: JSON.stringify({ previous, next: commercePolicy }),
-    }].slice(-250) } };
+      rewardedGesturesPerDay: requested.rewardedGesturesPerDay,
+      revision: previous.revision + 1,
+    };
+    return {
+      ok: true,
+      profile: { ...profile, processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey) },
+      world: {
+        ...world,
+        commercePolicy,
+        auditLogs: [
+          ...world.auditLogs,
+          {
+            id: JSON.stringify(['commerce-policy', command.playerId, command.idempotencyKey]),
+            timestamp: now,
+            actorId: command.playerId,
+            action: command.type,
+            detail: JSON.stringify({ previous, next: commercePolicy }),
+          },
+        ].slice(-250),
+      },
+    };
   },
-  MODERATE_MARKET_LISTING: ({ profile, world }) => ({ ok: false, profile, world, errorVi: 'Thiếu ngữ cảnh kiểm duyệt.' }),
+  MODERATE_MARKET_LISTING: ({ profile, world }) => ({
+    ok: false,
+    profile,
+    world,
+    errorVi: 'Thiếu ngữ cảnh kiểm duyệt.',
+  }),
   LIST_MARKET_ITEM: ({ profile, world }) => ({ ok: false, profile, world, errorVi: 'Thiếu ngữ cảnh giữ tài sản.' }),
   SETTLE_MARKET_ITEM: ({ profile, world }) => ({ ok: false, profile, world, errorVi: 'Thiếu ngữ cảnh thanh toán.' }),
   SEND_ASSET_GIFT: ({ profile, world }) => ({ ok: false, profile, world, errorVi: 'Thiếu ngữ cảnh giữ quà.' }),
@@ -63,11 +116,17 @@ const handlers: OfficeCommandHandlers<EconomyCommandType> = {
   SETTLE_ASSET_GIFT: ({ profile, world }) => ({ ok: false, profile, world, errorVi: 'Thiếu ngữ cảnh giữ quà.' }),
   SET_ASSET_GIFT_PREFERENCE: (tx, command) => {
     const accepts = command.payload?.accepts;
-    if (typeof accepts !== 'boolean') return { ok: false, world: tx.world, profile: tx.profile, errorVi: 'Tùy chọn quà không hợp lệ.' };
-    return { ok: true, world: tx.world, profile: {
-      ...tx.profile, acceptsAssetGifts: accepts,
-      processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey),
-    } };
+    if (typeof accepts !== 'boolean')
+      return { ok: false, world: tx.world, profile: tx.profile, errorVi: 'Tùy chọn quà không hợp lệ.' };
+    return {
+      ok: true,
+      world: tx.world,
+      profile: {
+        ...tx.profile,
+        acceptsAssetGifts: accepts,
+        processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey),
+      },
+    };
   },
 };
 
@@ -113,7 +172,10 @@ export function applyOfficeCommand<K extends EconomyCommandType>(
     },
     createAuditEntry: (actorId, action, detail, timestamp) => ({
       id: `audit-${timestamp}-${Math.random().toString(36).slice(2, 8)}`,
-      timestamp, actorId, action, detail,
+      timestamp,
+      actorId,
+      action,
+      detail,
     }),
     publish<K extends keyof DomainEventMap>(event: K, data: DomainEventMap[K]) {
       pending.push(() => events.publish(event, data));

@@ -66,6 +66,8 @@ export function isOfficeCommand(value: string): value is EconomyCommandType {
 }
 
 export function canRunOfficeCommand(user: SessionUser | null, type: EconomyCommandType): boolean {
-  return user?.accountType === 'employee' &&
-    runtimeCommandPolicies[type].permissions.every((permission) => hasPermission(user, permission));
+  return (
+    user?.accountType === 'employee' &&
+    runtimeCommandPolicies[type].permissions.every((permission) => hasPermission(user, permission))
+  );
 }

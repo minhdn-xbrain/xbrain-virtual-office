@@ -7,7 +7,8 @@ export const SHOP_OFFER_EVENTS = ['tet', 'christmas', 'birthday'] as const;
 export type ShopOfferEvent = (typeof SHOP_OFFER_EVENTS)[number];
 
 export function shopOfferIsOpen(offer: ShopOffer, at: number, timeZone?: string, event: SeasonalEventId = 'normal') {
-  if (!offer.active || at < offer.startsAt || at >= offer.endsAt || (offer.eventId && offer.eventId !== event)) return false;
+  if (!offer.active || at < offer.startsAt || at >= offer.endsAt || (offer.eventId && offer.eventId !== event))
+    return false;
   if (!offer.rotation || offer.rotation === 'once' || offer.rotation === 'permanent') return true;
   const date = getLocalDateKey(at, timeZone);
   if (offer.rotation === 'month-start') return Number(date.slice(-2)) <= 7;

@@ -33,9 +33,8 @@ export function WelcomeScreen({ sessionError = '' }: { sessionError?: string }) 
     setIsSubmitting(true);
     setErrorText(null);
     try {
-      const result = activeTab === 'guest'
-        ? await loginGuest(nickname)
-        : await loginEmployee(username, password, useAccountAvatar);
+      const result =
+        activeTab === 'guest' ? await loginGuest(nickname) : await loginEmployee(username, password, useAccountAvatar);
       if (result.ok === false) setErrorText(result.errorVi);
     } catch {
       setErrorText('Không thể đăng nhập lúc này. Vui lòng thử lại.');
@@ -69,12 +68,19 @@ export function WelcomeScreen({ sessionError = '' }: { sessionError?: string }) 
           </div>
         </div>
 
-        <div className="mt-5 grid grid-cols-2 rounded-xl bg-[#eee9e1] p-1" role="tablist" aria-label="Chọn loại tài khoản">
+        <div
+          className="mt-5 grid grid-cols-2 rounded-xl bg-[#eee9e1] p-1"
+          role="tablist"
+          aria-label="Chọn loại tài khoản"
+        >
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'guest'}
-            onClick={() => { setActiveTab('guest'); setErrorText(null); }}
+            onClick={() => {
+              setActiveTab('guest');
+              setErrorText(null);
+            }}
             className={`min-h-10 rounded-lg px-3 py-2 text-sm font-bold transition-colors ${activeTab === 'guest' ? 'bg-white text-[#DF7138] shadow-sm' : 'text-[#626568] hover:text-slate-900'}`}
           >
             Khách (Guest)
@@ -83,7 +89,10 @@ export function WelcomeScreen({ sessionError = '' }: { sessionError?: string }) 
             type="button"
             role="tab"
             aria-selected={activeTab === 'employee'}
-            onClick={() => { setActiveTab('employee'); setErrorText(null); }}
+            onClick={() => {
+              setActiveTab('employee');
+              setErrorText(null);
+            }}
             className={`min-h-10 rounded-lg px-3 py-2 text-sm font-bold transition-colors ${activeTab === 'employee' ? 'bg-white text-[#DF7138] shadow-sm' : 'text-[#626568] hover:text-slate-900'}`}
           >
             Nhân viên (Employee)
@@ -93,7 +102,9 @@ export function WelcomeScreen({ sessionError = '' }: { sessionError?: string }) 
         <form onSubmit={handleSubmit} onKeyDown={handleFormKeyDown} className="mt-4 space-y-4">
           {activeTab === 'guest' ? (
             <div>
-              <label htmlFor="guest-display-name" className="block text-sm font-semibold text-slate-800">Tên hiển thị</label>
+              <label htmlFor="guest-display-name" className="block text-sm font-semibold text-slate-800">
+                Tên hiển thị
+              </label>
               <input
                 id="guest-display-name"
                 name="displayName"
@@ -102,38 +113,52 @@ export function WelcomeScreen({ sessionError = '' }: { sessionError?: string }) 
                 maxLength={24}
                 autoComplete="nickname"
                 value={nickname}
-                onChange={(event) => { setNickname(event.target.value); setErrorText(null); }}
+                onChange={(event) => {
+                  setNickname(event.target.value);
+                  setErrorText(null);
+                }}
                 placeholder="Ví dụ: Minh Tuấn, Thảo Linh..."
                 className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:border-[#DF7138] focus:outline-none focus:ring-2 focus:ring-[#DF7138]/20"
               />
               <p className="mt-2 rounded-lg border border-[#D8BB8E]/70 bg-[#f6f0e6] px-3 py-2 text-[11px] leading-relaxed text-[#626568]">
-                Khách có thể di chuyển, trò chuyện khu vực, xem văn phòng và chơi thử mini-game. Ví OC, Cửa hàng, My Desk, thú cưng, quà tặng và nhiệm vụ thưởng cần tài khoản Nhân viên.
+                Khách có thể di chuyển, trò chuyện khu vực, xem văn phòng và chơi thử mini-game. Ví OC, Cửa hàng, My
+                Desk, thú cưng, quà tặng và nhiệm vụ thưởng cần tài khoản Nhân viên.
               </p>
             </div>
           ) : (
             <div className="space-y-3">
               <div>
-                <label htmlFor="employee-username" className="block text-sm font-semibold text-slate-800">Tên đăng nhập</label>
+                <label htmlFor="employee-username" className="block text-sm font-semibold text-slate-800">
+                  Tên đăng nhập
+                </label>
                 <input
                   id="employee-username"
                   name="username"
                   type="text"
                   autoComplete="username"
                   value={username}
-                  onChange={(event) => { setUsername(event.target.value); setErrorText(null); }}
+                  onChange={(event) => {
+                    setUsername(event.target.value);
+                    setErrorText(null);
+                  }}
                   placeholder="Nhập username nhân viên"
                   className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#DF7138] focus:outline-none focus:ring-2 focus:ring-[#DF7138]/20"
                 />
               </div>
               <div>
-                <label htmlFor="employee-password" className="block text-sm font-semibold text-slate-800">Mật khẩu</label>
+                <label htmlFor="employee-password" className="block text-sm font-semibold text-slate-800">
+                  Mật khẩu
+                </label>
                 <input
                   id="employee-password"
                   name="password"
                   type="password"
                   autoComplete="current-password"
                   value={password}
-                  onChange={(event) => { setPassword(event.target.value); setErrorText(null); }}
+                  onChange={(event) => {
+                    setPassword(event.target.value);
+                    setErrorText(null);
+                  }}
                   placeholder="Nhập mật khẩu"
                   className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#DF7138] focus:outline-none focus:ring-2 focus:ring-[#DF7138]/20"
                 />
@@ -148,13 +173,18 @@ export function WelcomeScreen({ sessionError = '' }: { sessionError?: string }) 
                   >
                     {showDevAccounts ? 'Ẩn tài khoản thử nghiệm' : 'Hiện tài khoản thử nghiệm local'}
                   </button>
-                      {showDevAccounts && (
+                  {showDevAccounts && (
                     <div className="rounded-lg border border-slate-200 bg-white p-3 text-[11px] text-slate-600">
-                      <p className="mb-2 font-semibold text-slate-800">Tài khoản local-dev (chỉ dùng trong môi trường phát triển)</p>
+                      <p className="mb-2 font-semibold text-slate-800">
+                        Tài khoản local-dev (chỉ dùng trong môi trường phát triển)
+                      </p>
                       <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1">
-                        <span>Nhân viên 01</span><code>minh / minh123</code>
-                        <span>Nhân viên 02</span><code>linh / linh123</code>
-                        <span>Admin</span><code>admin / admin123</code>
+                        <span>Nhân viên 01</span>
+                        <code>minh / minh123</code>
+                        <span>Nhân viên 02</span>
+                        <code>linh / linh123</code>
+                        <span>Admin</span>
+                        <code>admin / admin123</code>
                       </div>
                     </div>
                   )}
@@ -165,64 +195,84 @@ export function WelcomeScreen({ sessionError = '' }: { sessionError?: string }) 
 
           {activeTab === 'employee' && (
             <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
-              <input type="checkbox" checked={useAccountAvatar} onChange={(event) => setUseAccountAvatar(event.target.checked)} className="accent-[#DF7138]" />
+              <input
+                type="checkbox"
+                checked={useAccountAvatar}
+                onChange={(event) => setUseAccountAvatar(event.target.checked)}
+                className="accent-[#DF7138]"
+              />
               Dùng nhân vật mặc định của tài khoản
             </label>
           )}
-          {(activeTab === 'guest' || !useAccountAvatar) && <>
-          <div>
-            <div className="flex items-baseline justify-between">
-              <span className="text-sm font-semibold text-slate-800">Chọn nhân vật</span>
-              <span className="text-xs text-slate-500">{AVATAR_PRESETS.find((preset) => preset.id === avatarPresetId)?.roleVi}</span>
-            </div>
-            <div className="mt-2 grid grid-cols-5 gap-2">
-              {AVATAR_PRESETS.map((preset) => {
-                const selected = preset.id === avatarPresetId;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    aria-label={`Chọn ${preset.nameVi} - ${preset.roleVi}`}
-                    aria-pressed={selected}
-                    onClick={() => setAvatarPresetId(preset.id)}
-                    className={`flex flex-col items-center rounded-xl border p-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DF7138] ${selected ? 'border-[#DF7138] bg-[#fff2eb]' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'}`}
-                  >
-                    <AvatarPreviewSvg presetId={preset.id} clothingColorId={selected ? clothingColorId : preset.defaultShirtId} size={42} />
-                    <span className="mt-1 whitespace-nowrap text-[10px] font-medium text-slate-700">{preset.nameVi.replace('Nhân viên ', 'Mẫu ')}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          {(activeTab === 'guest' || !useAccountAvatar) && (
+            <>
+              <div>
+                <div className="flex items-baseline justify-between">
+                  <span className="text-sm font-semibold text-slate-800">Chọn nhân vật</span>
+                  <span className="text-xs text-slate-500">
+                    {AVATAR_PRESETS.find((preset) => preset.id === avatarPresetId)?.roleVi}
+                  </span>
+                </div>
+                <div className="mt-2 grid grid-cols-5 gap-2">
+                  {AVATAR_PRESETS.map((preset) => {
+                    const selected = preset.id === avatarPresetId;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        aria-label={`Chọn ${preset.nameVi} - ${preset.roleVi}`}
+                        aria-pressed={selected}
+                        onClick={() => setAvatarPresetId(preset.id)}
+                        className={`flex flex-col items-center rounded-xl border p-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DF7138] ${selected ? 'border-[#DF7138] bg-[#fff2eb]' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'}`}
+                      >
+                        <AvatarPreviewSvg
+                          presetId={preset.id}
+                          clothingColorId={selected ? clothingColorId : preset.defaultShirtId}
+                          size={42}
+                        />
+                        <span className="mt-1 whitespace-nowrap text-[10px] font-medium text-slate-700">
+                          {preset.nameVi.replace('Nhân viên ', 'Mẫu ')}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-          <div>
-            <div className="flex items-baseline justify-between">
-              <span className="text-sm font-semibold text-slate-800">Màu trang phục</span>
-              <span className="text-xs text-slate-500">{CLOTHING_COLORS.find((color) => color.id === clothingColorId)?.nameVi}</span>
-            </div>
-            <div className="mt-2 flex items-center gap-2.5">
-              {CLOTHING_COLORS.map((color) => {
-                const selected = color.id === clothingColorId;
-                return (
-                  <button
-                    key={color.id}
-                    type="button"
-                    aria-label={`Chọn màu áo ${color.nameVi}`}
-                    aria-pressed={selected}
-                    onClick={() => setClothingColorId(color.id)}
-                    className={`flex h-9 w-9 items-center justify-center rounded-lg border-2 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DF7138] ${selected ? 'scale-105 border-slate-900' : 'border-transparent hover:scale-105'}`}
-                    style={{ backgroundColor: color.primary }}
-                  >
-                    {selected && <span className="h-2.5 w-2.5 rounded-sm bg-white" aria-hidden="true" />}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+              <div>
+                <div className="flex items-baseline justify-between">
+                  <span className="text-sm font-semibold text-slate-800">Màu trang phục</span>
+                  <span className="text-xs text-slate-500">
+                    {CLOTHING_COLORS.find((color) => color.id === clothingColorId)?.nameVi}
+                  </span>
+                </div>
+                <div className="mt-2 flex items-center gap-2.5">
+                  {CLOTHING_COLORS.map((color) => {
+                    const selected = color.id === clothingColorId;
+                    return (
+                      <button
+                        key={color.id}
+                        type="button"
+                        aria-label={`Chọn màu áo ${color.nameVi}`}
+                        aria-pressed={selected}
+                        onClick={() => setClothingColorId(color.id)}
+                        className={`flex h-9 w-9 items-center justify-center rounded-lg border-2 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DF7138] ${selected ? 'scale-105 border-slate-900' : 'border-transparent hover:scale-105'}`}
+                        style={{ backgroundColor: color.primary }}
+                      >
+                        {selected && <span className="h-2.5 w-2.5 rounded-sm bg-white" aria-hidden="true" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
 
-          </>}
-
-          {displayedError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{displayedError}</p>}
+          {displayedError && (
+            <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+              {displayedError}
+            </p>
+          )}
 
           <button
             type="submit"
@@ -230,11 +280,17 @@ export function WelcomeScreen({ sessionError = '' }: { sessionError?: string }) 
             disabled={isSubmitting}
             className="w-full rounded-xl bg-[#DF7138] px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-[#c65f2d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DF7138] focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-70"
           >
-            {isSubmitting ? 'Đang đăng nhập...' : activeTab === 'guest' ? 'Vào văn phòng với tư cách Khách' : 'Đăng nhập Nhân viên'}
+            {isSubmitting
+              ? 'Đang đăng nhập...'
+              : activeTab === 'guest'
+                ? 'Vào văn phòng với tư cách Khách'
+                : 'Đăng nhập Nhân viên'}
           </button>
         </form>
 
-        <p className="mt-4 text-center text-[11px] text-slate-500">WASD Di chuyển · E Ngồi/Tương tác · Enter Chat · 1–4 Thanh nhanh</p>
+        <p className="mt-4 text-center text-[11px] text-slate-500">
+          WASD Di chuyển · E Ngồi/Tương tác · Enter Chat · 1–4 Thanh nhanh
+        </p>
       </section>
     </main>
   );

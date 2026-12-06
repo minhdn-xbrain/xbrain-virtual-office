@@ -14,7 +14,9 @@ export interface ShopCartLine {
   quantity: number;
 }
 
-export interface QuotedShopCartLine extends ShopCartLine { expectedUnitPrice?: number }
+export interface QuotedShopCartLine extends ShopCartLine {
+  expectedUnitPrice?: number;
+}
 
 export interface ShopOrderLine extends ShopCartLine {
   nameVi: string;
@@ -29,11 +31,25 @@ export interface ShopOrder {
 }
 
 export const CATALOG_CATEGORIES = [
-  'desk_decor', 'furniture', 'electronics', 'avatar_style', 'avatar_accessory',
-  'pets', 'pet_accessory', 'pet_supplies', 'emote', 'profile_cosmetic', 'visual_effect',
-  'gift', 'consumable', 'collectible', 'material', 'blueprint', 'seasonal',
+  'desk_decor',
+  'furniture',
+  'electronics',
+  'avatar_style',
+  'avatar_accessory',
+  'pets',
+  'pet_accessory',
+  'pet_supplies',
+  'emote',
+  'profile_cosmetic',
+  'visual_effect',
+  'gift',
+  'consumable',
+  'collectible',
+  'material',
+  'blueprint',
+  'seasonal',
 ] as const;
-export type CatalogCategory = typeof CATALOG_CATEGORIES[number];
+export type CatalogCategory = (typeof CATALOG_CATEGORIES)[number];
 
 import type { ItemBehaviorDefinition } from './itemBehavior';
 

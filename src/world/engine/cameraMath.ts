@@ -2,11 +2,7 @@ import type { CameraMode, OfficeMapData } from '../types/worldTypes';
 
 const DEG_TO_RAD = Math.PI / 180;
 
-export const CAMERA_MODE_ORDER: readonly CameraMode[] = [
-  'isometric',
-  'thirdPerson',
-  'firstPerson',
-] as const;
+export const CAMERA_MODE_ORDER: readonly CameraMode[] = ['isometric', 'thirdPerson', 'firstPerson'] as const;
 
 export const CAMERA_MODE_LABELS_VI: Record<CameraMode, string> = {
   isometric: 'Góc nhìn: Isometric',
@@ -66,9 +62,7 @@ export function clampCameraPitch(pitch: number, mode: CameraMode): number {
 
 export function easeInOutCubic(t: number): number {
   const clamped = Math.max(0, Math.min(1, t));
-  return clamped < 0.5
-    ? 4 * clamped * clamped * clamped
-    : 1 - Math.pow(-2 * clamped + 2, 3) / 2;
+  return clamped < 0.5 ? 4 * clamped * clamped * clamped : 1 - Math.pow(-2 * clamped + 2, 3) / 2;
 }
 
 /**
@@ -77,11 +71,7 @@ export function easeInOutCubic(t: number): number {
  *   orthoViewHeight = viewportHeight / orthoZoom
  *   perspViewHeight = 2 * distance * tan(fov / 2)
  */
-export function computeMatchedPerspectiveDistance(
-  orthoZoom: number,
-  viewportHeight: number,
-  fovDeg: number,
-): number {
+export function computeMatchedPerspectiveDistance(orthoZoom: number, viewportHeight: number, fovDeg: number): number {
   const safeZoom = Math.max(1, orthoZoom);
   const viewHeight = viewportHeight / safeZoom;
   const halfFovRad = fovDeg * 0.5 * DEG_TO_RAD;
@@ -92,11 +82,7 @@ export function computeMatchedPerspectiveDistance(
  * Inverse framing match: computes the OrthographicCamera zoom that produces
  * the same apparent vertical scale as a PerspectiveCamera at `distance`.
  */
-export function computeMatchedOrthoZoom(
-  perspectiveDistance: number,
-  viewportHeight: number,
-  fovDeg: number,
-): number {
+export function computeMatchedOrthoZoom(perspectiveDistance: number, viewportHeight: number, fovDeg: number): number {
   const safeDist = Math.max(0.5, perspectiveDistance);
   const halfFovRad = fovDeg * 0.5 * DEG_TO_RAD;
   const viewHeight = 2 * safeDist * Math.tan(halfFovRad);

@@ -1,10 +1,5 @@
 import { create } from 'zustand';
-import {
-  cycleHotbarSlot,
-  shouldAcceptHotbarWheel,
-  toggleHotbarSlot,
-  type HotbarSlotIndex,
-} from './hotbarLogic';
+import { cycleHotbarSlot, shouldAcceptHotbarWheel, toggleHotbarSlot, type HotbarSlotIndex } from './hotbarLogic';
 
 interface HotbarStoreState {
   activeSlot: HotbarSlotIndex | null;

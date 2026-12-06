@@ -3,12 +3,7 @@ import { ArrowUpCircle, Recycle } from 'lucide-react';
 import type { InventoryAsset } from '../../../kernel/types/inventoryAsset';
 import { FOCUS_RING } from '../../../ui/hud/hudTheme';
 import { getItemDefinition } from '../domain/itemCatalog';
-import {
-  MAX_ENHANCEMENT_LEVEL,
-  POLISHING_MATERIAL_ID,
-  recycleYield,
-  upgradeCost,
-} from '../domain/assetProgression';
+import { MAX_ENHANCEMENT_LEVEL, POLISHING_MATERIAL_ID, recycleYield, upgradeCost } from '../domain/assetProgression';
 import { useInventoryStore } from '../store/useInventoryStore';
 
 const secondaryAction = `inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-45 ${FOCUS_RING}`;
@@ -56,9 +51,7 @@ export function AssetProgressionControls({
   const material = useInventoryStore(
     (state) => state.inventory.find((entry) => entry.itemId === POLISHING_MATERIAL_ID)?.quantity ?? 0,
   );
-  const materialProtected = useInventoryStore((state) =>
-    state.protectedCatalogItemIds.includes(POLISHING_MATERIAL_ID),
-  );
+  const materialProtected = useInventoryStore((state) => state.protectedCatalogItemIds.includes(POLISHING_MATERIAL_ID));
 
   useEffect(() => {
     setReview(null);
@@ -97,7 +90,7 @@ export function AssetProgressionControls({
           title={
             !quote
               ? `Đã đạt cấp tối đa (+${MAX_ENHANCEMENT_LEVEL})`
-              : blockedReason ?? 'Xem chi phí nâng cấp vật phẩm'
+              : (blockedReason ?? 'Xem chi phí nâng cấp vật phẩm')
           }
           data-testid="inventory-upgrade-btn"
           onClick={() => setReview((prev) => (prev === 'enhance' ? null : 'enhance'))}
@@ -126,12 +119,13 @@ export function AssetProgressionControls({
           data-testid="inventory-upgrade-review"
           className="min-w-0 space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-700"
         >
-          <p className={`rounded-md border px-2 py-1 text-xs font-semibold ${enhancementPreviewTone(asset.enhancement + 1)}`}>
+          <p
+            className={`rounded-md border px-2 py-1 text-xs font-semibold ${enhancementPreviewTone(asset.enhancement + 1)}`}
+          >
             Xem trước Cấp +{asset.enhancement + 1} · {enhancementTierLabel(asset.enhancement + 1)}
           </p>
           <p className="leading-relaxed">
-            Cần{' '}
-            <strong className="font-mono-num text-slate-900">{quote.material}</strong> bộ đánh bóng (hiện có{' '}
+            Cần <strong className="font-mono-num text-slate-900">{quote.material}</strong> bộ đánh bóng (hiện có{' '}
             <span className="font-mono-num">{material}</span>) và{' '}
             <strong className="font-mono-num text-slate-900">{quote.coins.toLocaleString('vi-VN')} OC</strong> (hiện có{' '}
             <span className="font-mono-num">{walletBalance.toLocaleString('vi-VN')} OC</span>).
@@ -165,12 +159,7 @@ export function AssetProgressionControls({
             <strong className="font-mono-num">{recycleYield(definition.rank)}</strong> bộ đánh bóng.
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              className={confirmDanger}
-              disabled={blocked}
-              onClick={() => void confirm()}
-            >
+            <button type="button" className={confirmDanger} disabled={blocked} onClick={() => void confirm()}>
               Xác nhận tái chế
             </button>
             <button type="button" className={cancelAction} disabled={busy} onClick={() => setReview(null)}>

@@ -14,18 +14,27 @@ export function SnakePanel({ onComplete }: { onComplete: CompleteGame }) {
   const running = game?.running;
   const latest = useRef(play);
   latest.current = play;
-  useEffect(() => inputManager.registerScope('minigame-snake', 'minigame', (event, key, type) => {
-    if (type !== 'keydown') return false;
-    let direction: SnakeDirection | undefined;
-    if (key === 'arrowup' || key === 'w') direction = 'up';
-    else if (key === 'arrowdown' || key === 's') direction = 'down';
-    else if (key === 'arrowleft' || key === 'a') direction = 'left';
-    else if (key === 'arrowright' || key === 'd') direction = 'right';
-    if (!direction) return false;
-    event.preventDefault?.();
-    latest.current({ type: direction });
-    return true;
-  }, 10), []);
+  useEffect(
+    () =>
+      inputManager.registerScope(
+        'minigame-snake',
+        'minigame',
+        (event, key, type) => {
+          if (type !== 'keydown') return false;
+          let direction: SnakeDirection | undefined;
+          if (key === 'arrowup' || key === 'w') direction = 'up';
+          else if (key === 'arrowdown' || key === 's') direction = 'down';
+          else if (key === 'arrowleft' || key === 'a') direction = 'left';
+          else if (key === 'arrowright' || key === 'd') direction = 'right';
+          if (!direction) return false;
+          event.preventDefault?.();
+          latest.current({ type: direction });
+          return true;
+        },
+        10,
+      ),
+    [],
+  );
 
   const snakeSet = useMemo(() => {
     const m = new Map<string, number>();
@@ -41,11 +50,7 @@ export function SnakePanel({ onComplete }: { onComplete: CompleteGame }) {
           Điểm: <strong className="font-mono-num text-emerald-700">{state.score}</strong>
         </span>
         <span>
-          {state.gameOver
-            ? 'Kết thúc ván!'
-            : running
-              ? 'Đang chơi (WASD / Mũi tên)'
-              : 'Nhấn Bắt đầu hoặc phím mũi tên'}
+          {state.gameOver ? 'Kết thúc ván!' : running ? 'Đang chơi (WASD / Mũi tên)' : 'Nhấn Bắt đầu hoặc phím mũi tên'}
         </span>
       </div>
 

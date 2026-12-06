@@ -1,6 +1,15 @@
 import type { ArcadeStationAnchor } from '../config/arcadeStations';
 import type { ActiveModalType, HeldItemType } from '../../kernel/types/world';
-import type { ChairData, ContextualInteractionTarget, LightingMode, OfficeMapData, PlaceableItemKind, SnapSlotData, SnapSlotState, WorldInteractableAnchor } from '../types/worldTypes';
+import type {
+  ChairData,
+  ContextualInteractionTarget,
+  LightingMode,
+  OfficeMapData,
+  PlaceableItemKind,
+  SnapSlotData,
+  SnapSlotState,
+  WorldInteractableAnchor,
+} from '../types/worldTypes';
 import type { HiddenObjectSpawn } from '../../kernel/types/activity';
 import { circleIntersectsAABB, isOutsideCurvedCorner, PLAYER_RADIUS } from './movement';
 
@@ -86,9 +95,7 @@ export function computeSafeStandPosition(
   for (const pt of candidates) {
     if (pt.x < minX || pt.x > maxX || pt.z < minZ || pt.z > maxZ) continue;
     if (isOutsideCurvedCorner(pt.x, pt.z, PLAYER_RADIUS, map.curvedCorner)) continue;
-    const blocked = map.colliders.some((box) =>
-      circleIntersectsAABB(pt.x, pt.z, PLAYER_RADIUS, box),
-    );
+    const blocked = map.colliders.some((box) => circleIntersectsAABB(pt.x, pt.z, PLAYER_RADIUS, box));
     if (!blocked) {
       return pt;
     }
@@ -150,11 +157,8 @@ export function computeChairAnimationOffset(
     return { localBackSlide: 0, localYawOffset: 0 };
   }
   const slide = Math.min(MAX_CHAIR_SLIDE_METERS, 0.068);
-  const rawYaw = Math.sin(timeSec * 0.9 + seed) * (5.5 * Math.PI) / 180;
-  const clampedYaw = Math.max(
-    -MAX_CHAIR_ROTATION_RAD,
-    Math.min(MAX_CHAIR_ROTATION_RAD, rawYaw),
-  );
+  const rawYaw = (Math.sin(timeSec * 0.9 + seed) * (5.5 * Math.PI)) / 180;
+  const clampedYaw = Math.max(-MAX_CHAIR_ROTATION_RAD, Math.min(MAX_CHAIR_ROTATION_RAD, rawYaw));
   return { localBackSlide: slide, localYawOffset: clampedYaw };
 }
 
@@ -262,9 +266,7 @@ export interface InteractionResolverInput {
  * 5. Nearby functional objects (desk lamp, A01 announcement board, A03 projector, A06 Gomoku)
  * 6. Nearest available unoccupied chair -> SitOnChair
  */
-export function resolveContextualInteraction(
-  ctx: InteractionResolverInput,
-): ContextualInteractionTarget | null {
+export function resolveContextualInteraction(ctx: InteractionResolverInput): ContextualInteractionTarget | null {
   // Priority 1: Modal or text input locks all world interactions
   if (ctx.activeModal !== null || ctx.chatOpen || ctx.inputFocused) {
     return null;

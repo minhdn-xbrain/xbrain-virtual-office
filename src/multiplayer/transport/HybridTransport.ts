@@ -1,12 +1,22 @@
-import { ROOM_PROTOCOL_VERSION } from '../../../shared/multiplayer/protocol/version';
+import { CHECKPOINT_INTERVAL_MS, ROOM_PROTOCOL_VERSION } from '../../../shared/multiplayer/protocol/version';
 import type { RoomTransform } from '../../../shared/multiplayer/types/world';
 import type { MovementCheckpointPort, VisualStatePort } from '../../kernel/ports/MultiplayerTransportPort';
 import type { NetworkProfile } from '../profiles/NetworkProfile';
 
 const sameMotion = (a: RoomTransform | undefined, b: RoomTransform) =>
-  a && a.x === b.x && a.y === b.y && a.z === b.z && a.rotationY === b.rotationY &&
-  a.vx === b.vx && a.vy === b.vy && a.vz === b.vz && a.headYaw === b.headYaw && a.headPitch === b.headPitch &&
-  a.lookYaw === b.lookYaw && a.lookPitch === b.lookPitch && a.animation === b.animation;
+  a &&
+  a.x === b.x &&
+  a.y === b.y &&
+  a.z === b.z &&
+  a.rotationY === b.rotationY &&
+  a.vx === b.vx &&
+  a.vy === b.vy &&
+  a.vz === b.vz &&
+  a.headYaw === b.headYaw &&
+  a.headPitch === b.headPitch &&
+  a.lookYaw === b.lookYaw &&
+  a.lookPitch === b.lookPitch &&
+  a.animation === b.animation;
 
 export class HybridTransport {
   private sequence = 0;
@@ -32,9 +42,16 @@ export class HybridTransport {
       }
     }
     if (usingSfu && !sameMotion(this.lastVisual, transform) && now >= this.nextVisual) {
-      if (this.visual?.send({
-        v: ROOM_PROTOCOL_VERSION, epoch, sequence: ++this.sequence, streamSequence: this.streamSequence + 1, at: now, transform,
-      })) {
+      if (
+        this.visual?.send({
+          v: ROOM_PROTOCOL_VERSION,
+          epoch,
+          sequence: ++this.sequence,
+          streamSequence: this.streamSequence + 1,
+          at: now,
+          transform,
+        })
+      ) {
         this.streamSequence++;
         this.lastVisual = transform;
         this.nextVisual = nextDeadline(this.nextVisual, now, 1000 / Math.min(hz, this.profile.visualHz));
@@ -49,8 +66,17 @@ export class HybridTransport {
     this.nextCheckpoint = this.nextVisual = -Infinity;
   }
 
-  invalidateCheckpoint(): void { this.lastCheckpoint = undefined; }
-  refreshVisual(): void { this.lastVisual = undefined; }
+  invalidateCheckpoint(): void {
+    this.lastCheckpoint = undefined;
+  }
+  retryCheckpoint(now: number): void {
+    this.invalidateCheckpoint();
+    this.nextCheckpoint = Math.max(this.nextCheckpoint, now + CHECKPOINT_INTERVAL_MS);
+  }
+
+  refreshVisual(): void {
+    this.lastVisual = undefined;
+  }
 }
 
 function nextDeadline(previous: number, now: number, interval: number): number {

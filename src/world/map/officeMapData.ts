@@ -1,4 +1,16 @@
-import type { AABB, ChairData, DeskLampData, DeskUnit, OfficeMapData, PropItem, SnapSlotData, WallSegment, WorldInteractableAnchor, ZoneData, ZoneNavAnchor } from '../types/worldTypes';
+import type {
+  AABB,
+  ChairData,
+  DeskLampData,
+  DeskUnit,
+  OfficeMapData,
+  PropItem,
+  SnapSlotData,
+  WallSegment,
+  WorldInteractableAnchor,
+  ZoneData,
+  ZoneNavAnchor,
+} from '../types/worldTypes';
 import type { ZoneId } from '../../kernel/types/zone';
 
 /**
@@ -1503,5 +1515,12 @@ export const OFFICE_CAPACITY_SUMMARY = {
 } as const;
 
 export const OFFICE_MEETING_DOOR = {
-  id: 'door-a03-east', x: -6, y: 1.1, z: 6.5, rotationY: 0, width: 0.12, height: 2.2, depth: 2,
+  id: 'door-a03-east',
+  x: -6,
+  y: 1.1,
+  z: 6.5,
+  rotationY: 0,
+  width: 0.12,
+  height: 2.2,
+  depth: 2,
 };

@@ -2,18 +2,31 @@ import { z } from 'zod';
 import { isRecord } from '../persistence/storageSchema';
 
 export class CloudflareApiError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
     super(message);
   }
 }
 
-export const sessionUserSchema = z.object({
-  id: z.string(), username: z.string().optional(), displayName: z.string(),
-  accountType: z.enum(['guest', 'employee']), roles: z.array(z.enum(['guest', 'employee', 'admin'])),
-  avatarPresetId: z.string(), clothingColorId: z.string(), createdAt: z.number(),
-}).refine(({ accountType, roles }) => accountType === 'guest'
-  ? roles.length === 1 && roles[0] === 'guest'
-  : roles.includes('employee') && !roles.includes('guest'));
+export const sessionUserSchema = z
+  .object({
+    id: z.string(),
+    username: z.string().optional(),
+    displayName: z.string(),
+    accountType: z.enum(['guest', 'employee']),
+    roles: z.array(z.enum(['guest', 'employee', 'admin'])),
+    avatarPresetId: z.string(),
+    clothingColorId: z.string(),
+    createdAt: z.number(),
+  })
+  .refine(({ accountType, roles }) =>
+    accountType === 'guest'
+      ? roles.length === 1 && roles[0] === 'guest'
+      : roles.includes('employee') && !roles.includes('guest'),
+  );
 
 export const invalidResponse = () => new CloudflareApiError(502, 'INVALID_RESPONSE', 'Phản hồi máy chủ không hợp lệ.');
 
@@ -21,7 +34,10 @@ export async function cloudApi(path: string, method = 'GET', body?: unknown): Pr
   let response: Response;
   try {
     response = await fetch(path, {
-      method, credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(10_000),
+      method,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000),
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -37,7 +53,8 @@ export async function cloudApi(path: string, method = 'GET', body?: unknown): Pr
   if (!isRecord(value)) throw invalidResponse();
   if (!response.ok) {
     const error = value.error;
-    if (!isRecord(error) || typeof error.code !== 'string' || typeof error.message !== 'string') throw invalidResponse();
+    if (!isRecord(error) || typeof error.code !== 'string' || typeof error.message !== 'string')
+      throw invalidResponse();
     throw new CloudflareApiError(response.status, error.code, error.message);
   }
   return value;

@@ -5,12 +5,19 @@ import { isRevisionConflict, loadWorld, worldWrites } from '../database/officeRe
 import { ApiError } from '../middleware/http';
 import { requireAdmin } from './auth';
 
-const configuration = z.object({
-  guestAccessEnabled: z.boolean().optional(),
-  announcementMessage: z.string().trim().max(500).optional(),
-}).refine((settings) => settings.guestAccessEnabled !== undefined || settings.announcementMessage !== undefined);
+const configuration = z
+  .object({
+    guestAccessEnabled: z.boolean().optional(),
+    announcementMessage: z.string().trim().max(500).optional(),
+  })
+  .refine((settings) => settings.guestAccessEnabled !== undefined || settings.announcementMessage !== undefined);
 
-export async function updateSettings(db: D1Database, user: SessionUser, input: unknown, timeZone?: string): Promise<OfficeWorldState> {
+export async function updateSettings(
+  db: D1Database,
+  user: SessionUser,
+  input: unknown,
+  timeZone?: string,
+): Promise<OfficeWorldState> {
   requireAdmin(user);
   const settings = configuration.parse(input);
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -23,13 +30,19 @@ export async function updateSettings(db: D1Database, user: SessionUser, input: u
     const auditLogs = [...world.auditLogs];
     if (updates.guestAccessEnabled !== world.guestAccessEnabled) {
       auditLogs.push({
-        id: crypto.randomUUID(), timestamp: now, actorId: user.id, action: 'admin.office.configure',
+        id: crypto.randomUUID(),
+        timestamp: now,
+        actorId: user.id,
+        action: 'admin.office.configure',
         detail: updates.guestAccessEnabled ? 'Guest access enabled' : 'Guest access disabled',
       });
     }
     if (updates.announcementMessage !== world.announcementMessage) {
       auditLogs.push({
-        id: crypto.randomUUID(), timestamp: now, actorId: user.id, action: 'admin.announcement.broadcast',
+        id: crypto.randomUUID(),
+        timestamp: now,
+        actorId: user.id,
+        action: 'admin.announcement.broadcast',
         detail: updates.announcementMessage,
       });
     }

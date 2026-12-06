@@ -37,9 +37,10 @@ export function InventoryHotbar({
         const isActive = activeSlot === slotIndex;
         const slotNumber = slotIndex + 1;
 
-        const ariaLabel = isPopulated && definition
-          ? `${definition.nameVi} (Ô ${slotNumber}${quantity > 1 ? `, số lượng ${quantity}` : ''})`
-          : `Ô thanh nhanh ${slotNumber} (trống)`;
+        const ariaLabel =
+          isPopulated && definition
+            ? `${definition.nameVi} (Ô ${slotNumber}${quantity > 1 ? `, số lượng ${quantity}` : ''})`
+            : `Ô thanh nhanh ${slotNumber} (trống)`;
 
         const slotClasses = isActive
           ? isDark
@@ -82,11 +83,7 @@ export function InventoryHotbar({
             <span
               aria-hidden="true"
               className={`pointer-events-none absolute top-0.5 left-1 z-10 font-mono-num text-[9px] font-bold leading-none ${
-                isActive
-                  ? 'text-[#DF7138]'
-                  : isDark
-                    ? 'text-slate-400'
-                    : 'text-[#626568]/85'
+                isActive ? 'text-[#DF7138]' : isDark ? 'text-slate-400' : 'text-[#626568]/85'
               }`}
             >
               {slotNumber}

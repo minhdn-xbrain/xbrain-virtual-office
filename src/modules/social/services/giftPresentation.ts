@@ -1,4 +1,3 @@
-
 export interface GiftBurstNotice {
   id: string;
   toPlayerId: string;

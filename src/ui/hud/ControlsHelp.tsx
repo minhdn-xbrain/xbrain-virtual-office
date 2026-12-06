@@ -40,7 +40,9 @@ export function ControlsHelp() {
       >
         <HelpCircle className="h-4 w-4 shrink-0" />
         <span className="hidden sm:inline">Hướng dẫn</span>
-        <kbd className={`font-mono-num rounded px-1.5 py-0.5 text-[10px] font-bold ${open ? 'bg-white/20 text-white' : theme.kbd}`}>
+        <kbd
+          className={`font-mono-num rounded px-1.5 py-0.5 text-[10px] font-bold ${open ? 'bg-white/20 text-white' : theme.kbd}`}
+        >
           ?
         </kbd>
       </button>
@@ -69,9 +71,7 @@ export function ControlsHelp() {
                   <Keyboard className="h-4 w-4" />
                 </div>
                 <div>
-                  <h2 className={`text-sm font-bold ${theme.textPrimary}`}>
-                    Hướng dẫn điều khiển &amp; Phím tắt
-                  </h2>
+                  <h2 className={`text-sm font-bold ${theme.textPrimary}`}>Hướng dẫn điều khiển &amp; Phím tắt</h2>
                   <p className={`text-[11px] ${theme.textMuted}`}>
                     Mọi thao tác chính đều hỗ trợ cả chuột trực tiếp và phím tắt nhanh
                   </p>
@@ -103,25 +103,12 @@ export function ControlsHelp() {
                     <h3 className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-[#DF7138]">
                       {INPUT_CATEGORY_LABELS_VI[category]}
                     </h3>
-                    <div
-                      className={
-                        category === 'interface'
-                          ? 'grid grid-cols-1 gap-2 sm:grid-cols-3'
-                          : 'space-y-1.5'
-                      }
-                    >
+                    <div className={category === 'interface' ? 'grid grid-cols-1 gap-2 sm:grid-cols-3' : 'space-y-1.5'}>
                       {rows.map((row) => (
-                        <div
-                          key={row.id}
-                          className="flex items-start justify-between gap-2 text-xs"
-                        >
+                        <div key={row.id} className="flex items-start justify-between gap-2 text-xs">
                           <div className="min-w-0 flex-1">
-                            <div className={`font-semibold leading-snug ${theme.textPrimary}`}>
-                              {row.labelVi}
-                            </div>
-                            <div className={`text-[11px] leading-snug ${theme.textMuted}`}>
-                              {row.descriptionVi}
-                            </div>
+                            <div className={`font-semibold leading-snug ${theme.textPrimary}`}>{row.labelVi}</div>
+                            <div className={`text-[11px] leading-snug ${theme.textMuted}`}>{row.descriptionVi}</div>
                           </div>
                           <kbd
                             className={`font-mono-num shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap ${theme.kbd}`}

@@ -21,12 +21,20 @@ export function createQuestsActions(resolveClient: () => OfficeClientPort) {
       }
       // Daily/weekly targets retain their identity across tabs, reconnects and a lost response.
       const commandId = `quest:${action.type}:${target}`;
-      const result = await client.submit({
-        ...action, idempotencyKey: commandId, interactionId, playerId: actorId, clientTimestamp: client.clock.now(actorId),
-      } as OfficeCommandRequest, actorId);
+      const result = await client.submit(
+        {
+          ...action,
+          idempotencyKey: commandId,
+          interactionId,
+          playerId: actorId,
+          clientTimestamp: client.clock.now(actorId),
+        } as OfficeCommandRequest,
+        actorId,
+      );
       if (client.session() !== session || result.deduplicated) return result;
       if (!result.ok) {
-        if (result.errorVi) operations.terminal(`${logicalKey}:rejected`, () => client.notify(actorId, result.errorVi!, 'warning'));
+        if (result.errorVi)
+          operations.terminal(`${logicalKey}:rejected`, () => client.notify(actorId, result.errorVi!, 'warning'));
         return result;
       }
       if (typeof result.coinsDelta !== 'number') return result;

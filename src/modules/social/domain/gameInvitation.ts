@@ -1,7 +1,10 @@
 import type { MiniGameId } from '../../../kernel/types/activity';
 
 export const INVITABLE_GAMES = {
-  gomoku: 'Cờ Caro với bot', snake: 'Rắn săn mồi', tetris: 'Xếp gạch', memory: 'Lật thẻ',
+  gomoku: 'Cờ Caro với bot',
+  snake: 'Rắn săn mồi',
+  tetris: 'Xếp gạch',
+  memory: 'Lật thẻ',
 } satisfies Record<MiniGameId, string>;
 
 export function gameInvitation(game: MiniGameId, recipient: string): string {

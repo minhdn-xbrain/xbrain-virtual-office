@@ -10,7 +10,8 @@ export function readRoomIdentity(request: Request): RoomIdentity | null {
   try {
     // The namespace is internal. The Worker constructs this header after authentication.
     const identity: RoomIdentity = JSON.parse(decodeURIComponent(header));
-    if (!identity.user?.id || !/^[a-f0-9]{64}$/.test(identity.tokenHash) || identity.expiresAt <= Date.now()) return null;
+    if (!identity.user?.id || !/^[a-f0-9]{64}$/.test(identity.tokenHash) || identity.expiresAt <= Date.now())
+      return null;
     return identity;
   } catch {
     return null;

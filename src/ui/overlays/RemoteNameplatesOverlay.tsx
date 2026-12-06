@@ -18,7 +18,13 @@ interface NameplateBinding {
 
 type RegisterNameplate = (id: string, binding: NameplateBinding) => () => void;
 
-function RemotePlayerNameplateItem({ player, register }: { player: NetworkPlayerSnapshot; register: RegisterNameplate }) {
+function RemotePlayerNameplateItem({
+  player,
+  register,
+}: {
+  player: NetworkPlayerSnapshot;
+  register: RegisterNameplate;
+}) {
   const selectCharacter = useOfficeOverlayStore((s) => s.selectCharacter);
   const isSelected = useOfficeOverlayStore((s) => s.selectedCharacterId === player.id);
   const anchorRef = useRef<HTMLDivElement>(null);
@@ -30,15 +36,24 @@ function RemotePlayerNameplateItem({ player, register }: { player: NetworkPlayer
     }
     return undefined;
   });
-  const bubble = player.speechBubble ?? (lastMessage && {
-    text: lastMessage.text, expiresAt: lastMessage.timestamp + SPEECH_BUBBLE_DURATION_MS,
-  });
+  const bubble =
+    player.speechBubble ??
+    (lastMessage && {
+      text: lastMessage.text,
+      expiresAt: lastMessage.timestamp + SPEECH_BUBBLE_DURATION_MS,
+    });
   const bubbleExpiry = useRef(0);
   bubbleExpiry.current = bubble?.expiresAt ?? 0;
 
-  useEffect(() => register(player.id, {
-    anchor: anchorRef, bubble: bubbleRef, expiresAt: bubbleExpiry,
-  }), [player.id, register]);
+  useEffect(
+    () =>
+      register(player.id, {
+        anchor: anchorRef,
+        bubble: bubbleRef,
+        expiresAt: bubbleExpiry,
+      }),
+    [player.id, register],
+  );
 
   const statusDef = getWorkingStatusDefinition(player.workingStatus ?? 'available');
 
@@ -95,7 +110,9 @@ export function RemoteNameplatesOverlay() {
   const bindings = useRef(new Map<string, NameplateBinding>());
   const register = useCallback<RegisterNameplate>((id, binding) => {
     bindings.current.set(id, binding);
-    return () => { bindings.current.delete(id); };
+    return () => {
+      bindings.current.delete(id);
+    };
   }, []);
   const hasPlayers = remotePlayers.length > 0;
 
@@ -130,5 +147,7 @@ export function RemoteNameplatesOverlay() {
     return () => window.cancelAnimationFrame(frame);
   }, [hasPlayers]);
 
-  return remotePlayers.map((player) => <RemotePlayerNameplateItem key={player.id} player={player} register={register} />);
+  return remotePlayers.map((player) => (
+    <RemotePlayerNameplateItem key={player.id} player={player} register={register} />
+  ));
 }

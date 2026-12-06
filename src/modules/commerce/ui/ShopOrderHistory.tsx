@@ -13,7 +13,9 @@ export function ShopOrderHistory() {
           </summary>
           <ul className="mt-2 space-y-1 pl-3 text-xs">
             {order.lines.map((line) => (
-              <li key={line.itemId}>{line.quantity} × {line.nameVi} · {line.unitPrice} OC/món</li>
+              <li key={line.itemId}>
+                {line.quantity} × {line.nameVi} · {line.unitPrice} OC/món
+              </li>
             ))}
           </ul>
         </details>

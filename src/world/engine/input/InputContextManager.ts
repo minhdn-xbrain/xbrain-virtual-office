@@ -1,8 +1,4 @@
-import type {
-  InputContext,
-  InputContextSnapshot,
-  KeyboardEventLike,
-} from './inputTypes';
+import type { InputContext, InputContextSnapshot, KeyboardEventLike } from './inputTypes';
 
 /**
  * Pure detection of editable DOM elements (works in Node tests and browsers).

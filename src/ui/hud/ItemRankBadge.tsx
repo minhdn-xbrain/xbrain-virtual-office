@@ -9,7 +9,8 @@ export function ItemRankBadge({ rank }: { rank: ItemRank }) {
       title={`${metadata.nameVi}: ${metadata.descriptionVi}`}
     >
       <span aria-hidden="true">{metadata.icon}</span>
-      <span className="sr-only">Hạng </span>{rank}
+      <span className="sr-only">Hạng </span>
+      {rank}
     </span>
   );
 }

@@ -4,6 +4,10 @@ import type { ItemBehaviorRequest } from '../types/itemBehavior';
 
 export interface LocalWorldItemsPort {
   loadWorldFixtures(actorId: string): Promise<WorldEntity[]>;
-  interactWithItem(actorId: string, position: { x: number; z: number }, key: string, action: ItemBehaviorRequest):
-    Promise<{ ok: boolean; error?: string; layout?: DeskLayout; fixture?: WorldEntity; revision?: number }>;
+  interactWithItem(
+    actorId: string,
+    position: { x: number; z: number },
+    key: string,
+    action: ItemBehaviorRequest,
+  ): Promise<{ ok: boolean; error?: string; layout?: DeskLayout; fixture?: WorldEntity; revision?: number }>;
 }

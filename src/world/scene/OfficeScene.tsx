@@ -74,9 +74,7 @@ function OfficeLightingRig() {
 
   return (
     <>
-      <hemisphereLight
-        args={[preset.hemiSkyColor, preset.hemiGroundColor, preset.hemiIntensity]}
-      />
+      <hemisphereLight args={[preset.hemiSkyColor, preset.hemiGroundColor, preset.hemiIntensity]} />
       <directionalLight
         position={preset.keyPosition}
         intensity={preset.keyIntensity}
@@ -94,11 +92,7 @@ function OfficeLightingRig() {
         shadow-normalBias={0.019}
         shadow-radius={graphicsQuality === 'high' ? 3 : 2}
       />
-      <directionalLight
-        position={[-18, 12, -16]}
-        intensity={preset.fillIntensity}
-        color={preset.fillColor}
-      />
+      <directionalLight position={[-18, 12, -16]} intensity={preset.fillIntensity} color={preset.fillColor} />
       {/* Minimal interior overhead fill lights active in Sunset / Overtime across 32m x 24m floor (strictly <= 3) */}
       {preset.ceilingFillIntensity > 0 && (
         <>
@@ -203,7 +197,13 @@ interface VoxelQaStats {
   geometries: number;
   textures: number;
   programs: number;
-  remoteActors: { id: string; position: number[]; legX?: number; head?: number[]; nameplate?: { screenX: number; screenY: number; visible: boolean } }[];
+  remoteActors: {
+    id: string;
+    position: number[];
+    legX?: number;
+    head?: number[];
+    nameplate?: { screenX: number; screenY: number; visible: boolean };
+  }[];
 }
 
 declare global {
@@ -216,11 +216,7 @@ declare global {
  * Monitors WebGL context loss/restoration with guaranteed listener cleanup on unmount,
  * and exposes read-only renderer telemetry for automated QA without polluting the UI.
  */
-function SceneLifecycleAndTelemetry({
-  onContextLostChange,
-}: {
-  onContextLostChange: (lost: boolean) => void;
-}) {
+function SceneLifecycleAndTelemetry({ onContextLostChange }: { onContextLostChange: (lost: boolean) => void }) {
   const { gl, scene } = useThree();
 
   useEffect(() => {
@@ -248,8 +244,11 @@ function SceneLifecycleAndTelemetry({
           const id = root.name.slice('remote-player-'.length);
           const screen = remoteScreenAnchors.get(id);
           return {
-            id, position: root.position.toArray(), legX: root.getObjectByName('avatar-left-leg')?.rotation.x,
-            head: remoteHeadAnchors.get(id)?.toArray(), nameplate: screen && { ...screen },
+            id,
+            position: root.position.toArray(),
+            legX: root.getObjectByName('avatar-left-leg')?.rotation.x,
+            head: remoteHeadAnchors.get(id)?.toArray(),
+            nameplate: screen && { ...screen },
           };
         }),
       });

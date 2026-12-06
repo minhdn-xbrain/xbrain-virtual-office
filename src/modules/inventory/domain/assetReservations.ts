@@ -4,7 +4,8 @@ import type { InventoryAsset } from '../../../kernel/types/inventoryAsset';
 import { migrateInventoryAssets } from './inventoryAssets';
 
 export function reservedInventoryAssets(
-  profile: PlayerProfileState, world: OfficeWorldState,
+  profile: PlayerProfileState,
+  world: OfficeWorldState,
   assets = profile.inventoryAssets ?? migrateInventoryAssets(profile.playerId, profile.inventory),
   excluding?: { deskId?: string; pet?: boolean },
 ) {
@@ -23,7 +24,11 @@ export function reservedInventoryAssets(
   for (const layout of Object.values(world.deskLayouts)) {
     if (layout.ownerId !== profile.playerId || layout.deskId === excluding?.deskId) continue;
     for (const [slot, itemId] of Object.entries(layout.slots)) {
-      if (itemId) reserve(itemId, layout.deskId === profile.claimedDeskId ? profile.deskPlacementAssetIds?.[slot as DeskSlotId] : undefined);
+      if (itemId)
+        reserve(
+          itemId,
+          layout.deskId === profile.claimedDeskId ? profile.deskPlacementAssetIds?.[slot as DeskSlotId] : undefined,
+        );
     }
   }
   const totals = new Map<string, number>();

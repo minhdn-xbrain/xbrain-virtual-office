@@ -13,7 +13,8 @@ import type { InteractionRegistry } from './InteractionRegistry';
 type ActionOutcome = boolean | void | Promise<boolean | void>;
 
 function outcome(result: ActionOutcome, reasonVi: string): InteractionActionResult | Promise<InteractionActionResult> {
-  const resolve = (ok: boolean | void): InteractionActionResult => ok === false ? { ok: false, reasonVi } : { ok: true };
+  const resolve = (ok: boolean | void): InteractionActionResult =>
+    ok === false ? { ok: false, reasonVi } : { ok: true };
   return result instanceof Promise ? result.then(resolve) : resolve(result);
 }
 
@@ -28,7 +29,10 @@ export interface InteractionDomainServices {
   openMeetingProjector: () => void;
   openGomoku: () => void;
   openArcadeGame: (gameId: MiniGameId) => void;
-  collectHiddenObject: (hiddenObjectId: string, interactionId: string) => InteractionActionResult | void | Promise<InteractionActionResult>;
+  collectHiddenObject: (
+    hiddenObjectId: string,
+    interactionId: string,
+  ) => InteractionActionResult | void | Promise<InteractionActionResult>;
   openDeskEditor: (deskId?: string) => void;
   inspectDesk: (deskId: string) => void;
   selectCharacter: (npcId: string) => void;
@@ -48,13 +52,20 @@ export function registerDefaultActionHandlers(
     handler: Parameters<InteractionRegistry['registerActionHandler']>[1],
   ) => {
     registry.registerActionHandler(actionId, (resolution, snapshot, interactionId) => {
-      const ownership: OwnershipContext | undefined = resolution.targetType === 'desk'
-        ? {
-            resourceType: 'desk',
-            ownerId: snapshot.deskLayouts[resolution.targetId]?.ownerId ?? null,
-          }
-        : undefined;
-      if (!interactionPolicy.permissionEvaluator.canPerformWorldAction(snapshot.sessionUser, resolution.actionId, ownership)) {
+      const ownership: OwnershipContext | undefined =
+        resolution.targetType === 'desk'
+          ? {
+              resourceType: 'desk',
+              ownerId: snapshot.deskLayouts[resolution.targetId]?.ownerId ?? null,
+            }
+          : undefined;
+      if (
+        !interactionPolicy.permissionEvaluator.canPerformWorldAction(
+          snapshot.sessionUser,
+          resolution.actionId,
+          ownership,
+        )
+      ) {
         const permission = interactionPolicy.getWorldActionPermission(resolution.actionId, ownership);
         return {
           ok: false,
@@ -72,18 +83,22 @@ export function registerDefaultActionHandlers(
   });
 
   register('SitOnChair', (res, _snapshot, id) =>
-    outcome(services.sitOnChair(res.metadata?.chairId ?? res.targetId, id), 'Không thể ngồi vào ghế này'));
+    outcome(services.sitOnChair(res.metadata?.chairId ?? res.targetId, id), 'Không thể ngồi vào ghế này'),
+  );
 
   for (const action of ['PlaceLaptop', 'PlaceCoffee'] as const) {
     register(action, (res, _snapshot, id) =>
-      outcome(services.placeHeldItemInSlot(res.metadata?.slotId ?? res.targetId, id), 'Không có ô trống tương thích'));
+      outcome(services.placeHeldItemInSlot(res.metadata?.slotId ?? res.targetId, id), 'Không có ô trống tương thích'),
+    );
   }
   for (const action of ['PickUpLaptop', 'PickUpCoffee'] as const) {
     register(action, (res, _snapshot, id) =>
-      outcome(services.pickUpFromSlot(res.metadata?.slotId ?? res.targetId, id), 'Không thể lấy vật dụng này'));
+      outcome(services.pickUpFromSlot(res.metadata?.slotId ?? res.targetId, id), 'Không thể lấy vật dụng này'),
+    );
   }
   register('UseCoffeeMachine', (_res, _snapshot, id) =>
-    outcome(services.useCoffeeMachine(id), 'Không thể pha cà phê lúc này'));
+    outcome(services.useCoffeeMachine(id), 'Không thể pha cà phê lúc này'),
+  );
   register('InteractWithItem', (res, _snapshot, id) => {
     const request = res.metadata?.behaviorRequest;
     return request ? services.interactWithItem(request, id) : { ok: false };

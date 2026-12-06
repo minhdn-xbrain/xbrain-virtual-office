@@ -1,8 +1,5 @@
 import type { AvatarCosmetics, AvatarCosmeticSlot } from '../../../kernel/types/customization';
-import {
-  MAX_INVENTORY_QUICKBAR,
-  type EquippedPetLoadout,
-} from '../../../kernel/types/inventory';
+import { MAX_INVENTORY_QUICKBAR, type EquippedPetLoadout } from '../../../kernel/types/inventory';
 import type { InventoryAsset, ItemDefinition } from '../../../kernel/types/inventoryAsset';
 
 export const MAX_DISPLAY_STACK_COUNT = 999;
@@ -291,13 +288,7 @@ export function reorderQuickbarSlots(
   toIndex: number,
   maxSlots = MAX_INVENTORY_QUICKBAR,
 ): string[] {
-  if (
-    fromIndex < 0 ||
-    toIndex < 0 ||
-    fromIndex >= currentIds.length ||
-    toIndex >= maxSlots ||
-    fromIndex === toIndex
-  ) {
+  if (fromIndex < 0 || toIndex < 0 || fromIndex >= currentIds.length || toIndex >= maxSlots || fromIndex === toIndex) {
     return [...currentIds];
   }
   const next = [...currentIds];

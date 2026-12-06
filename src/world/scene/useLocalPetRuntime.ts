@@ -2,14 +2,15 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { MathUtils, type Group } from 'three';
 import type { EquippedPetLoadout } from '../../kernel/types/inventory';
-import {
-  LOCAL_PET_INTERACT_RADIUS, updateLocalPetTargetAnchor,
-} from '../engine/interaction/officeInteractionRuntime';
+import { LOCAL_PET_INTERACT_RADIUS, updateLocalPetTargetAnchor } from '../engine/interaction/officeInteractionRuntime';
 import { petMapWithDoor } from '../engine/officeDoors';
 import { hashStringDeterministic } from '../engine/palette';
 import {
-  computeNextPetState, createInitialPetSimState, readPetPresentation,
-  type PetOwnerContext, type PetPresentation,
+  computeNextPetState,
+  createInitialPetSimState,
+  readPetPresentation,
+  type PetOwnerContext,
+  type PetPresentation,
 } from '../engine/petBehavior';
 import { isSafePetPoint } from '../engine/petNavigation';
 import { PET_PERSONALITIES, type PetSpecies } from '../engine/petPersonality';
@@ -50,19 +51,28 @@ function initialOwner(): PetOwnerContext {
 }
 
 export function useLocalPetRuntime(
-  root: RefObject<Group | null>, loadout: EquippedPetLoadout, nameVi: string, species: PetSpecies,
+  root: RefObject<Group | null>,
+  loadout: EquippedPetLoadout,
+  nameVi: string,
+  species: PetSpecies,
 ) {
   const claimedDeskId = useWorldProjection((s) => s.claimedDeskId);
-  const closed = useWorldProjection((s) => s.replicatedWorld.entities.some(
-    (entity) => entity.id === OFFICE_MEETING_DOOR.id && entity.active === false,
-  ));
+  const closed = useWorldProjection((s) =>
+    s.replicatedWorld.entities.some((entity) => entity.id === OFFICE_MEETING_DOOR.id && entity.active === false),
+  );
   const chairId = useWorldStore((s) => s.sittingChairId);
   const screen = useWorldStore((s) => s.screen);
   const map = petMapWithDoor(closed);
   const p = PET_PERSONALITIES[species];
   const [runtime] = useState(() => {
-    const initial = createInitialPetSimState(playerRuntime.x, playerRuntime.z, playerRuntime.rotationY, map, p,
-      hashStringDeterministic(`${networkAdapter.localPlayerId}:${loadout.petId}`));
+    const initial = createInitialPetSimState(
+      playerRuntime.x,
+      playerRuntime.z,
+      playerRuntime.rotationY,
+      map,
+      p,
+      hashStringDeterministic(`${networkAdapter.localPlayerId}:${loadout.petId}`),
+    );
     return {
       sim: initial,
       owner: initialOwner(),
@@ -108,8 +118,8 @@ export function useLocalPetRuntime(
     const previous = runtime.sim;
     while (runtime.stepBudget >= step) {
       const next = computeNextPetState(runtime.sim, owner, map, step, p, runtime.reactionRequest > 0, travelled);
-      const relocated = travelled || !runtime.sim.placed ||
-        Math.hypot(next.x - runtime.sim.x, next.z - runtime.sim.z) > 0.4;
+      const relocated =
+        travelled || !runtime.sim.placed || Math.hypot(next.x - runtime.sim.x, next.z - runtime.sim.z) > 0.4;
       didRelocate ||= relocated;
       runtime.previousStep = relocated ? next : runtime.sim;
       runtime.reactionRequest = next.intent === 'interact' ? 0 : Math.max(0, runtime.reactionRequest - step);
@@ -137,22 +147,33 @@ export function useLocalPetRuntime(
     runtime.anchorBudget -= dt;
     if (runtime.anchorBudget <= 0 || didRelocate || previous.placed !== next.placed) {
       runtime.anchorBudget = 0.1;
-      updateLocalPetTargetAnchor(next.placed ? {
-        id: loadout.petId, nameVi, x: renderX, y: 0, z: renderZ,
-        react: () => {
-          const state = runtime.sim;
-          if (!state.placed || !isSafePetPoint(state, map) ||
-            Math.hypot(state.x - playerRuntime.x, state.z - playerRuntime.z) > LOCAL_PET_INTERACT_RADIUS) {
-            return { ok: false, reasonVi: 'Hãy tới gần thú cưng hơn.' };
-          }
-          if (runtime.interactionCooldown > 0) {
-            return { ok: false, reasonVi: 'Thú cưng đang phản ứng. Hãy đợi một chút.' };
-          }
-          runtime.reactionRequest = 0.75;
-          runtime.interactionCooldown = p.reactionCooldown + (state.intent === 'sleep' ? 0.54 : 0);
-          return { ok: true };
-        },
-      } : null);
+      updateLocalPetTargetAnchor(
+        next.placed
+          ? {
+              id: loadout.petId,
+              nameVi,
+              x: renderX,
+              y: 0,
+              z: renderZ,
+              react: () => {
+                const state = runtime.sim;
+                if (
+                  !state.placed ||
+                  !isSafePetPoint(state, map) ||
+                  Math.hypot(state.x - playerRuntime.x, state.z - playerRuntime.z) > LOCAL_PET_INTERACT_RADIUS
+                ) {
+                  return { ok: false, reasonVi: 'Hãy tới gần thú cưng hơn.' };
+                }
+                if (runtime.interactionCooldown > 0) {
+                  return { ok: false, reasonVi: 'Thú cưng đang phản ứng. Hãy đợi một chút.' };
+                }
+                runtime.reactionRequest = 0.75;
+                runtime.interactionCooldown = p.reactionCooldown + (state.intent === 'sleep' ? 0.54 : 0);
+                return { ok: true };
+              },
+            }
+          : null,
+      );
     }
     runtime.networkBudget += dt;
     if (next.placed && (runtime.networkBudget >= 0.25 || didRelocate)) {

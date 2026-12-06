@@ -40,10 +40,23 @@ function VoxelDetail({ quality, children }: { quality: GraphicsQuality; children
 }
 
 function VoxelBatch({
-  boxes, primitive = 'box', material, roughness = 0.78, metalness = 0.04,
-  castShadow = true, receiveShadow = true, emissive = '#000000', emissiveIntensity = 0,
-  transparent = false, opacity = 1, depthWrite = true, renderOrder = 0, cull = true,
-  smooth, detail, quality,
+  boxes,
+  primitive = 'box',
+  material,
+  roughness = 0.78,
+  metalness = 0.04,
+  castShadow = true,
+  receiveShadow = true,
+  emissive = '#000000',
+  emissiveIntensity = 0,
+  transparent = false,
+  opacity = 1,
+  depthWrite = true,
+  renderOrder = 0,
+  cull = true,
+  smooth,
+  detail,
+  quality,
 }: VoxelInstancedGroupProps & { smooth: boolean; detail: boolean; quality: GraphicsQuality }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const geometry = getBatchGeometry(primitive, smooth);
@@ -52,13 +65,30 @@ function VoxelBatch({
   const appearance = useMemo(() => {
     if (material && shared) return getSharedVoxelSurface(material, primitive);
     const instanceMaterial = new THREE.MeshStandardMaterial({
-      color: '#ffffff', roughness: preset ? preset.roughness : roughness,
+      color: '#ffffff',
+      roughness: preset ? preset.roughness : roughness,
       metalness: preset ? preset.metalness : metalness,
-      emissive, emissiveIntensity, transparent, opacity, depthWrite,
+      emissive,
+      emissiveIntensity,
+      transparent,
+      opacity,
+      depthWrite,
     });
     if (isSoftBox(primitive)) softenInstances(instanceMaterial, primitive);
     return instanceMaterial;
-  }, [material, shared, primitive, preset, roughness, metalness, emissive, emissiveIntensity, transparent, opacity, depthWrite]);
+  }, [
+    material,
+    shared,
+    primitive,
+    preset,
+    roughness,
+    metalness,
+    emissive,
+    emissiveIntensity,
+    transparent,
+    opacity,
+    depthWrite,
+  ]);
 
   useLayoutEffect(() => {
     const mesh = ref.current;
@@ -84,23 +114,30 @@ function VoxelBatch({
     if (!shared) return () => appearance.dispose();
   }, [appearance, shared]);
   const mesh = (
-    <instancedMesh ref={ref} args={[geometry, appearance, boxes.length]} dispose={null}
+    <instancedMesh
+      ref={ref}
+      args={[geometry, appearance, boxes.length]}
+      dispose={null}
       customDepthMaterial={isSoftBox(primitive) ? getSoftVoxelDepthMaterial(primitive) : undefined}
-      castShadow={castShadow} receiveShadow={receiveShadow} frustumCulled={cull && !transparent}
-      renderOrder={renderOrder} />
+      castShadow={castShadow}
+      receiveShadow={receiveShadow}
+      frustumCulled={cull && !transparent}
+      renderOrder={renderOrder}
+    />
   );
   return detail ? <VoxelDetail quality={quality}>{mesh}</VoxelDetail> : mesh;
 }
 
 /** Batches by compatible geometry and surface, keeping color and dimensions per instance. */
-export function VoxelInstancedGroup({
-  boxes, primitive = 'box', material, ...props
-}: VoxelInstancedGroupProps) {
+export function VoxelInstancedGroup({ boxes, primitive = 'box', material, ...props }: VoxelInstancedGroupProps) {
   const quality = useWorldProjection((state) => state.graphicsQuality);
   const detailsEnabled = quality !== 'low';
   const smooth = quality === 'high';
   const batches = useMemo(() => {
-    const result = new Map<string, { primitive: VoxelPrimitive; material?: VoxelMaterial; detail: boolean; boxes: VoxelBoxSpec[] }>();
+    const result = new Map<
+      string,
+      { primitive: VoxelPrimitive; material?: VoxelMaterial; detail: boolean; boxes: VoxelBoxSpec[] }
+    >();
     for (const box of boxes) {
       const detail = box.detail === true;
       if (detail && !detailsEnabled) continue;
@@ -118,7 +155,6 @@ export function VoxelInstancedGroup({
   }, [boxes, primitive, material, detailsEnabled]);
 
   return batches.map(([key, batch]) => (
-    <VoxelBatch key={key} {...props} {...batch}
-      smooth={smooth && batch.primitive === 'soft'} quality={quality} />
+    <VoxelBatch key={key} {...props} {...batch} smooth={smooth && batch.primitive === 'soft'} quality={quality} />
   ));
 }

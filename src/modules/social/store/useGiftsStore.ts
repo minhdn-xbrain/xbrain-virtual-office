@@ -30,14 +30,17 @@ export const useGiftsStore = create<GiftsState>((set) => ({
   assetGifts: [],
   campaignSchedules: [],
   acceptsAssetGifts: true,
-  ...createGiftsActions(() => officeClient, (burst) => {
-    set({ recentGiftBurst: burst });
-    if (typeof window !== 'undefined') {
-      if (giftBurstTimeoutId !== null) window.clearTimeout(giftBurstTimeoutId);
-      giftBurstTimeoutId = window.setTimeout(() => {
-        set((state) => state.recentGiftBurst?.id === burst.id ? { recentGiftBurst: null } : state);
-        giftBurstTimeoutId = null;
-      }, 4500);
-    }
-  }),
+  ...createGiftsActions(
+    () => officeClient,
+    (burst) => {
+      set({ recentGiftBurst: burst });
+      if (typeof window !== 'undefined') {
+        if (giftBurstTimeoutId !== null) window.clearTimeout(giftBurstTimeoutId);
+        giftBurstTimeoutId = window.setTimeout(() => {
+          set((state) => (state.recentGiftBurst?.id === burst.id ? { recentGiftBurst: null } : state));
+          giftBurstTimeoutId = null;
+        }, 4500);
+      }
+    },
+  ),
 }));

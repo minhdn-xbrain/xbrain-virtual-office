@@ -81,37 +81,77 @@ export const AVATAR_PRESETS: AvatarPreset[] = [
 
 export const EMOTES: EmoteDefinition[] = [
   {
-    type: 'wave', icon: '👋', duration: EMOTE_DURATIONS.wave,
+    type: 'wave',
+    icon: '👋',
+    duration: EMOTE_DURATIONS.wave,
     key: '1',
     labelVi: 'Vẫy tay chào',
     shortVi: 'Vẫy tay',
     accentColor: '#3b82f6',
   },
   {
-    type: 'happy', icon: '😊', duration: EMOTE_DURATIONS.happy,
+    type: 'happy',
+    icon: '😊',
+    duration: EMOTE_DURATIONS.happy,
     key: '2',
     labelVi: 'Vui vẻ',
     shortVi: 'Vui vẻ',
     accentColor: '#f59e0b',
   },
   {
-    type: 'clap', icon: '👏', duration: EMOTE_DURATIONS.clap,
+    type: 'clap',
+    icon: '👏',
+    duration: EMOTE_DURATIONS.clap,
     key: '3',
     labelVi: 'Vỗ tay',
     shortVi: 'Vỗ tay',
     accentColor: '#10b981',
   },
   {
-    type: 'thumbsup', icon: '👍', duration: EMOTE_DURATIONS.thumbsup,
+    type: 'thumbsup',
+    icon: '👍',
+    duration: EMOTE_DURATIONS.thumbsup,
     key: '4',
     labelVi: 'Tuyệt vời',
     shortVi: 'Thích',
     accentColor: '#6366f1',
   },
-  { type: 'heart', key: '5', icon: '♥', duration: EMOTE_DURATIONS.heart, labelVi: 'Gửi trái tim', shortVi: 'Trái tim', accentColor: '#e11d48' },
-  { type: 'laugh', key: '6', icon: '😄', duration: EMOTE_DURATIONS.laugh, labelVi: 'Cười lớn', shortVi: 'Cười', accentColor: '#d97706' },
-  { type: 'celebrate', key: '7', icon: '🎉', duration: EMOTE_DURATIONS.celebrate, labelVi: 'Ăn mừng', shortVi: 'Ăn mừng', accentColor: '#7c3aed' },
-  { type: 'think', key: '8', icon: '🤔', duration: EMOTE_DURATIONS.think, labelVi: 'Suy nghĩ', shortVi: 'Suy nghĩ', accentColor: '#0891b2' },
+  {
+    type: 'heart',
+    key: '5',
+    icon: '♥',
+    duration: EMOTE_DURATIONS.heart,
+    labelVi: 'Gửi trái tim',
+    shortVi: 'Trái tim',
+    accentColor: '#e11d48',
+  },
+  {
+    type: 'laugh',
+    key: '6',
+    icon: '😄',
+    duration: EMOTE_DURATIONS.laugh,
+    labelVi: 'Cười lớn',
+    shortVi: 'Cười',
+    accentColor: '#d97706',
+  },
+  {
+    type: 'celebrate',
+    key: '7',
+    icon: '🎉',
+    duration: EMOTE_DURATIONS.celebrate,
+    labelVi: 'Ăn mừng',
+    shortVi: 'Ăn mừng',
+    accentColor: '#7c3aed',
+  },
+  {
+    type: 'think',
+    key: '8',
+    icon: '🤔',
+    duration: EMOTE_DURATIONS.think,
+    labelVi: 'Suy nghĩ',
+    shortVi: 'Suy nghĩ',
+    accentColor: '#0891b2',
+  },
 ];
 
 export const PREMIUM_CLOTHING_COLORS: ClothingColorOption[] = [
@@ -128,8 +168,6 @@ export function getAvatarPresetById(id: string): AvatarPreset {
 
 export function getClothingColorById(id: string): ClothingColorOption {
   return (
-    CLOTHING_COLORS.find((c) => c.id === id) ??
-    PREMIUM_CLOTHING_COLORS.find((c) => c.id === id) ??
-    CLOTHING_COLORS[0]
+    CLOTHING_COLORS.find((c) => c.id === id) ?? PREMIUM_CLOTHING_COLORS.find((c) => c.id === id) ?? CLOTHING_COLORS[0]
   );
 }

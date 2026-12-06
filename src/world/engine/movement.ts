@@ -65,12 +65,7 @@ export function computeIsometricMoveVector(input: MoveInput): MoveVector {
 /**
  * Checks whether a circle at (x, z) with radius overlaps an AABB.
  */
-export function circleIntersectsAABB(
-  x: number,
-  z: number,
-  radius: number,
-  box: AABB,
-): boolean {
+export function circleIntersectsAABB(x: number, z: number, radius: number, box: AABB): boolean {
   const closestX = Math.max(box.minX, Math.min(x, box.maxX));
   const closestZ = Math.max(box.minZ, Math.min(z, box.maxZ));
   const distX = x - closestX;
@@ -283,12 +278,7 @@ export function resolveMovementWithCollision(
 /**
  * Shortest signed angular difference for smooth avatar yaw turning.
  */
-export function dampAngle(
-  current: number,
-  target: number,
-  lambda: number,
-  dt: number,
-): number {
+export function dampAngle(current: number, target: number, lambda: number, dt: number): number {
   let diff = ((target - current + Math.PI) % (Math.PI * 2)) - Math.PI;
   if (diff < -Math.PI) diff += Math.PI * 2;
   const factor = 1 - Math.exp(-lambda * dt);
@@ -298,11 +288,7 @@ export function dampAngle(
 /**
  * Finds the office functional zone containing point (x, z).
  */
-export function findZoneAtPosition(
-  x: number,
-  z: number,
-  zones: ZoneData[],
-): ZoneData | null {
+export function findZoneAtPosition(x: number, z: number, zones: ZoneData[]): ZoneData | null {
   for (const zone of zones) {
     if (x >= zone.minX && x <= zone.maxX && z >= zone.minZ && z <= zone.maxZ) {
       return zone;

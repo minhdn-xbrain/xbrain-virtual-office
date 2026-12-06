@@ -107,4 +107,6 @@ export const questsCommands = {
     tx.publish('office.activityRecorded', { actorId: command.playerId, occurredAt: now, kind });
     return { ok: true, coinsDelta: 0, profile, world };
   },
-} satisfies OfficeCommandHandlers<'COLLECT_HIDDEN_OBJECT' | 'CLAIM_QUEST' | 'CLAIM_COMMUNITY_GOAL' | 'RECORD_ACTIVITY_EVENT'>;
+} satisfies OfficeCommandHandlers<
+  'COLLECT_HIDDEN_OBJECT' | 'CLAIM_QUEST' | 'CLAIM_COMMUNITY_GOAL' | 'RECORD_ACTIVITY_EVENT'
+>;

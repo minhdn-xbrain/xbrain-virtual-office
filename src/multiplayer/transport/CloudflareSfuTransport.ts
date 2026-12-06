@@ -3,7 +3,11 @@ import { SFU_CHANNEL, SFU_DELIVERY } from '../../../shared/multiplayer/protocol/
 import { visualPacket, type VisualPacket } from '../../../shared/multiplayer/types/world';
 import type { VisualStatePort } from '../../kernel/ports/MultiplayerTransportPort';
 
-function waitFor(pc: RTCPeerConnection, event: 'icegatheringstatechange' | 'connectionstatechange', ready: () => boolean) {
+function waitFor(
+  pc: RTCPeerConnection,
+  event: 'icegatheringstatechange' | 'connectionstatechange',
+  ready: () => boolean,
+) {
   return new Promise<void>((resolve, reject) => {
     const finish = (error?: Error) => {
       clearTimeout(timeout);
@@ -12,7 +16,8 @@ function waitFor(pc: RTCPeerConnection, event: 'icegatheringstatechange' | 'conn
     };
     const check = () => {
       if (ready()) finish();
-      else if (pc.connectionState === 'failed' || pc.connectionState === 'closed') finish(new Error('SFU connection closed'));
+      else if (pc.connectionState === 'failed' || pc.connectionState === 'closed')
+        finish(new Error('SFU connection closed'));
     };
     const timeout = setTimeout(() => finish(new Error('SFU connection timed out')), 6000);
     pc.addEventListener(event, check);
@@ -54,8 +59,12 @@ export class CloudflareSfuTransport implements VisualStatePort {
     private readonly refresh: () => void,
   ) {}
 
-  get ready(): boolean { return this.channel?.readyState === 'open'; }
-  get connectionState(): string { return this.pc?.connectionState ?? (this.hz ? 'idle' : 'disabled'); }
+  get ready(): boolean {
+    return this.channel?.readyState === 'open';
+  }
+  get connectionState(): string {
+    return this.pc?.connectionState ?? (this.hz ? 'idle' : 'disabled');
+  }
 
   start(hz: number): void {
     this.online = true;
@@ -72,24 +81,36 @@ export class CloudflareSfuTransport implements VisualStatePort {
   }
 
   tick(now = Date.now()): void {
-    if (!this.online || !this.hz || this.working || now < this.retryAt || typeof RTCPeerConnection === 'undefined') return;
-    const needsSync = this.wanted.size !== this.subscriptions.size || [...this.wanted].some(([id, epoch]) => {
-      const subscription = this.subscriptions.get(id);
-      return !subscription || subscription.epoch !== epoch || this.subscriptionExpired(subscription, now);
-    });
+    if (!this.online || !this.hz || this.working || now < this.retryAt || typeof RTCPeerConnection === 'undefined')
+      return;
+    const needsSync =
+      this.wanted.size !== this.subscriptions.size ||
+      [...this.wanted].some(([id, epoch]) => {
+        const subscription = this.subscriptions.get(id);
+        return !subscription || subscription.epoch !== epoch || this.subscriptionExpired(subscription, now);
+      });
     if (this.pc && (!this.ready || !needsSync)) return;
     this.working = true;
-    void (this.pc ? this.synchronize(this.pc) : this.connect()).catch(() => {
-      if (!this.online || !this.hz) return;
-      this.closePeer();
-      this.retryAt = Date.now() + 12_000;
-      void this.signal({ type: 'stop' }).catch(() => {});
-    }).finally(() => { this.working = false; });
+    void (this.pc ? this.synchronize(this.pc) : this.connect())
+      .catch(() => {
+        if (!this.online || !this.hz) return;
+        this.closePeer();
+        this.retryAt = Date.now() + 12_000;
+        void this.signal({ type: 'stop' }).catch(() => {});
+      })
+      .finally(() => {
+        this.working = false;
+      });
   }
 
   send(packet: VisualPacket): boolean {
     if (!this.ready || this.channel!.bufferedAmount > 8_192) return false;
-    try { this.channel!.send(JSON.stringify(packet)); return true; } catch { return false; }
+    try {
+      this.channel!.send(JSON.stringify(packet));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   close(): void {
@@ -151,7 +172,9 @@ export class CloudflareSfuTransport implements VisualStatePort {
       if (channelId === undefined || this.pc !== pc) throw new Error('SFU subscription unavailable');
       const channel = pc.createDataChannel(SFU_CHANNEL, { negotiated: true, id: channelId, ...SFU_DELIVERY });
       this.subscriptions.set(id, { epoch, channel, startedAt: Date.now() });
-      channel.addEventListener('close', () => { if (this.pc === pc) this.tick(); });
+      channel.addEventListener('close', () => {
+        if (this.pc === pc) this.tick();
+      });
       channel.addEventListener('message', ({ data }) => {
         if (typeof data !== 'string' || data.length > 1024 || this.wanted.get(id) !== epoch) return;
         try {
@@ -165,8 +188,10 @@ export class CloudflareSfuTransport implements VisualStatePort {
   }
 
   private subscriptionExpired(subscription: { channel: RTCDataChannel; startedAt: number }, now: number): boolean {
-    return subscription.channel.readyState === 'closed' ||
-      (subscription.channel.readyState === 'connecting' && now - subscription.startedAt > 6000);
+    return (
+      subscription.channel.readyState === 'closed' ||
+      (subscription.channel.readyState === 'connecting' && now - subscription.startedAt > 6000)
+    );
   }
 
   private closePeer(): void {

@@ -10,8 +10,13 @@ export class NetworkDiagnostics {
   private visualSequenceGaps = 0;
   positionError = 0;
 
-  message(bytes: number): void { this.bytes += bytes; this.messages++; }
-  snapshot(): void { this.snapshotAt = Date.now(); }
+  message(bytes: number): void {
+    this.bytes += bytes;
+    this.messages++;
+  }
+  snapshot(): void {
+    this.snapshotAt = Date.now();
+  }
 
   ping(at: number): void {
     const rtt = Date.now() - at;
@@ -19,18 +24,31 @@ export class NetworkDiagnostics {
     this.rtt = rtt;
   }
 
-  visual(missing: number): void { this.receivedVisual++; this.visualSequenceGaps += missing; }
-  missed(): void { this.missedVisual++; }
+  visual(missing: number): void {
+    this.receivedVisual++;
+    this.visualSequenceGaps += missing;
+  }
+  missed(): void {
+    this.missedVisual++;
+  }
 
   inspect(transport: 'in-process' | 'websocket' | 'sfu' | 'offline', sfuState: string) {
     const now = Date.now();
     const seconds = Math.max(1, (now - this.startedAt) / 1000);
     return {
-      transport, sfuState, rttMs: this.rtt ?? null, jitterMs: this.rtt === undefined ? null : this.jitter,
-      visualGapRatio: this.receivedVisual ? this.visualSequenceGaps / (this.receivedVisual + this.visualSequenceGaps) : null,
-      visualCheckpointFallbacks: this.missedVisual, visualPackets: this.receivedVisual,
+      transport,
+      sfuState,
+      rttMs: this.rtt ?? null,
+      jitterMs: this.rtt === undefined ? null : this.jitter,
+      visualGapRatio: this.receivedVisual
+        ? this.visualSequenceGaps / (this.receivedVisual + this.visualSequenceGaps)
+        : null,
+      visualCheckpointFallbacks: this.missedVisual,
+      visualPackets: this.receivedVisual,
       snapshotAgeMs: this.snapshotAt ? now - this.snapshotAt : null,
-      positionError: this.positionError, messagesPerSecond: this.messages / seconds, estimatedBytesPerSecond: this.bytes / seconds,
+      positionError: this.positionError,
+      messagesPerSecond: this.messages / seconds,
+      estimatedBytesPerSecond: this.bytes / seconds,
     };
   }
 }

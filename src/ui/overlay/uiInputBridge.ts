@@ -31,7 +31,10 @@ const MODAL_TO_OVERLAY_ID: Record<Exclude<ActiveModalType, null>, OverlayId> = {
   adminConsole: 'modal:adminConsole',
 };
 
-const HOTBAR_COMMANDS: ReadonlyArray<{ command: 'hotbar-1' | 'hotbar-2' | 'hotbar-3' | 'hotbar-4'; slot: HotbarSlotIndex }> = [
+const HOTBAR_COMMANDS: ReadonlyArray<{
+  command: 'hotbar-1' | 'hotbar-2' | 'hotbar-3' | 'hotbar-4';
+  slot: HotbarSlotIndex;
+}> = [
   { command: 'hotbar-1', slot: 0 },
   { command: 'hotbar-2', slot: 1 },
   { command: 'hotbar-3', slot: 2 },
@@ -52,8 +55,7 @@ export function syncInputAndOverlayContext(): void {
       (activeGameTab === 'snake' || activeGameTab === 'tetris')) ||
     false;
 
-  const hasEditableFocus =
-    typeof document !== 'undefined' && isEditableEventTarget(document.activeElement);
+  const hasEditableFocus = typeof document !== 'undefined' && isEditableEventTarget(document.activeElement);
 
   const hasActiveModal =
     useOfficeOverlayStore.getState().activeModal !== null || ui.controlsHelpOpen || overlayManager.hasActiveModal();
@@ -281,10 +283,7 @@ export function UiInputBridge() {
             if (useSocialStore.getState().chatOpen) {
               useSocialStore.getState().setChatOpen(false);
             }
-            if (
-              typeof document !== 'undefined' &&
-              document.activeElement instanceof HTMLElement
-            ) {
+            if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
               document.activeElement.blur();
             }
           },

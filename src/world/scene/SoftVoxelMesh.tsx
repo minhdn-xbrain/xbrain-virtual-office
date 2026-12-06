@@ -12,7 +12,6 @@ export function SoftVoxelMesh({ scale, primitive = 'bevel', ...props }: Props) {
   const smooth = useWorldProjection((state) => state.graphicsQuality === 'high');
   const geometry = getSoftMeshGeometry(scale, primitive, smooth && primitive === 'soft');
   return (
-    <mesh {...props} geometry={geometry ?? getBatchGeometry(primitive, false)}
-      scale={geometry ? undefined : scale} />
+    <mesh {...props} geometry={geometry ?? getBatchGeometry(primitive, false)} scale={geometry ? undefined : scale} />
   );
 }

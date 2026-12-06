@@ -24,7 +24,9 @@ class OfficeAudioManager {
   private enabled = true;
   private unlocked = false;
   private radio?: { id: string; timer: ReturnType<typeof setInterval> };
-  get activeRadioId() { return this.radio?.id; }
+  get activeRadioId() {
+    return this.radio?.id;
+  }
   private lastFootstepTime = 0;
   private footstepToggle = false;
   private playedChatIds = new Set<string>();
@@ -69,8 +71,7 @@ class OfficeAudioManager {
     }
 
     const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return false;
 
     try {
@@ -195,11 +196,16 @@ class OfficeAudioManager {
   public startRadio(id: string): void {
     this.stopRadio();
     if (!this.unlocked) return;
-    const chords = [[196, 293.66, 392], [174.61, 261.63, 349.23], [164.81, 246.94, 329.63], [130.81, 196, 261.63]];
+    const chords = [
+      [196, 293.66, 392],
+      [174.61, 261.63, 349.23],
+      [164.81, 246.94, 329.63],
+      [130.81, 196, 261.63],
+    ];
     let step = 0;
     const phrase = () => {
       const chord = chords[step++ % chords.length];
-      chord.forEach((note, index) => this.playTone(note, note, .54, .013, 'sine', index * .25));
+      chord.forEach((note, index) => this.playTone(note, note, 0.54, 0.013, 'sine', index * 0.25));
     };
     phrase();
     this.radio = { id, timer: setInterval(phrase, 1075) };

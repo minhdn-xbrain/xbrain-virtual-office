@@ -157,9 +157,7 @@ export function WorkspaceDock() {
       const p = quests[q.id];
       return p && !p.claimed && p.progress >= q.target;
     }).length;
-    const claimableAchCount = unlockedAchievements.filter(
-      (id) => !claimedAchievements.includes(id),
-    ).length;
+    const claimableAchCount = unlockedAchievements.filter((id) => !claimedAchievements.includes(id)).length;
     return claimableQuestCount + claimableAchCount;
   }, [quests, unlockedAchievements, claimedAchievements]);
 
@@ -426,9 +424,7 @@ export function WorkspaceDock() {
         data-testid="hotbar-item-label"
         data-visible={showFloatingLabel ? 'true' : 'false'}
         className={`pointer-events-none transition-all duration-300 motion-reduce:transition-none ${
-          showFloatingLabel
-            ? 'max-h-7 translate-y-0 opacity-100'
-            : 'max-h-0 translate-y-1 overflow-hidden opacity-0'
+          showFloatingLabel ? 'max-h-7 translate-y-0 opacity-100' : 'max-h-0 translate-y-1 overflow-hidden opacity-0'
         }`}
       >
         {lastVisibleLabel && (
@@ -463,9 +459,7 @@ export function WorkspaceDock() {
         <div
           aria-hidden="true"
           data-testid="bottom-dock-divider"
-          className={`mx-0.5 h-6 w-px shrink-0 lg:h-[26px] ${
-            theme.isDark ? 'bg-slate-500/40' : 'bg-slate-400/35'
-          }`}
+          className={`mx-0.5 h-6 w-px shrink-0 lg:h-[26px] ${theme.isDark ? 'bg-slate-500/40' : 'bg-slate-400/35'}`}
         />
 
         {/* Slot 5: "Văn phòng" icon-only toggle matching hotbar slot dimensions */}

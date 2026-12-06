@@ -84,12 +84,12 @@ Search by username, display name, department, or title. Filter by role, status, 
 
 Migration `0010_employee_management.sql` adds status, department, job title, and an edit revision to `employee_accounts`. Existing accounts default to active. The service reuses `auth_sessions`, `audit_logs`, and lazy initialization of `player_profiles`. Passwords use the existing hashing path and stay out of directory responses and audit records.
 
-| API | Operation |
-| --- | --- |
-| `GET /api/admin/employees?page=1&pageSize=15` | List employees, with optional `q`, `role`, `status`, and `department` filters. The unfiltered legacy request without query parameters keeps its original response. |
-| `POST /api/admin/employees` | Create a credential-based employee account. |
-| `PATCH /api/admin/employees/:id` | Update the supplied fields using the current account `revision`. |
-| `POST /api/admin/employees/:id/reset-password` | Reset a password using the current account `revision`. |
+| API                                            | Operation                                                                                                                                                          |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/admin/employees?page=1&pageSize=15`  | List employees, with optional `q`, `role`, `status`, and `department` filters. The unfiltered legacy request without query parameters keeps its original response. |
+| `POST /api/admin/employees`                    | Create a credential-based employee account.                                                                                                                        |
+| `PATCH /api/admin/employees/:id`               | Update the supplied fields using the current account `revision`.                                                                                                   |
+| `POST /api/admin/employees/:id/reset-password` | Reset a password using the current account `revision`.                                                                                                             |
 
 All four operations require an authenticated Admin. The local demo continues to use its read-only fixture directory.
 
@@ -97,11 +97,11 @@ All four operations require an authenticated Admin. The local demo continues to 
 
 Connect the repository in the Worker dashboard under **Settings → Builds**. Choose `main` as the production branch and the repository root as the build root. Set `SKIP_DEPENDENCY_INSTALL=1` to let the Build command run the frozen install. Choose a Workers Builds token authorized for Worker deployments and D1 migrations in the account.
 
-| Setting | Value |
-| --- | --- |
-| Build command | `bun install --frozen-lockfile && bun run build:cloudflare` |
-| Deploy command | `bun run deploy:cloudflare` |
-| Non-production branch builds | Disabled until Preview bindings are configured |
+| Setting                      | Value                                                       |
+| ---------------------------- | ----------------------------------------------------------- |
+| Build command                | `bun install --frozen-lockfile && bun run build:cloudflare` |
+| Deploy command               | `bun run deploy:cloudflare`                                 |
+| Non-production branch builds | Disabled until Preview bindings are configured              |
 
 GitHub Actions runs CI. In GitHub, set branch protection or a ruleset on `main` that requires pull requests and passing CI `checks` and dependency `audit`, and restricts direct pushes and bypasses. [Workers Builds configuration](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/) · [Build image controls](https://developers.cloudflare.com/workers/ci-cd/builds/build-image/)
 

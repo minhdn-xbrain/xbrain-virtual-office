@@ -1,25 +1,48 @@
 import { z } from 'zod';
 import { ROOM_PROTOCOL_VERSION } from '../protocol/version';
 
-import { ITEM_BEHAVIOR_ID, MAX_ITEM_BEHAVIOR_VALUE, type ItemInstanceState } from '../../../src/kernel/types/itemBehavior';
+import {
+  ITEM_BEHAVIOR_ID,
+  MAX_ITEM_BEHAVIOR_VALUE,
+  type ItemInstanceState,
+} from '../../../src/kernel/types/itemBehavior';
 
-export const itemBehaviorValueSchema = z.union([z.boolean(), z.number().int().min(-65535).max(65535), z.string().max(MAX_ITEM_BEHAVIOR_VALUE)]);
+export const itemBehaviorValueSchema = z.union([
+  z.boolean(),
+  z.number().int().min(-65535).max(65535),
+  z.string().max(MAX_ITEM_BEHAVIOR_VALUE),
+]);
 export const itemBehaviorIdSchema = z.string().regex(ITEM_BEHAVIOR_ID);
 const coordinate = z.number().min(-10000).max(10000);
 const velocity = z.number().min(-32).max(32);
-const angle = z.number().min(-Math.PI * 2).max(Math.PI * 2);
+const angle = z
+  .number()
+  .min(-Math.PI * 2)
+  .max(Math.PI * 2);
 const id = z.string().min(1).max(128);
 export const transform = z.object({
-  x: coordinate, y: coordinate, z: coordinate, rotationY: angle,
-  vx: velocity.optional(), vy: velocity.optional(), vz: velocity.optional(),
-  headYaw: angle.optional(), headPitch: angle.optional(), lookYaw: angle.optional(), lookPitch: angle.optional(),
+  x: coordinate,
+  y: coordinate,
+  z: coordinate,
+  rotationY: angle,
+  vx: velocity.optional(),
+  vy: velocity.optional(),
+  vz: velocity.optional(),
+  headYaw: angle.optional(),
+  headPitch: angle.optional(),
+  lookYaw: angle.optional(),
+  lookPitch: angle.optional(),
   animation: z.enum(['idle', 'walk', 'run', 'sit', 'work', 'pickup']).optional(),
 });
 export type RoomTransform = z.infer<typeof transform>;
 
 export const visualPacket = z.object({
-  v: z.literal(ROOM_PROTOCOL_VERSION), epoch: z.string().max(80),
-  sequence: z.number().int().positive(), streamSequence: z.number().int().positive(), at: z.number().int().positive(), transform,
+  v: z.literal(ROOM_PROTOCOL_VERSION),
+  epoch: z.string().max(80),
+  sequence: z.number().int().positive(),
+  streamSequence: z.number().int().positive(),
+  at: z.number().int().positive(),
+  transform,
 });
 export type VisualPacket = z.infer<typeof visualPacket>;
 
@@ -30,16 +53,34 @@ export const blockPosition = z.object({
   z: z.number().int().min(-256).max(256),
 });
 export const worldAction = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('item-behavior'), instanceId: id, behaviorId: itemBehaviorIdSchema,
-    expectedVersion: z.number().int().nonnegative(), input: itemBehaviorValueSchema.optional() }),
-  z.object({ type: z.literal('drop'), itemId: id, instance: z.object({ assetId: z.string().min(1).max(180),
-    expectedLevel: z.number().int().min(0).max(10) }).optional() }),
+  z.object({
+    type: z.literal('item-behavior'),
+    instanceId: id,
+    behaviorId: itemBehaviorIdSchema,
+    expectedVersion: z.number().int().nonnegative(),
+    input: itemBehaviorValueSchema.optional(),
+  }),
+  z.object({
+    type: z.literal('drop'),
+    itemId: id,
+    instance: z
+      .object({ assetId: z.string().min(1).max(180), expectedLevel: z.number().int().min(0).max(10) })
+      .optional(),
+  }),
   z.object({ type: z.literal('pickup'), entityId: id }),
   z.object({
-    type: z.literal('place-block'), position: blockPosition, material: blockMaterial,
-    rotation: z.number().int().min(0).max(3), active: z.boolean(),
+    type: z.literal('place-block'),
+    position: blockPosition,
+    material: blockMaterial,
+    rotation: z.number().int().min(0).max(3),
+    active: z.boolean(),
   }),
-  z.object({ type: z.literal('edit-block'), position: blockPosition, rotation: z.number().int().min(0).max(3), active: z.boolean() }),
+  z.object({
+    type: z.literal('edit-block'),
+    position: blockPosition,
+    rotation: z.number().int().min(0).max(3),
+    active: z.boolean(),
+  }),
   z.object({ type: z.literal('remove-block'), position: blockPosition }),
   z.object({ type: z.literal('interact'), entityId: id, active: z.boolean() }),
 ]);

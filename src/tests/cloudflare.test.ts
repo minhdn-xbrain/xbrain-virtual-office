@@ -34,8 +34,10 @@ test('Cloudflare selects all three adapters and the default office room', () => 
   for (const roomId of [undefined, 'office'] as const) {
     const https = new PartySocketTransport(roomId, () => 'https://example.test');
     assert.equal(https.websocketUrl, 'wss://example.test/api/rooms/office/ws');
-    assert.equal(new PartySocketTransport(undefined, () => 'http://localhost:8787').websocketUrl,
-      'ws://localhost:8787/api/rooms/office/ws');
+    assert.equal(
+      new PartySocketTransport(undefined, () => 'http://localhost:8787').websocketUrl,
+      'ws://localhost:8787/api/rooms/office/ws',
+    );
   }
 });
 
@@ -58,7 +60,16 @@ test('asset validation checks formats, file count, duplicates, and hard size lim
   writeFileSync(join(root, 'Test.glb'), cases['test.glb']);
   truncateSync(join(root, 'test.ktx2'), MAX_ASSET_BYTES + 1);
   const { errors } = validateAssets(root, { maxFiles: 3 });
-  for (const expected of [/unsupported extension/, /invalid .webp signature/, /duplicate/, /exceeds 25 MiB/, /exceeding the limit/]) {
-    assert.ok(errors.some((error) => expected.test(error)), errors.join('\n'));
+  for (const expected of [
+    /unsupported extension/,
+    /invalid .webp signature/,
+    /duplicate/,
+    /exceeds 25 MiB/,
+    /exceeding the limit/,
+  ]) {
+    assert.ok(
+      errors.some((error) => expected.test(error)),
+      errors.join('\n'),
+    );
   }
 });

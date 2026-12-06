@@ -60,7 +60,11 @@ export function createDefaultPlayerProfile(
   };
 }
 
-export function createEphemeralGuestProfile(playerId: string, nowMs = Date.now(), timeZone?: string): PlayerProfileState {
+export function createEphemeralGuestProfile(
+  playerId: string,
+  nowMs = Date.now(),
+  timeZone?: string,
+): PlayerProfileState {
   const profile = createDefaultPlayerProfile(playerId, nowMs, timeZone);
   return {
     ...profile,
@@ -94,4 +98,3 @@ export function createDefaultOfficeWorldState(
     auditLogs: [],
   };
 }
-

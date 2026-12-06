@@ -15,7 +15,11 @@ export function isSafePetPoint(point: GridPoint, map: PetNavigationMap) {
 }
 
 export function findSafePetSpot(
-  x: number, z: number, yaw: number, distance: number, map: PetNavigationMap,
+  x: number,
+  z: number,
+  yaw: number,
+  distance: number,
+  map: PetNavigationMap,
   from?: GridPoint,
 ): GridPoint | null {
   for (const ratio of distances) {
@@ -43,8 +47,14 @@ export interface PetTravel {
 }
 
 export function advancePetTravel(
-  current: GridPoint & PetTravel, target: GridPoint | null, owner: GridPoint, minimumDistance: number,
-  map: PetNavigationMap, dt: number, topSpeed: number, acceleration: number,
+  current: GridPoint & PetTravel,
+  target: GridPoint | null,
+  owner: GridPoint,
+  minimumDistance: number,
+  map: PetNavigationMap,
+  dt: number,
+  topSpeed: number,
+  acceleration: number,
 ): GridPoint & PetTravel {
   let route = current.route?.map === map ? current.route : null;
   let replanIn = current.route && !route ? 0 : Math.max(0, current.replanIn - dt);
@@ -69,26 +79,37 @@ export function advancePetTravel(
   }
   const waypoint = route?.waypoints[route.index];
   const direct = !waypoint || route?.waypoints.length === 1;
-  const goal = direct && waypoint && Math.hypot(target.x - waypoint.x, target.z - waypoint.z) < 0.45
-    ? target : waypoint;
+  const goal =
+    direct && waypoint && Math.hypot(target.x - waypoint.x, target.z - waypoint.z) < 0.45 ? target : waypoint;
   const moveX = goal ? goal.x - current.x : 0;
   const moveZ = goal ? goal.z - current.z : 0;
   const length = Math.hypot(moveX, moveZ);
   const desired = Math.min(topSpeed, 0.38 + (direct ? distance : Math.max(length, 0.65)) * 3.4);
   const step = Math.min(length, (current.speed + (desired - current.speed) * (1 - Math.exp(-acceleration * dt))) * dt);
-  const moved = length > 0.001
-    ? resolveMovementWithCollision(current.x, current.z, moveX / length * step, moveZ / length * step, PET_RADIUS, map)
-    : current;
+  const moved =
+    length > 0.001
+      ? resolveMovementWithCollision(
+          current.x,
+          current.z,
+          (moveX / length) * step,
+          (moveZ / length) * step,
+          PET_RADIUS,
+          map,
+        )
+      : current;
   const previousOwnerDistance = Math.hypot(current.x - owner.x, current.z - owner.z);
   const nextOwnerDistance = Math.hypot(moved.x - owner.x, moved.z - owner.z);
-  const valid = nextOwnerDistance >= Math.min(minimumDistance, previousOwnerDistance - 0.001) &&
-    isSafePetPoint(moved, map);
+  const valid =
+    nextOwnerDistance >= Math.min(minimumDistance, previousOwnerDistance - 0.001) && isSafePetPoint(moved, map);
   const point = valid ? moved : current;
   const progress = length - (goal ? Math.hypot(goal.x - point.x, goal.z - point.z) : 0);
-  const blockedFor = (!goal || progress < dt * 0.17)
-    ? current.blockedFor + dt : Math.max(0, current.blockedFor - 2 * dt);
+  const blockedFor = !goal || progress < dt * 0.17 ? current.blockedFor + dt : Math.max(0, current.blockedFor - 2 * dt);
   return {
-    x: point.x, z: point.z, speed: dt > 0 ? Math.hypot(point.x - current.x, point.z - current.z) / dt : 0,
-    route: (blockedFor > 0.25 || !waypoint) && replanIn === 0 ? null : route, replanIn, blockedFor,
+    x: point.x,
+    z: point.z,
+    speed: dt > 0 ? Math.hypot(point.x - current.x, point.z - current.z) / dt : 0,
+    route: (blockedFor > 0.25 || !waypoint) && replanIn === 0 ? null : route,
+    replanIn,
+    blockedFor,
   };
 }

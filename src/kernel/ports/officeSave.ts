@@ -3,9 +3,35 @@ import type { PublishShopOffer, ShopOffer } from '../types/shopOffer';
 import type { InventoryAsset } from '../types/inventoryAsset';
 import type { MarketListing, MarketListRequest, MarketSettlementRequest } from '../types/marketplace';
 import type { AssetGift, AssetGiftDecision, AssetGiftRequest } from '../types/assetGift';
-import type { InventoryEntry, EquippedPetLoadout, DeskOwnerRecord, QuotedShopCartLine, ShopOrder } from '../types/inventory';
-import type { AvatarCosmetics, AvatarCosmeticSlot, AvatarLoadout, AvatarLoadoutRequest, DeskLayout, DeskPreset, DeskPresetRequest, DeskSlotId } from '../types/customization';
-import type { ActivityKind, GameResultProof, MiniGameId, LeaderboardEntry, DailyQuestId, DailyQuestProgress, AchievementId, SeasonalEventId, CommunityGoalState, PlayerStatsCounters } from '../types/activity';
+import type {
+  InventoryEntry,
+  EquippedPetLoadout,
+  DeskOwnerRecord,
+  QuotedShopCartLine,
+  ShopOrder,
+} from '../types/inventory';
+import type {
+  AvatarCosmetics,
+  AvatarCosmeticSlot,
+  AvatarLoadout,
+  AvatarLoadoutRequest,
+  DeskLayout,
+  DeskPreset,
+  DeskPresetRequest,
+  DeskSlotId,
+} from '../types/customization';
+import type {
+  ActivityKind,
+  GameResultProof,
+  MiniGameId,
+  LeaderboardEntry,
+  DailyQuestId,
+  DailyQuestProgress,
+  AchievementId,
+  SeasonalEventId,
+  CommunityGoalState,
+  PlayerStatsCounters,
+} from '../types/activity';
 import type { DailyCapsState, WalletTransaction } from '../types/economy';
 import type { DeskId, EmployeeId, ItemId } from '../types/actor';
 
@@ -98,8 +124,15 @@ export interface OfficeCommandPayloads {
   ADMIN_ASSET_ACTION: AssetAdminRequest;
   CLOSE_SHOP_OFFER: { offerId: string; revision: number };
   REDEEM_SHOP_OFFER: { offerId: string; revision: number; quantity: number };
-  SEND_OFFER_GIFT: { offerId: string; revision: number; quantity: number; recipientUsername: string; message: string;
-    wrapping: import('../types/assetGift').AssetGiftWrapping; recognition?: import('../types/assetGift').GiftRecognition };
+  SEND_OFFER_GIFT: {
+    offerId: string;
+    revision: number;
+    quantity: number;
+    recipientUsername: string;
+    message: string;
+    wrapping: import('../types/assetGift').AssetGiftWrapping;
+    recognition?: import('../types/assetGift').GiftRecognition;
+  };
   SET_WISHLIST_ITEM: { itemId: ItemId; saved: boolean };
   SET_COLLECTION_SHOWCASE: import('../types/showcase').ShowcasePreference;
   CLAIM_COLLECTION_REWARD: { collectionId: string };
@@ -127,7 +160,11 @@ export interface OfficeCommandPayloads {
   RELEASE_DESK: { deskId?: DeskId | null } | null | undefined;
   SET_DESK_SHOWCASE: { visible: false } | ({ visible: true } & import('../types/customization').DeskShowcaseSettings);
   VOTE_DESK_SHOWCASE: { deskId: DeskId };
-  SAVE_DESK_LAYOUT: { deskId: DeskId; slots: Record<DeskSlotId, ItemId | null>; slotAssets?: Partial<Record<DeskSlotId, string>> };
+  SAVE_DESK_LAYOUT: {
+    deskId: DeskId;
+    slots: Record<DeskSlotId, ItemId | null>;
+    slotAssets?: Partial<Record<DeskSlotId, string>>;
+  };
   EQUIP_PET: EquippedPetLoadout | null;
   COLLECT_HIDDEN_OBJECT: { hiddenId: string };
   CLAIM_QUEST: { questId: DailyQuestId; dateKey?: string };
@@ -144,7 +181,10 @@ export interface OfficeCommandPayloads {
 
 export type EconomyCommandType = keyof OfficeCommandPayloads;
 
-export interface EconomyCommandEnvelope<T extends EconomyCommandType = EconomyCommandType, P extends OfficeCommandPayloads[T] = OfficeCommandPayloads[T]> {
+export interface EconomyCommandEnvelope<
+  T extends EconomyCommandType = EconomyCommandType,
+  P extends OfficeCommandPayloads[T] = OfficeCommandPayloads[T],
+> {
   idempotencyKey: string;
   playerId: EmployeeId;
   clientTimestamp: number;
@@ -153,10 +193,13 @@ export interface EconomyCommandEnvelope<T extends EconomyCommandType = EconomyCo
   payload: P;
 }
 
-export type OfficeCommandRequest = EconomyCommandEnvelope | (Omit<EconomyCommandEnvelope, 'type' | 'payload'> & (
-  | { type: 'SUBMIT_GAME_SCORE'; payload: { sessionId: string } }
-  | { type: 'CLAIM_COMMUNITY_GOAL'; payload: { weekKey: string } }
-));
+export type OfficeCommandRequest =
+  | EconomyCommandEnvelope
+  | (Omit<EconomyCommandEnvelope, 'type' | 'payload'> &
+      (
+        | { type: 'SUBMIT_GAME_SCORE'; payload: { sessionId: string } }
+        | { type: 'CLAIM_COMMUNITY_GOAL'; payload: { weekKey: string } }
+      ));
 
 export interface OfficeSnapshot {
   profile: PlayerProfileState;

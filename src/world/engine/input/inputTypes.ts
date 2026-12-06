@@ -1,11 +1,4 @@
-export type InputContext =
-  | 'welcome'
-  | 'world'
-  | 'popover'
-  | 'chat'
-  | 'text-input'
-  | 'modal'
-  | 'minigame';
+export type InputContext = 'welcome' | 'world' | 'popover' | 'chat' | 'text-input' | 'modal' | 'minigame';
 
 export type InputCommand =
   | 'move-forward'
@@ -25,12 +18,7 @@ export type InputCommand =
   | 'open-controls-help'
   | 'escape';
 
-export type InputCategory =
-  | 'movement'
-  | 'interaction'
-  | 'camera'
-  | 'social'
-  | 'interface';
+export type InputCategory = 'movement' | 'interaction' | 'camera' | 'social' | 'interface';
 
 export interface KeyBindingDefinition {
   id: string;

@@ -35,9 +35,14 @@ export interface AuthenticatedSession {
 
 export function employeeUser(row: EmployeeRow): SessionUser & { accountType: 'employee'; username: string } {
   return {
-    id: row.id, username: row.username, displayName: row.display_name, accountType: 'employee',
+    id: row.id,
+    username: row.username,
+    displayName: row.display_name,
+    accountType: 'employee',
     roles: row.is_admin ? ['employee', 'admin'] : ['employee'],
-    avatarPresetId: row.avatar_preset_id, clothingColorId: row.clothing_color_id, createdAt: row.created_at,
+    avatarPresetId: row.avatar_preset_id,
+    clothingColorId: row.clothing_color_id,
+    createdAt: row.created_at,
   };
 }
 
@@ -69,8 +74,12 @@ export async function matchesSecret(candidate: string, secret: string): Promise<
 
 export async function readTokenHash(request: Request): Promise<string | null> {
   const prefix = cookieName(request) + '=';
-  const token = request.headers.get('Cookie')?.split(';').map((value) => value.trim())
-    .find((value) => value.startsWith(prefix))?.slice(prefix.length);
+  const token = request.headers
+    .get('Cookie')
+    ?.split(';')
+    .map((value) => value.trim())
+    .find((value) => value.startsWith(prefix))
+    ?.slice(prefix.length);
   return token && /^[a-f0-9]{64}$/.test(token) ? hex(await digest(token)) : null;
 }
 
@@ -80,17 +89,23 @@ export async function readSession(request: Request, db: D1Database): Promise<Aut
 }
 
 export async function readSessionByHash(tokenHash: string, db: D1Database): Promise<AuthenticatedSession | null> {
-  const row = await db.prepare(`
+  const row = await db
+    .prepare(
+      `
     SELECT e.*, s.guest_json, s.expires_at,
       s.avatar_preset_id AS session_avatar, s.clothing_color_id AS session_clothing
     FROM auth_sessions s LEFT JOIN employee_accounts e ON e.id = s.employee_id
     WHERE s.token_hash = ? AND s.expires_at > ? AND (s.employee_id IS NULL OR e.status = 'active')
-  `).bind(tokenHash, Date.now()).first<SessionRow>();
+  `,
+    )
+    .bind(tokenHash, Date.now())
+    .first<SessionRow>();
   if (!row) return null;
   const user: SessionUser = row.guest_json === null ? employeeUser(row) : JSON.parse(row.guest_json);
   return {
     user: { ...user, avatarPresetId: row.session_avatar, clothingColorId: row.session_clothing },
-    tokenHash, expiresAt: row.expires_at,
+    tokenHash,
+    expiresAt: row.expires_at,
   };
 }
 
@@ -112,39 +127,68 @@ export async function issueSession(request: Request, db: D1Database, user: Sessi
   const previous = await readTokenHash(request);
   const now = Date.now();
   const ttl = user.accountType === 'guest' ? GUEST_TTL : EMPLOYEE_TTL;
-  const insert = user.accountType === 'employee'
-    ? db.prepare(`INSERT INTO auth_sessions (token_hash, employee_id, avatar_preset_id, clothing_color_id, expires_at)
-        SELECT ?, id, ?, ?, ? FROM employee_accounts WHERE id = ? AND status = 'active' AND revision = ?`)
-      .bind(tokenHash, user.avatarPresetId, user.clothingColorId, now + ttl, user.id, employeeRevision ?? -1)
-    : db.prepare(`INSERT INTO auth_sessions (token_hash, guest_json, avatar_preset_id, clothing_color_id, expires_at)
-        VALUES (?, ?, ?, ?, ?)`).bind(tokenHash, JSON.stringify(user), user.avatarPresetId, user.clothingColorId, now + ttl);
+  const insert =
+    user.accountType === 'employee'
+      ? db
+          .prepare(
+            `INSERT INTO auth_sessions (token_hash, employee_id, avatar_preset_id, clothing_color_id, expires_at)
+        SELECT ?, id, ?, ?, ? FROM employee_accounts WHERE id = ? AND status = 'active' AND revision = ?`,
+          )
+          .bind(tokenHash, user.avatarPresetId, user.clothingColorId, now + ttl, user.id, employeeRevision ?? -1)
+      : db
+          .prepare(
+            `INSERT INTO auth_sessions (token_hash, guest_json, avatar_preset_id, clothing_color_id, expires_at)
+        VALUES (?, ?, ?, ?, ?)`,
+          )
+          .bind(tokenHash, JSON.stringify(user), user.avatarPresetId, user.clothingColorId, now + ttl);
   const [session] = await db.batch([
     insert,
-    db.prepare('DELETE FROM auth_sessions WHERE token_hash = ? AND EXISTS (SELECT 1 FROM auth_sessions WHERE token_hash = ?)')
+    db
+      .prepare(
+        'DELETE FROM auth_sessions WHERE token_hash = ? AND EXISTS (SELECT 1 FROM auth_sessions WHERE token_hash = ?)',
+      )
       .bind(previous, tokenHash),
-    db.prepare(`DELETE FROM auth_sessions WHERE token_hash IN (
+    db
+      .prepare(
+        `DELETE FROM auth_sessions WHERE token_hash IN (
       SELECT token_hash FROM auth_sessions WHERE expires_at <= ? LIMIT 32
-    )`).bind(now),
+    )`,
+      )
+      .bind(now),
   ]);
   if (!session.meta.changes) throw new ApiError(401, 'INVALID_CREDENTIALS', 'The username or password is incorrect.');
   return { cookie: sessionCookie(request, token, ttl / 1000), previous };
 }
 
 export async function throttleAuth(
-  request: Request, db: D1Database, action: string, ipLimit: number, account?: string,
+  request: Request,
+  db: D1Database,
+  action: string,
+  ipLimit: number,
+  account?: string,
 ): Promise<void> {
   const now = Date.now();
   const buckets = [{ scope: `${action}:ip:${request.headers.get('CF-Connecting-IP') ?? 'local'}`, limit: ipLimit }];
   if (account) buckets.push({ scope: `${action}:account:${account}`, limit: 8 });
-  const checks = await Promise.all(buckets.map(async ({ scope, limit }) => (
-    db.prepare(`INSERT INTO auth_rate_limits (key, expires_at, attempts) VALUES (?, ?, 1)
+  const checks = await Promise.all(
+    buckets.map(async ({ scope, limit }) =>
+      db
+        .prepare(
+          `INSERT INTO auth_rate_limits (key, expires_at, attempts) VALUES (?, ?, 1)
       ON CONFLICT(key) DO UPDATE SET attempts = min(attempts + 1, ?)
-      RETURNING attempts`).bind(hex(await digest(scope)), now + 60_000, limit + 1)
-  )));
+      RETURNING attempts`,
+        )
+        .bind(hex(await digest(scope)), now + 60_000, limit + 1),
+    ),
+  );
   const [, ...results] = await db.batch<{ attempts: number }>([
-    db.prepare(`DELETE FROM auth_rate_limits WHERE key IN (
+    db
+      .prepare(
+        `DELETE FROM auth_rate_limits WHERE key IN (
       SELECT key FROM auth_rate_limits WHERE expires_at <= ? LIMIT 32
-    )`).bind(now),
+    )`,
+      )
+      .bind(now),
     ...checks,
   ]);
   if (results.some((result, index) => !result.results[0] || result.results[0].attempts > buckets[index].limit)) {

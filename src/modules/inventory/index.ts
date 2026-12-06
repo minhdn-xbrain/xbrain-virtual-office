@@ -1,7 +1,14 @@
 export { buildDeskOwnerRegistry } from './domain/deskOwnership';
 export { inventoryFromAssets, migrateInventoryAssets } from './domain/inventoryAssets';
 export { isInventoryAssetReserved, reservedInventoryAssets } from './domain/assetReservations';
-export { CATALOG_CATEGORY_LABELS_VI, ITEM_CATALOG, catalogTemplateCategories, officeCatalog, getCatalogItemById, getItemDefinition } from './domain/itemCatalog';
+export {
+  CATALOG_CATEGORY_LABELS_VI,
+  ITEM_CATALOG,
+  catalogTemplateCategories,
+  officeCatalog,
+  getCatalogItemById,
+  getItemDefinition,
+} from './domain/itemCatalog';
 export { getInventoryQuantity } from './domain/ownership';
 export { inventoryCommands } from './services/commands';
 export { createInventoryPort } from './services/inventoryPort';

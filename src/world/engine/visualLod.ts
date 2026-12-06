@@ -59,10 +59,7 @@ const CRITICAL_CATEGORIES: ReadonlySet<VisualObjectCategory> = new Set([
  * Resolves Isometric OrthographicCamera LOD tier with hysteresis to prevent
  * rapid flicker when zooming near threshold boundaries.
  */
-export function resolveOrthoLodTier(
-  orthoZoom: number,
-  previousTier: VisualLodTier = 'mid',
-): VisualLodTier {
+export function resolveOrthoLodTier(orthoZoom: number, previousTier: VisualLodTier = 'mid'): VisualLodTier {
   const z = Number.isFinite(orthoZoom) ? orthoZoom : 38;
 
   if (previousTier === 'near') {
@@ -86,10 +83,7 @@ export function resolveOrthoLodTier(
  * Resolves PerspectiveCamera (Third-Person / First-Person) LOD tier from distance
  * in meters with hysteresis to prevent rapid threshold flicker.
  */
-export function resolvePerspectiveLodTier(
-  distanceMeters: number,
-  previousTier: VisualLodTier = 'mid',
-): VisualLodTier {
+export function resolvePerspectiveLodTier(distanceMeters: number, previousTier: VisualLodTier = 'mid'): VisualLodTier {
   const d = Number.isFinite(distanceMeters) ? Math.max(0, distanceMeters) : 5.4;
 
   if (previousTier === 'near') {
@@ -138,10 +132,7 @@ export function isGameplayCriticalCategory(category: VisualObjectCategory): bool
  * Whether Level D micro details (power LEDs, tiny accents, keycap highlights, sticky micro tabs)
  * should be visible for the given GraphicsQuality and current LOD tier.
  */
-export function areMicroDetailsVisible(
-  quality: GraphicsQuality,
-  lodTier: VisualLodTier,
-): boolean {
+export function areMicroDetailsVisible(quality: GraphicsQuality, lodTier: VisualLodTier): boolean {
   const preset = getGraphicsPreset(quality);
   if (!preset.microDetailsVisible) return false;
   if (quality === 'high') return true;

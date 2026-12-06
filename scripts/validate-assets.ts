@@ -11,11 +11,14 @@ const ktx2Magic = Buffer.from([0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0
 
 export function hasAssetSignature(extension: string, bytes: Buffer): boolean {
   switch (extension) {
-    case '.glb': return bytes.subarray(0, 4).equals(Buffer.from('glTF'));
-    case '.webp': return bytes.subarray(0, 4).equals(Buffer.from('RIFF')) &&
-      bytes.subarray(8, 12).equals(Buffer.from('WEBP'));
-    case '.ktx2': return bytes.subarray(0, 12).equals(ktx2Magic);
-    default: return true;
+    case '.glb':
+      return bytes.subarray(0, 4).equals(Buffer.from('glTF'));
+    case '.webp':
+      return bytes.subarray(0, 4).equals(Buffer.from('RIFF')) && bytes.subarray(8, 12).equals(Buffer.from('WEBP'));
+    case '.ktx2':
+      return bytes.subarray(0, 12).equals(ktx2Magic);
+    default:
+      return true;
   }
 }
 

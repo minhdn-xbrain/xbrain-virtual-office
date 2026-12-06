@@ -3,9 +3,7 @@ import { gameEntropy } from '../../app/gameEntropy';
 import type { MiniGameId } from '../../kernel/types/activity';
 import type { ClockPort } from '../../kernel/ports/ClockPort';
 import type { GameSessionPort } from '../../kernel/ports/GameSessionPort';
-import {
-  advanceGame, createGameSession, projectGame, type GameSession,
-} from '../../modules/activities/minigames';
+import { advanceGame, createGameSession, projectGame, type GameSession } from '../../modules/activities/minigames';
 import type { GameInput } from '../../kernel/types/gameSession';
 
 type SavedGame = { startKey: string; game: GameSession };
@@ -23,7 +21,7 @@ export class LocalGameSessions implements GameSessionPort {
   private read(actorId: string): SavedGame[] {
     if (!this.storage) return this.volatile.get(actorId) ?? [];
     const raw = this.storage.getItem(keyFor(actorId));
-    return raw ? JSON.parse(raw) as SavedGame[] : [];
+    return raw ? (JSON.parse(raw) as SavedGame[]) : [];
   }
 
   private write(actorId: string, games: SavedGame[]): void {
@@ -41,7 +39,8 @@ export class LocalGameSessions implements GameSessionPort {
       if (existing.expiresAt <= now) throw new Error('Ván chơi đã hết hạn.');
       return projectGame(existing);
     }
-    if (sessions.filter(({ game }) => game.startedAt > now - 60_000).length >= 12) throw new Error('Hãy đợi trước khi mở ván mới.');
+    if (sessions.filter(({ game }) => game.startedAt > now - 60_000).length >= 12)
+      throw new Error('Hãy đợi trước khi mở ván mới.');
     const game = createGameSession(gameId, now, gameEntropy.id(), gameEntropy.random);
     this.write(actorId, [...sessions, { startKey: key, game }]);
     return projectGame(game);

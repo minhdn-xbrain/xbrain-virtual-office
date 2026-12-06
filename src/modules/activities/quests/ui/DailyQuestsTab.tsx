@@ -5,7 +5,11 @@ import { FOCUS_RING } from '../../../../ui/hud/hudTheme';
 import { DAILY_QUEST_DEFINITIONS } from '../domain/dailyQuests';
 import { useQuestsStore } from '../store/useQuestsStore';
 
-export function DailyQuestsTab({ todayHidden, collectedSet, visitZone }: {
+export function DailyQuestsTab({
+  todayHidden,
+  collectedSet,
+  visitZone,
+}: {
   todayHidden: HiddenObjectSpawn[];
   collectedSet: ReadonlySet<string>;
   visitZone: (zone: ZoneId) => void;

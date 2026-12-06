@@ -22,9 +22,7 @@ export function ZoneNavDropdown() {
 
   const theme = getHudTheme(lightingMode);
 
-  const activeLabel = currentZone
-    ? ZONE_SHORT_LABELS_VI[currentZone.id]
-    : 'Hành lang chính';
+  const activeLabel = currentZone ? ZONE_SHORT_LABELS_VI[currentZone.id] : 'Hành lang chính';
 
   return (
     <div data-overlay-id="dropdown:zone" className="relative">
@@ -54,9 +52,7 @@ export function ZoneNavDropdown() {
           data-testid="zone-nav-menu"
           className={`absolute left-0 top-full z-30 mt-1.5 w-56 rounded-xl border p-1.5 ${theme.panelStrong}`}
         >
-          <div className={`px-2.5 py-1 text-[11px] font-semibold ${theme.textMuted}`}>
-            Đi nhanh đến khu vực
-          </div>
+          <div className={`px-2.5 py-1 text-[11px] font-semibold ${theme.textMuted}`}>Đi nhanh đến khu vực</div>
           {ZONE_IDS.map((zId) => {
             const zoneObj = OFFICE_MAP_DATA.zones.find((z) => z.id === zId);
             const isCurrent = currentZone?.id === zId;
@@ -82,9 +78,7 @@ export function ZoneNavDropdown() {
                   />
                   <span>{ZONE_SHORT_LABELS_VI[zId]}</span>
                 </span>
-                {isCurrent && (
-                  <span className="text-[10px] font-semibold text-amber-200">Hiện tại</span>
-                )}
+                {isCurrent && <span className="text-[10px] font-semibold text-amber-200">Hiện tại</span>}
               </button>
             );
           })}

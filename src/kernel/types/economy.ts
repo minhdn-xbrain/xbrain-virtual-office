@@ -8,7 +8,11 @@ export interface CommerceEconomyPolicy {
   rewardedGesturesPerDay: number;
 }
 export const DEFAULT_COMMERCE_POLICY: Readonly<CommerceEconomyPolicy> = {
-  revision: 0, marketFeePercent: 5, giftLifetimeDays: 30, gestureReward: 0, rewardedGesturesPerDay: 0,
+  revision: 0,
+  marketFeePercent: 5,
+  giftLifetimeDays: 30,
+  gestureReward: 0,
+  rewardedGesturesPerDay: 0,
 };
 
 export const COMMERCE_METRICS_DAYS = 30;

@@ -14,19 +14,32 @@ import { LazyGameCenterModal } from '../../modules/activities/minigames';
 import { SEASONAL_EVENTS, useQuestsStore } from '../../modules/activities/quests';
 import { EconomyAdminPanel, MarketModerationPanel, OFFICE_COLLECTIONS, useCommerceStore } from '../../modules/commerce';
 import { LazyDeskEditorModal, LazyDeskShowcaseGallery } from '../../modules/customization';
-import { DAILY_GAME_COIN_CAP, getGameCooldownRemainingMs, normalizeDailyCaps, useWalletStore } from '../../modules/economy';
+import {
+  DAILY_GAME_COIN_CAP,
+  getGameCooldownRemainingMs,
+  normalizeDailyCaps,
+  useWalletStore,
+} from '../../modules/economy';
 import { hasPermission, LazyAdminConsoleModal, useIdentityStore } from '../../modules/identity';
 import { GiftCampaignPanel } from '../../modules/social';
 import { refreshOfficeSession } from '../../app/officeSession';
-import { AdminAssetPanel, CatalogManagerPanel, getItemDefinition, officeCatalog, useInventoryStore } from '../../modules/inventory';
+import {
+  AdminAssetPanel,
+  CatalogManagerPanel,
+  getItemDefinition,
+  officeCatalog,
+  useInventoryStore,
+} from '../../modules/inventory';
 import { Suspense, lazy, useMemo } from 'react';
 
 const LazyShopInventoryModal = lazy(() => import('./ShopInventoryModal'));
 const LazyLivingOfficeModal = lazy(() => import('./LivingOfficeModal'));
 
-const remainingGameCooldown = (caps: Parameters<typeof getGameCooldownRemainingMs>[0],
-  gameId: Parameters<typeof getGameCooldownRemainingMs>[1], at: number) =>
-  getGameCooldownRemainingMs(caps, gameId, at, undefined, officeBusinessTime().timeZone);
+const remainingGameCooldown = (
+  caps: Parameters<typeof getGameCooldownRemainingMs>[0],
+  gameId: Parameters<typeof getGameCooldownRemainingMs>[1],
+  at: number,
+) => getGameCooldownRemainingMs(caps, gameId, at, undefined, officeBusinessTime().timeZone);
 
 function GameCenterRoute() {
   const sessionUser = useIdentityStore((s) => s.sessionUser);
@@ -60,7 +73,10 @@ function DeskEditorRoute() {
       inventory={inventory}
       assets={assets}
       getCatalogItemById={(id) => getItemDefinition(id, revisions)}
-      openShop={() => { setActiveShopTab('shop'); setActiveModal('shop'); }}
+      openShop={() => {
+        setActiveShopTab('shop');
+        setActiveModal('shop');
+      }}
     />
   );
 }
@@ -72,22 +88,39 @@ function DeskShowcaseRoute() {
   const close = useOfficeOverlayStore((state) => state.closeActiveModal);
   const publicCollections = useCommerceStore((state) => state.publicShowcases);
   const revisions = useInventoryStore((state) => state.catalogRevisions);
-  return <LazyDeskShowcaseGallery actorId={player?.id} visitedDeskId={visitedDeskId} publicCollections={publicCollections}
-    canPublish={hasPermission(player, 'desk.edit.own')} canVote={player?.accountType === 'employee' && hasPermission(player, 'world.interact.basic')}
-    now={offerBusinessNow} timeZone={officeBusinessTime().timeZone}
-    findItem={(id, version) => getItemDefinition(id, revisions, version || undefined)}
-    badgeName={(id) => getAchievementDefinition(id as AchievementId)?.badgeLabelVi ?? id}
-    close={close} select={select} approach={(deskId) => {
-      const desk = OFFICE_MAP_DATA.desks.find(({ id }) => id === deskId);
-      if (!desk) return false;
-      const world = useWorldStore.getState();
-      if (world.sittingChairId) world.toggleSitChair();
-      const route = movementCoordinator.approachTarget(playerRuntime.x, playerRuntime.z, deskId, desk.x, desk.z, OFFICE_MAP_DATA);
-      if (!route.ok) return false;
-      playerRuntime.autoApproachActive = true;
-      playerRuntime.autoApproachTargetId = deskId;
-      return true;
-    }} />;
+  return (
+    <LazyDeskShowcaseGallery
+      actorId={player?.id}
+      visitedDeskId={visitedDeskId}
+      publicCollections={publicCollections}
+      canPublish={hasPermission(player, 'desk.edit.own')}
+      canVote={player?.accountType === 'employee' && hasPermission(player, 'world.interact.basic')}
+      now={offerBusinessNow}
+      timeZone={officeBusinessTime().timeZone}
+      findItem={(id, version) => getItemDefinition(id, revisions, version || undefined)}
+      badgeName={(id) => getAchievementDefinition(id as AchievementId)?.badgeLabelVi ?? id}
+      close={close}
+      select={select}
+      approach={(deskId) => {
+        const desk = OFFICE_MAP_DATA.desks.find(({ id }) => id === deskId);
+        if (!desk) return false;
+        const world = useWorldStore.getState();
+        if (world.sittingChairId) world.toggleSitChair();
+        const route = movementCoordinator.approachTarget(
+          playerRuntime.x,
+          playerRuntime.z,
+          deskId,
+          desk.x,
+          desk.z,
+          OFFICE_MAP_DATA,
+        );
+        if (!route.ok) return false;
+        playerRuntime.autoApproachActive = true;
+        playerRuntime.autoApproachTargetId = deskId;
+        return true;
+      }}
+    />
+  );
 }
 
 function offerBusinessNow() {
@@ -102,23 +135,37 @@ function AdminConsoleRoute() {
   const catalogRevisions = useInventoryStore((s) => s.catalogRevisions);
   const catalog = useMemo(() => officeCatalog(catalogRevisions), [catalogRevisions]);
   const npcEnabled = useWorldProjection((s) => s.npcEnabled);
-  return <LazyAdminConsoleModal
-    activeSeasonalEvent={activeSeasonalEvent}
-    events={SEASONAL_EVENTS}
-    listEmployees={listEmployees}
-    employeeManagement={authAdapter.employeeManagement}
-    assetAdministration={<div key={sessionUser?.id} className="space-y-3">
-      {hasPermission(sessionUser, 'admin.catalog.manage') && <CatalogManagerPanel collections={OFFICE_COLLECTIONS} />}
-      {hasPermission(sessionUser, 'admin.economy.manage') && <EconomyAdminPanel refresh={refreshOfficeSession} />}
-      {hasPermission(sessionUser, 'admin.market.moderate') && <MarketModerationPanel />}
-      {hasPermission(sessionUser, 'admin.employees.manage') && <AdminAssetPanel />}
-      {sessionUser && hasPermission(sessionUser, 'admin.gift.campaign') &&
-        <GiftCampaignPanel actorId={sessionUser.id} catalog={catalog} refresh={refreshOfficeSession}
-          now={() => officeBusinessTime().now} timeZone={officeBusinessTime().timeZone} />}
-    </div>}
-    npcEnabled={npcEnabled}
-    updateNpcEnabled={networkAdapter.mode === 'multiplayer' ? networkAdapter.setNpcEnabled?.bind(networkAdapter) : undefined}
-  />;
+  return (
+    <LazyAdminConsoleModal
+      activeSeasonalEvent={activeSeasonalEvent}
+      events={SEASONAL_EVENTS}
+      listEmployees={listEmployees}
+      employeeManagement={authAdapter.employeeManagement}
+      assetAdministration={
+        <div key={sessionUser?.id} className="space-y-3">
+          {hasPermission(sessionUser, 'admin.catalog.manage') && (
+            <CatalogManagerPanel collections={OFFICE_COLLECTIONS} />
+          )}
+          {hasPermission(sessionUser, 'admin.economy.manage') && <EconomyAdminPanel refresh={refreshOfficeSession} />}
+          {hasPermission(sessionUser, 'admin.market.moderate') && <MarketModerationPanel />}
+          {hasPermission(sessionUser, 'admin.employees.manage') && <AdminAssetPanel />}
+          {sessionUser && hasPermission(sessionUser, 'admin.gift.campaign') && (
+            <GiftCampaignPanel
+              actorId={sessionUser.id}
+              catalog={catalog}
+              refresh={refreshOfficeSession}
+              now={() => officeBusinessTime().now}
+              timeZone={officeBusinessTime().timeZone}
+            />
+          )}
+        </div>
+      }
+      npcEnabled={npcEnabled}
+      updateNpcEnabled={
+        networkAdapter.mode === 'multiplayer' ? networkAdapter.setNpcEnabled?.bind(networkAdapter) : undefined
+      }
+    />
+  );
 }
 
 function ModalLoadingFallback() {
@@ -177,7 +224,11 @@ export function WorldModals() {
   }
 
   if (activeModal === 'deskShowcase') {
-    return <Suspense fallback={<ModalLoadingFallback />}><DeskShowcaseRoute /></Suspense>;
+    return (
+      <Suspense fallback={<ModalLoadingFallback />}>
+        <DeskShowcaseRoute />
+      </Suspense>
+    );
   }
 
   if (activeModal === 'deskEditor') {

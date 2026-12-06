@@ -6,17 +6,25 @@ import type { EconomyCommandEnvelope, OfficeCommandPayloads } from '../../../ker
 import type { OfficeClientPort } from '../../../kernel/contracts/OfficeClientPort';
 
 export function createInventoryActions(resolveClient: () => OfficeClientPort) {
-  async function submitAssetProgression(type: 'ENHANCE_ASSET' | 'RECYCLE_ASSET', assetId: string, expectedLevel: number) {
+  async function submitAssetProgression(
+    type: 'ENHANCE_ASSET' | 'RECYCLE_ASSET',
+    assetId: string,
+    expectedLevel: number,
+  ) {
     const client = resolveClient();
     const actorId = client.session()?.id;
     if (!actorId || !client.identity.hasPermission(actorId, 'inventory.manage')) return false;
     const command: EconomyCommandEnvelope<typeof type> = {
-      idempotencyKey: client.makeCommandKey('asset-progress', actorId), playerId: actorId,
-      type, payload: { assetId, expectedLevel }, clientTimestamp: client.clock.now(actorId),
+      idempotencyKey: client.makeCommandKey('asset-progress', actorId),
+      playerId: actorId,
+      type,
+      payload: { assetId, expectedLevel },
+      clientTimestamp: client.clock.now(actorId),
     };
     const result = await client.submit(command, actorId);
     if (!result.ok && result.errorVi) client.notify(actorId, result.errorVi, 'warning');
-    if (result.ok && !result.deduplicated) client.notify(actorId, type === 'ENHANCE_ASSET' ? 'Đã nâng cấp vật phẩm.' : 'Đã tái chế vật phẩm.', 'success');
+    if (result.ok && !result.deduplicated)
+      client.notify(actorId, type === 'ENHANCE_ASSET' ? 'Đã nâng cấp vật phẩm.' : 'Đã tái chế vật phẩm.', 'success');
     return result.ok;
   }
   return {
@@ -24,9 +32,16 @@ export function createInventoryActions(resolveClient: () => OfficeClientPort) {
       const client = resolveClient();
       const actorId = client.session()?.id;
       if (!actorId || !client.identity.hasPermission(actorId, 'admin.catalog.manage')) return false;
-      const result = await client.submit({ type: 'SAVE_CATALOG_DRAFT', playerId: actorId, payload,
-        clientTimestamp: client.clock.now(actorId), idempotencyKey: client.makeCommandKey('catalog-draft', actorId),
-      }, actorId);
+      const result = await client.submit(
+        {
+          type: 'SAVE_CATALOG_DRAFT',
+          playerId: actorId,
+          payload,
+          clientTimestamp: client.clock.now(actorId),
+          idempotencyKey: client.makeCommandKey('catalog-draft', actorId),
+        },
+        actorId,
+      );
       if (!result.ok && result.errorVi) client.notify(actorId, result.errorVi, 'warning');
       return result.ok;
     },
@@ -34,9 +49,16 @@ export function createInventoryActions(resolveClient: () => OfficeClientPort) {
       const client = resolveClient();
       const actorId = client.session()?.id;
       if (!actorId || !client.identity.hasPermission(actorId, 'admin.catalog.manage')) return false;
-      const result = await client.submit({ type: 'PUBLISH_CATALOG_ITEM', playerId: actorId, payload,
-        clientTimestamp: client.clock.now(actorId), idempotencyKey: client.makeCommandKey('catalog-admin', actorId),
-      }, actorId);
+      const result = await client.submit(
+        {
+          type: 'PUBLISH_CATALOG_ITEM',
+          playerId: actorId,
+          payload,
+          clientTimestamp: client.clock.now(actorId),
+          idempotencyKey: client.makeCommandKey('catalog-admin', actorId),
+        },
+        actorId,
+      );
       if (!result.ok && result.errorVi) client.notify(actorId, result.errorVi, 'warning');
       return result.ok;
     },
@@ -45,12 +67,16 @@ export function createInventoryActions(resolveClient: () => OfficeClientPort) {
       const actorId = client.session()?.id;
       if (!actorId || !client.identity.hasPermission(actorId, 'admin.employees.manage')) return { ok: false };
       const command: EconomyCommandEnvelope<'ADMIN_ASSET_ACTION'> = {
-        type: 'ADMIN_ASSET_ACTION', playerId: actorId, payload, clientTimestamp: client.clock.now(actorId),
+        type: 'ADMIN_ASSET_ACTION',
+        playerId: actorId,
+        payload,
+        clientTimestamp: client.clock.now(actorId),
         idempotencyKey: client.makeCommandKey('asset-admin', actorId),
       };
       const result = await client.submit(command, actorId);
       if (!result.ok && result.errorVi) client.notify(actorId, result.errorVi, 'warning');
-      if (result.ok && payload.action !== 'inspect' && !result.deduplicated) client.notify(actorId, 'Đã ghi thay đổi tài sản vào nhật ký.', 'success');
+      if (result.ok && payload.action !== 'inspect' && !result.deduplicated)
+        client.notify(actorId, 'Đã ghi thay đổi tài sản vào nhật ký.', 'success');
       return { ok: result.ok, inspection: result.meta?.assetInspection as AssetInspection | undefined };
     },
     enhanceAsset: (assetId: string, level: number) => submitAssetProgression('ENHANCE_ASSET', assetId, level),
@@ -60,8 +86,11 @@ export function createInventoryActions(resolveClient: () => OfficeClientPort) {
       const actorId = client.session()?.id;
       if (!actorId || !client.identity.hasPermission(actorId, 'inventory.manage')) return;
       const command: EconomyCommandEnvelope<'CRAFT_ITEM'> = {
-        type: 'CRAFT_ITEM', playerId: actorId, payload,
-        idempotencyKey: client.makeCommandKey('craft', actorId), clientTimestamp: client.clock.now(actorId),
+        type: 'CRAFT_ITEM',
+        playerId: actorId,
+        payload,
+        idempotencyKey: client.makeCommandKey('craft', actorId),
+        clientTimestamp: client.clock.now(actorId),
       };
       const result = await client.submit(command, actorId);
       if (result.ok && !result.deduplicated) client.notify(actorId, 'Đã chế tạo vật phẩm.', 'success');
@@ -73,8 +102,11 @@ export function createInventoryActions(resolveClient: () => OfficeClientPort) {
       const actorId = client.session()?.id;
       if (!actorId || !client.identity.hasPermission(actorId, 'inventory.manage')) return;
       const command: EconomyCommandEnvelope<'SET_ITEM_PROTECTION'> = {
-        type: 'SET_ITEM_PROTECTION', playerId: actorId, payload: { itemId, protected: protect },
-        idempotencyKey: client.makeCommandKey('item-protection', actorId), clientTimestamp: client.clock.now(actorId),
+        type: 'SET_ITEM_PROTECTION',
+        playerId: actorId,
+        payload: { itemId, protected: protect },
+        idempotencyKey: client.makeCommandKey('item-protection', actorId),
+        clientTimestamp: client.clock.now(actorId),
       };
       const result = await client.submit(command, actorId);
       if (!result.ok && result.errorVi) client.notify(actorId, result.errorVi, 'warning');
@@ -83,10 +115,16 @@ export function createInventoryActions(resolveClient: () => OfficeClientPort) {
       const client = resolveClient();
       const actorId = client.session()?.id;
       if (!actorId || !client.identity.hasPermission(actorId, 'inventory.manage')) return false;
-      const result = await client.submit({
-        type: 'SET_INVENTORY_QUICKBAR', playerId: actorId, payload: { itemIds },
-        idempotencyKey: client.makeCommandKey('inventory-quickbar', actorId), clientTimestamp: client.clock.now(actorId),
-      }, actorId);
+      const result = await client.submit(
+        {
+          type: 'SET_INVENTORY_QUICKBAR',
+          playerId: actorId,
+          payload: { itemIds },
+          idempotencyKey: client.makeCommandKey('inventory-quickbar', actorId),
+          clientTimestamp: client.clock.now(actorId),
+        },
+        actorId,
+      );
       if (!result.ok && result.errorVi) client.notify(actorId, result.errorVi, 'warning');
       return result.ok;
     },
@@ -94,10 +132,16 @@ export function createInventoryActions(resolveClient: () => OfficeClientPort) {
       const client = resolveClient();
       const actorId = client.session()?.id;
       if (!actorId || !client.identity.hasPermission(actorId, 'inventory.manage')) return;
-      const result = await client.submit({
-        type: 'SET_INVENTORY_FAVORITE', playerId: actorId, payload: { itemIds: [...new Set(itemIds)].sort(), favorite },
-        idempotencyKey: client.makeCommandKey('inventory-favorite', actorId), clientTimestamp: client.clock.now(actorId),
-      }, actorId);
+      const result = await client.submit(
+        {
+          type: 'SET_INVENTORY_FAVORITE',
+          playerId: actorId,
+          payload: { itemIds: [...new Set(itemIds)].sort(), favorite },
+          idempotencyKey: client.makeCommandKey('inventory-favorite', actorId),
+          clientTimestamp: client.clock.now(actorId),
+        },
+        actorId,
+      );
       if (!result.ok && result.errorVi) client.notify(actorId, result.errorVi, 'warning');
       return result.ok;
     },

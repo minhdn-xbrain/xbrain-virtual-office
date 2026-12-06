@@ -15,7 +15,9 @@ export function createEconomyPort(draft: ProfileDraft): EconomyPort {
     }
     const balance = profile.walletBalance + delta;
     if (!Number.isSafeInteger(balance) || balance < 0) {
-      throw new Error(balance < 0 ? 'Wallet debit exceeds available balance' : 'Wallet balance exceeds safe integer range');
+      throw new Error(
+        balance < 0 ? 'Wallet debit exceeds available balance' : 'Wallet balance exceeds safe integer range',
+      );
     }
     draft.write(actorId, {
       ...profile,

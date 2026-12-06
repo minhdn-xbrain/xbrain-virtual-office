@@ -25,7 +25,9 @@ export default function AppShell() {
     })().catch(() => {
       if (active) setSessionError('Không thể khôi phục phiên văn phòng. Vui lòng thử đăng nhập lại.');
     });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, []);
 
   return (

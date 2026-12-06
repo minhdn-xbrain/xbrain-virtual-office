@@ -1,8 +1,5 @@
 import { DEFAULT_KEY_BINDINGS } from './inputBindings';
-import {
-  InputContextManager,
-  isImeComposingEvent,
-} from './InputContextManager';
+import { InputContextManager, isImeComposingEvent } from './InputContextManager';
 import type {
   InputCommand,
   InputCommandHandler,
@@ -50,10 +47,7 @@ export class InputManager {
   private heldCommands = new Set<InputCommand>();
   private heldKeysByCommand = new Map<InputCommand, Set<string>>();
 
-  constructor(
-    bindings: readonly KeyBindingDefinition[] = DEFAULT_KEY_BINDINGS,
-    contextManager?: InputContextManager,
-  ) {
+  constructor(bindings: readonly KeyBindingDefinition[] = DEFAULT_KEY_BINDINGS, contextManager?: InputContextManager) {
     this.bindings = [...bindings];
     this.contextManager = contextManager ?? new InputContextManager();
 
@@ -97,12 +91,7 @@ export class InputManager {
     };
   }
 
-  public registerScope(
-    id: string,
-    context: InputContext,
-    handler: InputScopeHandler,
-    priority = 0,
-  ): () => void {
+  public registerScope(id: string, context: InputContext, handler: InputScopeHandler, priority = 0): () => void {
     this.scopes = this.scopes.filter((s) => s.id !== id);
     this.scopes.push({ id, context, priority, handler });
     this.scopes.sort((a, b) => b.priority - a.priority);

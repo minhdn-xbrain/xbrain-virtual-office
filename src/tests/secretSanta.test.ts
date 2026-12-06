@@ -1,10 +1,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assignSanta, closeSanta, confirmSantaGift, createSantaCampaign, enrollSanta, summarizeSanta } from '../modules/social/domain/secretSanta';
+import {
+  assignSanta,
+  closeSanta,
+  confirmSantaGift,
+  createSantaCampaign,
+  enrollSanta,
+  summarizeSanta,
+} from '../modules/social/domain/secretSanta';
 
 test('Secret Santa requires opted-in eligible participants and preserves private non-self assignments', () => {
-  const created = createSantaCampaign('admin', { id: 'sample-santa', title: 'Quà cuối năm',
-    enrollmentDeadline: 100, giftDeadline: 200, maxBudget: 25, revealPolicy: 'at-completion' }, 0);
+  const created = createSantaCampaign(
+    'admin',
+    {
+      id: 'sample-santa',
+      title: 'Quà cuối năm',
+      enrollmentDeadline: 100,
+      giftDeadline: 200,
+      maxBudget: 25,
+      revealPolicy: 'at-completion',
+    },
+    0,
+  );
   assert.ok(created.ok);
   let state = created.state;
   for (const id of ['a', 'b', 'c', 'disabled']) {

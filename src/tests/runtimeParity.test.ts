@@ -9,16 +9,23 @@ import { getDailyHiddenObjects } from '../modules/activities/quests/domain/daily
 import { advanceGame, createGameSession, projectGame } from '../modules/activities/minigames/domain/gameSession';
 import { parseCommandIntent } from '../../worker/services/commandIntent';
 
-const marbleDate = Array.from({ length: 10 }, (_, day) => Date.UTC(2026, 11, day + 1))
-  .find((at) => getDailyHiddenObjects(getLocalDateKey(at)).some((object) => object.nameVi === 'Quân cờ Cẩm thạch'))!;
-const marble = getDailyHiddenObjects(getLocalDateKey(marbleDate)).find((object) => object.nameVi === 'Quân cờ Cẩm thạch')!;
+const marbleDate = Array.from({ length: 10 }, (_, day) => Date.UTC(2026, 11, day + 1)).find((at) =>
+  getDailyHiddenObjects(getLocalDateKey(at)).some((object) => object.nameVi === 'Quân cờ Cẩm thạch'),
+)!;
+const marble = getDailyHiddenObjects(getLocalDateKey(marbleDate)).find(
+  (object) => object.nameVi === 'Quân cờ Cẩm thạch',
+)!;
 
 function memoryStorage() {
   const storage = new Map<string, string>();
   return {
     getItem: (key: string) => storage.get(key) ?? null,
-    setItem: (key: string, value: string) => { storage.set(key, value); },
-    removeItem: (key: string) => { storage.delete(key); },
+    setItem: (key: string, value: string) => {
+      storage.set(key, value);
+    },
+    removeItem: (key: string) => {
+      storage.delete(key);
+    },
   };
 }
 
@@ -26,10 +33,14 @@ test('hidden-object evidence gates a 25 OC commit and its receipt survives stora
   const storage = memoryStorage();
   const clock = { now: () => marbleDate };
   let near = false;
-  const position = () => near ? { x: marble.x, z: marble.z, y: 0 } : null;
+  const position = () => (near ? { x: marble.x, z: marble.z, y: 0 } : null);
   const adapter = createLocalOfficePersistence({ storage, clock, position });
   const command: EconomyCommandEnvelope<'COLLECT_HIDDEN_OBJECT'> = {
-    type: 'COLLECT_HIDDEN_OBJECT', playerId: 'alice', payload: { hiddenId: marble.id }, idempotencyKey: 'marble', clientTimestamp: 1,
+    type: 'COLLECT_HIDDEN_OBJECT',
+    playerId: 'alice',
+    payload: { hiddenId: marble.id },
+    idempotencyKey: 'marble',
+    clientTimestamp: 1,
   };
   const initial = await adapter.loadPlayerProfile('alice');
   const invalid = await adapter.submitCommand(command);
@@ -59,10 +70,18 @@ test('community claims are independent and the next business week resets progres
   let now = Date.UTC(2026, 11, 6, 16, 59);
   const adapter = createLocalOfficePersistence({ storage: memoryStorage(), clock: { now: () => now } });
   const world = await adapter.loadOfficeWorldState();
-  await adapter.saveOfficeWorldState({ ...world, communityGoal: { ...world.communityGoal, currentCount: world.communityGoal.targetCount } });
-  const claim = (playerId: string, key: string) => adapter.submitCommand({
-    type: 'CLAIM_COMMUNITY_GOAL', idempotencyKey: key, playerId, clientTimestamp: 0, payload: {},
+  await adapter.saveOfficeWorldState({
+    ...world,
+    communityGoal: { ...world.communityGoal, currentCount: world.communityGoal.targetCount },
   });
+  const claim = (playerId: string, key: string) =>
+    adapter.submitCommand({
+      type: 'CLAIM_COMMUNITY_GOAL',
+      idempotencyKey: key,
+      playerId,
+      clientTimestamp: 0,
+      payload: {},
+    });
   const [alice, bob] = await Promise.all([claim('alice', 'weekly'), claim('bob', 'weekly')]);
   assert.equal(alice.coinsDelta, world.communityGoal.bonusOc);
   assert.equal(bob.coinsDelta, world.communityGoal.bonusOc);
@@ -81,18 +100,38 @@ test('runtime policies reject public minting and forged activity or score payloa
   for (const type of ['CLAIM_REWARD', 'RECORD_ACTIVITY_EVENT'] as const) {
     assert.equal(runtimeCommandPolicies[type].local, 'internal-only');
     assert.equal(runtimeCommandPolicies[type].cloudflare, 'internal-only');
-    assert.throws(() => parseCommandIntent({ command: { type, idempotencyKey: 'forged', payload: { amount: 1_000_000, kind: 'friendly' } } }),
-      { code: 'COMMAND_UNAVAILABLE' });
+    assert.throws(
+      () =>
+        parseCommandIntent({
+          command: { type, idempotencyKey: 'forged', payload: { amount: 1_000_000, kind: 'friendly' } },
+        }),
+      { code: 'COMMAND_UNAVAILABLE' },
+    );
   }
   assert.equal(runtimeCommandPolicies.SUBMIT_GAME_SCORE.local, 'evidence-required');
   assert.equal(runtimeCommandPolicies.SUBMIT_GAME_SCORE.cloudflare, 'evidence-required');
-  assert.throws(() => parseCommandIntent({ command: {
-    type: 'SUBMIT_GAME_SCORE', idempotencyKey: 'fake', payload: { proof: { gameId: 'snake', score: 99999 } },
-  } }));
+  assert.throws(() =>
+    parseCommandIntent({
+      command: {
+        type: 'SUBMIT_GAME_SCORE',
+        idempotencyKey: 'fake',
+        payload: { proof: { gameId: 'snake', score: 99999 } },
+      },
+    }),
+  );
   const adapter = createLocalOfficePersistence({ storage: memoryStorage() });
-  assert.equal((await adapter.submitCommand({
-    type: 'CLAIM_REWARD', playerId: 'alice', clientTimestamp: 0, idempotencyKey: 'mint', payload: { amount: 1_000_000, source: 'initial_grant', labelVi: 'Fake' },
-  })).errorCode, 'COMMAND_UNAVAILABLE');
+  assert.equal(
+    (
+      await adapter.submitCommand({
+        type: 'CLAIM_REWARD',
+        playerId: 'alice',
+        clientTimestamp: 0,
+        idempotencyKey: 'mint',
+        payload: { amount: 1_000_000, source: 'initial_grant', labelVi: 'Fake' },
+      })
+    ).errorCode,
+    'COMMAND_UNAVAILABLE',
+  );
 });
 
 test('shared office time follows the configured midnight even across an ISO-week boundary', () => {
@@ -107,13 +146,18 @@ test('logical operation dispatch and terminal notification happen once', async (
   const operations = new LogicalOperations();
   let dispatches = 0;
   let notices = 0;
-  const run = () => operations.run('alice:collect:marble', async () => {
-    dispatches++;
-    operations.terminal('collect:marble:committed', () => { notices++; });
-    return 25;
-  });
+  const run = () =>
+    operations.run('alice:collect:marble', async () => {
+      dispatches++;
+      operations.terminal('collect:marble:committed', () => {
+        notices++;
+      });
+      return 25;
+    });
   assert.deepEqual(await Promise.all([run(), run()]), [25, 25]);
-  operations.terminal('collect:marble:committed', () => { notices++; });
+  operations.terminal('collect:marble:committed', () => {
+    notices++;
+  });
   assert.equal(dispatches, 1);
   assert.equal(notices, 1);
 });
@@ -151,13 +195,24 @@ test('a completed authoritative minigame can be claimed once after a local resta
   }
   const reloaded = createLocalOfficePersistence(options);
   assert.equal((await reloaded.startGame('alice', 'gomoku', 'gomoku-start')).id, game.id);
-  const command = { type: 'SUBMIT_GAME_SCORE' as const, idempotencyKey: 'gomoku-claim',
-    payload: { sessionId: game.id }, playerId: 'alice', clientTimestamp: 0 };
+  const command = {
+    type: 'SUBMIT_GAME_SCORE' as const,
+    idempotencyKey: 'gomoku-claim',
+    payload: { sessionId: game.id },
+    playerId: 'alice',
+    clientTimestamp: 0,
+  };
   const committed = await reloaded.submitCommand(command);
   assert.equal(committed.ok, true);
   assert.equal(committed.profile.stats.gamesPlayed, 1);
-  assert.equal(committed.world.leaderboards.gomoku.find(({ playerId }) => playerId === 'alice')?.score, game.result.score);
+  assert.equal(
+    committed.world.leaderboards.gomoku.find(({ playerId }) => playerId === 'alice')?.score,
+    game.result.score,
+  );
   assert.equal((await reloaded.submitCommand(command)).deduplicated, true);
-  assert.equal((await reloaded.submitCommand({ ...command, idempotencyKey: 'gomoku-repeat' })).errorCode, 'ENTITLEMENT_CONSUMED');
+  assert.equal(
+    (await reloaded.submitCommand({ ...command, idempotencyKey: 'gomoku-repeat' })).errorCode,
+    'ENTITLEMENT_CONSUMED',
+  );
   assert.equal((await reloaded.loadPlayerProfile('alice')).stats.gamesPlayed, 1);
 });

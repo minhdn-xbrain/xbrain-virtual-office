@@ -2,6 +2,7 @@ import type { RoomTransform } from '../../../shared/multiplayer/types/world';
 
 export class ClientPrediction {
   private readonly sent = new Map<number, RoomTransform>();
+  private acknowledgedSequence = 0;
   private dx = 0;
   private dz = 0;
 
@@ -12,10 +13,12 @@ export class ClientPrediction {
     if (this.sent.size > 16) this.sent.delete(this.sent.keys().next().value!);
   }
 
-  acknowledge(sequence: number, authority: RoomTransform, corrected: boolean): number {
+  acknowledge(sequence: number, authority: RoomTransform, corrected: boolean, retry = false): number | undefined {
     const predicted = this.sent.get(sequence);
+    if (!predicted || sequence <= this.acknowledgedSequence) return;
+    this.acknowledgedSequence = sequence;
     for (const key of this.sent.keys()) if (key <= sequence) this.sent.delete(key);
-    if (!predicted) return 0;
+    if (retry) return 0;
     const dx = authority.x - predicted.x;
     const dz = authority.z - predicted.z;
     const error = Math.hypot(dx, dz);
@@ -38,5 +41,9 @@ export class ClientPrediction {
     return { x, z };
   }
 
-  reset(): void { this.sent.clear(); this.dx = this.dz = 0; }
+  reset(): void {
+    this.sent.clear();
+    this.acknowledgedSequence = 0;
+    this.dx = this.dz = 0;
+  }
 }

@@ -2,11 +2,7 @@ import { interactionPolicy } from './interactionPolicy';
 import { canPlaceItemInSlot } from '../interaction.ts';
 import type { OwnershipContext } from '../../../kernel/types/identity';
 import { itemBehaviorLabel, type ItemBehaviorValue } from '../../../kernel/types/itemBehavior';
-import type {
-  InteractionResolution,
-  InteractionTarget,
-  InteractionWorldSnapshot,
-} from './interactionTypes';
+import type { InteractionResolution, InteractionTarget, InteractionWorldSnapshot } from './interactionTypes';
 
 /**
  * Priority tiers (lower number = higher priority):
@@ -45,12 +41,7 @@ function evaluateInteractionTargetWithoutAuthorization(
   behaviorId?: string,
   input?: ItemBehaviorValue,
 ): InteractionResolution | null {
-  const distance = computeDist2D(
-    snapshot.playerX,
-    snapshot.playerZ,
-    target.worldX,
-    target.worldZ,
-  );
+  const distance = computeDist2D(snapshot.playerX, snapshot.playerZ, target.worldX, target.worldZ);
 
   switch (target.type) {
     case 'chair': {
@@ -214,15 +205,34 @@ function evaluateInteractionTargetWithoutAuthorization(
       const dependency = behavior.requirements?.activeBehavior;
       const enabled = !dependency || item.instance.behaviors[dependency] === true;
       return {
-        targetId: target.id, targetType: 'placed-item', targetLabelVi: target.labelVi,
-        actionId: 'InteractWithItem', labelVi, hintVi: `Nhấn E để tương tác · ${target.labelVi}`,
-        priority: INTERACTION_PRIORITY.FUNCTIONAL_OBJECT, distance,
-        worldX: target.worldX, worldY: target.worldY, worldZ: target.worldZ,
-        interactRadius: target.interactRadius, clickPolicy: target.clickPolicy,
+        targetId: target.id,
+        targetType: 'placed-item',
+        targetLabelVi: target.labelVi,
+        actionId: 'InteractWithItem',
+        labelVi,
+        hintVi: `Nhấn E để tương tác · ${target.labelVi}`,
+        priority: INTERACTION_PRIORITY.FUNCTIONAL_OBJECT,
+        distance,
+        worldX: target.worldX,
+        worldY: target.worldY,
+        worldZ: target.worldZ,
+        interactRadius: target.interactRadius,
+        clickPolicy: target.clickPolicy,
         available: ownerAllowed && enabled,
-        unavailableReasonVi: !ownerAllowed ? 'Vật phẩm thuộc về đồng nghiệp' : !enabled ? 'Hãy bật thiết bị trước' : undefined,
-        metadata: { ...target.metadata, behaviorRequest: { instanceId: item.instance.id, behaviorId: behavior.id,
-          expectedVersion: item.instance.version, input } },
+        unavailableReasonVi: !ownerAllowed
+          ? 'Vật phẩm thuộc về đồng nghiệp'
+          : !enabled
+            ? 'Hãy bật thiết bị trước'
+            : undefined,
+        metadata: {
+          ...target.metadata,
+          behaviorRequest: {
+            instanceId: item.instance.id,
+            behaviorId: behavior.id,
+            expectedVersion: item.instance.version,
+            input,
+          },
+        },
       };
     }
 
@@ -285,8 +295,7 @@ function evaluateInteractionTargetWithoutAuthorization(
 
     case 'arcade-station': {
       const gameId = target.metadata?.gameId ?? 'snake';
-      const gameLabel =
-        gameId === 'snake' ? 'Snake' : gameId === 'tetris' ? 'Tetris' : 'Lật Thẻ';
+      const gameLabel = gameId === 'snake' ? 'Snake' : gameId === 'tetris' ? 'Tetris' : 'Lật Thẻ';
       return {
         targetId: target.id,
         targetType: 'arcade-station',
@@ -337,7 +346,11 @@ function evaluateInteractionTargetWithoutAuthorization(
         ownerId: layout?.ownerId ?? null,
       };
       const ownedByMe = ownership.ownerId === snapshot.playerId || snapshot.claimedDeskId === target.id;
-      const canEdit = interactionPolicy.permissionEvaluator.canPerformWorldAction(snapshot.sessionUser, 'OpenDeskEditor', ownership);
+      const canEdit = interactionPolicy.permissionEvaluator.canPerformWorldAction(
+        snapshot.sessionUser,
+        'OpenDeskEditor',
+        ownership,
+      );
       const canInspect = interactionPolicy.permissionEvaluator.hasPermission(snapshot.sessionUser, 'npc.view');
       const actionId = canEdit ? 'OpenDeskEditor' : 'InspectDesk';
       return {
@@ -345,11 +358,11 @@ function evaluateInteractionTargetWithoutAuthorization(
         targetType: 'desk',
         targetLabelVi: target.labelVi,
         actionId,
-        labelVi: canEdit
-          ? ownedByMe ? 'Trang trí Bàn của tôi' : 'Nhận bàn làm việc'
-          : 'Xem thông tin bàn',
+        labelVi: canEdit ? (ownedByMe ? 'Trang trí Bàn của tôi' : 'Nhận bàn làm việc') : 'Xem thông tin bàn',
         hintVi: canEdit
-          ? ownedByMe ? 'Nhấn E để trang trí Bàn của tôi' : 'Nhấn E để nhận bàn làm việc'
+          ? ownedByMe
+            ? 'Nhấn E để trang trí Bàn của tôi'
+            : 'Nhấn E để nhận bàn làm việc'
           : 'Nhấn để xem thông tin và chủ sở hữu bàn',
         priority: INTERACTION_PRIORITY.DESK_OR_PET,
         distance,
@@ -359,9 +372,8 @@ function evaluateInteractionTargetWithoutAuthorization(
         interactRadius: target.interactRadius,
         clickPolicy: target.clickPolicy,
         available: canEdit ? claimable || ownedByMe : canInspect,
-        unavailableReasonVi: canEdit || canInspect
-          ? undefined
-          : interactionPolicy.getPermissionDeniedReason('npc.view'),
+        unavailableReasonVi:
+          canEdit || canInspect ? undefined : interactionPolicy.getPermissionDeniedReason('npc.view'),
         metadata: target.metadata,
       };
     }
@@ -416,13 +428,16 @@ export function evaluateInteractionTarget(
   const resolution = evaluateInteractionTargetWithoutAuthorization(target, snapshot, behaviorId, input);
   if (!resolution) return null;
 
-  const ownership: OwnershipContext | undefined = target.type === 'desk'
-    ? {
-        resourceType: 'desk',
-        ownerId: snapshot.deskLayouts[target.id]?.ownerId ?? null,
-      }
-    : undefined;
-  if (interactionPolicy.permissionEvaluator.canPerformWorldAction(snapshot.sessionUser, resolution.actionId, ownership)) {
+  const ownership: OwnershipContext | undefined =
+    target.type === 'desk'
+      ? {
+          resourceType: 'desk',
+          ownerId: snapshot.deskLayouts[target.id]?.ownerId ?? null,
+        }
+      : undefined;
+  if (
+    interactionPolicy.permissionEvaluator.canPerformWorldAction(snapshot.sessionUser, resolution.actionId, ownership)
+  ) {
     return resolution;
   }
 

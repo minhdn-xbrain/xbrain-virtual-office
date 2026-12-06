@@ -7,12 +7,25 @@ import type { EconomyCommandEnvelope } from '../../../kernel/ports/officeSave';
 import type { OfficeClientPort } from '../../../kernel/contracts/OfficeClientPort';
 
 export function createCommerceActions(resolveClient: () => OfficeClientPort) {
-  async function submitMarket<K extends 'LIST_MARKET_ITEM' | 'SETTLE_MARKET_ITEM' | 'MODERATE_MARKET_LISTING'>(type: K, payload: OfficeCommandPayloads[K]) {
+  async function submitMarket<K extends 'LIST_MARKET_ITEM' | 'SETTLE_MARKET_ITEM' | 'MODERATE_MARKET_LISTING'>(
+    type: K,
+    payload: OfficeCommandPayloads[K],
+  ) {
     const client = resolveClient();
     const actorId = client.session()?.id;
-    if (!actorId || !client.identity.hasPermission(actorId, type === 'MODERATE_MARKET_LISTING' ? 'admin.market.moderate' : 'inventory.manage')) return false;
+    if (
+      !actorId ||
+      !client.identity.hasPermission(
+        actorId,
+        type === 'MODERATE_MARKET_LISTING' ? 'admin.market.moderate' : 'inventory.manage',
+      )
+    )
+      return false;
     const command: EconomyCommandEnvelope<K> = {
-      type, payload, playerId: actorId, clientTimestamp: client.clock.now(actorId),
+      type,
+      payload,
+      playerId: actorId,
+      clientTimestamp: client.clock.now(actorId),
       idempotencyKey: client.makeCommandKey('market', actorId),
     };
     const result = await client.submit(command, actorId);
@@ -20,14 +33,27 @@ export function createCommerceActions(resolveClient: () => OfficeClientPort) {
     if (result.ok && !result.deduplicated) client.notify(actorId, 'Đã xử lý giao dịch chợ.', 'success');
     return result.ok;
   }
-  async function submitOffer<K extends 'PUBLISH_SHOP_OFFER' | 'CLOSE_SHOP_OFFER' | 'REDEEM_SHOP_OFFER'>(type: K, payload: OfficeCommandPayloads[K]) {
+  async function submitOffer<K extends 'PUBLISH_SHOP_OFFER' | 'CLOSE_SHOP_OFFER' | 'REDEEM_SHOP_OFFER'>(
+    type: K,
+    payload: OfficeCommandPayloads[K],
+  ) {
     const client = resolveClient();
     const actorId = client.session()?.id;
-    if (!actorId || !client.identity.hasPermission(actorId, type === 'REDEEM_SHOP_OFFER' ? 'shop.purchase' : 'admin.office.configure')) return false;
-    const result = await client.submit({
-      type, payload, playerId: actorId, clientTimestamp: client.clock.now(actorId),
-      idempotencyKey: client.makeCommandKey('shop-offer', actorId),
-    } satisfies EconomyCommandEnvelope<K>, actorId);
+    if (
+      !actorId ||
+      !client.identity.hasPermission(actorId, type === 'REDEEM_SHOP_OFFER' ? 'shop.purchase' : 'admin.office.configure')
+    )
+      return false;
+    const result = await client.submit(
+      {
+        type,
+        payload,
+        playerId: actorId,
+        clientTimestamp: client.clock.now(actorId),
+        idempotencyKey: client.makeCommandKey('shop-offer', actorId),
+      } satisfies EconomyCommandEnvelope<K>,
+      actorId,
+    );
     if (!result.ok && result.errorVi) client.notify(actorId, result.errorVi, 'warning');
     if (result.ok && !result.deduplicated) client.notify(actorId, 'Đã xử lý ưu đãi.', 'success');
     return result.ok;
@@ -37,48 +63,84 @@ export function createCommerceActions(resolveClient: () => OfficeClientPort) {
       const client = resolveClient();
       const actorId = client.session()?.id;
       if (!actorId || !client.identity.hasPermission(actorId, 'admin.economy.manage')) return false;
-      const result = await client.submit({ type: 'SET_COMMERCE_POLICY', playerId: actorId, payload,
-        idempotencyKey: client.makeCommandKey('commerce-policy', actorId), clientTimestamp: client.clock.now(actorId),
-      }, actorId);
+      const result = await client.submit(
+        {
+          type: 'SET_COMMERCE_POLICY',
+          playerId: actorId,
+          payload,
+          idempotencyKey: client.makeCommandKey('commerce-policy', actorId),
+          clientTimestamp: client.clock.now(actorId),
+        },
+        actorId,
+      );
       if (!result.ok && result.errorVi) client.notify(actorId, result.errorVi, 'warning');
       return result.ok;
     },
     sendOfferGift: async (payload: OfficeCommandPayloads['SEND_OFFER_GIFT']) => {
       const client = resolveClient();
       const actorId = client.session()?.id;
-      if (!actorId || !client.identity.hasPermission(actorId, 'shop.purchase') ||
-          !client.identity.hasPermission(actorId, 'gift.send')) return false;
-      const result = await client.submit({ type: 'SEND_OFFER_GIFT', playerId: actorId, payload,
-        idempotencyKey: client.makeCommandKey('offer-gift', actorId), clientTimestamp: client.clock.now(actorId),
-      }, actorId);
+      if (
+        !actorId ||
+        !client.identity.hasPermission(actorId, 'shop.purchase') ||
+        !client.identity.hasPermission(actorId, 'gift.send')
+      )
+        return false;
+      const result = await client.submit(
+        {
+          type: 'SEND_OFFER_GIFT',
+          playerId: actorId,
+          payload,
+          idempotencyKey: client.makeCommandKey('offer-gift', actorId),
+          clientTimestamp: client.clock.now(actorId),
+        },
+        actorId,
+      );
       if (!result.ok && result.errorVi) client.notify(actorId, result.errorVi, 'warning');
-      if (result.ok && !result.deduplicated) client.notify(actorId, 'Quà ưu đãi đã vào hộp thư riêng của đồng nghiệp.', 'success');
+      if (result.ok && !result.deduplicated)
+        client.notify(actorId, 'Quà ưu đãi đã vào hộp thư riêng của đồng nghiệp.', 'success');
       return result.ok;
     },
     publishOffer: (request: PublishShopOffer) => submitOffer('PUBLISH_SHOP_OFFER', request),
     closeOffer: (offerId: string, revision: number) => submitOffer('CLOSE_SHOP_OFFER', { offerId, revision }),
-    redeemOffer: (offerId: string, revision: number, quantity: number) => submitOffer('REDEEM_SHOP_OFFER', { offerId, revision, quantity }),
+    redeemOffer: (offerId: string, revision: number, quantity: number) =>
+      submitOffer('REDEEM_SHOP_OFFER', { offerId, revision, quantity }),
     listMarketItem: (request: MarketListRequest) => submitMarket('LIST_MARKET_ITEM', request),
-    moderateMarketItem: (listingId: string, reason: string) => submitMarket('MODERATE_MARKET_LISTING', { listingId, reason }),
+    moderateMarketItem: (listingId: string, reason: string) =>
+      submitMarket('MODERATE_MARKET_LISTING', { listingId, reason }),
     settleMarketItem: (listingId: string, decision: MarketDecision, purchase?: MarketSettlementRequest['purchase']) =>
       submitMarket('SETTLE_MARKET_ITEM', { listingId, decision, ...(purchase ? { purchase } : {}) }),
     saveShowcase: async (payload: import('../../../kernel/types/showcase').ShowcasePreference) => {
       const client = resolveClient();
       const actorId = client.session()?.id;
       if (!actorId || !client.identity.hasPermission(actorId, 'inventory.manage')) return false;
-      const result = await client.submit({ type: 'SET_COLLECTION_SHOWCASE', playerId: actorId, payload,
-        clientTimestamp: client.clock.now(actorId), idempotencyKey: client.makeCommandKey('showcase', actorId),
-      }, actorId);
+      const result = await client.submit(
+        {
+          type: 'SET_COLLECTION_SHOWCASE',
+          playerId: actorId,
+          payload,
+          clientTimestamp: client.clock.now(actorId),
+          idempotencyKey: client.makeCommandKey('showcase', actorId),
+        },
+        actorId,
+      );
       if (!result.ok && result.errorVi) client.notify(actorId, result.errorVi, 'warning');
       return result.ok;
     },
     claimCollectionReward: async (collectionId: string) => {
       const client = resolveClient();
       const actorId = client.session()?.id;
-      if (!actorId || !client.identity.hasPermission(actorId, 'inventory.manage') || !client.identity.hasPermission(actorId, 'economy.earn')) return;
+      if (
+        !actorId ||
+        !client.identity.hasPermission(actorId, 'inventory.manage') ||
+        !client.identity.hasPermission(actorId, 'economy.earn')
+      )
+        return;
       const command: EconomyCommandEnvelope<'CLAIM_COLLECTION_REWARD'> = {
-        type: 'CLAIM_COLLECTION_REWARD', playerId: actorId, payload: { collectionId },
-        idempotencyKey: client.makeCommandKey('collection', actorId), clientTimestamp: client.clock.now(actorId),
+        type: 'CLAIM_COLLECTION_REWARD',
+        playerId: actorId,
+        payload: { collectionId },
+        idempotencyKey: client.makeCommandKey('collection', actorId),
+        clientTimestamp: client.clock.now(actorId),
       };
       const result = await client.submit(command, actorId);
       if (result.ok && !result.deduplicated) client.notify(actorId, `Đã nhận ${result.coinsDelta ?? 0} OC.`, 'success');
@@ -131,12 +193,20 @@ export function createCommerceActions(resolveClient: () => OfficeClientPort) {
         playerId: actorId,
         clientTimestamp: client.clock.now(actorId),
         type: 'PURCHASE_ITEM',
-        payload: { itemId, ...(quantity === 1 ? {} : { quantity }), ...(expectedUnitPrice === undefined ? {} : { expectedUnitPrice }) },
+        payload: {
+          itemId,
+          ...(quantity === 1 ? {} : { quantity }),
+          ...(expectedUnitPrice === undefined ? {} : { expectedUnitPrice }),
+        },
       };
       const res = await client.submit(cmd, actorId);
       if (res.ok && !res.deduplicated) {
         client.play(actorId, 'playItemPickup');
-        client.notify(actorId, `Đã mua ${quantity > 1 ? `${quantity} × ` : ''}${client.getItemName(actorId, itemId) ?? itemId}!`, 'success');
+        client.notify(
+          actorId,
+          `Đã mua ${quantity > 1 ? `${quantity} × ` : ''}${client.getItemName(actorId, itemId) ?? itemId}!`,
+          'success',
+        );
       } else if (res.errorVi) {
         client.notify(actorId, res.errorVi, 'warning');
       }

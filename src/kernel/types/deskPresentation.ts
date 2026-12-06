@@ -1,13 +1,7 @@
 import type { DeskLayout, DeskSlotId } from './customization';
 import type { VoxelBoxSpecData } from './voxel';
 
-export type DeskVariantId =
-  | 'minimal'
-  | 'tech'
-  | 'creative'
-  | 'green'
-  | 'cozy'
-  | 'executive';
+export type DeskVariantId = 'minimal' | 'tech' | 'creative' | 'green' | 'cozy' | 'executive';
 
 export interface DeskVariantStyleMeta {
   id: DeskVariantId;

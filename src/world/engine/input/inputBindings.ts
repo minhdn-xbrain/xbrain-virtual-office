@@ -1,8 +1,4 @@
-import type {
-  InputCategory,
-  KeyBindingDefinition,
-  MouseControlDocumentation,
-} from './inputTypes';
+import type { InputCategory, KeyBindingDefinition, MouseControlDocumentation } from './inputTypes';
 
 export const INPUT_CATEGORY_LABELS_VI: Record<InputCategory, string> = {
   movement: 'Di chuyển',
@@ -325,8 +321,7 @@ export function buildControlsHelpRows(
   }
 
   const hasHotbarGroup =
-    bindings.some((b) => b.command === 'hotbar-1') &&
-    bindings.some((b) => b.command === 'hotbar-4');
+    bindings.some((b) => b.command === 'hotbar-1') && bindings.some((b) => b.command === 'hotbar-4');
 
   const hasQrGroup =
     bindings.some((b) => b.command === 'camera-rotate-left') &&
@@ -344,10 +339,7 @@ export function buildControlsHelpRows(
     }
     if (
       hasHotbarGroup &&
-      (b.command === 'hotbar-1' ||
-        b.command === 'hotbar-2' ||
-        b.command === 'hotbar-3' ||
-        b.command === 'hotbar-4')
+      (b.command === 'hotbar-1' || b.command === 'hotbar-2' || b.command === 'hotbar-3' || b.command === 'hotbar-4')
     ) {
       continue;
     }

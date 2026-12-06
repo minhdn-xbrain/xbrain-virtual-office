@@ -61,11 +61,7 @@ class MemoryStorage {
   }
 }
 
-function makeUser(
-  id: string,
-  accountType: 'guest' | 'employee',
-  roles: SessionUser['roles'],
-): SessionUser {
+function makeUser(id: string, accountType: 'guest' | 'employee', roles: SessionUser['roles']): SessionUser {
   return {
     id,
     username: accountType === 'employee' ? id : undefined,
@@ -131,10 +127,7 @@ test('RBAC matrix separates Guest, Employee, Admin, and desk ownership', () => {
     canPerformWorldAction(employeeUser, 'OpenDeskEditor', { resourceType: 'desk', ownerId: employeeUser.id }),
     true,
   );
-  assert.equal(
-    canPerformWorldAction(employeeUser, 'OpenDeskEditor', { resourceType: 'desk', ownerId: null }),
-    true,
-  );
+  assert.equal(canPerformWorldAction(employeeUser, 'OpenDeskEditor', { resourceType: 'desk', ownerId: null }), true);
   assert.equal(
     canPerformWorldAction(adminUser, 'OpenDeskEditor', { resourceType: 'desk', ownerId: 'employee-b' }),
     false,
@@ -144,13 +137,9 @@ test('RBAC matrix separates Guest, Employee, Admin, and desk ownership', () => {
     canPerformWorldAction(adminUser, 'OpenDeskEditor', { resourceType: 'desk', ownerId: adminUser.id }),
     true,
   );
-  assert.equal(
-    canPerformWorldAction(guestUser, 'OpenDeskEditor', { resourceType: 'desk', ownerId: null }),
-    false,
-  );
+  assert.equal(canPerformWorldAction(guestUser, 'OpenDeskEditor', { resourceType: 'desk', ownerId: null }), false);
   assert.match(getPermissionDeniedReason('chat.meeting'), /Nhân viên/);
 });
-
 
 test('Interaction allows Guest desk inspection but blocks editing, hidden-object claims, and Admin ownership bypass', () => {
   const target: InteractionTarget = {
@@ -295,17 +284,23 @@ test('LocalAuthAdapter falls back to a signed-out session for invalid stored rec
   const employee = await auth.authenticateEmployee('minh', 'minh123', 'linh', 'sand');
   assert.ok(employee.ok);
 
-  localStorage.setItem('xbrain_office.employee-session', JSON.stringify({
-    schemaVersion: SCHEMA_VERSION + 1,
-    user: employee.user,
-  }));
+  localStorage.setItem(
+    'xbrain_office.employee-session',
+    JSON.stringify({
+      schemaVersion: SCHEMA_VERSION + 1,
+      user: employee.user,
+    }),
+  );
   sessionStorage.setItem('xbrain_office.guest-session', '{corrupted');
   assert.equal(await auth.getCurrentSession(), null);
 
-  localStorage.setItem('xbrain_office.employee-session', JSON.stringify({
-    schemaVersion: SCHEMA_VERSION,
-    user: { id: employee.user.id, accountType: 'employee' },
-  }));
+  localStorage.setItem(
+    'xbrain_office.employee-session',
+    JSON.stringify({
+      schemaVersion: SCHEMA_VERSION,
+      user: { id: employee.user.id, accountType: 'employee' },
+    }),
+  );
   assert.equal(await auth.getCurrentSession(), null);
 });
 
@@ -358,7 +353,9 @@ test('Local persistence isolates employee profiles and shares desk ownership, an
   assert.equal(guestProfile.inventory.length, 0);
   assert.equal(storage.has(`xbrain_office.profile.${guestId}`), false);
 
-  const desk = OFFICE_MAP_DATA.desks.find((candidate) => candidate.zoneId === 'A02' && !candidate.isExecutive && !candidate.isReception);
+  const desk = OFFICE_MAP_DATA.desks.find(
+    (candidate) => candidate.zoneId === 'A02' && !candidate.isExecutive && !candidate.isReception,
+  );
   assert.ok(desk, 'A claimable A02 desk must exist');
   const claim: EconomyCommandEnvelope<'CLAIM_DESK', { deskId: string; playerName: string }> = {
     idempotencyKey: 'test-claim-employee-a',
@@ -378,7 +375,13 @@ test('Local persistence isolates employee profiles and shares desk ownership, an
     announcementMessage: 'Thông báo dùng chung từ Admin',
     auditLogs: [
       ...adminWorld.auditLogs,
-      { id: 'audit-test-admin', timestamp: now, actorId: 'employee-admin', action: 'admin.announcement.broadcast', detail: 'Thông báo dùng chung từ Admin' },
+      {
+        id: 'audit-test-admin',
+        timestamp: now,
+        actorId: 'employee-admin',
+        action: 'admin.announcement.broadcast',
+        detail: 'Thông báo dùng chung từ Admin',
+      },
     ],
   });
 
@@ -404,12 +407,17 @@ test('Economy store rejects Guest mutations, skips OC payout for practice, and a
   assert.match(deniedPurchase.errorVi ?? '', /Nhân viên/);
 
   assert.equal((await useCustomizationStore.getState().claimDesk('desk-p1-n-0', guestUser.displayName)).ok, false);
-  assert.equal((await useCustomizationStore.getState().saveDeskLayout('desk-p1-n-0', createEmptyDeskSlots())).ok, false);
+  assert.equal(
+    (await useCustomizationStore.getState().saveDeskLayout('desk-p1-n-0', createEmptyDeskSlots())).ok,
+    false,
+  );
   assert.equal((await useInventoryStore.getState().equipPet(null)).ok, false);
   assert.equal((await useQuestsStore.getState().collectHiddenObject('hidden-guest-test')).ok, false);
   assert.equal((await useQuestsStore.getState().claimQuest('quest_morning_start')).ok, false);
   assert.equal((await useQuestsStore.getState().claimCommunityGoal()).ok, false);
-  const deniedGift = await useGiftsStore.getState().sendGiftToColleague('gift-iced-milk-coffee', guestUser.displayName, 'employee-b', 'Nhân viên B');
+  const deniedGift = await useGiftsStore
+    .getState()
+    .sendGiftToColleague('gift-iced-milk-coffee', guestUser.displayName, 'employee-b', 'Nhân viên B');
   assert.equal(deniedGift.result.ok, false);
 
   const practice = useMinigamesStore.getState().openGame('snake', 'guest-practice');
@@ -418,7 +426,9 @@ test('Economy store rejects Guest mutations, skips OC payout for practice, and a
   assert.equal(useWalletStore.getState().walletBalance, 0);
 
   await hydrateOfficeSession(employeeUser);
-  const deniedUnownedDeskEdit = await useCustomizationStore.getState().saveDeskLayout('desk-p1-n-0', createEmptyDeskSlots());
+  const deniedUnownedDeskEdit = await useCustomizationStore
+    .getState()
+    .saveDeskLayout('desk-p1-n-0', createEmptyDeskSlots());
   assert.equal(deniedUnownedDeskEdit.ok, false);
   assert.match(deniedUnownedDeskEdit.errorVi ?? '', /sở hữu của mình/);
   const deniedAdminAction = await useOfficeAdminStore.getState().setSeasonalEvent('normal');
@@ -428,19 +438,21 @@ test('Economy store rejects Guest mutations, skips OC payout for practice, and a
   await hydrateOfficeSession(adminUser);
   const adminWorld = readOfficeSnapshot().world;
   projectOfficeSnapshot(readOfficeSnapshot().profile, {
-      ...adminWorld,
-      deskLayouts: {
-        'desk-p1-n-0': {
-          deskId: 'desk-p1-n-0',
-          ownerId: 'employee-b',
-          ownerName: 'Nhân viên B',
-          version: 1,
-          slots: createEmptyDeskSlots(),
-          updatedAt: Date.now(),
-        },
+    ...adminWorld,
+    deskLayouts: {
+      'desk-p1-n-0': {
+        deskId: 'desk-p1-n-0',
+        ownerId: 'employee-b',
+        ownerName: 'Nhân viên B',
+        version: 1,
+        slots: createEmptyDeskSlots(),
+        updatedAt: Date.now(),
       },
+    },
   });
-  const deniedAdminDeskEdit = await useCustomizationStore.getState().saveDeskLayout('desk-p1-n-0', createEmptyDeskSlots());
+  const deniedAdminDeskEdit = await useCustomizationStore
+    .getState()
+    .saveDeskLayout('desk-p1-n-0', createEmptyDeskSlots());
   assert.equal(deniedAdminDeskEdit.ok, false);
   assert.match(deniedAdminDeskEdit.errorVi ?? '', /sở hữu của mình/);
   assert.equal(await useOfficeAdminStore.getState().updateOfficeConfiguration(false), true);
@@ -453,7 +465,6 @@ test('Economy store rejects Guest mutations, skips OC payout for practice, and a
   assert.ok(logs.some((entry) => entry.action === 'admin.event.trigger'));
   setPersistenceAdapter(originalAdapter);
 });
-
 
 test('Game store logout releases runtime/session state and returns to WelcomeScreen', async () => {
   const localStorage = new MemoryStorage();

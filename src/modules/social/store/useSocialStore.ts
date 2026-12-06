@@ -2,12 +2,16 @@ import { BRAND } from '../../../kernel/config/brand';
 import { create } from 'zustand';
 import { EMOTE_COOLDOWN_MS, EMOTE_DURATIONS, SPEECH_BUBBLE_DURATION_MS } from '../../../kernel/types/social';
 import type { RoomSessionPort, RoomSocialPort } from '../../../kernel/ports/NetworkPort';
-import type { ActiveEmote, ActiveSpeechBubble, ChatChannel, ChatMessage, EmoteType } from '../../../kernel/types/social';
+import type {
+  ActiveEmote,
+  ActiveSpeechBubble,
+  ChatChannel,
+  ChatMessage,
+  EmoteType,
+} from '../../../kernel/types/social';
 import type { NetworkPlayerSnapshot } from '../../../kernel/types/world';
 import type { ZoneId } from '../../../kernel/types/zone';
 import { appendUniqueChatMessage, getChannelForZone, sanitizeChatMessage } from '../domain/chatFilter';
-
-
 
 interface SocialBindings {
   network: RoomSocialPort & Pick<RoomSessionPort, 'localPlayerId' | 'mode'>;
@@ -125,9 +129,7 @@ export const useSocialStore = create<SocialState>((set, get) => ({
       window.clearTimeout(bubbleTimeoutId);
     }
     bubbleTimeoutId = window.setTimeout(() => {
-      set((prev) =>
-        prev.speechBubble?.id === bubble.id ? { speechBubble: null } : prev,
-      );
+      set((prev) => (prev.speechBubble?.id === bubble.id ? { speechBubble: null } : prev));
       bubbleTimeoutId = null;
     }, SPEECH_BUBBLE_DURATION_MS);
 
@@ -153,11 +155,7 @@ export const useSocialStore = create<SocialState>((set, get) => ({
       window.clearTimeout(emoteTimeoutId);
     }
     emoteTimeoutId = window.setTimeout(() => {
-      set((prev) =>
-        prev.activeEmote?.startedAt === nextEmote.startedAt
-          ? { activeEmote: null }
-          : prev,
-      );
+      set((prev) => (prev.activeEmote?.startedAt === nextEmote.startedAt ? { activeEmote: null } : prev));
       emoteTimeoutId = null;
     }, EMOTE_DURATIONS[emote]);
 
@@ -186,15 +184,17 @@ export function resetSocialSession(): void {
   useSocialStore.setState({
     remotePlayers: [],
     chatOpen: false,
-    chatMessages: [{
-      id: `welcome-sys-${Date.now()}`,
-      senderId: 'system',
-      senderName: 'Hệ thống',
-      text: 'Đã đăng xuất. Chọn tài khoản để tiếp tục.',
-      timestamp: Date.now(),
-      isSystem: true,
-      channel: 'proximity',
-    }],
+    chatMessages: [
+      {
+        id: `welcome-sys-${Date.now()}`,
+        senderId: 'system',
+        senderName: 'Hệ thống',
+        text: 'Đã đăng xuất. Chọn tài khoản để tiếp tục.',
+        timestamp: Date.now(),
+        isSystem: true,
+        channel: 'proximity',
+      },
+    ],
     speechBubble: null,
     activeEmote: null,
     activeChatChannel: 'proximity',

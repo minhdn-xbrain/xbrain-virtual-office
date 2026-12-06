@@ -110,9 +110,7 @@ export function SavedPresets<T extends { id: string; name: string }>({
       </form>
 
       {isLimitReached && (
-        <p className="text-[11px] text-amber-800">
-          Đã lưu tối đa {MAX_CUSTOMIZATION_PRESETS} cấu hình.
-        </p>
+        <p className="text-[11px] text-amber-800">Đã lưu tối đa {MAX_CUSTOMIZATION_PRESETS} cấu hình.</p>
       )}
 
       {entries.length === 0 ? (
@@ -123,15 +121,9 @@ export function SavedPresets<T extends { id: string; name: string }>({
           className="chat-scroll max-h-40 min-w-0 space-y-1.5 overflow-y-auto pr-0.5"
         >
           {entries.map((entry) => (
-            <li
-              key={entry.id}
-              className="min-w-0 space-y-1.5 rounded-lg border border-slate-200/80 bg-slate-50/90 p-2"
-            >
+            <li key={entry.id} className="min-w-0 space-y-1.5 rounded-lg border border-slate-200/80 bg-slate-50/90 p-2">
               <div className="flex min-w-0 items-center justify-between gap-1.5">
-                <span
-                  className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-800"
-                  title={entry.name}
-                >
+                <span className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-800" title={entry.name}>
                   {entry.name}
                 </span>
                 <div className="flex shrink-0 items-center gap-0.5">
@@ -209,7 +201,9 @@ export function SavedPresets<T extends { id: string; name: string }>({
 
               {preview && (
                 <details className="min-w-0 text-[11px] text-slate-600">
-                  <summary className={`cursor-pointer select-none font-medium text-slate-500 hover:text-slate-800 ${FOCUS_RING}`}>
+                  <summary
+                    className={`cursor-pointer select-none font-medium text-slate-500 hover:text-slate-800 ${FOCUS_RING}`}
+                  >
                     Xem chi tiết
                   </summary>
                   <div className="min-w-0 break-words pt-1 text-slate-600">{preview(entry)}</div>

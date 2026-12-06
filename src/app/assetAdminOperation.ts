@@ -2,18 +2,32 @@ import type { AssetAdminRequest, AssetInspection } from '../kernel/types/assetAd
 import type { AssetGiftParty } from '../kernel/types/assetGift';
 import type { EconomyCommandEnvelope, OfficeWorldState, PlayerProfileState } from '../kernel/ports/officeSave';
 import { MAX_SHOP_PURCHASE_QUANTITY } from '../kernel/types/inventory';
-import { createInventoryPort, getItemDefinition, inventoryFromAssets, isInventoryAssetReserved, migrateInventoryAssets } from '../modules/inventory';
+import {
+  createInventoryPort,
+  getItemDefinition,
+  inventoryFromAssets,
+  isInventoryAssetReserved,
+  migrateInventoryAssets,
+} from '../modules/inventory';
 import { ownedAvatarCosmetics } from '../modules/customization';
 
 export async function prepareAssetAdminOperation(options: {
-  command: EconomyCommandEnvelope<'ADMIN_ASSET_ACTION'>; profile: PlayerProfileState; world: OfficeWorldState;
-  now: number; findAccount(username: string): Promise<AssetGiftParty | null>;
+  command: EconomyCommandEnvelope<'ADMIN_ASSET_ACTION'>;
+  profile: PlayerProfileState;
+  world: OfficeWorldState;
+  now: number;
+  findAccount(username: string): Promise<AssetGiftParty | null>;
   loadProfile(id: string): Promise<PlayerProfileState>;
 }) {
   const fail = (errorVi: string) => ({ ok: false as const, errorVi });
   const { command, profile, world, now } = options;
   const request: AssetAdminRequest = command.payload;
-  if (!request || typeof request.username !== 'string' || typeof request.reason !== 'string' || profile.playerId !== command.playerId) {
+  if (
+    !request ||
+    typeof request.username !== 'string' ||
+    typeof request.reason !== 'string' ||
+    profile.playerId !== command.playerId
+  ) {
     return fail('Thông tin quản trị không hợp lệ.');
   }
   const username = request.username.trim().toLowerCase();
@@ -32,26 +46,45 @@ export async function prepareAssetAdminOperation(options: {
   switch (request.action) {
     case 'inspect':
       inspection = {
-        playerId: subject.id, displayName: subject.displayName, assets: assets.slice(0, 250),
+        playerId: subject.id,
+        displayName: subject.displayName,
+        assets: assets.slice(0, 250),
         protectedItemIds: original.protectedCatalogItemIds ?? [],
         openGiftReferences: (original.assetGifts ?? [])
           .filter((gift) => gift.sender.id === subject.id && gift.status === 'pending')
-          .map((gift) => ({ id: gift.id, lines: gift.lines.map(({ itemId, quantity }) => ({ itemId, quantity })), trade: Boolean(gift.trade) })),
-        openListings: (original.marketListings ?? []).filter((row) => row.sellerId === subject.id && row.status === 'open')
+          .map((gift) => ({
+            id: gift.id,
+            lines: gift.lines.map(({ itemId, quantity }) => ({ itemId, quantity })),
+            trade: Boolean(gift.trade),
+          })),
+        openListings: (original.marketListings ?? [])
+          .filter((row) => row.sellerId === subject.id && row.status === 'open')
           .map(({ id, itemId, quantity }) => ({ id, itemId, quantity })),
         orderIds: (original.recentShopOrders ?? []).map((order) => order.id),
       };
       break;
     case 'grant': {
       const item = getItemDefinition(request.itemId, world.catalogRevisions);
-      if (!item || item.lifecycle !== 'active' || !Number.isSafeInteger(request.quantity) ||
-          request.quantity < 1 || request.quantity > MAX_SHOP_PURCHASE_QUANTITY ||
-          (item.ownershipKind === 'entitlement' && (request.quantity !== 1 || assets.some((asset) => asset.itemId === item.id)))) {
+      if (
+        !item ||
+        item.lifecycle !== 'active' ||
+        !Number.isSafeInteger(request.quantity) ||
+        request.quantity < 1 ||
+        request.quantity > MAX_SHOP_PURCHASE_QUANTITY ||
+        (item.ownershipKind === 'entitlement' &&
+          (request.quantity !== 1 || assets.some((asset) => asset.itemId === item.id)))
+      ) {
         return fail('Vật phẩm hoặc số lượng cấp phát không hợp lệ.');
       }
       const draft = {
-        read(id: string) { if (id !== subject.id) throw new Error('Wrong grant recipient'); return next; },
-        write(id: string, value: PlayerProfileState) { if (id !== subject.id || value.playerId !== id) throw new Error('Wrong grant recipient'); next = value; },
+        read(id: string) {
+          if (id !== subject.id) throw new Error('Wrong grant recipient');
+          return next;
+        },
+        write(id: string, value: PlayerProfileState) {
+          if (id !== subject.id || value.playerId !== id) throw new Error('Wrong grant recipient');
+          next = value;
+        },
       };
       createInventoryPort(draft, world.catalogRevisions).addItem(subject.id, item.id, now, request.quantity, 'admin');
       details = `${request.quantity} × ${item.id}`;
@@ -60,7 +93,8 @@ export async function prepareAssetAdminOperation(options: {
     case 'revoke': {
       const target = assets.find((asset) => asset.assetId === request.assetId);
       if (!target) return fail('Không thấy bản thể trong kho. Tài sản ký quỹ phải được giải quyết từ giao dịch gốc.');
-      if (isInventoryAssetReserved(original, world, target)) return fail('Không được thu hồi vật phẩm đang đặt hoặc đang trang bị.');
+      if (isInventoryAssetReserved(original, world, target))
+        return fail('Không được thu hồi vật phẩm đang đặt hoặc đang trang bị.');
       const kept = assets.filter((asset) => asset.assetId !== target.assetId);
       next = { ...original, inventoryAssets: kept, inventory: inventoryFromAssets(kept) };
       if (next.avatarCosmetics) {
@@ -77,9 +111,18 @@ export async function prepareAssetAdminOperation(options: {
     profile: subject.id === profile.playerId ? next : profile,
     peerChange: subject.id !== profile.playerId && next !== original ? { before: original, after: next } : null,
     inspection,
-    world: { ...world, auditLogs: [...world.auditLogs, {
-      id: JSON.stringify(['asset-admin', profile.playerId, command.idempotencyKey]), timestamp: now, actorId: profile.playerId,
-      action: `asset-admin.${request.action}`, detail: `${subject.id} ${details} · ${reason}`,
-    }].slice(-250) },
+    world: {
+      ...world,
+      auditLogs: [
+        ...world.auditLogs,
+        {
+          id: JSON.stringify(['asset-admin', profile.playerId, command.idempotencyKey]),
+          timestamp: now,
+          actorId: profile.playerId,
+          action: `asset-admin.${request.action}`,
+          detail: `${subject.id} ${details} · ${reason}`,
+        },
+      ].slice(-250),
+    },
   };
 }

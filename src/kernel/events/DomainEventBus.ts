@@ -8,9 +8,11 @@ export class DomainEventBus<Events extends object = DomainEventMap> {
   } = {};
 
   subscribe<K extends keyof Events>(name: K, listener: Listener<Events[K]>): () => void {
-    const listeners = this.listeners[name] ??= new Set<Listener<Events[K]>>();
+    const listeners = (this.listeners[name] ??= new Set<Listener<Events[K]>>());
     listeners.add(listener);
-    return () => { listeners.delete(listener); };
+    return () => {
+      listeners.delete(listener);
+    };
   }
 
   publish<K extends keyof Events>(name: K, event: Events[K]): void {

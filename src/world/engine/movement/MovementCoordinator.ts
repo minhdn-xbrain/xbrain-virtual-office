@@ -1,21 +1,10 @@
 import type { OfficeMapData } from '../../types/worldTypes';
-import {
-  officeNavigationAdapter,
-  type NavigationAdapter,
-  type NavPoint,
-} from './navigationAdapter';
+import { officeNavigationAdapter, type NavigationAdapter, type NavPoint } from './navigationAdapter';
 
 export type MovementMode = 'idle' | 'walk-to-point' | 'approach-target';
 
 export type MovementCancelReason =
-  | 'manual-input'
-  | 'new-route'
-  | 'modal-open'
-  | 'chat-open'
-  | 'teleport'
-  | 'zone-change'
-  | 'sit'
-  | 'explicit';
+  'manual-input' | 'new-route' | 'modal-open' | 'chat-open' | 'teleport' | 'zone-change' | 'sit' | 'explicit';
 
 export interface MovementStateSnapshot {
   mode: MovementMode;
@@ -57,9 +46,7 @@ export class MovementCoordinator {
   private destinationStartedAtMs = 0;
 
   private cancelListeners = new Set<(reason: MovementCancelReason) => void>();
-  private arrivalListeners = new Set<
-    (info: { mode: MovementMode; targetId: string | null }) => void
-  >();
+  private arrivalListeners = new Set<(info: { mode: MovementMode; targetId: string | null }) => void>();
 
   constructor(nav: NavigationAdapter = officeNavigationAdapter) {
     this.nav = nav;
@@ -87,9 +74,7 @@ export class MovementCoordinator {
     return () => this.cancelListeners.delete(listener);
   }
 
-  public onArrival(
-    listener: (info: { mode: MovementMode; targetId: string | null }) => void,
-  ): () => void {
+  public onArrival(listener: (info: { mode: MovementMode; targetId: string | null }) => void): () => void {
     this.arrivalListeners.add(listener);
     return () => this.arrivalListeners.delete(listener);
   }

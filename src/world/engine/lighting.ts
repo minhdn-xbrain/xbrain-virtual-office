@@ -24,11 +24,7 @@ export interface LightingModePreset {
   overtimeGlowDefault: boolean;
 }
 
-export const LIGHTING_MODE_ORDER: readonly LightingMode[] = [
-  'day',
-  'sunset',
-  'overtime',
-] as const;
+export const LIGHTING_MODE_ORDER: readonly LightingMode[] = ['day', 'sunset', 'overtime'] as const;
 
 export const LIGHTING_PRESETS: Record<LightingMode, LightingModePreset> = {
   day: {
@@ -123,9 +119,6 @@ export function isCeilingVisibleForCameraMode(cameraMode: CameraMode): boolean {
  * Active workstations glow brightly whenever occupied; in overtime mode monitors emit
  * crisp night-office presence while seated desks glow even brighter.
  */
-export function isMonitorActivelyGlowing(
-  hasSeatedWorker: boolean,
-  lightingMode: LightingMode = 'day',
-): boolean {
+export function isMonitorActivelyGlowing(hasSeatedWorker: boolean, lightingMode: LightingMode = 'day'): boolean {
   return hasSeatedWorker || lightingMode === 'overtime';
 }

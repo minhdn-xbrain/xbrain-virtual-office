@@ -112,9 +112,7 @@ export function flipMemoryCard(state: MemoryGameState, index: number): MemoryGam
 export function resolveMemoryMismatch(state: MemoryGameState): MemoryGameState {
   if (!state.locked || state.flippedIndices.length !== 2) return state;
   const [a, b] = state.flippedIndices;
-  const nextCards = state.cards.map((c, idx) =>
-    idx === a || idx === b ? { ...c, flipped: false } : c,
-  );
+  const nextCards = state.cards.map((c, idx) => (idx === a || idx === b ? { ...c, flipped: false } : c));
   return {
     ...state,
     cards: nextCards,

@@ -21,12 +21,7 @@ export interface BrandLogoProps {
 /**
  * Official XBrain Office 3D isometric voxel game logo icon.
  */
-export function BrandLogo({
-  size = 'md',
-  isDark = false,
-  decorative = false,
-  className = '',
-}: BrandLogoProps) {
+export function BrandLogo({ size = 'md', isDark = false, decorative = false, className = '' }: BrandLogoProps) {
   return (
     <img
       src={GAME_LOGO_URL}

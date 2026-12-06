@@ -21,7 +21,16 @@ export const useAchievementsStore = create<AchievementsState>(() => ({
   activeBadgeId: null,
   unlockedAchievements: [],
   claimedAchievements: [],
-  stats: { gamesPlayed: 0, gamesWon: 0, itemsPurchased: 0, decorPlacedCount: 0, hiddenObjectsFound: 0, giftsSent: 0, wavesSent: 0, overtimeMinutes: 0 },
+  stats: {
+    gamesPlayed: 0,
+    gamesWon: 0,
+    itemsPurchased: 0,
+    decorPlacedCount: 0,
+    hiddenObjectsFound: 0,
+    giftsSent: 0,
+    wavesSent: 0,
+    overtimeMinutes: 0,
+  },
 
   ...createAchievementsActions(() => officeClient),
 }));

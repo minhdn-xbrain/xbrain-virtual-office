@@ -7,7 +7,10 @@ export class QuotaController {
   private readonly budget: number;
   private lease?: { minute: number; hz: number };
 
-  constructor(private readonly sql: SqlStorage, budget: string | undefined) {
+  constructor(
+    private readonly sql: SqlStorage,
+    budget: string | undefined,
+  ) {
     const requested = Number(budget);
     this.budget = Number.isSafeInteger(requested) && requested > 0 ? requested : 0;
   }
@@ -26,7 +29,9 @@ export class QuotaController {
       return existing.hz;
     }
     this.sql.exec('DELETE FROM sfu_budget WHERE day < ?', day);
-    const [{ used }] = this.sql.exec<{ used: number }>('SELECT COALESCE(SUM(bytes), 0) AS used FROM sfu_budget WHERE day = ?', day).toArray();
+    const [{ used }] = this.sql
+      .exec<{ used: number }>('SELECT COALESCE(SUM(bytes), 0) AS used FROM sfu_budget WHERE day = ?', day)
+      .toArray();
     const bytesPerHz = ESTIMATED_PACKET_BYTES * (LEASE_MS / 1000) * MAX_SFU_PLAYERS * (MAX_SFU_PLAYERS - 1);
     const hz = [40, 20, 0].find((rate) => used + rate * bytesPerHz <= this.budget) ?? 0;
     this.sql.exec('INSERT INTO sfu_budget VALUES (?, ?, ?, ?)', minute, day, hz * bytesPerHz, hz);

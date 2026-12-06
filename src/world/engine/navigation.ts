@@ -10,12 +10,7 @@ export interface GridPoint {
 export const NAV_CELL_SIZE = 0.5;
 type NavigationMap = Pick<OfficeMapData, 'halfWidth' | 'halfDepth' | 'colliders' | 'curvedCorner'>;
 
-export function isPointBlocked(
-  x: number,
-  z: number,
-  radius: number,
-  map: NavigationMap,
-): boolean {
+export function isPointBlocked(x: number, z: number, radius: number, map: NavigationMap): boolean {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return true;
   const minXBound = -map.halfWidth + radius + 0.28;
   const maxXBound = map.halfWidth - radius - 0.28;
@@ -50,8 +45,8 @@ function buildNavGrid(map: NavigationMap, clearance: number): GridMeta {
   const cached = variants.get(clearance);
   if (cached) return cached;
 
-  const cols = Math.floor(map.halfWidth * 2 / NAV_CELL_SIZE);
-  const rows = Math.floor(map.halfDepth * 2 / NAV_CELL_SIZE);
+  const cols = Math.floor((map.halfWidth * 2) / NAV_CELL_SIZE);
+  const rows = Math.floor((map.halfDepth * 2) / NAV_CELL_SIZE);
   const originX = -map.halfWidth;
   const originZ = -map.halfDepth;
   const walkable = new Uint8Array(cols * rows);
@@ -143,10 +138,7 @@ export function findWalkablePath(
   const goalPt: GridPoint = { x: goalX, z: goalZ };
 
   // Fast path: direct collision-free line of sight
-  if (
-    !isPointBlocked(goalX, goalZ, clearance, map) &&
-    hasWalkableLine(startPt, goalPt, map, clearance)
-  ) {
+  if (!isPointBlocked(goalX, goalZ, clearance, map) && hasWalkableLine(startPt, goalPt, map, clearance)) {
     return [goalPt];
   }
 
@@ -229,10 +221,7 @@ export function findWalkablePath(
 
       // Prevent diagonal corner-cutting across blocked orthogonal cells
       if (dc !== 0 && dr !== 0) {
-        if (
-          meta.walkable[cr * meta.cols + nc] === 0 ||
-          meta.walkable[nr * meta.cols + cc] === 0
-        ) {
+        if (meta.walkable[cr * meta.cols + nc] === 0 || meta.walkable[nr * meta.cols + cc] === 0) {
           continue;
         }
       }
@@ -331,12 +320,7 @@ export interface MapValidationReport {
 }
 
 function aabbOverlapInterior(a: AABB, b: AABB, margin = 0.04): boolean {
-  return (
-    a.minX + margin < b.maxX &&
-    a.maxX - margin > b.minX &&
-    a.minZ + margin < b.maxZ &&
-    a.maxZ - margin > b.minZ
-  );
+  return a.minX + margin < b.maxX && a.maxX - margin > b.minX && a.minZ + margin < b.maxZ && a.maxZ - margin > b.minZ;
 }
 
 /**
@@ -359,9 +343,7 @@ export function validateOfficeMapData(map: OfficeMapData): MapValidationReport {
 
   checkInBounds('spawnPoint', map.spawnPoint.x, map.spawnPoint.z, PLAYER_RADIUS);
   if (isPointBlocked(map.spawnPoint.x, map.spawnPoint.z, PLAYER_RADIUS, map)) {
-    issues.push(
-      `Blocked spawnPoint (${map.spawnPoint.x.toFixed(2)}, ${map.spawnPoint.z.toFixed(2)})`,
-    );
+    issues.push(`Blocked spawnPoint (${map.spawnPoint.x.toFixed(2)}, ${map.spawnPoint.z.toFixed(2)})`);
   }
 
   for (const desk of map.desks) checkInBounds(desk.id, desk.x, desk.z, 0.05);

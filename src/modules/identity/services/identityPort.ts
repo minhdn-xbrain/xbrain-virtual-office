@@ -9,7 +9,7 @@ export function createIdentityPort(readSession: () => SessionUser | null): Ident
       if (!user) return null;
       const role = user.roles.includes('admin')
         ? 'admin'
-        : user.roles.find((candidate) => candidate !== user.accountType) ?? user.accountType;
+        : (user.roles.find((candidate) => candidate !== user.accountType) ?? user.accountType);
       return { actorId: user.id, role };
     },
     getSession(actorId) {

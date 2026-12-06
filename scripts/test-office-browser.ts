@@ -7,7 +7,12 @@ import { OFFICE_MAP_DATA } from '../src/world/map/officeMapData';
 
 const origin = new URL(process.env.XBRAIN_BROWSER_ORIGIN ?? 'http://127.0.0.1:4391').origin;
 const avatar = { avatarPresetId: 'minh', clothingColorId: 'sky' };
-const admin = { ...avatar, username: 'browser-admin', displayName: 'Browser Admin', password: 'browser-test-password-2026' };
+const admin = {
+  ...avatar,
+  username: 'browser-admin',
+  displayName: 'Browser Admin',
+  password: 'browser-test-password-2026',
+};
 
 type Actor = NonNullable<ReturnType<NonNullable<Window['__VOXEL_QA_STATS__']>>['remoteActors'][number]>;
 type SocketObserver = {
@@ -31,7 +36,8 @@ test('Two independent Chromium sessions share human state and autonomous NPCs', 
   const seed = await fetch(origin + '/api/auth/bootstrap-admin', {
     method: 'POST',
     headers: {
-      Origin: origin, 'Content-Type': 'application/json',
+      Origin: origin,
+      'Content-Type': 'application/json',
       Authorization: `Bearer ${process.env.FIRST_ADMIN_SECRET ?? 'xbrain-local-browser-test-secret'}`,
     },
     body: JSON.stringify(admin),
@@ -39,7 +45,12 @@ test('Two independent Chromium sessions share human state and autonomous NPCs', 
   assert.ok(seed.status === 201 || seed.status === 409, `Admin fixture returned ${seed.status}`);
   const browser = await chromium.launch({
     executablePath: process.env.XBRAIN_CHROME,
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-backgrounding-occluded-windows'],
+    args: [
+      '--use-gl=angle',
+      '--use-angle=swiftshader',
+      '--enable-unsafe-swiftshader',
+      '--disable-backgrounding-occluded-windows',
+    ],
   });
   t.after(() => browser.close());
   const diagnostics: string[] = [];
@@ -104,11 +115,29 @@ test('Two independent Chromium sessions share human state and autonomous NPCs', 
       if (message.type() === 'error' || message.type() === 'warning') diagnostics.push(message.text());
     });
     page.on('requestfailed', (request: { failure(): { errorText: string } | null; url(): string }) =>
-      diagnostics.push(`${request.failure()?.errorText} ${request.url()}`));
+      diagnostics.push(`${request.failure()?.errorText} ${request.url()}`),
+    );
     return {
-      context, page, history, walkerHistory, humanCounts, maxWalkers: () => maxWalkers,
-      get world() { return world; }, get id() { return playerId; }, get epoch() { return epoch; },
-      memberships: () => [...(world?.players ?? [])].filter(([, actor]) => !actor.isNpc).map(([id]) => id).sort(),
+      context,
+      page,
+      history,
+      walkerHistory,
+      humanCounts,
+      maxWalkers: () => maxWalkers,
+      get world() {
+        return world;
+      },
+      get id() {
+        return playerId;
+      },
+      get epoch() {
+        return epoch;
+      },
+      memberships: () =>
+        [...(world?.players ?? [])]
+          .filter(([, actor]) => !actor.isNpc)
+          .map(([id]) => id)
+          .sort(),
       models: () => page.evaluate(() => window.__VOXEL_QA_STATS__?.().remoteActors ?? []) as Promise<Actor[]>,
     };
   }
@@ -123,7 +152,7 @@ test('Two independent Chromium sessions share human state and autonomous NPCs', 
   await b.page.getByRole('button', { name: 'Vào văn phòng với tư cách Khách' }).click();
   const presence = async (client: typeof a, count: number) =>
     (await client.page.getByTestId('human-presence-count').textContent()).trim() === `${count} người trực tuyến`;
-  await until(async () => await presence(a, 2) && await presence(b, 2), 'Both browser HUDs must show two humans');
+  await until(async () => (await presence(a, 2)) && (await presence(b, 2)), 'Both browser HUDs must show two humans');
   assert.deepEqual(a.memberships(), b.memberships());
   if (a.world?.npcEnabled === false) {
     await a.page.getByTestId('hud-open-admin-console-btn').click();
@@ -136,15 +165,19 @@ test('Two independent Chromium sessions share human state and autonomous NPCs', 
     const actor = world?.players.get(id);
     return actor && [actor.transform.x, actor.transform.y, actor.transform.z, actor.transform.rotationY];
   };
-  await until(async () => (await Promise.all([camera(a), camera(b)])).every((yaw) => yaw !== undefined),
-    'Both cameras must render before sampling their stationary poses', 35_000);
+  await until(
+    async () => (await Promise.all([camera(a), camera(b)])).every((yaw) => yaw !== undefined),
+    'Both cameras must render before sampling their stationary poses',
+    35_000,
+  );
   console.log('Both browsers joined. Observing 60 seconds with stationary players and cameras.');
   const baseline = [worldPose(a.world, a.id), worldPose(b.world, b.id)];
   const cameras = await Promise.all([camera(a), camera(b)]);
   const legAngles = new Set<number>();
   const idleStart = Date.now();
   while (Date.now() - idleStart < 60_000) {
-    for (const model of await a.models()) if (model.id === 'npc-an' && model.legX !== undefined) legAngles.add(model.legX);
+    for (const model of await a.models())
+      if (model.id === 'npc-an' && model.legX !== undefined) legAngles.add(model.legX);
     await delay(300);
   }
   for (const [index, client] of [a, b].entries()) {
@@ -167,11 +200,18 @@ test('Two independent Chromium sessions share human state and autonomous NPCs', 
     const before = worldPose(observer.world, client.id)!;
     await client.page.keyboard.down(key);
     try {
-      await until(() => {
-        const pose = worldPose(observer.world, client.id);
-        return pose && Math.hypot(pose[0] - before[0], pose[2] - before[2]) > 0.6 &&
-          observer.world?.players.get(client.id)?.transform.animation === 'walk';
-      }, `The other browser must see movement while ${key} is held`, 18_000);
+      await until(
+        () => {
+          const pose = worldPose(observer.world, client.id);
+          return (
+            pose &&
+            Math.hypot(pose[0] - before[0], pose[2] - before[2]) > 0.6 &&
+            observer.world?.players.get(client.id)?.transform.animation === 'walk'
+          );
+        },
+        `The other browser must see movement while ${key} is held`,
+        18_000,
+      );
     } finally {
       await client.page.keyboard.up(key);
     }
@@ -180,18 +220,30 @@ test('Two independent Chromium sessions share human state and autonomous NPCs', 
   await move(a, b, 'a');
   await until(() => {
     const pose = worldPose(b.world, a.id);
-    return pose && initial && Math.hypot(pose[0] - initial[0], pose[2] - initial[2]) > 0.5 &&
-      b.world?.players.get(a.id)?.transform.animation === 'idle';
+    return (
+      pose &&
+      initial &&
+      Math.hypot(pose[0] - initial[0], pose[2] - initial[2]) > 0.5 &&
+      b.world?.players.get(a.id)?.transform.animation === 'idle'
+    );
   }, 'The other browser must receive A’s movement and return to idle');
   assert.ok(b.walkerHistory.has(a.id));
   assert.notEqual(worldPose(b.world, a.id)?.[3], initial?.[3]);
 
-  const npcPositions = () => JSON.stringify([...(a.world?.players ?? [])].filter(([, actor]) => actor.isNpc)
-    .map(([id, actor]) => [id, actor.transform.x, actor.transform.z]));
+  const npcPositions = () =>
+    JSON.stringify(
+      [...(a.world?.players ?? [])]
+        .filter(([, actor]) => actor.isNpc)
+        .map(([id, actor]) => [id, actor.transform.x, actor.transform.z]),
+    );
   const beforeGuestMove = npcPositions();
   await move(b, a, 'd');
   assert.ok(a.walkerHistory.has(b.id));
-  await until(() => npcPositions() !== beforeGuestMove, 'NPCs keep progressing across B’s movement and subsequent idle', 26_000);
+  await until(
+    () => npcPositions() !== beforeGuestMove,
+    'NPCs keep progressing across B’s movement and subsequent idle',
+    26_000,
+  );
 
   for (const client of [a, b]) {
     await client.page.getByTestId('zone-nav-trigger').click();
@@ -212,11 +264,15 @@ test('Two independent Chromium sessions share human state and autonomous NPCs', 
   const model = (await b.models()).find((actor) => actor.id === a.id)!;
   assert.deepEqual(model.position, [chair.x, 0, chair.z]);
   await b.page.bringToFront();
-  await until(() => b.page.evaluate((actorId: string) => {
-    const current = window.__VOXEL_QA_STATS__?.().remoteActors.find((actor) => actor.id === actorId)?.nameplate;
-    const plate = document.querySelector(`[data-testid="remote-tag-${actorId}"]`)?.getBoundingClientRect();
-    return current?.visible && plate && Math.abs(plate.x + plate.width / 2 - current.screenX) < 8;
-  }, a.id), 'DOM nameplate should track its rendered actor');
+  await until(
+    () =>
+      b.page.evaluate((actorId: string) => {
+        const current = window.__VOXEL_QA_STATS__?.().remoteActors.find((actor) => actor.id === actorId)?.nameplate;
+        const plate = document.querySelector(`[data-testid="remote-tag-${actorId}"]`)?.getBoundingClientRect();
+        return current?.visible && plate && Math.abs(plate.x + plate.width / 2 - current.screenX) < 8;
+      }, a.id),
+    'DOM nameplate should track its rendered actor',
+  );
   await a.page.bringToFront();
   await a.page.keyboard.press('e');
   await until(() => b.world?.players.get(a.id)?.sittingChairId === '', 'B must receive A standing');
@@ -229,25 +285,38 @@ test('Two independent Chromium sessions share human state and autonomous NPCs', 
   console.log('Movement, seat coordinates, posture, and nameplate passed.');
   await a.page.getByTestId('hud-open-admin-console-btn').click();
   const toggle = a.page.getByTestId('admin-npc-toggle');
-  const npcCount = (client: typeof a) => [...(client.world?.players.values() ?? [])].filter((actor) => actor.isNpc).length;
+  const npcCount = (client: typeof a) =>
+    [...(client.world?.players.values() ?? [])].filter((actor) => actor.isNpc).length;
   await toggle.click();
-  await until(async () => a.world?.npcEnabled === false && b.world?.npcEnabled === false &&
-    npcCount(a) === 0 && npcCount(b) === 0 && (await b.models()).every((actor) => !actor.id.startsWith('npc-')),
-  'OFF must remove NPCs on both clients');
+  await until(
+    async () =>
+      a.world?.npcEnabled === false &&
+      b.world?.npcEnabled === false &&
+      npcCount(a) === 0 &&
+      npcCount(b) === 0 &&
+      (await b.models()).every((actor) => !actor.id.startsWith('npc-')),
+    'OFF must remove NPCs on both clients',
+  );
   assert.equal(await toggle.getAttribute('aria-checked'), 'false');
   const oldEpoch = b.epoch;
   await b.page.reload();
-  await until(async () => b.epoch !== oldEpoch && await presence(b, 2), 'Refresh B must rejoin the room', 35_000);
+  await until(async () => b.epoch !== oldEpoch && (await presence(b, 2)), 'Refresh B must rejoin the room', 35_000);
   assert.equal(b.world?.npcEnabled, false);
   assert.equal(npcCount(b), 0);
   const adminEpoch = a.epoch;
   await a.page.reload();
-  await until(async () => a.epoch !== adminEpoch && await presence(a, 2), 'Refreshing the administrator must restore the room', 35_000);
+  await until(
+    async () => a.epoch !== adminEpoch && (await presence(a, 2)),
+    'Refreshing the administrator must restore the room',
+    35_000,
+  );
   await a.page.getByTestId('hud-open-admin-console-btn').click();
   assert.equal(await toggle.getAttribute('aria-checked'), 'false');
   await toggle.click();
-  await until(() => a.world?.npcEnabled === true && b.world?.npcEnabled === true &&
-    npcCount(a) === 4 && npcCount(b) === 4, 'ON must restore exactly four NPCs on both clients');
+  await until(
+    () => a.world?.npcEnabled === true && b.world?.npcEnabled === true && npcCount(a) === 4 && npcCount(b) === 4,
+    'ON must restore exactly four NPCs on both clients',
+  );
   assert.equal(await toggle.getAttribute('aria-checked'), 'true');
   console.log('Global NPC toggle and both browser refreshes passed.');
 
@@ -265,18 +334,23 @@ test('Two independent Chromium sessions share human state and autonomous NPCs', 
 
   const reconnectEpoch = b.epoch;
   const beforeDisconnect = a.humanCounts.length;
-  await b.page.evaluate(() => { window.dispatchEvent(new Event('xbrain-browser-reconnect')); });
+  await b.page.evaluate(() => {
+    window.dispatchEvent(new Event('xbrain-browser-reconnect'));
+  });
   await until(() => a.humanCounts.slice(beforeDisconnect).includes(1), 'Disconnect must remove B from presence');
-  await until(async () => Boolean(b.epoch && b.epoch !== reconnectEpoch) && await presence(a, 2) && await presence(b, 2),
-    'PartySocket reconnect must restore consistent presence', 35_000);
+  await until(
+    async () => Boolean(b.epoch && b.epoch !== reconnectEpoch) && (await presence(a, 2)) && (await presence(b, 2)),
+    'PartySocket reconnect must restore consistent presence',
+    35_000,
+  );
   assert.deepEqual(a.memberships(), b.memberships());
   assert.equal(npcCount(b), 4);
   assert.deepEqual(worldPose(a.world, a.id), worldPose(b.world, a.id));
   const ids = (await a.models()).map(({ id }) => id);
   assert.equal(new Set(ids).size, ids.length);
 
-  const knownNotice = /GPU stall due to ReadPixels|Automatic fallback to software WebGL|THREE\.Clock: This module has been deprecated/i;
+  const knownNotice =
+    /GPU stall due to ReadPixels|Automatic fallback to software WebGL|THREE\.Clock: This module has been deprecated/i;
   const failures = diagnostics.filter((entry) => !knownNotice.test(entry));
   assert.deepEqual(failures, []);
-
 });

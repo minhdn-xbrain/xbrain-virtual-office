@@ -30,8 +30,7 @@ const LIGHT_THEME: HudThemeClasses = {
   buttonActive: 'bg-[#223042] text-white shadow-sm',
   accentActive: 'bg-[#DF7138] text-white shadow-sm',
   kbd: 'bg-slate-200/90 text-slate-800',
-  input:
-    'border-slate-300 bg-white text-slate-900 placeholder:text-slate-500 focus:border-[#DF7138]',
+  input: 'border-slate-300 bg-white text-slate-900 placeholder:text-slate-500 focus:border-[#DF7138]',
   subSurface: 'border-slate-200 bg-white text-slate-800',
   iconMuted: 'text-[#626568]',
   dividerBar: 'bg-[#D8BB8E]/70',
@@ -49,8 +48,7 @@ const OVERTIME_THEME: HudThemeClasses = {
   buttonActive: 'bg-sky-600 text-white shadow-sm',
   accentActive: 'bg-[#DF7138] text-white shadow-sm',
   kbd: 'bg-slate-800 text-slate-100 border border-slate-600/80',
-  input:
-    'border-slate-600 bg-slate-950 text-slate-50 placeholder:text-slate-400 focus:border-[#DF7138]',
+  input: 'border-slate-600 bg-slate-950 text-slate-50 placeholder:text-slate-400 focus:border-[#DF7138]',
   subSurface: 'border-slate-700 bg-slate-800/95 text-slate-100',
   iconMuted: 'text-slate-300',
   dividerBar: 'bg-slate-700',

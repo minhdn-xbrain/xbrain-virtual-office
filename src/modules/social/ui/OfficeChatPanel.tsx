@@ -12,7 +12,13 @@ import { FOCUS_RING, getHudTheme } from '../../../ui/hud/hudTheme';
  * Bottom-left Proximity & Meeting Room Chat panel with compact EmotePicker.
  * WCAG 2.2 AA contrast in both Ban ngày and Tăng ca tối, compact footprint for 1280×720.
  */
-export function OfficeChatPanel({ canJoinMeeting, openGame }: { canJoinMeeting: boolean; openGame: (game: MiniGameId) => void }) {
+export function OfficeChatPanel({
+  canJoinMeeting,
+  openGame,
+}: {
+  canJoinMeeting: boolean;
+  openGame: (game: MiniGameId) => void;
+}) {
   const lightingMode = useWorldStore((s) => s.lightingMode);
   const chatOpen = useSocialStore((s) => s.chatOpen);
   const activeChatChannel = useSocialStore((s) => s.activeChatChannel);
@@ -66,9 +72,7 @@ export function OfficeChatPanel({ canJoinMeeting, openGame }: { canJoinMeeting: 
       <div className={`flex items-center justify-between gap-2 border-b px-2.5 py-2 ${theme.borderDivider}`}>
         <div className="flex min-w-0 items-center gap-1.5">
           <MessageSquare className={`h-3.5 w-3.5 shrink-0 ${theme.iconMuted}`} />
-          <span className={`text-xs font-semibold whitespace-nowrap ${theme.textPrimary}`}>
-            Trò chuyện
-          </span>
+          <span className={`text-xs font-semibold whitespace-nowrap ${theme.textPrimary}`}>Trò chuyện</span>
           <span
             data-testid="chat-channel-label"
             className={`truncate rounded-md px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
@@ -96,27 +100,34 @@ export function OfficeChatPanel({ canJoinMeeting, openGame }: { canJoinMeeting: 
         {chatMessages.map((msg) => {
           const invitation = readGameInvitation(msg.text);
           return (
-          <div key={msg.id} className="break-words">
-            {msg.isSystem ? (
-              <span className={theme.textMuted}>{msg.text}</span>
-            ) : (
-              <>
-                {msg.channel === 'meeting:A03' && (
-                  <span
-                    className={`mr-1 rounded px-1 py-0.5 text-[10px] font-semibold ${
-                      theme.isDark ? 'bg-sky-900 text-sky-100' : 'bg-sky-100 text-sky-900'
-                    }`}
-                  >
-                    A03
-                  </span>
-                )}
-                <span className={`font-semibold ${theme.textPrimary}`}>{msg.senderName}: </span>
-                <span className={theme.textSecondary}>{invitation?.message ?? msg.text}</span>
-                {invitation && <button type="button" className={`ml-1 rounded px-1.5 py-0.5 font-semibold underline ${theme.subSurface}`}
-                  onClick={() => openGame(invitation.game)}>Mở {INVITABLE_GAMES[invitation.game]}</button>}
-              </>
-            )}
-          </div>
+            <div key={msg.id} className="break-words">
+              {msg.isSystem ? (
+                <span className={theme.textMuted}>{msg.text}</span>
+              ) : (
+                <>
+                  {msg.channel === 'meeting:A03' && (
+                    <span
+                      className={`mr-1 rounded px-1 py-0.5 text-[10px] font-semibold ${
+                        theme.isDark ? 'bg-sky-900 text-sky-100' : 'bg-sky-100 text-sky-900'
+                      }`}
+                    >
+                      A03
+                    </span>
+                  )}
+                  <span className={`font-semibold ${theme.textPrimary}`}>{msg.senderName}: </span>
+                  <span className={theme.textSecondary}>{invitation?.message ?? msg.text}</span>
+                  {invitation && (
+                    <button
+                      type="button"
+                      className={`ml-1 rounded px-1.5 py-0.5 font-semibold underline ${theme.subSurface}`}
+                      onClick={() => openGame(invitation.game)}
+                    >
+                      Mở {INVITABLE_GAMES[invitation.game]}
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
           );
         })}
         <div ref={listEndRef} />
@@ -139,16 +150,12 @@ export function OfficeChatPanel({ canJoinMeeting, openGame }: { canJoinMeeting: 
               }}
               aria-label="Nhập tin nhắn trò chuyện"
               placeholder={
-                isMeetingChannel
-                  ? 'Nhắn riêng trong Phòng họp A03...'
-                  : 'Nhắn với đồng nghiệp gần bạn (7m)...'
+                isMeetingChannel ? 'Nhắn riêng trong Phòng họp A03...' : 'Nhắn với đồng nghiệp gần bạn (7m)...'
               }
               className={`min-w-0 flex-1 rounded-lg border px-2.5 py-1.5 text-xs focus:outline-none ${theme.input}`}
             />
             <span
-              className={`font-mono-num text-[10px] font-medium ${
-                theme.isDark ? 'text-slate-300' : 'text-slate-600'
-              }`}
+              className={`font-mono-num text-[10px] font-medium ${theme.isDark ? 'text-slate-300' : 'text-slate-600'}`}
             >
               {draft.length}/140
             </span>
@@ -156,9 +163,7 @@ export function OfficeChatPanel({ canJoinMeeting, openGame }: { canJoinMeeting: 
               type="submit"
               aria-label="Gửi tin nhắn"
               className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${FOCUS_RING} ${
-                theme.isDark
-                  ? 'bg-sky-600 text-white hover:bg-sky-500'
-                  : 'bg-[#223042] text-white hover:bg-[#182331]'
+                theme.isDark ? 'bg-sky-600 text-white hover:bg-sky-500' : 'bg-[#223042] text-white hover:bg-[#182331]'
               }`}
             >
               <Send className="h-3.5 w-3.5" />
@@ -174,14 +179,8 @@ export function OfficeChatPanel({ canJoinMeeting, openGame }: { canJoinMeeting: 
                 : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
             }`}
           >
-            <span>
-              {isMeetingChannel
-                ? 'Nhấn Enter nhắn phòng họp A03...'
-                : 'Nhấn Enter để nhắn tin...'}
-            </span>
-            <kbd className={`font-mono-num rounded px-1.5 py-0.5 text-[10px] font-semibold ${theme.kbd}`}>
-              Enter
-            </kbd>
+            <span>{isMeetingChannel ? 'Nhấn Enter nhắn phòng họp A03...' : 'Nhấn Enter để nhắn tin...'}</span>
+            <kbd className={`font-mono-num rounded px-1.5 py-0.5 text-[10px] font-semibold ${theme.kbd}`}>Enter</kbd>
           </button>
         )}
       </div>
