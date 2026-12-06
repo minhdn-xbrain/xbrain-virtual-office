@@ -151,6 +151,7 @@ export function UiInputBridge() {
         overlayManager.open({
           id: 'modal:controlsHelp',
           kind: 'modal',
+          previousFocus: null, // ControlsHelp restores its opener after the native dialog closes.
           dismissPolicy: 'escape-and-backdrop',
           onClose: () => {
             if (useOverlayUiStore.getState().controlsHelpOpen) {

@@ -324,7 +324,7 @@ export function GameHud() {
         </div>
 
         {/* ZONE 4 — BOTTOM CORNERS: Bottom-Left Chat (+ Emotes) | Bottom-Right ControlsHelp (?) */}
-        <div className="mb-16 flex items-end justify-between gap-3 md:mb-0">
+        <div className="mb-16 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 md:mb-0">
           <OfficeChatPanel openGame={openGame} canJoinMeeting={canAccessChatChannel(sessionUser, 'meeting:A03')} />
           <ControlsHelp />
         </div>

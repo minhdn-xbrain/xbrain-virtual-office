@@ -21,7 +21,7 @@ if (
   throw new Error('Only the approved XBrain develop Preview root is allowed.');
 }
 const scenario = process.env.XBRAIN_LIVE_CASE ?? 'chat';
-assert.ok(scenario === 'chat' || scenario === 'hud', 'XBRAIN_LIVE_CASE must be chat or hud.');
+assert.ok(['chat', 'hud', 'dialog'].includes(scenario), 'XBRAIN_LIVE_CASE must be chat, hud, or dialog.');
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const artifacts = await beginLiveArtifacts(repo);
 const origin = url.origin;
@@ -128,6 +128,37 @@ try {
       await checkHud(page, label);
       await page.context().close();
     }
+  } else if (scenario === 'dialog') {
+    const page = await openGuest('dialog', token);
+    const trigger = page.getByTestId('controls-help-trigger');
+    const dialog = page.getByTestId('controls-help-modal');
+    const close = dialog.getByTestId('controls-help-close-btn');
+    stage = 'dialog-keyboard-open';
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await dialog.waitFor({ state: 'visible' });
+    if (process.env.XBRAIN_LIVE_IMAGES === '1') {
+      await page.screenshot({ path: join(artifacts.dir, 'help-open.png'), timeout: 3000 });
+    }
+    stage = 'dialog-initial-focus';
+    assert.ok(await close.evaluate((element) => document.activeElement === element), 'Help dialog did not take focus.');
+    stage = 'dialog-focus-trap';
+    for (const chord of ['Tab', 'Shift+Tab']) {
+      await page.keyboard.press(chord);
+      assert.ok(
+        await dialog.evaluate((element) => element.contains(document.activeElement)),
+        `Focus escaped on ${chord}.`,
+      );
+    }
+    stage = 'dialog-escape-restore';
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.ok(await trigger.evaluate((element) => document.activeElement === element), 'Escape did not restore focus.');
+    stage = 'dialog-button-restore';
+    await trigger.click();
+    await close.click();
+    await dialog.waitFor({ state: 'hidden' });
+    assert.ok(await trigger.evaluate((element) => document.activeElement === element), 'Close did not restore focus.');
   } else {
     const a = await openGuest('A', token);
     const b = await openGuest('B', token);
@@ -155,7 +186,10 @@ try {
     }
   }
   reason = error.message?.match(/\b(?:net::)?ERR_[A-Z_]+\b/)?.[0] ?? error.name;
-  if ((stage.startsWith('bounds-') || stage.startsWith('menus-')) && error.name === 'AssertionError') {
+  if (
+    (stage.startsWith('bounds-') || stage.startsWith('menus-') || stage.startsWith('dialog-')) &&
+    error.name === 'AssertionError'
+  ) {
     reason = error.message;
   }
   console.error(`Live smoke failed at ${stage}: ${reason}`);

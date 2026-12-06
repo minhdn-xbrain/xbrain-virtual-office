@@ -16,6 +16,16 @@ function normalizeKey(key: unknown): string | null {
   return key.toLowerCase();
 }
 
+function isNativeActivationKey(key: string, target: unknown): boolean {
+  if ((key !== 'enter' && key !== ' ') || !target || typeof target !== 'object') return false;
+  const el = target as { tagName?: unknown; hasAttribute?: (name: string) => boolean };
+  if (typeof el.tagName !== 'string') return false;
+  const tag = el.tagName.toUpperCase();
+  return (
+    tag === 'BUTTON' || tag === 'SUMMARY' || (tag === 'A' && key === 'enter' && el.hasAttribute?.('href') === true)
+  );
+}
+
 export interface HeldMovementState {
   forward: boolean;
   backward: boolean;
@@ -184,6 +194,9 @@ export class InputManager {
       this.clearHeldKeys();
       return false;
     }
+
+    // Keep browser-generated clicks on focused native controls ahead of world shortcuts.
+    if (isNativeActivationKey(normalizedKey, event.target)) return false;
 
     const matchedBinding = this.findMatchingBinding(event, normalizedKey, activeContext);
     if (!matchedBinding) {
