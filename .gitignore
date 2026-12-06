@@ -11,3 +11,4 @@ coverage/
 .dev.vars*
 !.dev.vars.example
 /artifacts/playwright-live/
+.acceptance-preview-*.jsonc
