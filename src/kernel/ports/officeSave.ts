@@ -164,6 +164,7 @@ export interface OfficeCommandPayloads {
     deskId: DeskId;
     slots: Record<DeskSlotId, ItemId | null>;
     slotAssets?: Partial<Record<DeskSlotId, string>>;
+    expectedVersion?: number;
   };
   EQUIP_PET: EquippedPetLoadout | null;
   COLLECT_HIDDEN_OBJECT: { hiddenId: string };

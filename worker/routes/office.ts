@@ -120,8 +120,14 @@ export async function executeCommand(request: Request, env: Env, ctx: ExecutionC
         },
         intent,
       );
-      if (!outcome.result.ok)
-        throw new ApiError(422, 'COMMAND_REJECTED', outcome.result.errorVi ?? 'The office command was rejected.');
+      if (!outcome.result.ok) {
+        const conflict = outcome.result.errorCode === 'DESK_LAYOUT_CONFLICT';
+        throw new ApiError(
+          conflict ? 409 : 422,
+          conflict ? 'DESK_LAYOUT_CONFLICT' : 'COMMAND_REJECTED',
+          outcome.result.errorVi ?? 'The office command was rejected.',
+        );
+      }
       return outcome;
     } catch (error) {
       log('command_rejected', {

@@ -302,6 +302,7 @@ const schemas = {
   VOTE_DESK_SHOWCASE: z.strictObject({ deskId }),
   SAVE_DESK_LAYOUT: z.object({
     deskId,
+    expectedVersion: z.number().int().nonnegative().optional(),
     slotAssets: z
       .partialRecord(
         z.enum(['slot_01', 'slot_02', 'slot_03', 'slot_04', 'slot_05', 'slot_06', 'slot_07', 'slot_08']),

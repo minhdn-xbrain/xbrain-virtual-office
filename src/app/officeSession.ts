@@ -389,6 +389,10 @@ const client: OfficeClientPort = {
         };
       }
       if (generation !== sessionRevision || activeUser?.id !== actorId) return stale();
+      if (result.errorCode === 'DESK_LAYOUT_CONFLICT') {
+        await refreshOfficeSession().catch(() => {});
+        if (generation !== sessionRevision || activeUser?.id !== actorId) return stale();
+      }
       if (result.errorCode && retryable.has(result.errorCode)) {
         if (retryCommands.size >= 128) retryCommands.delete(retryCommands.keys().next().value!);
         retryCommands.set(key, { idempotencyKey: request.idempotencyKey, interactionId: request.interactionId });

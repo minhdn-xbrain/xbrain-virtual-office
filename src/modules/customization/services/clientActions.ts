@@ -96,6 +96,7 @@ export function createCustomizationActions(resolveClient: () => OfficeClientPort
       slots: Record<DeskSlotId, string | null>,
       requestedActorId?: EmployeeId,
       slotAssets?: Partial<Record<DeskSlotId, string>>,
+      expectedVersion?: number,
     ) => {
       const client = resolveClient();
       const actorId = requestedActorId ?? client.session()?.id ?? client.profile().playerId;
@@ -111,7 +112,12 @@ export function createCustomizationActions(resolveClient: () => OfficeClientPort
         playerId: actorId,
         clientTimestamp: client.clock.now(actorId),
         type: 'SAVE_DESK_LAYOUT',
-        payload: { deskId, slots, ...(slotAssets ? { slotAssets } : {}) },
+        payload: {
+          deskId,
+          slots,
+          ...(slotAssets ? { slotAssets } : {}),
+          ...(expectedVersion === undefined ? {} : { expectedVersion }),
+        },
       };
       const res = await client.submit(cmd, actorId);
       if (res.ok && !res.deduplicated) {

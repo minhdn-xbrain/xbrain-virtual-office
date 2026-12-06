@@ -32,7 +32,17 @@ function editPresets<T extends { id: string; name: string }>(
 
 const saveDeskLayout: OfficeCommandHandlers<'SAVE_DESK_LAYOUT'>['SAVE_DESK_LAYOUT'] = (tx, command, now) => {
   let { profile, world } = tx;
-  const { deskId, slots, slotAssets } = command.payload;
+  const { deskId, slots, slotAssets, expectedVersion } = command.payload;
+  const current = world.deskLayouts[deskId];
+  if (expectedVersion !== undefined && current?.ownerId === command.playerId && current.version !== expectedVersion) {
+    return {
+      ok: false,
+      errorCode: 'DESK_LAYOUT_CONFLICT',
+      errorVi: 'Bố cục bàn đã thay đổi. Hãy xem lại trước khi lưu.',
+      profile,
+      world,
+    };
+  }
   const ownedSet = new Set(profile.inventory.filter((item) => item.quantity > 0).map((item) => item.itemId));
   const canPlace = (itemId: string) =>
     tx.inventory.getCatalogItem(command.playerId, itemId)?.capabilities.place === true;

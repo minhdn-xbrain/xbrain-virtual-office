@@ -1,7 +1,7 @@
 import { useOfficeOverlayStore } from '../../../ui/overlay/useOfficeOverlayStore';
 import { useCustomizationStore } from '../store/useCustomizationStore';
 import { networkAdapter } from '../../../world/store/worldBindings';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Check, MapPin, Trash2, X } from 'lucide-react';
 import {
   DESK_SLOT_DEFINITIONS,
@@ -60,17 +60,22 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
     claimedDeskId ?? nearestDesk?.id ?? claimableDesks[0]?.id ?? 'desk-p1-n-0',
   );
   const [selectedSlotId, setSelectedSlotId] = useState<DeskSlotId>('slot_01');
-  const [draftSlots, setDraftSlots] = useState<Record<DeskSlotId, string | null>>(() => {
-    const existing = claimedDeskId ? deskLayouts[claimedDeskId] : null;
-    return existing ? { ...existing.slots } : createEmptyDeskSlots();
-  });
-
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const activeClaimedLayout = claimedDeskId ? (deskLayouts[claimedDeskId] ?? null) : null;
-  const savedSlots = JSON.stringify(activeClaimedLayout?.slots ?? createEmptyDeskSlots());
+  const confirmedSlots = activeClaimedLayout?.slots ?? createEmptyDeskSlots();
 
-  useEffect(() => {
-    setDraftSlots(JSON.parse(savedSlots));
-  }, [savedSlots]);
+  const withDeskWrite = async (write: () => Promise<boolean>) => {
+    if (savingRef.current) return false;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      return await write();
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
 
   const ownedDecorItems = useMemo(() => {
     const list: CatalogItem[] = [];
@@ -93,6 +98,7 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
   };
 
   const handleReleaseDesk = async () => {
+    if (savingRef.current) return;
     const prevDesk = claimedDeskId;
     const res = await releaseDesk();
     if (res.ok && prevDesk) {
@@ -101,39 +107,31 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
     }
   };
 
+  const persistSlots = async (
+    slots: Record<DeskSlotId, string | null>,
+    slotAssets?: Partial<Record<DeskSlotId, string>>,
+  ) => {
+    if (!claimedDeskId || !activeClaimedLayout) return;
+    await withDeskWrite(async () => {
+      const res = await saveDeskLayout(claimedDeskId, slots, undefined, slotAssets, activeClaimedLayout.version);
+      if (res.ok) networkAdapter.broadcastDeskLayout?.(res.world.deskLayouts[claimedDeskId] ?? null, claimedDeskId);
+      return res.ok;
+    });
+  };
+
   const handleAssignItem = async (itemId: string | null, assetId?: string) => {
-    if (!claimedDeskId) return;
     const nextSlots: Record<DeskSlotId, string | null> = {
-      ...draftSlots,
+      ...confirmedSlots,
       [selectedSlotId]: itemId,
     };
     if (assetId) {
       const previous = (Object.keys(placementAssets) as DeskSlotId[]).find((slot) => placementAssets[slot] === assetId);
       if (previous && previous !== selectedSlotId) nextSlots[previous] = null;
     }
-    setDraftSlots(nextSlots);
-    const res = await saveDeskLayout(
-      claimedDeskId,
-      nextSlots,
-      undefined,
-      assetId ? { [selectedSlotId]: assetId } : undefined,
-    );
-    if (res.ok) {
-      const updated = res.world.deskLayouts[claimedDeskId] ?? null;
-      networkAdapter.broadcastDeskLayout?.(updated, claimedDeskId);
-    } else setDraftSlots({ ...(activeClaimedLayout?.slots ?? createEmptyDeskSlots()) });
+    await persistSlots(nextSlots, assetId ? { [selectedSlotId]: assetId } : undefined);
   };
 
-  const handleClearAll = async () => {
-    if (!claimedDeskId) return;
-    const empty = createEmptyDeskSlots();
-    setDraftSlots(empty);
-    const res = await saveDeskLayout(claimedDeskId, empty);
-    if (res.ok) {
-      const updated = res.world.deskLayouts[claimedDeskId] ?? null;
-      networkAdapter.broadcastDeskLayout?.(updated, claimedDeskId);
-    } else setDraftSlots({ ...(activeClaimedLayout?.slots ?? createEmptyDeskSlots()) });
-  };
+  const handleClearAll = () => persistSlots(createEmptyDeskSlots());
 
   const handleTeleportToMyDesk = () => {
     if (!claimedDeskId) {
@@ -224,6 +222,7 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
                   <button
                     type="button"
                     data-testid="release-desk-btn"
+                    disabled={saving}
                     onClick={() => void handleReleaseDesk()}
                     className={`min-h-[34px] rounded-lg border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-100 ${FOCUS_RING}`}
                   >
@@ -273,18 +272,20 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
               <SavedPresets
                 title="Bố cục bàn đã lưu"
                 entries={deskPresets}
-                canSave={Boolean(claimedDeskId)}
-                canApply={Boolean(claimedDeskId)}
-                update={async (request) => {
-                  const result = await manageDeskPreset(request);
-                  if (result?.ok && request.action === 'apply' && claimedDeskId) {
-                    networkAdapter.broadcastDeskLayout?.(
-                      result.world.deskLayouts[claimedDeskId] ?? null,
-                      claimedDeskId,
-                    );
-                  }
-                  return result?.ok ?? false;
-                }}
+                canSave={Boolean(claimedDeskId) && !saving}
+                canApply={Boolean(claimedDeskId) && !saving}
+                update={(request) =>
+                  withDeskWrite(async () => {
+                    const result = await manageDeskPreset(request);
+                    if (result?.ok && request.action === 'apply' && claimedDeskId) {
+                      networkAdapter.broadcastDeskLayout?.(
+                        result.world.deskLayouts[claimedDeskId] ?? null,
+                        claimedDeskId,
+                      );
+                    }
+                    return result?.ok ?? false;
+                  })
+                }
                 preview={(preset) => (
                   <dl className="grid grid-cols-2 gap-1 pt-1">
                     {DESK_SLOT_DEFINITIONS.map((slot) => {
@@ -308,6 +309,7 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
                 {claimedDeskId && (
                   <button
                     type="button"
+                    disabled={saving}
                     onClick={() => void handleClearAll()}
                     className={`flex min-h-[30px] items-center gap-1 rounded px-1.5 text-[11px] font-semibold text-slate-600 transition-colors hover:text-rose-700 ${FOCUS_RING}`}
                   >
@@ -317,6 +319,11 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
                 )}
               </div>
 
+              {saving && (
+                <p role="status" className="mb-2 text-xs text-slate-600">
+                  Đang lưu bố cục bàn…
+                </p>
+              )}
               <div className="relative h-56 w-full rounded-xl border-2 border-[#b8956a] bg-[#e9d5b8] shadow-inner">
                 {/* Center reserved monitor/keyboard zone */}
                 <div className="pointer-events-none absolute left-1/2 top-1/2 flex h-20 w-36 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-lg border border-dashed border-slate-600/60 bg-slate-900/10 text-[10px] font-semibold text-slate-700">
@@ -325,7 +332,7 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
                 </div>
 
                 {DESK_SLOT_DEFINITIONS.map((slot) => {
-                  const placedId = draftSlots[slot.id];
+                  const placedId = confirmedSlots[slot.id];
                   const placedItem = placedId ? getCatalogItemById(placedId) : null;
                   const isSelected = selectedSlotId === slot.id;
                   return (
@@ -406,16 +413,17 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
               <div className="flex-1 space-y-2 overflow-y-auto pr-1">
                 <button
                   type="button"
+                  disabled={saving}
                   data-testid="desk-slot-clear-btn"
                   onClick={() => void handleAssignItem(null)}
                   className={`flex min-h-[38px] w-full items-center justify-between rounded-lg border px-3 py-2 text-xs font-semibold transition-colors ${FOCUS_RING} ${
-                    draftSlots[selectedSlotId] === null
+                    confirmedSlots[selectedSlotId] === null
                       ? 'border-blue-500 bg-blue-50 text-blue-900'
                       : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
                   }`}
                 >
                   <span>Để trống ô này</span>
-                  {draftSlots[selectedSlotId] === null && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+                  {confirmedSlots[selectedSlotId] === null && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
                 </button>
 
                 {ownedDecorItems.length === 0 ? (
@@ -433,12 +441,13 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
                   </div>
                 ) : (
                   ownedDecorItems.map((item) => {
-                    const isPlacedHere = draftSlots[selectedSlotId] === item.id;
+                    const isPlacedHere = confirmedSlots[selectedSlotId] === item.id;
                     const instances = assets.filter((asset) => asset.itemId === item.id && asset.kind === 'instance');
                     return (
                       <div key={item.id}>
                         <button
                           type="button"
+                          disabled={saving}
                           data-testid={`assign-decor-${item.id}`}
                           onClick={() => void handleAssignItem(item.id)}
                           className={`flex min-h-[44px] w-full items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors ${FOCUS_RING} ${
@@ -464,6 +473,7 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
                             Đặt hoặc di chuyển bản thể {item.nameVi}
                             <select
                               className={`mt-1 w-full rounded border border-slate-300 bg-white p-1 ${FOCUS_RING}`}
+                              disabled={saving}
                               value={isPlacedHere ? (placementAssets[selectedSlotId] ?? '') : ''}
                               onChange={(event) => {
                                 if (event.target.value) void handleAssignItem(item.id, event.target.value);
