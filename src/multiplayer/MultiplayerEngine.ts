@@ -1,5 +1,5 @@
 import { serverMessage, type RoomCommand, type RoomServerMessage, type RoomProfile, type SfuOperation, type SfuResult } from '../../shared/multiplayer/protocol/messages';
-import { DEFAULT_VISIBILITY_RADIUS, ROOM_HEARTBEAT_MS } from '../../shared/multiplayer/protocol/version';
+import { DEFAULT_VISIBILITY_RADIUS, PET_STATE_INTERVAL_MS, ROOM_HEARTBEAT_MS } from '../../shared/multiplayer/protocol/version';
 import type { OfficePropAction, RoomTransform, VisualPacket, WorldAction } from '../../shared/multiplayer/types/world';
 import type { NetworkEvents, NetworkJoinPayload, NetworkPort, RoomOfficePort } from '../kernel/ports/NetworkPort';
 import type { ReliableRoomTransport } from '../kernel/ports/MultiplayerTransportPort';
@@ -38,7 +38,8 @@ export class MultiplayerEngine implements NetworkPort {
   private events: NetworkEvents = {};
   private join?: NetworkJoinPayload;
   private avatar: RoomProfile = {};
-  private ready = false;
+  private phase: 'disconnected' | 'reconnecting' | 'resyncing' | 'connected' = 'disconnected';
+  private get ready(): boolean { return this.phase === 'connected'; }
   private epoch = '';
   private radius = DEFAULT_VISIBILITY_RADIUS;
   private sfuHz = 0;
@@ -46,6 +47,9 @@ export class MultiplayerEngine implements NetworkPort {
   private officeMetadata?: Parameters<NonNullable<RoomOfficePort['updateLocalOfficeMetadata']>>[0];
   private latest?: RoomTransform;
   private lastPet = '';
+  private lastPetAt = -Infinity;
+  private connectionGeneration = 0;
+  private profileRevision = -1;
   private heldItem: HeldItemType = null;
   private pendingChair?: string;
   private readonly chairRequests = new Map<string, Pending<{ accepted: boolean }>>();
@@ -88,15 +92,18 @@ export class MultiplayerEngine implements NetworkPort {
     );
     this.hybrid = new HybridTransport({
       checkpoint: (sequence, transform) => {
-        this.prediction.record(sequence, transform);
-        return this.send({ type: 'MOVEMENT', sequence, transform });
+        const sent = this.send({ type: 'MOVEMENT', sequence, transform });
+        if (sent) this.prediction.record(sequence, transform);
+        return sent;
       },
     }, this.sfu, profile);
   }
 
   connect(payload: NetworkJoinPayload, events: NetworkEvents = {}): Promise<void> {
     this.disconnect();
+    const generation = this.connectionGeneration;
     this.join = payload;
+    this.phase = 'reconnecting';
     this.events = events;
     this.avatar = {
       avatarPresetId: payload.avatarPresetId, clothingColorId: payload.clothingColorId,
@@ -108,6 +115,8 @@ export class MultiplayerEngine implements NetworkPort {
       try {
         this.reliable.open({
           open: () => {
+            if (generation !== this.connectionGeneration) return;
+            this.phase = 'resyncing';
             this.send({ type: 'JOIN_ROOM', profile: this.avatar }, true);
             if (!this.local) {
               this.beginHeartbeat();
@@ -116,8 +125,8 @@ export class MultiplayerEngine implements NetworkPort {
               }, 10_000);
             }
           },
-          close: (code) => this.handleClose(code),
-          receive: (data) => this.receive(data),
+          close: (code) => { if (generation === this.connectionGeneration) this.handleClose(code); },
+          receive: (data) => { if (generation === this.connectionGeneration) this.receive(data); },
         }, payload);
       } catch (error) {
         this.disconnect();
@@ -127,6 +136,8 @@ export class MultiplayerEngine implements NetworkPort {
   }
 
   disconnect(): void {
+    this.connectionGeneration++;
+    this.profileRevision = -1;
     this.reliable.close();
     this.join = undefined;
     this.handleClose(1000);
@@ -172,9 +183,13 @@ export class MultiplayerEngine implements NetworkPort {
   tickPresentation(dt: number): void {
     const now = Date.now();
     if (!this.ready) return;
-    if (this.latest && !this.local && now >= this.travelDeadline) this.hybrid.tick(this.latest, this.epoch, this.sfuHz, now);
     const correction = this.prediction.consume(dt);
-    if (correction) this.events.onPositionCorrection?.(correction);
+    if (correction) {
+      if (this.latest) this.latest = { ...this.latest, x: quantize(this.latest.x + correction.x), z: quantize(this.latest.z + correction.z) };
+      this.events.onPositionCorrection?.(correction);
+    }
+    if (this.latest && !this.local && now >= this.travelDeadline) this.hybrid.tick(this.latest, this.epoch, this.sfuHz, now);
+    if (!this.local) this.publishPet(now);
     this.sfu?.tick(now);
   }
 
@@ -255,15 +270,19 @@ export class MultiplayerEngine implements NetworkPort {
   updateLocalOfficeMetadata(meta: Parameters<NonNullable<RoomOfficePort['updateLocalOfficeMetadata']>>[0]): void {
     this.officeMetadata = { ...this.officeMetadata, ...meta };
     if (this.local) this.local.metadata(meta);
-    else {
-      const pet = meta.equippedPet;
-      if (pet?.position) {
-        const [x, , z] = pet.position;
-        const transform = { x: quantize(x), y: 0, z: quantize(z), rotationY: yaw(pet.yaw ?? 0) };
-        const packet = { type: 'PET_STATE' as const, transform, behavior: pet.behavior };
-        const fingerprint = JSON.stringify(packet);
-        if (fingerprint !== this.lastPet && this.send(packet)) this.lastPet = fingerprint;
-      }
+    else this.publishPet(Date.now());
+  }
+
+  private publishPet(now: number): void {
+    const pet = this.officeMetadata?.equippedPet;
+    if (!pet?.position || now - this.lastPetAt < PET_STATE_INTERVAL_MS) return;
+    const [x, , z] = pet.position;
+    const transform = { x: quantize(x), y: 0, z: quantize(z), rotationY: yaw(pet.yaw ?? 0) };
+    const packet = { type: 'PET_STATE' as const, transform, behavior: pet.behavior };
+    const fingerprint = JSON.stringify(packet);
+    if (fingerprint !== this.lastPet && this.send(packet)) {
+      this.lastPet = fingerprint;
+      this.lastPetAt = now;
     }
   }
 
@@ -320,7 +339,7 @@ export class MultiplayerEngine implements NetworkPort {
   }
 
   private handleClose(code: number): void {
-    this.ready = false;
+    this.phase = this.join && code !== 4001 && code !== 4401 ? 'reconnecting' : 'disconnected';
     this.epoch = '';
     this.sfuHz = 0;
     this.pendingChair = undefined;
@@ -337,7 +356,11 @@ export class MultiplayerEngine implements NetworkPort {
     for (const pending of this.worldActions.values()) pending.reject(new Error('Room disconnected'));
     for (const pending of this.npcSettings.values()) pending.reject(new Error('Room disconnected'));
     this.replication.clear();
+    if (this.localChair !== null) this.events.onLocalChairChange?.(null);
+    if (this.heldItem !== null) this.events.onLocalHeldItemChange?.(null);
     this.localChair = null;
+    this.heldItem = null;
+    this.lastPetAt = -Infinity;
     this.chairs = {};
     this.chairFingerprint = this.remoteFingerprint = '';
     if (this.count) this.events.onOnlineCountChange?.(0);
@@ -387,6 +410,7 @@ export class MultiplayerEngine implements NetworkPort {
     try {
       const { full, world, npcEnabled } = this.replication.apply(data);
       if (npcEnabled === undefined) return;
+      if (full && !this.replication.player(this.localPlayerId)) throw new Error('Room identity missing from snapshot');
       if (npcEnabled !== this.npcEnabled) {
         this.npcEnabled = npcEnabled;
         this.events.onNpcEnabledChange?.(npcEnabled);
@@ -414,6 +438,7 @@ export class MultiplayerEngine implements NetworkPort {
     switch (event.type) {
       case 'ROOM_SNAPSHOT':
         this.lastPet = '';
+        this.lastPetAt = -Infinity;
         this.localPlayerId = event.playerId;
         this.epoch = event.epoch;
         this.radius = event.visibilityRadius;
@@ -421,20 +446,29 @@ export class MultiplayerEngine implements NetworkPort {
         this.replication.clear();
         this.hybrid.reset();
         this.prediction.reset();
-        this.ready = false;
+        this.phase = 'resyncing';
         break;
       case 'TRAVEL_RESULT':
-        if (event.accepted) this.lastPet = '';
+        if (event.accepted) {
+          this.lastPet = '';
+          this.lastPetAt = -Infinity;
+        }
         this.travelDeadline = 0;
         this.latest = undefined;
         this.prediction.reset();
         this.hybrid.invalidateCheckpoint();
         this.events.onPositionReset?.(event.transform);
         break;
-      case 'MOVEMENT_ACK':
-        if (!event.retry) this.diagnostics.positionError = this.prediction.acknowledge(event.sequence, event.transform, event.corrected);
-        if (event.corrected || event.retry) this.hybrid.invalidateCheckpoint();
+      case 'MOVEMENT_ACK': {
+        const error = this.prediction.acknowledge(event.sequence, event.transform, event.corrected, event.retry);
+        if (error === undefined) break;
+        if (event.retry) this.hybrid.retryCheckpoint(Date.now());
+        else {
+          this.diagnostics.positionError = error;
+          if (event.corrected) this.hybrid.invalidateCheckpoint();
+        }
         break;
+      }
       case 'CHAIR_RESULT':
         if (this.pendingChair !== event.requestId) break;
         this.pendingChair = undefined;
@@ -479,6 +513,8 @@ export class MultiplayerEngine implements NetworkPort {
         break;
       }
       case 'OFFICE_PROFILE_UPDATED':
+        if (event.revision <= this.profileRevision) break;
+        this.profileRevision = event.revision;
         this.events.onInventoryChange?.();
         break;
       case 'PONG':
@@ -492,7 +528,7 @@ export class MultiplayerEngine implements NetworkPort {
   private finishJoin(): void {
     const player = this.replication.player(this.localPlayerId);
     if (!player) throw new Error('Room identity missing from snapshot');
-    this.ready = true;
+    this.phase = 'connected';
     clearTimeout(this.handshake);
     const initial = this.initial;
     this.initial = undefined;

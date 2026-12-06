@@ -2,7 +2,7 @@ import { Server, type Connection, type ConnectionContext } from 'partyserver';
 import {
   messageText, type RoomClientMessage, type RoomEvent, type RoomProfile, type SfuOperation,
 } from '../../shared/multiplayer/protocol/messages';
-import { DEFAULT_VISIBILITY_RADIUS, PRIMARY_OFFICE_ROOM_ID, ROOM_PROTOCOL_VERSION } from '../../shared/multiplayer/protocol/version';
+import { DEFAULT_VISIBILITY_RADIUS, PET_STATE_INTERVAL_MS, PRIMARY_OFFICE_ROOM_ID, ROOM_PROTOCOL_VERSION } from '../../shared/multiplayer/protocol/version';
 import { createWorldWriter, writeEntity, writePlayer } from '../../shared/multiplayer/schema/WorldState';
 import { canAccessChatChannel, hasPermission } from '../../src/modules/identity';
 import { getChannelForZone, sanitizeChatMessage, shouldDeliverChatMessage } from '../../src/modules/social';
@@ -28,12 +28,13 @@ import { readSessionByHash, requireAdmin } from '../services/auth';
 import { officeMapWithDoor, petMapWithDoor } from '../../src/world/engine/officeDoors';
 import { acceptMovement, movementAck, zoneAt } from './MovementAuthority';
 import { RoomNpcs } from './RoomNpcs';
+import { RoomVisibility, roomVisibilityFrame } from './RoomVisibility';
 import { OfficeProps } from './OfficeProps';
 import { WorldAuthority } from './WorldAuthority';
 import { QuotaController } from './QuotaController';
 import {
   CHAT_INTERVAL_MS, JOIN_TIMEOUT_MS, MAX_CONNECTIONS, MAX_ROOM_MESSAGE_RATE, MAX_ROOM_MOVEMENTS_PER_WINDOW,
-  MESSAGE_RATE_WINDOW_MS, MIN_TRANSFORM_INTERVAL_MS, MOVEMENT_IDLE_MS, NPC_TICK_INTERVAL_MS, ROOM_IDLE_MS, ROOM_SWEEP_MS, WORLD_PATCH_INTERVAL_MS,
+  MESSAGE_RATE_WINDOW_MS, MIN_TRANSFORM_INTERVAL_MS, MOVEMENT_IDLE_MS, NPC_TICK_INTERVAL_MS, ROOM_IDLE_MS, ROOM_RESUME_MS, SESSION_RECHECK_MS, WORLD_PATCH_INTERVAL_MS,
 } from './roomConstants';
 import type { RoomConnection } from './roomTypes';
 import { parseClientMessage, readRoomIdentity } from './roomValidation';
@@ -60,7 +61,9 @@ export class OfficeRoomDurableObject extends Server<Env> {
   private readonly sfu = new SfuSessionAdapter(this.env);
   private readonly quota = new QuotaController(this.ctx.storage.sql, this.env.REALTIME_SFU_DAILY_BYTES);
   private readonly radius = Number(this.env.ROOM_VISIBILITY_RADIUS) > 0
-    ? Number(this.env.ROOM_VISIBILITY_RADIUS) : DEFAULT_VISIBILITY_RADIUS;
+    ? Math.min(2 * Math.hypot(OFFICE_MAP_DATA.halfWidth, OFFICE_MAP_DATA.halfDepth), Number(this.env.ROOM_VISIBILITY_RADIUS))
+    : DEFAULT_VISIBILITY_RADIUS;
+  private readonly visibility = new Map<string, RoomVisibility>();
   private readonly sfuBusy = new WeakSet<Socket>();
   private sfuFingerprint = '';
   private worldQueue: Promise<unknown> = Promise.resolve();
@@ -68,6 +71,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
   private patchTimer?: ReturnType<typeof setTimeout>;
   private lastPatchAt = -Infinity;
   private movementIdleTimer?: ReturnType<typeof setTimeout>;
+  private nextSessionCheckAt = 0;
 
   async readInteractionPose(playerId: string, tokenHash: string) {
     await this.setName(PRIMARY_OFFICE_ROOM_ID);
@@ -128,24 +132,34 @@ export class OfficeRoomDurableObject extends Server<Env> {
     const now = Date.now();
     for (const socket of this.connections()) {
       const state = socket.state;
-      if (!state?.player) continue;
+      if (!state) continue;
       if (state.protocolVersion !== ROOM_PROTOCOL_VERSION) {
         this.disconnect(socket, 4401, 'Refresh to update the office client', true, false);
       } else if (socket.readyState === WebSocket.OPEN && state.identity.expiresAt > now && now - state.lastSeenAt < ROOM_IDLE_MS) {
-        this.writeMember(state);
-        if (state.player.isMoving) this.scheduleMovementIdle(now, state.lastMoveAt);
+        if (!state.player) continue;
+        if (state.player.isMoving && now - state.lastMoveAt >= MOVEMENT_IDLE_MS) {
+          const resting = { ...state, player: this.stoppedPlayer(state.player) };
+          socket.setState(resting);
+          this.writeMember(resting);
+        } else {
+          this.writeMember(state);
+          if (state.player.isMoving) this.scheduleMovementIdle(now, state.lastMoveAt);
+        }
       } else {
         const expired = state.identity.expiresAt <= now;
         this.disconnect(socket, expired ? 4401 : 4408, expired ? 'Session expired' : 'Connection stale', !expired, false);
       }
     }
+    const attached = [...this.connections()].filter((socket) => socket.state && socket.readyState === WebSocket.OPEN);
+    if (attached.length) await this.checkSessions(attached, now, false);
     this.npcs.load();
     this.writer.state.time = Date.now();
     // Encoder references are process-local. Rebase clients when PartyServer wakes the room.
-    const snapshot = this.writer.full();
+    const frame = roomVisibilityFrame(this.writer.state);
+    for (const socket of this.members()) this.write(socket, this.projectVisibility(socket, frame).full());
     this.writer.discard();
-    for (const socket of this.members()) this.write(socket, snapshot);
     this.startNpcClock();
+    if ([...this.connections()].some((socket) => socket.state)) await this.scheduleSweep(now + SESSION_RECHECK_MS);
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -188,6 +202,15 @@ export class OfficeRoomDurableObject extends Server<Env> {
   hashEmployeePassword(password: string): Promise<string> { return hashPassword(password); }
   verifyEmployeePassword(password: string, hash: string | null): Promise<boolean> { return verifyPassword(password, hash); }
 
+  async revokeRoomGuestsIfDisabled(): Promise<void> {
+    await this.setName(PRIMARY_OFFICE_ROOM_ID);
+    const { world } = await loadWorld(this.env.DB, this.env.OFFICE_BUSINESS_TIME_ZONE);
+    if (world.guestAccessEnabled) return;
+    for (const socket of this.connections()) {
+      if (socket.state?.identity.user.accountType === 'guest') this.disconnect(socket, 4401, 'Guest access disabled', false);
+    }
+  }
+
   revokeRoomSession(tokenHash: string): void { this.revokeRoomSessions([tokenHash]); }
 
   revokeRoomSessions(tokenHashes: string[]): void {
@@ -223,7 +246,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
       this.publishWorldEvent(event);
     }
     const socket = this.members().find((member) => member.state!.player!.id === playerId);
-    if (socket && this.recordRevision(`profile:${playerId}`, revision)) this.setMetadata(socket, metadata);
+    if (socket) this.setMetadata(socket, metadata, revision);
   }
 
   private ensureOfficeEventTable(): void {
@@ -238,16 +261,19 @@ export class OfficeRoomDurableObject extends Server<Env> {
 
   async invalidatePrivateProfile(playerId: string, revision: number): Promise<void> {
     await this.setName(PRIMARY_OFFICE_ROOM_ID);
-    const targets = this.members().filter((member) => member.state!.player!.id === playerId);
-    if (!targets.length) return; // Offline clients load the current snapshot on reconnect.
-    this.ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS office_event_revision (event_key TEXT PRIMARY KEY, revision INTEGER NOT NULL)');
+    const matching = () => [...this.connections()].filter((socket) =>
+      socket.readyState === WebSocket.OPEN && socket.state?.identity.user.id === playerId);
+    if (!matching().length) return; // Offline clients load the current snapshot on reconnect.
+    if (!matching().some((socket) => socket.state?.player)) throw new Error('Profile recipient is still joining');
     const snapshot = await loadCommandSnapshot(this.env.DB, playerId, '@snapshot', Date.now(), this.env.OFFICE_BUSINESS_TIME_ZONE);
-    if (!this.recordRevision(`private-profile:${playerId}`, revision)) return;
-    if (this.recordRevision(`profile:${playerId}`, snapshot.revision)) {
-      const equippedAppearance = equippedAvatarAppearance(snapshot.profile, (id) => getItemDefinition(id, snapshot.world.catalogRevisions));
-      for (const target of targets) this.setMetadata(target, { ...snapshot.profile, equippedAppearance });
+    if (snapshot.revision < revision) throw new Error('Private profile snapshot is behind its committed notice');
+    const equippedAppearance = equippedAvatarAppearance(snapshot.profile, (id) => getItemDefinition(id, snapshot.world.catalogRevisions));
+    const targets = matching();
+    if (targets.some((socket) => !socket.state?.player)) throw new Error('Profile recipient is still joining');
+    for (const target of targets) {
+      this.setMetadata(target, { ...snapshot.profile, equippedAppearance }, snapshot.revision);
+      this.send(target, { type: 'OFFICE_PROFILE_UPDATED', revision: snapshot.revision });
     }
-    for (const target of targets) this.send(target, { type: 'OFFICE_PROFILE_UPDATED', revision });
   }
 
   private recordRevision(key: string, revision: number): boolean {
@@ -298,13 +324,42 @@ export class OfficeRoomDurableObject extends Server<Env> {
       else if (!state.player && now - state.openedAt >= JOIN_TIMEOUT_MS) this.disconnect(socket, 4408, 'Join timed out');
       else if (now - state.lastSeenAt >= ROOM_IDLE_MS) this.disconnect(socket, 4408, 'Connection stale');
     }
+    const candidates = [...this.connections()].filter((socket) => socket.state && socket.readyState === WebSocket.OPEN);
+    if (candidates.length && now >= this.nextSessionCheckAt) await this.checkSessions(candidates, now);
+    this.expireMovement(now);
     const open = [...this.connections()].flatMap((socket) => socket.state ? [socket.state] : []);
     if (open.length) {
       this.refreshSfu();
-      const next = Math.min(now + ROOM_SWEEP_MS, ...open.map((state) => Math.min(
+      const next = Math.min(this.nextSessionCheckAt || now + SESSION_RECHECK_MS, ...open.map((state) => Math.min(
         state.identity.expiresAt, state.lastSeenAt + ROOM_IDLE_MS, state.player ? Infinity : state.openedAt + JOIN_TIMEOUT_MS,
+        state.player?.isMoving ? state.lastMoveAt + MOVEMENT_IDLE_MS : Infinity,
       )));
       await this.scheduleSweep(Math.max(now + 1, next));
+    }
+  }
+
+  private async checkSessions(sockets: Socket[], now: number, publish = true): Promise<void> {
+    this.nextSessionCheckAt = now + SESSION_RECHECK_MS;
+    try { await this.revalidateSessions(sockets, now, publish); }
+    catch (error) { console.error('Unable to revalidate room sessions', error); }
+  }
+
+  private async revalidateSessions(sockets: Socket[], now: number, publish: boolean): Promise<void> {
+    const hashes = sockets.flatMap((socket) => socket.state ? [socket.state.identity.tokenHash] : []);
+    if (!hashes.length) return;
+    const [sessions, guestAccess] = await Promise.all([
+      this.env.DB.prepare(`SELECT s.token_hash FROM auth_sessions s LEFT JOIN employee_accounts e ON e.id = s.employee_id
+        WHERE s.token_hash IN (${hashes.map(() => '?').join(',')}) AND s.expires_at > ?
+        AND (s.employee_id IS NULL OR e.status = 'active')`).bind(...hashes, now).all<{ token_hash: string }>(),
+      sockets.some((socket) => socket.state?.identity.user.accountType === 'guest')
+        ? loadWorld(this.env.DB, this.env.OFFICE_BUSINESS_TIME_ZONE, now).then(({ world }) => world.guestAccessEnabled) : true,
+    ]);
+    const valid = new Set(sessions.results.map(({ token_hash }) => token_hash));
+    for (const socket of sockets) {
+      const identity = socket.state?.identity;
+      if (identity && (!valid.has(identity.tokenHash) || (!guestAccess && identity.user.accountType === 'guest'))) {
+        this.disconnect(socket, 4401, 'Session revoked', false, publish);
+      }
     }
   }
 
@@ -336,7 +391,8 @@ export class OfficeRoomDurableObject extends Server<Env> {
       const equippedAppearance = snapshot
         ? equippedAvatarAppearance(snapshot.profile, (id) => getItemDefinition(id, snapshot.world.catalogRevisions)) : {};
       const player: NetworkPlayerSnapshot = {
-        x, y: 0, z, rotationY, ...previous, ...cosmetics, id: user.id, nickname: user.displayName,
+        x, y: 0, z, rotationY, ...previous, id: user.id, nickname: user.displayName,
+        workingStatus: cosmetics.workingStatus ?? previous?.workingStatus ?? 'available',
         avatarPresetId, ...freeAppearance, ...equippedAppearance,
         sittingChairId: null, emote: null, emoteUntil: 0, isMoving: false, animation: 'idle', heldItem: null,
         zoneId: zoneAt(previous?.x ?? x, previous?.z ?? z),
@@ -345,7 +401,8 @@ export class OfficeRoomDurableObject extends Server<Env> {
       };
       const now = Date.now();
       const next = {
-        ...state, player, freeAppearance, equippedAppearance, joinedAt: now, lastMoveAt: now - MIN_TRANSFORM_INTERVAL_MS,
+        ...state, player, freeAppearance, equippedAppearance, profileRevision: snapshot?.revision,
+        joinedAt: now, lastMoveAt: now - MIN_TRANSFORM_INTERVAL_MS,
         lastDisplacementAt: previous ? now : undefined,
       };
       socket.setState(next);
@@ -357,7 +414,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
       type: 'ROOM_SNAPSHOT', roomId: PRIMARY_OFFICE_ROOM_ID, playerId: socket.state!.identity.user.id,
       epoch: socket.state!.epoch, visibilityRadius: this.radius, sfuHz: this.sfuRate(),
     });
-    this.write(socket, this.writer.full());
+    this.write(socket, this.projectVisibility(socket).full());
     if (this.sfu.enabled) this.refreshSfu(socket);
   }
 
@@ -472,13 +529,14 @@ export class OfficeRoomDurableObject extends Server<Env> {
           hasHeadphones: message.profile.hasHeadphones ?? state.freeAppearance?.hasHeadphones ?? player.hasHeadphones,
         };
         this.setPlayer(socket, {
-          ...player, ...message.profile, ...freeAppearance, ...state.equippedAppearance, heldItem: player.heldItem,
+          ...player, avatarPresetId, workingStatus: message.profile.workingStatus ?? player.workingStatus,
+          ...freeAppearance, ...state.equippedAppearance,
         }, { freeAppearance });
         break;
       }
       case 'PET_STATE': {
         const current = player.equippedPet;
-        if (!current || !hasPermission(user, 'pet.manage') || now - state.lastPetAt < 200) break;
+        if (!current || !hasPermission(user, 'pet.manage') || now - state.lastPetAt < PET_STATE_INTERVAL_MS) break;
         const { x, z, rotationY } = message.transform;
         if (Math.abs(x) > OFFICE_MAP_DATA.halfWidth || Math.abs(z) > OFFICE_MAP_DATA.halfDepth ||
           Math.hypot(player.x - x, player.z - z) > 3.5) break;
@@ -592,17 +650,18 @@ export class OfficeRoomDurableObject extends Server<Env> {
     await this.recordActivity(socket, 'friendly', `chat:${message.id}`);
   }
 
-  private setMetadata(socket: Socket, metadata: OfficeMetadata): void {
-    const player = socket.state?.player;
-    if (!player) return;
+  private setMetadata(socket: Socket, metadata: OfficeMetadata, revision: number): void {
+    const state = socket.state;
+    const player = state?.player;
+    if (!player || revision <= (state.profileRevision ?? -1)) return;
     this.setPlayer(socket, {
-      ...player, ...socket.state?.freeAppearance, ...metadata.equippedAppearance,
+      ...player, ...state.freeAppearance, ...metadata.equippedAppearance,
       claimedDeskId: metadata.claimedDeskId, activeBadgeId: metadata.activeBadgeId,
       equippedPet: metadata.equippedPet ? {
         ...(player.equippedPet?.petId === metadata.equippedPet.petId ? player.equippedPet : undefined),
         ...metadata.equippedPet, behavior: player.equippedPet?.behavior ?? 'follow',
       } : null,
-    }, { equippedAppearance: metadata.equippedAppearance });
+    }, { equippedAppearance: metadata.equippedAppearance, profileRevision: revision });
   }
 
   private setPlayer(socket: Socket, player: NetworkPlayerSnapshot, fields: Partial<RoomConnection> = {}, batch = false): void {
@@ -672,6 +731,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
     socket.setState(null);
     if (code && socket.readyState < WebSocket.CLOSING) socket.close(code, reason);
     if (!state?.player) return;
+    this.visibility.delete(state.epoch);
     this.props.release(state.player, state.heldSlotOrigin);
     if (this.writer.state.players.get(state.player.id)?.epoch === state.epoch) {
       this.writer.state.players.delete(state.player.id);
@@ -684,7 +744,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
       const chair = state.player.sittingChairId && chairs.get(state.player.sittingChairId);
       const player = chair ? { ...state.player, ...computeSafeStandPosition(chair, OFFICE_MAP_DATA), y: 0 } : state.player;
       this.ctx.storage.sql.exec('INSERT OR REPLACE INTO interrupted_players VALUES (?, ?, ?)',
-        state.identity.tokenHash, now + ROOM_IDLE_MS, JSON.stringify(player));
+        state.identity.tokenHash, now + ROOM_RESUME_MS, JSON.stringify(player));
     }
     if (!this.members().length && this.npcTimer !== undefined) {
       this.stopNpcClock();
@@ -697,22 +757,31 @@ export class OfficeRoomDurableObject extends Server<Env> {
     }
   }
 
+  private stoppedPlayer(player: NetworkPlayerSnapshot): NetworkPlayerSnapshot {
+    return { ...player, vx: 0, vz: 0, isMoving: false, animation: 'idle' };
+  }
+
   private scheduleMovementIdle(now: number, lastMoveAt: number): void {
-    this.movementIdleTimer ??= setTimeout(() => {
+    if (this.movementIdleTimer !== undefined) return;
+    const deadline = lastMoveAt + MOVEMENT_IDLE_MS;
+    void this.scheduleSweep(deadline).catch((error) => console.error('Unable to schedule movement alarm', error));
+    this.movementIdleTimer = setTimeout(() => {
       this.movementIdleTimer = undefined;
       const current = Date.now();
-      let earliest = Infinity;
-      for (const socket of this.members()) {
-        const { player, lastMoveAt: movedAt } = socket.state!;
-        if (!player?.isMoving) continue;
-        if (current - movedAt >= MOVEMENT_IDLE_MS) {
-          this.setPlayer(socket, { ...player, vx: 0, vz: 0, isMoving: false, animation: 'idle' }, {}, true);
-        } else {
-          earliest = Math.min(earliest, movedAt);
-        }
-      }
+      const earliest = this.expireMovement(current);
       if (earliest !== Infinity) this.scheduleMovementIdle(current, earliest);
-    }, Math.max(1, lastMoveAt + MOVEMENT_IDLE_MS - now));
+    }, Math.max(1, deadline - now));
+  }
+
+  private expireMovement(now: number): number {
+    let earliest = Infinity;
+    for (const socket of this.members()) {
+      const { player, lastMoveAt } = socket.state!;
+      if (!player?.isMoving) continue;
+      if (now - lastMoveAt >= MOVEMENT_IDLE_MS) this.setPlayer(socket, this.stoppedPlayer(player), {}, true);
+      else earliest = Math.min(earliest, lastMoveAt);
+    }
+    return earliest;
   }
 
   private startNpcClock(): void {
@@ -751,9 +820,20 @@ export class OfficeRoomDurableObject extends Server<Env> {
     if (!this.writer.changed()) return;
     this.lastPatchAt = Date.now();
     this.writer.state.time = this.lastPatchAt;
-    const frame = this.writer.patch();
+    const frame = roomVisibilityFrame(this.writer.state);
+    for (const socket of this.members(except)) {
+      const patch = this.projectVisibility(socket, frame).patch();
+      if (patch) this.write(socket, patch);
+    }
     this.writer.discard();
-    for (const socket of this.members(except)) this.write(socket, frame);
+  }
+
+  private projectVisibility(socket: Socket, frame?: ReturnType<typeof roomVisibilityFrame>): RoomVisibility {
+    const { epoch, player } = socket.state!;
+    let view = this.visibility.get(epoch);
+    if (!view) this.visibility.set(epoch, view = new RoomVisibility());
+    view.project(this.writer.state, player!.id, this.radius, frame);
+    return view;
   }
 
   private emit(event: RoomEvent): void {

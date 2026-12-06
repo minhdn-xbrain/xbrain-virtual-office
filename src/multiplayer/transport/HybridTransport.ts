@@ -1,4 +1,4 @@
-import { ROOM_PROTOCOL_VERSION } from '../../../shared/multiplayer/protocol/version';
+import { CHECKPOINT_INTERVAL_MS, ROOM_PROTOCOL_VERSION } from '../../../shared/multiplayer/protocol/version';
 import type { RoomTransform } from '../../../shared/multiplayer/types/world';
 import type { MovementCheckpointPort, VisualStatePort } from '../../kernel/ports/MultiplayerTransportPort';
 import type { NetworkProfile } from '../profiles/NetworkProfile';
@@ -50,6 +50,11 @@ export class HybridTransport {
   }
 
   invalidateCheckpoint(): void { this.lastCheckpoint = undefined; }
+  retryCheckpoint(now: number): void {
+    this.invalidateCheckpoint();
+    this.nextCheckpoint = Math.max(this.nextCheckpoint, now + CHECKPOINT_INTERVAL_MS);
+  }
+
   refreshVisual(): void { this.lastVisual = undefined; }
 }
 

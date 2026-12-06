@@ -34,7 +34,12 @@ export async function readWorld(request: Request, env: Env): Promise<Response> {
 
 export async function patchWorld(request: Request, env: Env): Promise<Response> {
   const { user } = await requireSession(request, env.DB);
-  return json({ world: await updateSettings(env.DB, user, await readJson(request), env.OFFICE_BUSINESS_TIME_ZONE) });
+  const world = await updateSettings(env.DB, user, await readJson(request), env.OFFICE_BUSINESS_TIME_ZONE);
+  if (!world.guestAccessEnabled) {
+    await resolveOffice(env).revokeRoomGuestsIfDisabled()
+      .catch((error) => console.error('Unable to close guest room connections immediately', error));
+  }
+  return json({ world });
 }
 
 export async function readSnapshot(request: Request, env: Env): Promise<Response> {
@@ -91,6 +96,11 @@ export async function executeCommand(request: Request, env: Env, ctx: ExecutionC
     }
   })();
   const { result, before, now } = execution;
+  const room = resolveOffice(env);
+  if (execution.privateProfilePending || result.deduplicated) {
+    ctx.waitUntil(flushPrivateProfileOutbox(env.DB, (id, version) => room.invalidatePrivateProfile(id, version))
+      .catch((error) => console.error('Unable to drain private profile outbox', error)));
+  }
   const revision = result.revision;
   if (before && revision !== undefined) {
     const events: PersistenceEvent[] = [];
@@ -119,13 +129,8 @@ export async function executeCommand(request: Request, env: Env, ctx: ExecutionC
       } });
     }
     const { claimedDeskId, activeBadgeId, equippedPet } = result.profile;
-    if (commandType && ['SEND_ASSET_GIFT', 'SEND_OFFER_GIFT', 'THANK_ASSET_GIFT', 'SETTLE_ASSET_GIFT', 'LAUNCH_GIFT_CAMPAIGN',
-      'MANAGE_GIFT_CAMPAIGN', 'LIST_MARKET_ITEM', 'SETTLE_MARKET_ITEM', 'MODERATE_MARKET_LISTING', 'ADMIN_ASSET_ACTION'].includes(commandType)) {
-      const room = resolveOffice(env);
-      ctx.waitUntil(flushPrivateProfileOutbox(env.DB, (id, version) => room.invalidatePrivateProfile(id, version)));
-    }
     const equippedAppearance = equippedAvatarAppearance(result.profile, (id) => getItemDefinition(id, result.world.catalogRevisions));
-    ctx.waitUntil(resolveOffice(env).publishOfficeChanges(events, user.id, { claimedDeskId, activeBadgeId, equippedPet, equippedAppearance }, revision)
+    ctx.waitUntil(room.publishOfficeChanges(events, user.id, { claimedDeskId, activeBadgeId, equippedPet, equippedAppearance }, revision)
       .catch(() => { console.error('Unable to publish committed office changes'); }));
   }
   return json({ result: { ...result, world: visibleWorld(result.world, user) }, serverTimestamp: now, timeZone });

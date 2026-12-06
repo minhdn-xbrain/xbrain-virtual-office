@@ -27,7 +27,8 @@ export class PartySocketTransport implements ReliableRoomTransport {
     const socket = new PartySocket({
       host: url.host, protocol: url.protocol === 'wss:' ? 'wss' : 'ws', basePath: url.pathname.slice(1),
       WebSocket: this.WebSocketImpl, maxEnqueuedMessages: 0,
-      minReconnectionDelay: 750, maxReconnectionDelay: 16_000,
+      minReconnectionDelay: 750 + Math.random() * 500, maxReconnectionDelay: 16_000,
+      reconnectionDelayGrowFactor: 1.7,
       shouldReconnectOnClose: (event) => event.code !== 4001 && event.code !== 4401,
     });
     this.socket = socket;
