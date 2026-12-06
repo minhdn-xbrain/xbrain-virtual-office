@@ -389,7 +389,7 @@ const client: OfficeClientPort = {
         };
       }
       if (generation !== sessionRevision || activeUser?.id !== actorId) return stale();
-      if (result.errorCode === 'DESK_LAYOUT_CONFLICT') {
+      if (result.errorCode === 'DESK_LAYOUT_CONFLICT' || result.errorCode === 'SHOP_PRICE_CHANGED') {
         await refreshOfficeSession().catch(() => {});
         if (generation !== sessionRevision || activeUser?.id !== actorId) return stale();
       }

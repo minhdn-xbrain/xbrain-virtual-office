@@ -15,7 +15,7 @@ export function purchaseItems(
   now: number,
   tx: Pick<OfficeTransaction, 'economy' | 'inventory' | 'profile' | 'recordCommand'>,
   offerPrices?: ReadonlyMap<ItemId, number>,
-): { ok: true; coinsDelta: number } | { ok: false; errorVi: string } {
+): { ok: true; coinsDelta: number } | { ok: false; errorVi: string; errorCode?: 'SHOP_PRICE_CHANGED' } {
   if (!Array.isArray(lines) || lines.length < 1 || lines.length > MAX_SHOP_CART_LINES) {
     return { ok: false, errorVi: `Đơn hàng phải có từ 1 đến ${MAX_SHOP_CART_LINES} loại vật phẩm.` };
   }
@@ -29,7 +29,11 @@ export function purchaseItems(
     if (!item?.capabilities.shop) return { ok: false, errorVi: 'Vật phẩm không bán trong cửa hàng.' };
     const unitPrice = offerPrices?.get(itemId) ?? item.price;
     if (expectedUnitPrice !== undefined && expectedUnitPrice !== unitPrice) {
-      return { ok: false, errorVi: 'Giá đã thay đổi. Hãy tải lại cửa hàng và xác nhận giá mới.' };
+      return {
+        ok: false,
+        errorCode: 'SHOP_PRICE_CHANGED',
+        errorVi: 'Giá đã thay đổi. Hãy xem và xác nhận lại giá mới.',
+      };
     }
     const quote = quoteShopPurchase(unitPrice, quantity, item.consumable);
     if (!quote.ok) return quote;

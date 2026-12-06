@@ -324,6 +324,7 @@ export const ShopInventoryModal: React.FC = () => {
                 categoryFilter={categoryFilter}
                 setCategoryFilter={setCategoryFilter}
                 walletBalance={walletBalance}
+                shopCatalog={shopCatalog}
                 filteredCatalog={filteredCatalog}
                 quantityOf={(id) => getInventoryQuantity(inventory, id)}
                 activeSeasonalEvent={activeSeasonalEvent}

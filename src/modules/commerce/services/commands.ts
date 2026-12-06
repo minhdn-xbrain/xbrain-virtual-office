@@ -16,7 +16,7 @@ export const commerceCommands = {
       tx,
     );
     if (!res.ok) {
-      return { ok: false, errorVi: res.errorVi, profile, world };
+      return { ...res, profile, world };
     }
     profile = tx.profile;
     tx.publish('commerce.itemPurchased', { actorId: command.playerId, occurredAt: now, itemId, quantity });

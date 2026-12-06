@@ -146,13 +146,16 @@ export function createCommerceActions(resolveClient: () => OfficeClientPort) {
       if (result.ok && !result.deduplicated) client.notify(actorId, `Đã nhận ${result.coinsDelta ?? 0} OC.`, 'success');
       else if (!result.ok && result.errorVi) client.notify(actorId, result.errorVi, 'warning');
     },
-    purchaseCart: async (lines: QuotedShopCartLine[]) => {
+    purchaseCart: async (
+      lines: QuotedShopCartLine[],
+      operationKey: string,
+    ): Promise<'paid' | 'pending' | 'rejected'> => {
       const client = resolveClient();
       const actorId = client.session()?.id;
-      if (!actorId || !client.identity.hasPermission(actorId, 'shop.purchase')) return false;
+      if (!actorId || !client.identity.hasPermission(actorId, 'shop.purchase')) return 'rejected';
       const command: EconomyCommandEnvelope<'PURCHASE_CART'> = {
         type: 'PURCHASE_CART',
-        idempotencyKey: client.makeCommandKey('cart', actorId),
+        idempotencyKey: operationKey,
         clientTimestamp: client.clock.now(actorId),
         playerId: actorId,
         payload: { lines },
@@ -164,7 +167,13 @@ export function createCommerceActions(resolveClient: () => OfficeClientPort) {
       } else if (!result.ok && result.errorVi) {
         client.notify(actorId, result.errorVi, 'warning');
       }
-      return result.ok;
+      if (result.ok) return 'paid';
+      return result.errorCode &&
+        ['NETWORK_ERROR', 'INTERNAL_ERROR', 'INVALID_RESPONSE', 'WRITE_CONFLICT', 'PERSISTENCE_ERROR'].includes(
+          result.errorCode,
+        )
+        ? 'pending'
+        : 'rejected';
     },
     setWishlistItem: async (itemId: string, saved: boolean) => {
       const client = resolveClient();

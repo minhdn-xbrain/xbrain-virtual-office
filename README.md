@@ -35,6 +35,8 @@ See the [Cloudflare Free deployment guide](docs/deployment/cloudflare-free-gitop
 
 Desk edits sent by the editor include the displayed layout version. Both runtimes reject stale edits without changing the desk or its reserved items; the editor refreshes the layout for review before another save.
 
+If a catalog price changes during checkout, the shop keeps the cart and requires a new review of the current quote before charging Office Coins. If the response is lost while the cart is open, checking again uses the original quote and operation key.
+
 ## Browser storage
 
 The local adapters use one schema marker, `schemaVersion: 1`. Employee profiles, office state, graphics settings, and employee sessions use localStorage. Guest sessions use sessionStorage and their profiles are ephemeral.

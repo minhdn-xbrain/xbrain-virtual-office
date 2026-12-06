@@ -121,10 +121,11 @@ export async function executeCommand(request: Request, env: Env, ctx: ExecutionC
         intent,
       );
       if (!outcome.result.ok) {
-        const conflict = outcome.result.errorCode === 'DESK_LAYOUT_CONFLICT';
+        const code = outcome.result.errorCode;
+        const conflict = code === 'DESK_LAYOUT_CONFLICT' || code === 'SHOP_PRICE_CHANGED';
         throw new ApiError(
           conflict ? 409 : 422,
-          conflict ? 'DESK_LAYOUT_CONFLICT' : 'COMMAND_REJECTED',
+          conflict ? code : 'COMMAND_REJECTED',
           outcome.result.errorVi ?? 'The office command was rejected.',
         );
       }

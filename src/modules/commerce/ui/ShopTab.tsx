@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 'react';
 import { ItemRankBadge } from '../../../ui/hud/ItemRankBadge';
 import {
   CatalogBrowseControls,
@@ -28,13 +28,14 @@ interface ShopTabProps {
   walletBalance: number;
   canPurchase: boolean;
   filteredCatalog: readonly ItemDefinition[];
+  shopCatalog: readonly ItemDefinition[];
   avatarPresetId: string;
   buyAsGift?: (itemId: string, quantity: number) => void;
   quantityOf: (itemId: string) => number;
   activeSeasonalEvent: SeasonalEventId;
   busyItemId: string | null;
   handleBuy: (item: CatalogItem, quantity: number) => Promise<void>;
-  purchaseCart: (lines: QuotedShopCartLine[]) => Promise<boolean>;
+  purchaseCart: (lines: QuotedShopCartLine[], operationKey: string) => Promise<'paid' | 'pending' | 'rejected'>;
   wishlistItemIds: readonly string[];
   setWishlistItem: (itemId: string, saved: boolean) => Promise<void>;
   ItemVoxelBadge: ComponentType<{ item: CatalogItem }>;
@@ -47,6 +48,7 @@ export function ShopTab({
   walletBalance,
   canPurchase,
   filteredCatalog,
+  shopCatalog,
   quantityOf,
   initialQuery = '',
   activeSeasonalEvent,
@@ -64,8 +66,10 @@ export function ShopTab({
   const [rank, setRank] = useState<CatalogRankFilter>('all');
   const [sort, setSort] = useState<CatalogSort>('default');
   const [cart, setCart] = useState<Record<string, { item: CatalogItem; quantity: number }>>({});
-  const [confirmCart, setConfirmCart] = useState(false);
+  const [confirmCart, setConfirmCart] = useState<string | null>(null);
   const [checkingOut, setCheckingOut] = useState(false);
+  const checkoutInFlight = useRef(false);
+  const [pendingCheckout, setPendingCheckout] = useState<{ lines: QuotedShopCartLine[]; key: string } | null>(null);
   const [reviewItemId, setReviewItemId] = useState<string | null>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
 
@@ -73,21 +77,38 @@ export function ShopTab({
     setQuery(initialQuery);
   }, [initialQuery]);
 
-  const cartEntries = Object.values(cart);
+  const currentItems = new Map(shopCatalog.map((item) => [item.id, item]));
+  const cartEntries = Object.values(cart).map(({ item: added, quantity }) => {
+    const current = currentItems.get(added.id);
+    const unavailable = !current || (!current.consumable && (quantity > 1 || quantityOf(current.id) > 0));
+    return { item: current ?? added, quantity, unavailable, priceChanged: current && current.price !== added.price };
+  });
+  const cartQuote = cartEntries.map(({ item, quantity }) => ({
+    itemId: item.id,
+    quantity,
+    expectedUnitPrice: item.price,
+  }));
+  const quoteKey = JSON.stringify(cartQuote);
+  const cartUnavailable = cartEntries.some(({ unavailable }) => unavailable);
   const cartTotal = cartEntries.reduce((total, line) => total + line.item.price * line.quantity, 0);
   const cartTotalUnits = cartEntries.reduce((sum, line) => sum + line.quantity, 0);
   const checkout = async () => {
-    if (!canPurchase || checkingOut || busyItemId || !cartEntries.length || cartTotal > walletBalance) return;
+    if (!canPurchase || checkoutInFlight.current || busyItemId) return;
+    if (
+      !pendingCheckout &&
+      (!cartEntries.length || cartUnavailable || cartTotal > walletBalance || confirmCart !== quoteKey)
+    )
+      return;
+    const attempt = pendingCheckout ?? { lines: cartQuote, key: `cart:${crypto.randomUUID()}` };
+    checkoutInFlight.current = true;
     setCheckingOut(true);
     try {
-      const ok = await purchaseCart(
-        cartEntries.map(({ item, quantity }) => ({ itemId: item.id, quantity, expectedUnitPrice: item.price })),
-      );
-      if (ok) {
-        setCart({});
-        setConfirmCart(false);
-      }
+      const result = await purchaseCart(attempt.lines, attempt.key);
+      setPendingCheckout(result === 'pending' ? attempt : null);
+      if (result === 'paid') setCart({});
     } finally {
+      setConfirmCart(null);
+      checkoutInFlight.current = false;
       setCheckingOut(false);
     }
   };
@@ -227,7 +248,7 @@ export function ShopTab({
             <span className="text-xs font-semibold text-amber-800">Tổng: {cartTotal.toLocaleString('vi-VN')} OC</span>
           </div>
           <ul className="space-y-1.5">
-            {cartEntries.map(({ item, quantity }) => (
+            {cartEntries.map(({ item, quantity, unavailable, priceChanged }) => (
               <li
                 key={item.id}
                 className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-sm"
@@ -235,15 +256,17 @@ export function ShopTab({
                 <span className="text-slate-800">
                   {quantity} × {item.nameVi}
                   <span className="ml-1.5 text-xs text-slate-600">
-                    ({(item.price * quantity).toLocaleString('vi-VN')} OC)
+                    {unavailable
+                      ? 'Không còn mua được'
+                      : `(${(item.price * quantity).toLocaleString('vi-VN')} OC${priceChanged ? ', giá mới' : ''})`}
                   </span>
                 </span>
                 <button
                   type="button"
-                  disabled={checkingOut}
+                  disabled={checkingOut || Boolean(pendingCheckout)}
                   aria-label={`Bỏ ${item.nameVi} khỏi giỏ`}
                   onClick={() => {
-                    setConfirmCart(false);
+                    setConfirmCart(null);
                     setCart((previous) => {
                       const next = { ...previous };
                       delete next[item.id];
@@ -257,7 +280,26 @@ export function ShopTab({
               </li>
             ))}
           </ul>
-          {confirmCart ? (
+          {cartUnavailable && (
+            <p role="status" className="text-xs text-amber-900">
+              Bỏ món không còn mua được trước khi thanh toán.
+            </p>
+          )}
+          {pendingCheckout ? (
+            <div className="space-y-2">
+              <p role="status" className="text-xs text-amber-900">
+                Chưa xác nhận được thanh toán. Kiểm tra lại giao dịch ban đầu trước khi chỉnh giỏ hoặc mua tiếp.
+              </p>
+              <button
+                type="button"
+                disabled={!canPurchase || checkingOut || Boolean(busyItemId)}
+                onClick={() => void checkout()}
+                className={`min-h-9 rounded-lg bg-[#223042] px-3 text-xs font-semibold text-white disabled:bg-slate-500 ${FOCUS_RING}`}
+              >
+                {checkingOut ? 'Đang kiểm tra…' : 'Kiểm tra lại giao dịch'}
+              </button>
+            </div>
+          ) : confirmCart === quoteKey && !cartUnavailable ? (
             <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/70 p-2.5 text-xs text-slate-800">
               <p className="font-semibold">
                 Xác nhận thanh toán {cartTotalUnits} vật phẩm · Tổng {cartTotal.toLocaleString('vi-VN')} OC
@@ -278,7 +320,7 @@ export function ShopTab({
                 <button
                   type="button"
                   disabled={checkingOut}
-                  onClick={() => setConfirmCart(false)}
+                  onClick={() => setConfirmCart(null)}
                   className={`min-h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 ${FOCUS_RING}`}
                 >
                   Hủy
@@ -288,8 +330,10 @@ export function ShopTab({
           ) : (
             <button
               type="button"
-              disabled={checkingOut || Boolean(busyItemId) || cartTotal > walletBalance}
-              onClick={() => setConfirmCart(true)}
+              disabled={
+                !canPurchase || checkingOut || Boolean(busyItemId) || cartUnavailable || cartTotal > walletBalance
+              }
+              onClick={() => setConfirmCart(quoteKey)}
               className={`min-h-9 rounded-lg bg-[#223042] px-3.5 text-xs font-semibold text-white hover:bg-[#192433] disabled:bg-slate-500 ${FOCUS_RING}`}
             >
               {cartTotal > walletBalance
@@ -328,6 +372,7 @@ export function ShopTab({
           const canAddToCart =
             canPurchase &&
             !checkingOut &&
+            !pendingCheckout &&
             !alreadyOwned &&
             (inCart > 0 || cartEntries.length < MAX_SHOP_CART_LINES) &&
             inCart + quantity <= (item.consumable ? MAX_SHOP_PURCHASE_QUANTITY : 1);
@@ -434,7 +479,7 @@ export function ShopTab({
                     type="button"
                     disabled={!canAddToCart}
                     onClick={() => {
-                      setConfirmCart(false);
+                      setConfirmCart(null);
                       setCart((previous) => {
                         const current = previous[item.id]?.quantity ?? 0;
                         if (
@@ -452,7 +497,14 @@ export function ShopTab({
                   </button>
                   <button
                     type="button"
-                    disabled={!canPurchase || checkingOut || alreadyOwned || !canAfford || Boolean(busyItemId)}
+                    disabled={
+                      !canPurchase ||
+                      checkingOut ||
+                      Boolean(pendingCheckout) ||
+                      alreadyOwned ||
+                      !canAfford ||
+                      Boolean(busyItemId)
+                    }
                     aria-expanded={reviewOpen}
                     onClick={() => setReviewItemId(reviewOpen ? null : item.id)}
                     data-testid={`buy-item-${item.id}`}

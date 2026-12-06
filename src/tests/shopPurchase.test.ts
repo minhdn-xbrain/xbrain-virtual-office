@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createCommerceActions } from '../modules/commerce/services/clientActions';
+import type { EconomyCommandEnvelope } from '../kernel/ports/officeSave';
+import type { OfficeClientPort } from '../kernel/contracts/OfficeClientPort';
 import { canonicalFingerprint } from '../app/commandEvidence';
 import { applyOfficeCommand } from '../app/officeCommands';
 import { isPlayerProfile } from '../infrastructure/persistence/officeSaveValidation';
@@ -84,6 +87,58 @@ test('cart checkout settles all items together and fingerprints order-independen
     canonicalFingerprint(input.type, { lines: [...lines].reverse() }),
   );
   assert.equal(parseCommandIntent({ command: input }).type, 'PURCHASE_CART');
+});
+
+test('a stale cart quote returns a recoverable conflict and a reviewed retry is charged once', () => {
+  const initial = profile();
+  const input = {
+    ...command(1),
+    type: 'PURCHASE_CART' as const,
+    payload: { lines: [{ itemId, quantity: 2, expectedUnitPrice: 44 }] },
+  };
+  const office = world();
+  const stale = applyOfficeCommand(initial, office, input, now);
+  assert.equal(stale.ok, false);
+  assert.equal(stale.errorCode, 'SHOP_PRICE_CHANGED');
+  assert.equal(stale.profile.walletBalance, initial.walletBalance);
+  assert.deepEqual(stale.profile.inventory, initial.inventory);
+  assert.deepEqual(stale.profile.recentShopOrders, initial.recentShopOrders);
+  const reviewed = { ...input, payload: { lines: [{ itemId, quantity: 2, expectedUnitPrice: 45 }] } };
+  const purchased = applyOfficeCommand(stale.profile, stale.world, reviewed, now);
+  assert.equal(purchased.ok, true, purchased.errorVi);
+  assert.equal(purchased.profile.walletBalance, 110);
+  const retry = applyOfficeCommand(purchased.profile, purchased.world, reviewed, now);
+  assert.equal(retry.deduplicated, true);
+  assert.equal(retry.profile.walletBalance, 110);
+  assert.equal(retry.profile.recentShopOrders?.length, 1);
+});
+
+test('an uncertain cart receipt is retried with the exact quote and operation key', async () => {
+  let current = profile();
+  let shared = world();
+  let calls = 0;
+  const client = {
+    session: () => ({ id: current.playerId }),
+    identity: { hasPermission: () => true },
+    clock: { now: () => now },
+    makeCommandKey: () => `fallback:${calls}`,
+    notify: () => {},
+    play: () => {},
+    submit: async (input: EconomyCommandEnvelope<'PURCHASE_CART'>) => {
+      assert.equal(input.type, 'PURCHASE_CART');
+      calls++;
+      const result = applyOfficeCommand(current, shared, input, now);
+      current = result.profile;
+      shared = result.world;
+      return calls === 1 ? { ...result, ok: false, errorCode: 'NETWORK_ERROR' } : result;
+    },
+  } as unknown as OfficeClientPort;
+  const actions = createCommerceActions(() => client);
+  const quote = [{ itemId, quantity: 2, expectedUnitPrice: 45 }];
+  assert.equal(await actions.purchaseCart(quote, 'cart:stable-attempt'), 'pending');
+  assert.equal(await actions.purchaseCart(quote, 'cart:stable-attempt'), 'paid');
+  assert.equal(current.walletBalance, 110);
+  assert.equal(current.recentShopOrders?.length, 1);
 });
 
 test('item protection applies in the inventory port and persists until removed', () => {
