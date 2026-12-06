@@ -10,10 +10,12 @@ import {
   DEFAULT_VISIBILITY_RADIUS,
   PET_STATE_INTERVAL_MS,
   ROOM_HEARTBEAT_MS,
+  ROOM_TRAVEL_COOLDOWN_MS,
 } from '../../shared/multiplayer/protocol/version';
 import type { OfficePropAction, RoomTransform, VisualPacket, WorldAction } from '../../shared/multiplayer/types/world';
 import type { NetworkEvents, NetworkJoinPayload, NetworkPort, RoomOfficePort } from '../kernel/ports/NetworkPort';
 import type { ReliableRoomTransport } from '../kernel/ports/MultiplayerTransportPort';
+import type { ZoneId } from '../kernel/types/zone';
 import type { DeskLayout } from '../kernel/types/customization';
 import type { CommunityGoalState } from '../kernel/types/activity';
 import type { ChatChannel, ChatMessage, EmoteType, GiftEventPayload } from '../kernel/types/social';
@@ -33,6 +35,8 @@ interface LocalOfficeHooks {
   metadata(meta: Parameters<NonNullable<RoomOfficePort['updateLocalOfficeMetadata']>>[0]): void;
   gift(gift: GiftEventPayload): void;
 }
+
+type TravelTarget = Extract<RoomCommand, { type: 'TRAVEL' }>['target'];
 
 interface Pending<T> {
   resolve(result: T): void;
@@ -91,6 +95,10 @@ export class MultiplayerEngine implements NetworkPort {
   private pendingChair?: string;
   private readonly chairRequests = new Map<string, Pending<{ accepted: boolean }>>();
   private travelDeadline = 0;
+  private nextTravelAt = 0;
+  private queuedZoneTravel: ZoneId | null = null;
+  private inFlightZoneTravel: ZoneId | null = null;
+  private reportedZoneTravel: ZoneId | null = null;
   private chairs: Record<string, string> = {};
   private chairFingerprint = '';
   private remoteFingerprint = '';
@@ -262,6 +270,8 @@ export class MultiplayerEngine implements NetworkPort {
     this.reportMovementReadiness(movementReady);
     if (!this.ready || !movementReady) return;
     const now = Date.now();
+    this.tickTravel(now);
+    if (!this.ready) return;
     const correction = this.prediction.consume(dt);
     if (correction) {
       if (this.latest)
@@ -310,16 +320,70 @@ export class MultiplayerEngine implements NetworkPort {
     );
   }
 
-  requestTravel(target: Extract<RoomCommand, { type: 'TRAVEL' }>['target']): boolean {
+  requestTravel(target: TravelTarget): boolean {
+    if (this.local) return this.send({ type: 'TRAVEL', target });
+    if (!this.isMovementReady()) {
+      if ('zoneId' in target)
+        this.events.onNetworkError?.('TRAVEL_OFFLINE', 'Đang kết nối lại. Chưa thể chuyển khu vực.');
+      return false;
+    }
     const now = Date.now();
-    if (now < this.travelDeadline) return false;
+    if (this.travelDeadline || now < this.nextTravelAt || this.queuedZoneTravel) {
+      // Quick zone changes are replaceable intentions; don't queue other actions such as go to desk.
+      if (!('zoneId' in target)) return false;
+      this.queuedZoneTravel = target.zoneId === this.inFlightZoneTravel ? null : target.zoneId;
+      this.reportZoneTravel();
+      return true;
+    }
+    return this.sendTravel(target, now);
+  }
+
+  private sendTravel(target: TravelTarget, now: number): boolean {
     const accepted = this.send({ type: 'TRAVEL', target });
     if (accepted && !this.local) {
       this.travelDeadline = now + 10_000;
+      this.inFlightZoneTravel = 'zoneId' in target ? target.zoneId : null;
+      this.reportZoneTravel();
       this.prediction.reset();
       this.hybrid.invalidateCheckpoint();
     }
     return accepted;
+  }
+
+  private tickTravel(now: number): void {
+    if (this.travelDeadline) {
+      if (now < this.travelDeadline) return;
+      this.clearTravel();
+      this.events.onNetworkError?.('TRAVEL_TIMEOUT', 'Chưa xác nhận được khu vực. Vui lòng thử lại.');
+      // A delayed result has no request ID. Rebase on a fresh room connection before starting another trip.
+      if (this.reliable.reconnect) {
+        this.setPhase('reconnecting');
+        this.reliable.reconnect();
+      }
+      return;
+    }
+    if (this.queuedZoneTravel && now >= this.nextTravelAt) {
+      const zoneId = this.queuedZoneTravel;
+      this.queuedZoneTravel = null;
+      if (!this.sendTravel({ zoneId }, now)) {
+        this.reportZoneTravel();
+        this.events.onNetworkError?.('TRAVEL_OFFLINE', 'Đang kết nối lại. Chưa thể chuyển khu vực.');
+      }
+    }
+  }
+
+  private clearTravel(): void {
+    this.travelDeadline = 0;
+    this.queuedZoneTravel = null;
+    this.inFlightZoneTravel = null;
+    this.reportZoneTravel();
+  }
+
+  private reportZoneTravel(): void {
+    const zone = this.queuedZoneTravel ?? this.inFlightZoneTravel;
+    if (this.reportedZoneTravel === zone) return;
+    this.reportedZoneTravel = zone;
+    this.events.onZoneTravelChange?.(zone);
   }
 
   requestSitChair(chairId: string): boolean {
@@ -516,7 +580,8 @@ export class MultiplayerEngine implements NetworkPort {
     this.epoch = '';
     this.sfuHz = 0;
     this.pendingChair = undefined;
-    this.travelDeadline = 0;
+    this.clearTravel();
+    this.nextTravelAt = 0;
     this.lastPet = '';
     this.sfu?.close();
     this.hybrid.reset();
@@ -610,6 +675,7 @@ export class MultiplayerEngine implements NetworkPort {
   private handle(event: RoomServerMessage): void {
     switch (event.type) {
       case 'ROOM_SNAPSHOT':
+        this.clearTravel();
         this.lastPet = '';
         this.lastPetAt = -Infinity;
         this.localPlayerId = event.playerId;
@@ -622,11 +688,15 @@ export class MultiplayerEngine implements NetworkPort {
         this.setPhase('resyncing');
         break;
       case 'TRAVEL_RESULT':
+        if (!this.local && !this.travelDeadline) break;
         if (event.accepted) {
+          this.nextTravelAt = Date.now() + ROOM_TRAVEL_COOLDOWN_MS;
           this.lastPet = '';
           this.lastPetAt = -Infinity;
         }
         this.travelDeadline = 0;
+        this.inFlightZoneTravel = null;
+        this.reportZoneTravel();
         this.latest = undefined;
         this.prediction.reset();
         this.hybrid.invalidateCheckpoint();

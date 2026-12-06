@@ -11,6 +11,7 @@ import {
   PET_STATE_INTERVAL_MS,
   PRIMARY_OFFICE_ROOM_ID,
   ROOM_PROTOCOL_VERSION,
+  ROOM_TRAVEL_COOLDOWN_MS,
 } from '../../shared/multiplayer/protocol/version';
 import { createWorldWriter, writeEntity, writePlayer } from '../../shared/multiplayer/schema/WorldState';
 import { canAccessChatChannel, hasPermission } from '../../src/modules/identity';
@@ -694,7 +695,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
             rotationY: desk.rotationY + Math.PI,
             zoneId: desk.zoneId,
           });
-        if (!anchor || !hasPermission(user, 'world.move') || now - state.lastTravelAt < 500) {
+        if (!anchor || !hasPermission(user, 'world.move') || now - state.lastTravelAt < ROOM_TRAVEL_COOLDOWN_MS) {
           this.send(socket, { type: 'TRAVEL_RESULT', accepted: false, transform: movementAck(player) });
           return this.fail(socket, 'TRAVEL_UNAVAILABLE', 'This destination is unavailable.');
         }

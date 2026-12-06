@@ -36,6 +36,7 @@ export interface NetworkEvents {
   onNpcEnabledChange?: (enabled: boolean | null) => void;
   onRoomReconnected?: () => void;
   onMovementReadyChange?: (ready: boolean) => void;
+  onZoneTravelChange?: (zoneId: ZoneId | null) => void;
   onLocalHeldItemChange?: (item: HeldItemType) => void;
   onWorldChange?: (world: WorldProjectionSnapshot) => void;
   onInventoryChange?: () => void;

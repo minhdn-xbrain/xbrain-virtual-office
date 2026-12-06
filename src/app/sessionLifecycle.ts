@@ -88,6 +88,7 @@ async function enterOffice(): Promise<boolean> {
           ? {
               onRoomReconnected: refreshOffice,
               onMovementReadyChange: (roomMovementReady: boolean) => useWorldProjection.setState({ roomMovementReady }),
+              onZoneTravelChange: (pendingTravelZone) => useWorldProjection.setState({ pendingTravelZone }),
               onInventoryChange: refreshOffice,
               onOfficeAnnouncementUpdated: refreshOffice,
               onLocalHeldItemChange: (heldItem: HeldItemType) => useWorldStore.setState({ heldItem }),

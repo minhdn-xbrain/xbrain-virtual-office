@@ -1,7 +1,9 @@
+import { useRef } from 'react';
 import { useOfficeOverlayStore } from '../overlay/useOfficeOverlayStore';
 import { ChevronDown, MapPin } from 'lucide-react';
 import { ZONE_SHORT_LABELS_VI } from '../../world/config/officeContent';
 import { OFFICE_MAP_DATA } from '../../world/map/officeMapData';
+import { useWorldProjection } from '../../world/store/useWorldProjection';
 import { useWorldStore } from '../../world/store/useWorldStore';
 import type { ZoneId } from '../../kernel/types/zone';
 import { FOCUS_RING, getHudTheme } from '../hud/hudTheme';
@@ -14,7 +16,9 @@ const ZONE_IDS: readonly ZoneId[] = ['A01', 'A02', 'A03', 'A04', 'A05', 'A06'];
  * Outside-click & Escape dismissal managed centrally by OverlayManager.
  */
 export function ZoneNavDropdown() {
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const currentZone = useWorldStore((s) => s.currentZone);
+  const pendingZone = useWorldProjection((s) => s.pendingTravelZone);
   const lightingMode = useWorldStore((s) => s.lightingMode);
   const zoneDropdownOpen = useOfficeOverlayStore((s) => s.zoneDropdownOpen);
   const setZoneDropdownOpen = useOfficeOverlayStore((s) => s.setZoneDropdownOpen);
@@ -23,18 +27,17 @@ export function ZoneNavDropdown() {
   const theme = getHudTheme(lightingMode);
 
   const activeLabel = currentZone ? ZONE_SHORT_LABELS_VI[currentZone.id] : 'Hành lang chính';
+  const pendingLabel = pendingZone ? `Đang chuyển đến ${ZONE_SHORT_LABELS_VI[pendingZone]}` : '';
 
   return (
     <div data-overlay-id="dropdown:zone" className="lg:relative">
       <button
+        ref={triggerRef}
         type="button"
         data-testid="zone-nav-trigger"
         aria-expanded={zoneDropdownOpen}
         aria-haspopup="menu"
-        onClick={(e) => {
-          setZoneDropdownOpen(!zoneDropdownOpen);
-          e.currentTarget.blur();
-        }}
+        onClick={() => setZoneDropdownOpen(!zoneDropdownOpen)}
         className={`flex min-h-[36px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap sm:px-3 ${FOCUS_RING} ${theme.panel} ${theme.buttonIdle}`}
       >
         <MapPin className={`h-3.5 w-3.5 shrink-0 ${theme.isDark ? 'text-amber-400' : 'text-amber-700'}`} />
@@ -46,13 +49,26 @@ export function ZoneNavDropdown() {
         />
       </button>
 
+      <span
+        role="status"
+        data-testid="zone-nav-pending"
+        className={
+          pendingZone && !zoneDropdownOpen
+            ? `pointer-events-none absolute left-0 top-full z-30 mt-1.5 rounded-lg border px-2 py-1 text-xs ${theme.panelStrong}`
+            : 'sr-only'
+        }
+      >
+        {pendingLabel}
+      </span>
       {zoneDropdownOpen && (
         <div
           role="menu"
           data-testid="zone-nav-menu"
           className={`absolute left-0 top-full z-30 mt-1.5 w-56 rounded-xl border p-1.5 ${theme.panelStrong}`}
         >
-          <div className={`px-2.5 py-1 text-[11px] font-semibold ${theme.textMuted}`}>Đi nhanh đến khu vực</div>
+          <div className={`px-2.5 py-1 text-[11px] font-semibold ${theme.textMuted}`}>
+            {pendingLabel || 'Đi nhanh đến khu vực'}
+          </div>
           {ZONE_IDS.map((zId) => {
             const zoneObj = OFFICE_MAP_DATA.zones.find((z) => z.id === zId);
             const isCurrent = currentZone?.id === zId;
@@ -62,9 +78,11 @@ export function ZoneNavDropdown() {
                 type="button"
                 role="menuitem"
                 data-testid={`zone-nav-item-${zId}`}
+                aria-current={isCurrent ? 'location' : undefined}
                 onClick={(e) => {
-                  teleportToZone(zId);
-                  e.currentTarget.blur();
+                  if (!teleportToZone(zId)) return;
+                  if (e.detail === 0) triggerRef.current?.focus();
+                  else e.currentTarget.blur();
                 }}
                 className={`flex min-h-[34px] w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors ${FOCUS_RING} ${
                   isCurrent ? theme.buttonActive : theme.buttonIdle
