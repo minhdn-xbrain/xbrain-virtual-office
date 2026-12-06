@@ -19,6 +19,8 @@ bun run dev
 
 | Command | Purpose |
 | --- | --- |
+| `bun run format:check <file> [...]` | Check formatting for the given files. |
+| `bun run format <file> [...]` | Apply Prettier to the given files. |
 | `bun run check:source` | Type-check the app and Worker, then run the app tests. |
 | `bun run build` | Build the frontend with the default runtime. |
 | `bun run check` | Run source checks, build the Cloudflare frontend, validate assets, and package the Worker in dry-run mode. |
