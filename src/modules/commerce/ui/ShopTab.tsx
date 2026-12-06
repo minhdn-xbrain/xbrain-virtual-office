@@ -380,6 +380,8 @@ export function ShopTab({
           const total = item.price * quantity;
           const remainingAfterBuy = walletBalance - total;
           const canAfford = walletBalance >= total;
+          const canBuyItem =
+            canPurchase && !checkingOut && !pendingCheckout && !alreadyOwned && canAfford && !busyItemId;
           const isFeaturedSeasonal = activeSeasonalEvent !== 'normal' && item.seasonalEventId === activeSeasonalEvent;
 
           const buyTitle = alreadyOwned
@@ -497,16 +499,12 @@ export function ShopTab({
                   </button>
                   <button
                     type="button"
-                    disabled={
-                      !canPurchase ||
-                      checkingOut ||
-                      Boolean(pendingCheckout) ||
-                      alreadyOwned ||
-                      !canAfford ||
-                      Boolean(busyItemId)
-                    }
+                    disabled={!canBuyItem}
                     aria-expanded={reviewOpen}
-                    onClick={() => setReviewItemId(reviewOpen ? null : item.id)}
+                    onClick={() => {
+                      if (!canBuyItem || checkoutInFlight.current) return;
+                      setReviewItemId(reviewOpen ? null : item.id);
+                    }}
                     data-testid={`buy-item-${item.id}`}
                     title={buyTitle}
                     className={`min-h-9 rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${FOCUS_RING} ${
@@ -544,8 +542,9 @@ export function ShopTab({
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      disabled={!canPurchase || !canAfford || alreadyOwned || checkingOut || Boolean(busyItemId)}
+                      disabled={!canBuyItem}
                       onClick={() => {
+                        if (!canBuyItem || checkoutInFlight.current) return;
                         setReviewItemId(null);
                         void handleBuy(item, quantity);
                       }}
