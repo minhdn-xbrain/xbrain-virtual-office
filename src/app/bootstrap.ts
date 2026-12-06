@@ -107,19 +107,38 @@ export function bootstrapOffice(network: NetworkPort = createOfficeNetwork()): v
   let joinedAt = 0;
   let lastMinute = -1;
   let currentDate = '';
+  let pendingDayRefresh: { date: string } | undefined;
+  const resetDayRefresh = () => {
+    currentDate = '';
+    pendingDayRefresh = undefined;
+  };
+  useIdentityStore.subscribe((state, previous) => {
+    if (state.sessionUser?.id !== previous.sessionUser?.id) resetDayRefresh();
+  });
   useWorldStore.subscribe((state, previous) => {
     if (state.screen === previous.screen) return;
     joinedAt = state.screen === 'playing' ? officeBusinessTime().now : 0;
     lastMinute = -1;
+    resetDayRefresh();
   });
   if (typeof window !== 'undefined')
     window.setInterval(() => {
       if (!joinedAt || !currentUser()) return;
       const { now, timeZone } = officeBusinessTime();
       const date = getLocalDateKey(now, timeZone);
-      if (date !== currentDate) {
-        currentDate = date;
-        void refreshOfficeSession().catch(() => {});
+      if (date !== currentDate && !pendingDayRefresh) {
+        const request = (pendingDayRefresh = { date });
+        void refreshOfficeSession().then(
+          () => {
+            if (pendingDayRefresh !== request) return;
+            currentDate = request.date;
+            pendingDayRefresh = undefined;
+          },
+          () => {
+            // Keep the previous date so the next scheduled tick retries the read.
+            if (pendingDayRefresh === request) pendingDayRefresh = undefined;
+          },
+        );
       }
       const minute = Math.floor(now / 60_000) - 1;
       const hour = getOfficeHour(minute * 60_000, timeZone);
