@@ -1,0 +1,46 @@
+# AGENTS.md — XBrain Office
+
+Welcome to **XBrain Office** (`xbrain-office`), a browser-based voxel office running on both local dev mode and Cloudflare runtime (Workers, Durable Objects, D1).
+
+Treat `README.md`, `package.json`, and `docs/` as the live source of truth for setup, scripts, and architecture. Aim for clean, proportional changes that are easy to review and verify.
+
+## Codebase Map
+
+- `src/` — Frontend app (UI, 3D scene, state, local & Cloudflare adapters)
+- `worker/` — Cloudflare Worker, API routes, Durable Objects, and D1 persistence
+- `shared/multiplayer/` — Shared protocol and sync contracts between client and server
+- `migrations/` — D1 SQL migrations
+- `docs/` & `scripts/` — Canonical docs and tooling
+
+## Engineering Principles
+
+- **Clarity over cleverness (KISS / YAGNI):** Prefer straightforward, readable code. Introduce abstractions or interfaces only when there is real reuse, a clear boundary, or a testing need.
+- **Pragmatic SOLID & boundaries:** Keep domain rules separate from UI rendering and I/O adapters; avoid growing god-files. Prefer small, focused modules with explicit dependencies.
+- **Single source of truth (DRY where it matters):** Share protocol types and invariants via `shared/` rather than duplicating business logic across client and Worker. Prefer slight duplication over a premature, leaky abstraction.
+- **Strict types & explicit failures:** Avoid `any` and silent `catch` blocks. Validate untrusted inputs at boundaries (WebSocket, HTTP, storage) and handle rollback/error states explicitly.
+- **Authoritative state:** Enforce security, economy, and multiplayer invariants server-side; treat client state as optimistic or presentational.
+
+## Working Style
+
+- **Verify first:** Inspect relevant files and tests before editing; rely on codebase evidence over assumptions.
+- **Keep scope proportional:** Make minimal, focused edits for bug fixes; avoid unrelated refactors.
+- **Preserve runtime parity:** Keep multiplayer, state, and persistence behavior consistent across local mode and Cloudflare runtime.
+- **Update docs in place:** Update existing canonical docs instead of creating duplicate files.
+- **Pause on real ambiguity:** Ask briefly before guessing on unclear product rules or breaking trade-offs.
+
+## Guardrails (Compatibility Contracts)
+
+- **Brand:** Use _XBrain Office_ / `xbrain-office` and import brand values from `BRAND` in `src/kernel/config/brand.ts`.
+- **Stable Contracts:** Do not change package version (`0.1.0`), `SCHEMA_VERSION`, or `xbrain_office.*` browser storage keys without explicit confirmation.
+- **Naming:** Use stable domain names across files, symbols, and docs—no iteration suffixes (`v2`, `new`, `final`).
+- **Resilient Storage:** Missing or malformed local storage must fall back gracefully to defaults.
+
+## Verification (Scale to What You Touched)
+
+Formatting is enforced via Prettier (`.githooks` pre-commit). Run checks proportional to your change:
+
+- **Small / UI / frontend changes:** `bun run format:check <files>` and `bun run check:source`
+- **Multiplayer, Worker, or D1 changes:** Also run `bun run test:cloudflare` (or `bun run test:worker` if already built)
+- **Larger changes / pre-PR wrap-up:** Run `bun run check` (or `bun run check:ci` for full CI parity)
+
+For bug fixes, add or tighten a targeted test reproducing the issue first—never weaken existing assertions just to pass tests.
