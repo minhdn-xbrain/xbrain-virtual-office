@@ -114,10 +114,10 @@ export function GameHud() {
 
       <div
         aria-label={`Giao diện ${BRAND.name}`}
-        className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-2.5 sm:p-3.5"
+        className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] sm:p-3.5 sm:pb-[calc(0.875rem+env(safe-area-inset-bottom))] md:pb-3.5"
       >
         {/* TOP ROW: Zone 1 (Top-Left) & Zone 2 (Top-Right) */}
-        <div className="flex flex-col items-start gap-2 lg:flex-row lg:justify-between">
+        <div className="flex shrink-0 flex-col items-start gap-2 lg:flex-row lg:justify-between">
           {/* ZONE 1 — TOP LEFT: Brand + Online Presence + ZoneNavDropdown */}
           <div className="pointer-events-auto relative flex w-full min-w-0 flex-wrap items-center gap-1.5 sm:gap-2 lg:w-auto">
             <div className={`flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-1.5 sm:px-3 ${theme.panel}`}>
@@ -317,16 +317,21 @@ export function GameHud() {
           </div>
         </div>
 
-        {/* ZONE 3 — BOTTOM CENTER: ItemActionMenu + Contextual Prompt + Auto-Fade Label + Unified 6-Slot Bottom Dock */}
-        <div className="pointer-events-none fixed bottom-2.5 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1.5 sm:bottom-3.5">
-          <ItemActionMenu />
-          <WorkspaceDock />
-        </div>
+        {/* On narrow screens the whole dock stack gets its own row, including contextual controls. */}
+        <div className="flex min-h-0 flex-col gap-2">
+          {/* Keep the dock itself in view when its contextual stack needs to scroll on a short screen. */}
+          <div className="flex min-h-0 flex-col-reverse overflow-y-auto md:contents">
+            <div className="flex shrink-0 flex-col items-center gap-1.5 md:fixed md:bottom-3.5 md:left-1/2 md:z-20 md:-translate-x-1/2">
+              <ItemActionMenu />
+              <WorkspaceDock />
+            </div>
+          </div>
 
-        {/* ZONE 4 — BOTTOM CORNERS: Bottom-Left Chat (+ Emotes) | Bottom-Right ControlsHelp (?) */}
-        <div className="mb-16 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 md:mb-0">
-          <OfficeChatPanel openGame={openGame} canJoinMeeting={canAccessChatChannel(sessionUser, 'meeting:A03')} />
-          <ControlsHelp />
+          {/* ZONE 4 — BOTTOM CORNERS: Bottom-Left Chat (+ Emotes) | Bottom-Right ControlsHelp (?) */}
+          <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
+            <OfficeChatPanel openGame={openGame} canJoinMeeting={canAccessChatChannel(sessionUser, 'meeting:A03')} />
+            <ControlsHelp />
+          </div>
         </div>
       </div>
     </>
