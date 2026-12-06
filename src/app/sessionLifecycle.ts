@@ -116,7 +116,18 @@ async function enterOffice(): Promise<boolean> {
                       .pushToast(`${gift.fromPlayerName} đã tặng bạn ${gift.itemNameVi}.`, 'success');
                   }
                 }),
-              onNetworkError: (_code, message) => useNotificationStore.getState().pushToast(message, 'warning'),
+              onNetworkError: (code, message) => {
+                if (code === 'ROOM_SESSION_ENDED') {
+                  if (
+                    useIdentityStore.getState().sessionUser?.id === user.id &&
+                    useWorldStore.getState().screen === 'playing'
+                  ) {
+                    leaveOffice('Phiên kết nối văn phòng đã kết thúc. Vui lòng đăng nhập lại.');
+                  }
+                  return;
+                }
+                useNotificationStore.getState().pushToast(message, 'warning');
+              },
             }
           : {}),
       },
@@ -136,7 +147,7 @@ async function enterOffice(): Promise<boolean> {
     useIdentityStore.setState({ sessionUser: null, nickname: '' });
     return false;
   }
-  useIdentityStore.setState({ nickname, sessionUser: { ...user, displayName: nickname } });
+  useIdentityStore.setState({ nickname, sessionError: '', sessionUser: { ...user, displayName: nickname } });
   useSocialStore.setState({ activeChatChannel: 'proximity', chatOpen: false });
   clearOfficeOverlays();
   useWorldStore.getState().startWorldSession();
@@ -200,6 +211,11 @@ export async function logout(): Promise<void> {
     return;
   }
   if (world.sittingChairId) networkAdapter.releaseChair(world.sittingChairId);
+  leaveOffice();
+}
+
+// Client-side exit only. A room close can replace this tab while another tab still uses the shared login.
+function leaveOffice(sessionError = ''): void {
   inputManager.clearHeldKeys();
   overlayManager.clearAll();
   useOverlayUiStore.getState().closeAllUiPopovers();
@@ -207,8 +223,8 @@ export async function logout(): Promise<void> {
   interactionCoordinator.reset();
   useSelectedWorldItem.setState({ id: null });
   clearOfficeSession();
-  useIdentityStore.setState({ sessionUser: null, nickname: '' });
+  useIdentityStore.setState({ sessionUser: null, sessionError, nickname: '' });
   resetSocialSession();
   clearOfficeOverlays();
-  world.stopWorldSession();
+  useWorldStore.getState().stopWorldSession();
 }

@@ -11,6 +11,7 @@ export function connectIdentityNetwork(adapter: Pick<RoomOfficePort, 'updateLoca
 
 interface IdentityState {
   sessionUser: SessionUser | null;
+  sessionError: string;
   nickname: string;
   avatarPresetId: string;
   clothingColorId: string;
@@ -27,6 +28,7 @@ interface IdentityState {
 
 export const useIdentityStore = create<IdentityState>((set) => ({
   sessionUser: null,
+  sessionError: '',
 
   nickname: '',
 
