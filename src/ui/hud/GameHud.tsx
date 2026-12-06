@@ -36,6 +36,7 @@ import { FOCUS_RING, getHudTheme } from './hudTheme';
 import { PlayerNameplateOverlay } from './PlayerNameplateOverlay';
 import { WorkspaceDock } from './WorkspaceDock';
 import { WorldHoverTooltip } from './WorldHoverTooltip';
+import { BrandLogo } from '../shared/BrandLogo';
 import { SettingsPopover } from '../overlays/SettingsPopover';
 
 
@@ -126,20 +127,7 @@ export function GameHud() {
             <div
               className={`flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-1.5 sm:px-3 ${theme.panel}`}
             >
-              <svg
-                width="26"
-                height="26"
-                viewBox="0 0 44 44"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-                aria-hidden="true"
-                className="shrink-0"
-              >
-                <rect width="44" height="44" rx="9" fill={theme.isDark ? '#1e293b' : '#223042'} />
-                <polygon points="22,8 34,15 22,22 10,15" fill="#D8BB8E" />
-                <polygon points="10,15 22,22 22,36 10,29" fill="#DF7138" />
-                <polygon points="34,15 22,22 22,36 34,29" fill="#5e8cb8" />
-              </svg>
+              <BrandLogo size="sm" isDark={theme.isDark} decorative />
               <div className="min-w-0 leading-tight">
                 <div
                   className={`text-xs font-bold tracking-tight whitespace-nowrap sm:text-[13px] ${theme.textPrimary}`}

@@ -5,6 +5,7 @@ import { useIdentityStore } from '../../modules/identity';
 import { useState, type FormEvent, type KeyboardEvent } from 'react';
 import { AVATAR_PRESETS, CLOTHING_COLORS } from '../../world/config/avatars';
 import { AvatarPreviewSvg } from '../shared/AvatarPreviewSvg';
+import { BrandLogo } from '../shared/BrandLogo';
 
 type LoginTab = 'guest' | 'employee';
 
@@ -61,12 +62,7 @@ export function WelcomeScreen({ sessionError = '' }: { sessionError?: string }) 
     >
       <section className="my-auto w-full max-w-[460px] rounded-2xl border border-[#D8BB8E]/80 bg-[#fbfaf7] p-5 shadow-xl sm:p-7">
         <div className="flex items-center gap-3.5">
-          <svg width="44" height="44" viewBox="0 0 44 44" fill="none" aria-hidden="true" className="shrink-0">
-            <rect width="44" height="44" rx="10" fill="#626568" />
-            <polygon points="22,8 34,15 22,22 10,15" fill="#D8BB8E" />
-            <polygon points="10,15 22,22 22,36 10,29" fill="#DF7138" />
-            <polygon points="34,15 22,22 22,36 34,29" fill="#8B9898" />
-          </svg>
+          <BrandLogo size="lg" decorative />
           <div>
             <h1 className="text-2xl font-bold leading-tight tracking-tight text-slate-900">{BRAND.name}</h1>
             <p className="text-xs font-medium text-slate-500">Văn phòng ảo Voxel 3D · Interaction Framework</p>

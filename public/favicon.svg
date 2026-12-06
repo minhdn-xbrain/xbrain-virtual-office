@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="14" fill="#223042" />
+  <!-- Top oak & steel voxel roof -->
+  <polygon points="32,11 51,21 32,31 13,21" fill="#D8BB8E" />
+  <polygon points="32,14.5 45.5,21.5 32,28.5 18.5,21.5" fill="#5E8CB8" />
+  <!-- Left terracotta/steel face with bold orange X -->
+  <polygon points="13,21 32,31 32,52 13,42" fill="#466B91" />
+  <polygon points="13,21 32,31 32,34.5 13,24.5" fill="#D8BB8E" />
+  <polygon points="13,39.5 32,49.5 32,52 13,42" fill="#D8BB8E" />
+  <path d="M16.5 26.5 L28.5 44.5 M28.5 32.5 L16.5 38.5" stroke="#DF7138" stroke-width="5.2" stroke-linecap="round" />
+  <!-- Right warm wood office wall with awning & glowing window -->
+  <polygon points="51,21 32,31 32,52 51,42" fill="#C49A64" />
+  <polygon points="51,21 32,31 32,35.5 51,25.5" fill="#5E8CB8" />
+  <polygon points="38,34 45.5,30 45.5,38 38,42" fill="#FFE6A3" />
+  <polygon points="39.2,35 44.3,32.2 44.3,37.2 39.2,40" fill="#FFF7D6" />
+</svg>
