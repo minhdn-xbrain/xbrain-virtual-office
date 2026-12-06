@@ -131,6 +131,7 @@ export function UiInputBridge() {
         if (!overlayManager.isOpen(overlayId)) {
           overlayManager.open({
             id: overlayId,
+            previousFocus: useOfficeOverlayStore.getState().modalOpener,
             kind: 'modal',
             dismissPolicy: 'escape-and-backdrop',
             onClose: () => {

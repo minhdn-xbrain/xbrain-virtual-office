@@ -269,9 +269,11 @@ export function GameHud() {
               <button
                 type="button"
                 data-testid="hud-open-admin-console-btn"
+                data-overlay-trigger="modal:adminConsole"
+                aria-haspopup="dialog"
                 title="Mở Bảng điều khiển Quản trị"
                 onClick={(event) => {
-                  setActiveModal('adminConsole');
+                  setActiveModal('adminConsole', event.currentTarget);
                   event.currentTarget.blur();
                 }}
                 className={`flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors ${FOCUS_RING} ${theme.panel} ${theme.buttonIdle}`}

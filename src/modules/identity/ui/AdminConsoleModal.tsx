@@ -146,6 +146,7 @@ export default function AdminConsoleModal({
           </div>
           <button
             type="button"
+            autoFocus
             aria-label="Đóng Bảng điều khiển Quản trị"
             onClick={closeActiveModal}
             className={`flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 ${FOCUS_RING}`}

@@ -1,14 +1,16 @@
 import { create } from 'zustand';
 import type { ActiveModalType } from '../../kernel/types/world';
+import type { FocusableElementLike } from './overlayTypes';
 
 interface OfficeOverlayState {
   activeModal: ActiveModalType;
+  modalOpener: FocusableElementLike | undefined;
   visitedDeskId: string | null;
   openDeskShowcase: (deskId?: string) => void;
   profilePopoverOpen: boolean;
   zoneDropdownOpen: boolean;
   selectedCharacterId: string | null;
-  setActiveModal: (modal: ActiveModalType) => void;
+  setActiveModal: (modal: ActiveModalType, opener?: FocusableElementLike) => void;
   closeActiveModal: () => void;
   setProfilePopoverOpen: (open: boolean) => void;
   setZoneDropdownOpen: (open: boolean) => void;
@@ -28,6 +30,7 @@ export function configureOfficeOverlay(bind: OfficeOverlayBindings): void {
 
 const initialState = {
   activeModal: null,
+  modalOpener: undefined,
   visitedDeskId: null,
   profilePopoverOpen: false,
   zoneDropdownOpen: false,
@@ -36,20 +39,20 @@ const initialState = {
 
 export const useOfficeOverlayStore = create<OfficeOverlayState>((set, get) => ({
   ...initialState,
-  setActiveModal: (modal) => {
+  setActiveModal: (modal, opener) => {
     if (modal === null) {
-      set({ activeModal: null });
+      set({ activeModal: null, modalOpener: undefined });
       return;
     }
     if (!bindings.canOpenModal(modal)) return;
     bindings.onModalOpened();
-    set({ ...initialState, activeModal: modal });
+    set({ ...initialState, activeModal: modal, modalOpener: opener });
   },
   openDeskShowcase: (deskId) => {
     get().setActiveModal('deskShowcase');
     set({ visitedDeskId: deskId ?? null, selectedCharacterId: null });
   },
-  closeActiveModal: () => set({ activeModal: null }),
+  closeActiveModal: () => set({ activeModal: null, modalOpener: undefined }),
   setProfilePopoverOpen: (open) =>
     set({
       profilePopoverOpen: open,
