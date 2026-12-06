@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { useOfficeOverlayStore } from '../../../ui/overlay/useOfficeOverlayStore';
 import { useIdentityStore } from '../store/useIdentityStore';
 import { Glasses, Headphones, UserRoundCog, X } from 'lucide-react';
@@ -37,6 +38,31 @@ export function ProfilePopover({
   const setHasHeadphones = useIdentityStore((s) => s.setHasHeadphones);
 
   const theme = getHudTheme(lightingMode);
+  const popoverRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const popover = popoverRef.current;
+    const toolbar = popover?.parentElement;
+    const topRow = toolbar?.parentElement;
+    if (!popover || !toolbar || !topRow) return;
+
+    // The toolbar can wrap and move the popover down on narrow screens.
+    const fitToViewport = () => {
+      const top = popover.getBoundingClientRect().top;
+      const availableHeight = Math.max(0, window.innerHeight - top - 10);
+      popover.style.maxHeight = `min(80vh, ${availableHeight}px)`;
+    };
+    fitToViewport();
+
+    const observer = new ResizeObserver(fitToViewport);
+    observer.observe(toolbar);
+    observer.observe(topRow);
+    window.addEventListener('resize', fitToViewport);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', fitToViewport);
+    };
+  }, [profilePopoverOpen]);
 
   if (!profilePopoverOpen) return null;
 
@@ -44,11 +70,12 @@ export function ProfilePopover({
 
   return (
     <div
+      ref={popoverRef}
       role="dialog"
       aria-label="Hồ sơ và tùy chỉnh nhân vật"
       data-testid="profile-popover"
       data-overlay-id="popover:profile"
-      className={`pointer-events-auto absolute right-0 top-full z-30 mt-2 max-h-[80vh] w-[312px] max-w-full overflow-y-auto rounded-2xl border p-4 ${theme.panelStrong}`}
+      className={`pointer-events-auto absolute right-0 top-full z-30 mt-2 max-h-[80vh] w-[312px] max-w-full overflow-y-auto overscroll-contain rounded-2xl border p-4 ${theme.panelStrong}`}
     >
       {/* Header */}
       <div className={`flex items-center justify-between gap-2 border-b pb-3 ${theme.borderDivider}`}>

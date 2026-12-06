@@ -83,12 +83,14 @@ export function OfficeChatPanel({
       )}
       {/* Header: Title + Active Channel Indicator + Compact EmotePicker */}
       <div className={`flex items-center justify-between gap-2 border-b px-2.5 py-2 ${theme.borderDivider}`}>
-        <div className="flex min-w-0 items-center gap-1.5">
-          <MessageSquare className={`h-3.5 w-3.5 shrink-0 ${theme.iconMuted}`} />
-          <span className={`text-xs font-semibold whitespace-nowrap ${theme.textPrimary}`}>Trò chuyện</span>
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1">
+          <span className={`flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap ${theme.textPrimary}`}>
+            <MessageSquare className={`h-3.5 w-3.5 shrink-0 ${theme.iconMuted}`} />
+            Trò chuyện
+          </span>
           <span
             data-testid="chat-channel-label"
-            className={`truncate rounded-md px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
+            className={`max-w-full rounded-md px-1.5 py-0.5 text-[10px] font-semibold wrap-anywhere ${
               isMeetingChannel
                 ? theme.isDark
                   ? 'bg-sky-900/90 text-sky-100'
