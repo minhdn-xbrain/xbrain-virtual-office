@@ -23,7 +23,7 @@ export async function flushPrivateProfileOutbox(db: D1Database, notify: (playerI
       await db.prepare('DELETE FROM private_profile_outbox WHERE player_id = ? AND revision <= ?').bind(playerId, revision).run();
     } catch {
       // Keep retryable events. The room deduplicates revisions if delivery succeeded before deletion failed.
-      console.warn('Undelivered private profile invalidation');
+      console.warn('Undelivered private profile invalidation', { revision: Math.max(...revisions) });
     }
   }
 }

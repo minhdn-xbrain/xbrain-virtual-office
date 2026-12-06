@@ -16,7 +16,7 @@ import { isAssetCommand, prepareAssetGiftOperation } from '../../src/app/assetGi
 import { giftCampaignExists, findGiftForViewer, findGiftRecipient, findGiftRecipientById, giftWrites, pendingSentGiftCount } from '../database/assetGiftRepository';
 import { applyOfficeCommand } from '../../src/app/officeCommands';
 import { canRunOfficeCommand, runtimeCommandPolicies } from '../../src/app/runtimeCommandPolicy';
-import type { EconomyCommandEnvelope, EconomyCommandResult, OfficeWorldState } from '../../src/kernel/ports/officeSave';
+import type { EconomyCommandEnvelope, EconomyCommandResult, OfficeWorldState, PlayerProfileState } from '../../src/kernel/ports/officeSave';
 import type { ActivityKind } from '../../src/kernel/types/activity';
 import type { SessionUser } from '../../src/kernel/types/identity';
 import { evaluateUnlockedAchievements } from '../../src/modules/activities/achievements';
@@ -42,6 +42,7 @@ export interface CommandRuntime {
 type Execution = {
   result: EconomyCommandResult;
   before?: OfficeWorldState;
+  privateProfilePending?: boolean;
   commandType: EconomyCommandEnvelope['type'];
   now: number;
 };
@@ -238,6 +239,10 @@ async function execute(
       ? { ok: true, profile: stateOperation.profile, world: marketOperation?.world ?? world, coinsDelta: stateOperation.coinsDelta }
       : applyOfficeCommand(structuredClone(snapshot.profile), structuredClone(world), command, now, timeZone);
     if (!result.ok) return { result, commandType: type, now };
+    const visuals = (profile: PlayerProfileState) => JSON.stringify([
+      profile.claimedDeskId, profile.activeBadgeId, profile.equippedPet, profile.avatarCosmetics,
+    ]);
+    if (visuals(result.profile) !== visuals(snapshot.profile)) noticeRecipients.push(user.id);
     result.profile.unlockedAchievements = evaluateUnlockedAchievements(result.profile);
     result.world = appendProgressMoments(result.world, snapshot.profile.unlockedAchievements,
       result.profile.unlockedAchievements, giftOperation, now);
@@ -262,7 +267,7 @@ async function execute(
       ]);
       log?.('command_committed', { revision: snapshot.revision + 1, coinsDelta: result.coinsDelta ?? 0 });
       return { result: { ...result, commandId: idempotencyKey, revision: snapshot.revision + 1 },
-        before: snapshot.world, commandType: type, now };
+        before: snapshot.world, privateProfilePending: noticeRecipients.length > 0, commandType: type, now };
     } catch (error) {
       if (error instanceof Error && (error.message.includes('ASSET_GIFT_INACTIVE_ACCOUNT') || error.message.includes('ASSET_TRADE_INACTIVE_ACCOUNT'))) {
         throw new ApiError(409, 'COMMAND_REJECTED', 'Một tài khoản quà tặng không còn hoạt động.');

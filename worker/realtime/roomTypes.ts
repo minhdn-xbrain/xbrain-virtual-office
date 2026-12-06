@@ -13,6 +13,7 @@ export interface RoomIdentity {
 export interface RoomConnection {
   identity: RoomIdentity;
   protocolVersion: number;
+  profileRevision?: number;
   player: NetworkPlayerSnapshot | null;
   freeAppearance?: AvatarAppearance;
   equippedAppearance?: Partial<AvatarAppearance>;

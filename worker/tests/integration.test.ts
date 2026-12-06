@@ -9,6 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import WebSocket from 'ws';
 import { serverMessage, type RoomServerMessage } from '../../shared/multiplayer/protocol/messages';
+import { OFFSCREEN_COORDINATE } from '../realtime/RoomVisibility';
 import { ROOM_PROTOCOL_VERSION } from '../../shared/multiplayer/protocol/version';
 import { createWorldReader, type WorldState } from '../../shared/multiplayer/schema/WorldState';
 import { blockKey, chunkKey } from '../../shared/multiplayer/types/world';
@@ -99,12 +100,12 @@ class RoomSocket {
   }
 }
 
-async function until(condition: () => unknown): Promise<void> {
+async function until(condition: () => unknown, describe = () => 'Timed out waiting for replicated state'): Promise<void> {
   for (let attempt = 0; attempt < 200; attempt++) {
     if (condition()) return;
     await delay(25);
   }
-  assert.ok(condition(), 'Timed out waiting for replicated state');
+  assert.ok(condition(), describe());
 }
 
 test('Local Wrangler serves static assets and runs D1, authentication, and real office WebSockets', { timeout: 90_000 }, async (t) => {
@@ -302,6 +303,22 @@ test('Local Wrangler serves static assets and runs D1, authentication, and real 
   await until(() => first.fullFrames > initialFullFrames);
   assert.deepEqual(humans(first), humans(second));
 
+  const shirt = 'style-shirt-emerald';
+  assert.equal((await command('buy-live-shirt', { type: 'PURCHASE_ITEM', payload: { itemId: shirt } })).status, 200);
+  const beforeCosmetic = first.fullFrames;
+  const equip = await command('equip-live-shirt', { type: 'SET_AVATAR_COSMETIC', payload: { slot: 'shirt', itemId: shirt } });
+  assert.equal(equip.status, 200, log);
+  const equippedRevision = equip.data.result.revision;
+  assert.equal(typeof equippedRevision, 'number');
+  assert.ok((await first.next('OFFICE_PROFILE_UPDATED')).revision >= equippedRevision!);
+  await until(() => second.state?.players.get(firstJoined.playerId)?.clothingColorId === 'emerald');
+  first.send({ type: 'UPDATE_PROFILE', profile: { clothingColorId: 'coral', workingStatus: 'focus' } });
+  await until(() => second.state?.players.get(firstJoined.playerId)?.workingStatus === 'focus');
+  assert.equal(second.state!.players.get(firstJoined.playerId)!.clothingColorId, 'emerald');
+  assert.equal((await command('unequip-live-shirt', { type: 'SET_AVATAR_COSMETIC', payload: { slot: 'shirt', itemId: null } })).status, 200);
+  await until(() => second.state?.players.get(firstJoined.playerId)?.clothingColorId === 'coral');
+  assert.equal(first.fullFrames, beforeCosmetic);
+
   const npcCount = (connection: RoomSocket) => [...connection.state!.players.values()].filter((player) => player.isNpc).length;
   const setNpcs = (socket: RoomSocket, enabled: boolean, requestId: string) => {
     socket.send({ type: 'SET_NPC_ENABLED', requestId, enabled, accountType: 'employee', roles: ['admin'] });
@@ -491,6 +508,9 @@ test('Local Wrangler serves static assets and runs D1, authentication, and real 
   assert.equal(humans(second).filter((id) => id === client.localPlayerId).length, 1);
   assert.equal(client.requestTravel({ zoneId: 'A01' }), true);
   await until(() => client.getLocalPose()?.zoneId === 'A01');
+  await until(() => second.state?.players.get(firstJoined.playerId)?.transform.x === OFFSCREEN_COORDINATE);
+  second.send({ type: 'TRAVEL', target: { zoneId: 'A01' } });
+  assert.equal((await second.next('TRAVEL_RESULT')).accepted, true);
   await delay(160);
   client.updateLocalTransform(spawnPoint.x - 0.2, 0, spawnPoint.z, spawnPoint.rotationY);
   client.tickSimulation(0.016);
@@ -518,7 +538,14 @@ test('Local Wrangler serves static assets and runs D1, authentication, and real 
         await delay(25);
         replacement.send({ type: 'MOVEMENT', sequence, transform: { ...initial, headYaw: sequence % 2 ? 0.25 : 0.5 } });
       }
-      await until(() => observed.has(count));
+      await until(() => observed.has(count), () => JSON.stringify({
+        observed: observed.size, max: Math.max(...observed),
+        viewer: second.state?.players.get(secondJoined.playerId)?.transform.toJSON(),
+        peer: second.state?.players.get(firstJoined.playerId)?.toJSON(),
+        observerClose: second.closeInfo, publisherClose: replacement.closeInfo,
+        lastAcks: replacement.messages.filter((message) => message.type === 'MOVEMENT_ACK').slice(-4),
+        errors: replacement.messages.filter((message) => message.type === 'ERROR').slice(-4),
+      }));
       assert.ok(observed.size >= 135, `Only ${observed.size} of ${count} checkpoints were relayed`);
       assert.equal(replacement.socket.readyState, WebSocket.OPEN);
     } finally {
@@ -526,9 +553,15 @@ test('Local Wrangler serves static assets and runs D1, authentication, and real 
     }
   });
   replacement.socket.close();
-  await until(() => !second.state?.players.has(firstJoined.playerId));
+  await until(() => !second.state?.players.has(firstJoined.playerId), () => JSON.stringify({
+    replacementClose: replacement.closeInfo, viewerClose: second.closeInfo,
+    peerEpoch: second.state?.players.get(firstJoined.playerId)?.epoch,
+    recentWorkerLog: log.slice(-3000),
+  }));
   client.disconnect();
 
+  second.send({ type: 'TRAVEL', target: { zoneId: 'A04' } });
+  assert.equal((await second.next('TRAVEL_RESULT')).accepted, true);
   second.send({ type: 'REQUEST_SIT', chairId, requestId: 'after-cleanup' });
   assert.equal((await second.next('CHAIR_RESULT')).accepted, true);
 
@@ -648,5 +681,12 @@ test('Local Wrangler serves static assets and runs D1, authentication, and real 
   assert.equal(await second.close, 4401);
   assert.deepEqual((await api('/api/auth/session', { cookie: guest })).data, { user: null });
   assert.equal((await api('/api/players/me/profile', { cookie: guest })).status, 401);
+  const visitor = await api('/api/auth/guest', { method: 'POST', body: { ...avatar, displayName: 'Guest Access' } });
+  assert.equal(visitor.status, 200, log);
+  const visitorRoom = new RoomSocket(origin, cookie(visitor));
+  sockets.push(visitorRoom);
+  await visitorRoom.join();
+  assert.equal((await api('/api/office/world', { method: 'PATCH', cookie: adminCookie, body: { guestAccessEnabled: false } })).status, 200);
+  assert.equal(await visitorRoom.close, 4401);
   assert.doesNotMatch(log, /Unhandled API error|\[wrangler:error\]/);
 });
