@@ -359,6 +359,12 @@ export class OfficeRoomDurableObject extends Server<Env> {
     if (socket) this.setMetadata(socket, metadata, revision);
   }
 
+  async publishAnnouncementUpdate(revision: number): Promise<void> {
+    await this.setName(PRIMARY_OFFICE_ROOM_ID);
+    this.ensureOfficeEventTable();
+    if (this.recordRevision('announcement', revision)) this.emit({ type: 'OFFICE_ANNOUNCEMENT_UPDATED', revision });
+  }
+
   private ensureOfficeEventTable(): void {
     this.ctx.storage.sql.exec(
       'CREATE TABLE IF NOT EXISTS office_event_revision (event_key TEXT PRIMARY KEY, revision INTEGER NOT NULL)',

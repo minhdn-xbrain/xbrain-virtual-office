@@ -219,6 +219,7 @@ export const serverMessage = z.discriminatedUnion('type', [
   z.object({ v: version, type: z.literal('COMMUNITY_GOAL_UPDATED'), goal: community, revision: z.number().int() }),
   z.object({ v: version, type: z.literal('ERROR'), code: z.string(), message: z.string() }),
   z.object({ v: version, type: z.literal('OFFICE_PROFILE_UPDATED'), revision: z.number().int() }),
+  z.object({ v: version, type: z.literal('OFFICE_ANNOUNCEMENT_UPDATED'), revision: z.number().int().nonnegative() }),
   z.object({ v: version, type: z.literal('PONG'), at: z.number() }),
 ]);
 

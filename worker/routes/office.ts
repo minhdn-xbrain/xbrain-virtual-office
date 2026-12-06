@@ -37,11 +37,24 @@ export async function readWorld(request: Request, env: Env): Promise<Response> {
 
 export async function patchWorld(request: Request, env: Env): Promise<Response> {
   const { user } = await requireSession(request, env.DB);
-  const world = await updateSettings(env.DB, user, await readJson(request), env.OFFICE_BUSINESS_TIME_ZONE);
+  const { world, announcementRevision } = await updateSettings(
+    env.DB,
+    user,
+    await readJson(request),
+    env.OFFICE_BUSINESS_TIME_ZONE,
+  );
   if (!world.guestAccessEnabled) {
     await resolveOffice(env)
       .revokeRoomGuestsIfDisabled()
       .catch((error) => console.error('Unable to close guest room connections immediately', error));
+  }
+  if (announcementRevision !== undefined) {
+    try {
+      await resolveOffice(env).publishAnnouncementUpdate(announcementRevision);
+    } catch (error) {
+      console.error('Unable to publish committed office announcement', error);
+      throw new ApiError(503, 'ANNOUNCEMENT_SYNC_UNAVAILABLE', 'Please retry to notify connected office users.');
+    }
   }
   return json({ world });
 }

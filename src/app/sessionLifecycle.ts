@@ -55,6 +55,7 @@ async function enterOffice(): Promise<boolean> {
   audioManager.unlockFromUserGesture();
   const giftNotifications = new LogicalOperations();
   const refreshOffice = () => {
+    if (useIdentityStore.getState().sessionUser?.id !== user.id) return;
     void refreshOfficeSession().catch(() => {
       if (useIdentityStore.getState().sessionUser?.id !== user.id) return;
       useNotificationStore.getState().pushToast('Không thể cập nhật dữ liệu văn phòng.', 'warning');
@@ -87,6 +88,7 @@ async function enterOffice(): Promise<boolean> {
           ? {
               onRoomReconnected: refreshOffice,
               onInventoryChange: refreshOffice,
+              onOfficeAnnouncementUpdated: refreshOffice,
               onLocalHeldItemChange: (heldItem: HeldItemType) => useWorldStore.setState({ heldItem }),
               onPositionReset: (transform: RoomTransform) => {
                 useWorldStore.getState().applyNetworkChair(null);
@@ -146,6 +148,8 @@ async function enterOffice(): Promise<boolean> {
     if (networkAdapter.mode === 'multiplayer') {
       await hydrateOfficeSession(user);
       await connect();
+      // Catch changes committed between the initial snapshot and room membership.
+      refreshOffice();
     } else {
       await Promise.all([connect(), hydrateOfficeSession(user)]);
     }

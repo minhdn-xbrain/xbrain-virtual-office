@@ -70,6 +70,7 @@ export class MultiplayerEngine implements NetworkPort {
   private lastPetAt = -Infinity;
   private connectionGeneration = 0;
   private profileRevision = -1;
+  private announcementRevision = -1;
   private heldItem: HeldItemType = null;
   private pendingChair?: string;
   private readonly chairRequests = new Map<string, Pending<{ accepted: boolean }>>();
@@ -176,6 +177,7 @@ export class MultiplayerEngine implements NetworkPort {
   disconnect(): void {
     this.connectionGeneration++;
     this.profileRevision = -1;
+    this.announcementRevision = -1;
     this.reliable.close();
     this.join = undefined;
     this.handleClose(1000);
@@ -681,6 +683,11 @@ export class MultiplayerEngine implements NetworkPort {
         else pending?.reject(new Error('SFU unavailable'));
         break;
       }
+      case 'OFFICE_ANNOUNCEMENT_UPDATED':
+        if (event.revision <= this.announcementRevision) break;
+        this.announcementRevision = event.revision;
+        this.events.onOfficeAnnouncementUpdated?.();
+        break;
       case 'OFFICE_PROFILE_UPDATED':
         if (event.revision <= this.profileRevision) break;
         this.profileRevision = event.revision;
