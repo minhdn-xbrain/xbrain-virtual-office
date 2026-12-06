@@ -5,6 +5,16 @@ import type { EquippedPetLoadout } from '../../../kernel/types/inventory';
 import type { EconomyCommandEnvelope, OfficeCommandPayloads } from '../../../kernel/ports/officeSave';
 import type { OfficeClientPort } from '../../../kernel/contracts/OfficeClientPort';
 
+function normalizePetNickname(value: string): string {
+  // The Worker counts UTF-16 code units; iterate whole code points to avoid splitting an emoji.
+  let nickname = '';
+  for (const character of value.trim()) {
+    if (nickname.length + character.length > 18) break;
+    nickname += character;
+  }
+  return nickname.trimEnd();
+}
+
 export function createInventoryActions(resolveClient: () => OfficeClientPort) {
   async function submitAssetProgression(
     type: 'ENHANCE_ASSET' | 'RECYCLE_ASSET',
@@ -155,24 +165,25 @@ export function createInventoryActions(resolveClient: () => OfficeClientPort) {
       }
       const prevProfile = client.profile(actorId);
       const prevPet = prevProfile.equippedPet;
+      const normalizedLoadout = loadout ? { ...loadout, nickname: normalizePetNickname(loadout.nickname) } : null;
       const cmd: EconomyCommandEnvelope<'EQUIP_PET', EquippedPetLoadout | null> = {
         idempotencyKey: client.makeCommandKey('equip-pet', actorId),
         playerId: actorId,
         clientTimestamp: client.clock.now(actorId),
         type: 'EQUIP_PET',
-        payload: loadout,
+        payload: normalizedLoadout,
       };
       const res = await client.submit(cmd, actorId);
       if (res.ok && !res.deduplicated) {
         client.play(actorId, 'playWave');
         let msg = 'Đã cất thú cưng vào kho.';
-        if (loadout) {
-          if (prevPet && prevPet.petId === loadout.petId && prevPet.accessoryId !== loadout.accessoryId) {
-            msg = loadout.accessoryId
-              ? `Đã đeo phụ kiện cho ${loadout.nickname}!`
-              : `Đã tháo phụ kiện cho ${loadout.nickname}.`;
+        if (normalizedLoadout) {
+          const { petId, accessoryId } = normalizedLoadout;
+          const nickname = res.profile.equippedPet?.nickname ?? normalizedLoadout.nickname;
+          if (prevPet && prevPet.petId === petId && prevPet.accessoryId !== accessoryId) {
+            msg = accessoryId ? `Đã đeo phụ kiện cho ${nickname}!` : `Đã tháo phụ kiện cho ${nickname}.`;
           } else {
-            msg = `Đã dẫn ${loadout.nickname} đi cùng trong văn phòng!`;
+            msg = `Đã dẫn ${nickname} đi cùng trong văn phòng!`;
           }
         }
         client.notify(actorId, msg, 'success');
