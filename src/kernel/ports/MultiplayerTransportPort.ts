@@ -11,6 +11,7 @@ export interface RoomTransportListener {
 export interface ReliableRoomTransport {
   open(listener: RoomTransportListener, join: NetworkJoinPayload): void;
   send(command: RoomCommand): boolean;
+  isOpen?(): boolean;
   close(): void;
   reconnect?(): void;
 }

@@ -24,6 +24,7 @@ interface WorldProjection {
   chatOpen: boolean;
   replicatedWorld: WorldProjectionSnapshot;
   npcEnabled: boolean | null;
+  roomMovementReady: boolean;
 }
 
 export const useWorldProjection = create<WorldProjection>(() => ({
@@ -43,5 +44,6 @@ export const useWorldProjection = create<WorldProjection>(() => ({
   remotePlayers: [],
   chatOpen: false,
   npcEnabled: null,
+  roomMovementReady: true,
   replicatedWorld: { revision: -1, chunks: {}, entities: [], slots: {} },
 }));

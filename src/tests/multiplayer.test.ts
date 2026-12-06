@@ -200,6 +200,74 @@ test('a superseded transport callback cannot project metadata or end the active 
   engine.disconnect();
 });
 
+test('room movement stays paused until the reconnect full snapshot restores the authority pose', async () => {
+  let listener!: RoomTransportListener;
+  let socketOpen = false;
+  const engine = new MultiplayerEngine({
+    open: (bound) => {
+      listener = bound;
+    },
+    send: () => true,
+    isOpen: () => socketOpen,
+    close: () => {},
+  });
+  const events: (string | boolean)[] = [];
+  const connect = engine.connect(
+    { ...player, playerId: player.id, spawnX: 0, spawnZ: 0, spawnYaw: 0 },
+    {
+      onMovementReadyChange: (ready) => events.push(ready),
+      onPositionReset: (pose) => {
+        assert.equal(engine.isMovementReady(), false);
+        events.push(`reset:${pose.x}`);
+      },
+      onRoomReconnected: () => events.push('reconnected'),
+    },
+  );
+  const snapshotMetadata = (epoch: string) =>
+    listener.receive(
+      messageText({
+        type: 'ROOM_SNAPSHOT',
+        roomId: 'office',
+        playerId: player.id,
+        epoch,
+        sfuHz: 0,
+        visibilityRadius: 14,
+      }),
+    );
+  const fullSnapshot = (epoch: string, x: number) => {
+    const writer = createWorldWriter();
+    writePlayer(writer.state, { ...player, x }, epoch);
+    listener.receive(writer.full());
+  };
+
+  try {
+    assert.equal(engine.isMovementReady(), false);
+    socketOpen = true;
+    listener.open();
+    snapshotMetadata('first');
+    assert.equal(engine.isMovementReady(), false);
+    fullSnapshot('first', 0);
+    await connect;
+    assert.equal(engine.isMovementReady(), true);
+    socketOpen = false;
+    assert.equal(engine.isMovementReady(), false, 'native closing must gate input before the close event');
+    engine.tickPresentation(0.016);
+    assert.deepEqual(events, [true, false]);
+    listener.close(4000);
+    assert.equal(engine.isMovementReady(), false);
+    socketOpen = true;
+    listener.open();
+    assert.equal(engine.isMovementReady(), false);
+    snapshotMetadata('second');
+    assert.equal(engine.isMovementReady(), false);
+    fullSnapshot('second', 1.5);
+    assert.equal(engine.isMovementReady(), true);
+    assert.deepEqual(events, [true, false, 'reset:1.5', true, 'reconnected']);
+  } finally {
+    engine.disconnect();
+  }
+});
+
 test('spatial views suppress distant movement and deliver enter and leave in sequence', () => {
   const { state } = createWorldWriter();
   const view = new RoomVisibility();

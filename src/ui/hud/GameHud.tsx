@@ -20,6 +20,7 @@ import { CAMERA_MODE_LABELS_VI } from '../../world/engine/cameraMath';
 
 import { nudgeCameraYaw } from '../../world/scene/IsometricCameraRig';
 import { useWorldStore } from '../../world/store/useWorldStore';
+import { useWorldProjection } from '../../world/store/useWorldProjection';
 import { useOverlayUiStore } from '../overlay/OverlayManager';
 import { AvatarPreviewSvg } from '../shared/AvatarPreviewSvg';
 import { ContextActionPill } from './ContextActionPill';
@@ -58,6 +59,7 @@ export function GameHud() {
   const hasHeadphones = useIdentityStore((s) => s.hasHeadphones);
   const workingStatus = useIdentityStore((s) => s.workingStatus);
   const onlineCount = useSocialStore((s) => s.onlineCount);
+  const roomMovementReady = useWorldProjection((s) => s.roomMovementReady);
   const lightingMode = useWorldStore((s) => s.lightingMode);
   const cameraMode = useWorldStore((s) => s.cameraMode);
   const profilePopoverOpen = useOfficeOverlayStore((s) => s.profilePopoverOpen);
@@ -129,12 +131,23 @@ export function GameHud() {
                   {BRAND.name}
                 </div>
                 <div className={`flex items-center gap-1 text-[11px] whitespace-nowrap ${theme.textMuted}`}>
-                  <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
                   <span
-                    data-testid="human-presence-count"
-                    className={`font-mono-num font-semibold ${theme.textSecondary}`}
+                    className={`inline-block h-1.5 w-1.5 rounded-full ${roomMovementReady ? 'bg-emerald-500' : 'bg-amber-500'}`}
+                    aria-hidden="true"
+                  />
+                  {roomMovementReady && (
+                    <span
+                      data-testid="human-presence-count"
+                      className={`font-mono-num font-semibold ${theme.textSecondary}`}
+                    >
+                      {onlineCount} người trực tuyến
+                    </span>
+                  )}
+                  <span
+                    role="status"
+                    className={roomMovementReady ? 'sr-only' : `font-semibold ${theme.textSecondary}`}
                   >
-                    {onlineCount} người trực tuyến
+                    {roomMovementReady ? '' : 'Đang kết nối lại…'}
                   </span>
                 </div>
               </div>

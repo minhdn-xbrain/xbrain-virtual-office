@@ -87,6 +87,7 @@ async function enterOffice(): Promise<boolean> {
         ...(networkAdapter.mode === 'multiplayer'
           ? {
               onRoomReconnected: refreshOffice,
+              onMovementReadyChange: (roomMovementReady: boolean) => useWorldProjection.setState({ roomMovementReady }),
               onInventoryChange: refreshOffice,
               onOfficeAnnouncementUpdated: refreshOffice,
               onLocalHeldItemChange: (heldItem: HeldItemType) => useWorldStore.setState({ heldItem }),

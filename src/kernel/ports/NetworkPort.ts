@@ -35,6 +35,7 @@ export interface NetworkEvents {
   onLocalChairChange?: (chairId: string | null, transform?: RoomTransform) => void;
   onNpcEnabledChange?: (enabled: boolean | null) => void;
   onRoomReconnected?: () => void;
+  onMovementReadyChange?: (ready: boolean) => void;
   onLocalHeldItemChange?: (item: HeldItemType) => void;
   onWorldChange?: (world: WorldProjectionSnapshot) => void;
   onInventoryChange?: () => void;
@@ -69,6 +70,7 @@ export interface RoomSocialPort {
 }
 
 export interface RoomSimulationPort {
+  isMovementReady?(): boolean;
   updateLocalTransform(x: number, y: number, z: number, rotationY: number, actorId?: EmployeeId): void;
   updateMotion?(transform: RoomTransform): void;
   getLocalPose?(): NetworkPlayerSnapshot | undefined;

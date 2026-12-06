@@ -50,8 +50,24 @@ export class MultiplayerEngine implements NetworkPort {
   private join?: NetworkJoinPayload;
   private avatar: RoomProfile = {};
   private phase: 'disconnected' | 'reconnecting' | 'resyncing' | 'connected' = 'disconnected';
+  private movementReadyReported = false;
   private get ready(): boolean {
     return this.phase === 'connected';
+  }
+
+  isMovementReady(): boolean {
+    return this.mode === 'local-mock' || (this.ready && this.reliable.isOpen?.() !== false);
+  }
+
+  private setPhase(phase: MultiplayerEngine['phase']): void {
+    this.phase = phase;
+    this.reportMovementReadiness(this.isMovementReady());
+  }
+
+  private reportMovementReadiness(ready: boolean): void {
+    if (this.local || ready === this.movementReadyReported) return;
+    this.movementReadyReported = ready;
+    this.events.onMovementReadyChange?.(ready);
   }
   private epoch = '';
   private radius = DEFAULT_VISIBILITY_RADIUS;
@@ -131,7 +147,7 @@ export class MultiplayerEngine implements NetworkPort {
     this.disconnect();
     const generation = this.connectionGeneration;
     this.join = payload;
-    this.phase = 'reconnecting';
+    this.setPhase('reconnecting');
     this.events = events;
     this.avatar = {
       avatarPresetId: payload.avatarPresetId,
@@ -148,7 +164,7 @@ export class MultiplayerEngine implements NetworkPort {
           {
             open: () => {
               if (generation !== this.connectionGeneration) return;
-              this.phase = 'resyncing';
+              this.setPhase('resyncing');
               this.send({ type: 'JOIN_ROOM', profile: this.avatar }, true);
               if (!this.local) {
                 this.beginHeartbeat();
@@ -241,8 +257,11 @@ export class MultiplayerEngine implements NetworkPort {
   }
 
   tickPresentation(dt: number): void {
+    // Native WebSocket can be CLOSING for several frames before PartySocket emits close.
+    const movementReady = this.isMovementReady();
+    this.reportMovementReadiness(movementReady);
+    if (!this.ready || !movementReady) return;
     const now = Date.now();
-    if (!this.ready) return;
     const correction = this.prediction.consume(dt);
     if (correction) {
       if (this.latest)
@@ -491,7 +510,7 @@ export class MultiplayerEngine implements NetworkPort {
   }
 
   private handleClose(code: number): void {
-    this.phase = this.join && code !== 4001 && code !== 4401 ? 'reconnecting' : 'disconnected';
+    this.setPhase(this.join && code !== 4001 && code !== 4401 ? 'reconnecting' : 'disconnected');
     this.pendingChat?.finish(null);
     this.expiredChatEpoch = undefined;
     this.epoch = '';
@@ -600,7 +619,7 @@ export class MultiplayerEngine implements NetworkPort {
         this.replication.clear();
         this.hybrid.reset();
         this.prediction.reset();
-        this.phase = 'resyncing';
+        this.setPhase('resyncing');
         break;
       case 'TRAVEL_RESULT':
         if (event.accepted) {
@@ -711,13 +730,13 @@ export class MultiplayerEngine implements NetworkPort {
     if (!player) throw new Error('Room identity missing from snapshot');
     if (this.pendingChat && this.pendingChat.epoch !== this.epoch) this.pendingChat.finish(null);
     if (this.expiredChatEpoch !== this.epoch) this.expiredChatEpoch = undefined;
-    this.phase = 'connected';
     clearTimeout(this.handshake);
     const initial = this.initial;
     this.initial = undefined;
     this.latest = undefined;
+    if (!initial) this.events.onPositionReset?.(player);
+    this.setPhase('connected');
     if (!initial) {
-      this.events.onPositionReset?.(player);
       this.events.onLocalChairChange?.(player.sittingChairId, player);
       this.events.onRoomReconnected?.();
     }
