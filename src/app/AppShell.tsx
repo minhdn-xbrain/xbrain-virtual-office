@@ -9,6 +9,7 @@ import { UiInputBridge } from '../ui/overlay/uiInputBridge';
 export default function AppShell() {
   const screen = useWorldStore((state) => state.screen);
   const [sessionError, setSessionError] = useState('');
+  const [isRestoringSession, setIsRestoringSession] = useState(true);
 
   useEffect(() => {
     let active = true;
@@ -22,9 +23,13 @@ export default function AppShell() {
       if (useWorldStore.getState().screen === 'title') {
         document.body.dataset.state = 'title';
       }
-    })().catch(() => {
-      if (active) setSessionError('Không thể khôi phục phiên văn phòng. Vui lòng thử đăng nhập lại.');
-    });
+    })()
+      .catch(() => {
+        if (active) setSessionError('Không thể khôi phục phiên văn phòng. Vui lòng thử đăng nhập lại.');
+      })
+      .finally(() => {
+        if (active) setIsRestoringSession(false);
+      });
     return () => {
       active = false;
     };
@@ -34,7 +39,11 @@ export default function AppShell() {
     <div className="relative h-screen w-screen overflow-hidden">
       <UiInputBridge />
       <OfficeScene />
-      {screen === 'title' ? <WelcomeScreen sessionError={sessionError} /> : <GameHud />}
+      {screen === 'title' ? (
+        <WelcomeScreen sessionError={sessionError} isRestoringSession={isRestoringSession} />
+      ) : (
+        <GameHud />
+      )}
     </div>
   );
 }

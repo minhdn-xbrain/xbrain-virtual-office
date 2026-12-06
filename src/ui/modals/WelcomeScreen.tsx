@@ -9,7 +9,15 @@ import { BrandLogo } from '../shared/BrandLogo';
 
 type LoginTab = 'guest' | 'employee';
 
-export function WelcomeScreen({ sessionError = '' }: { sessionError?: string }) {
+const restoringSessionLabel = 'Đang kiểm tra phiên đăng nhập...';
+
+export function WelcomeScreen({
+  sessionError = '',
+  isRestoringSession = false,
+}: {
+  sessionError?: string;
+  isRestoringSession?: boolean;
+}) {
   const nickname = useIdentityStore((s) => s.nickname);
   const avatarPresetId = useIdentityStore((s) => s.avatarPresetId);
   const clothingColorId = useIdentityStore((s) => s.clothingColorId);
@@ -29,7 +37,7 @@ export function WelcomeScreen({ sessionError = '' }: { sessionError?: string }) 
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isSubmitting) return;
+    if (isRestoringSession || isSubmitting) return;
     setIsSubmitting(true);
     setErrorText(null);
     try {
@@ -274,17 +282,22 @@ export function WelcomeScreen({ sessionError = '' }: { sessionError?: string }) 
             </p>
           )}
 
+          <p role="status" className="sr-only">
+            {isRestoringSession ? restoringSessionLabel : ''}
+          </p>
           <button
             type="submit"
             data-start="true"
-            disabled={isSubmitting}
+            disabled={isRestoringSession || isSubmitting}
             className="w-full rounded-xl bg-[#DF7138] px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-[#c65f2d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DF7138] focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-70"
           >
-            {isSubmitting
-              ? 'Đang đăng nhập...'
-              : activeTab === 'guest'
-                ? 'Vào văn phòng với tư cách Khách'
-                : 'Đăng nhập Nhân viên'}
+            {isRestoringSession
+              ? restoringSessionLabel
+              : isSubmitting
+                ? 'Đang đăng nhập...'
+                : activeTab === 'guest'
+                  ? 'Vào văn phòng với tư cách Khách'
+                  : 'Đăng nhập Nhân viên'}
           </button>
         </form>
 
