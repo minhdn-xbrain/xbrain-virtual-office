@@ -25,7 +25,7 @@ import {
   useIdentityStore,
 } from '../modules/identity';
 import { getCatalogItemById, getItemDefinition, useInventoryStore } from '../modules/inventory';
-import { configureSocialStore, syncChatChannel, useSocialStore } from '../modules/social';
+import { configureSocialStore, syncChatChannel, useGiftsStore, useSocialStore } from '../modules/social';
 import { useNotificationStore } from '../ui/hud/useNotificationStore';
 import { audioManager } from '../world/engine/audioManager';
 import { configureOfficeOverlay, useOfficeOverlayStore } from '../ui/overlay/useOfficeOverlayStore';
@@ -123,10 +123,17 @@ export function bootstrapOffice(network: NetworkPort = createOfficeNetwork()): v
   });
   if (typeof window !== 'undefined')
     window.setInterval(() => {
-      if (!joinedAt || !currentUser()) return;
+      const user = currentUser();
+      if (!joinedAt || !user) return;
       const { now, timeZone } = officeBusinessTime();
       const date = getLocalDateKey(now, timeZone);
-      if (date !== currentDate && !pendingDayRefresh) {
+      // Match the local persistence clock; Cloudflare dispatches scheduled campaigns independently.
+      const wallNow = Date.now();
+      const hasDueLocalCampaign =
+        network.mode === 'local-mock' &&
+        canRunOfficeCommand(user, 'MANAGE_GIFT_CAMPAIGN') &&
+        useGiftsStore.getState().campaignSchedules.some((row) => row.status === 'scheduled' && row.at <= wallNow);
+      if (!pendingDayRefresh && (date !== currentDate || hasDueLocalCampaign)) {
         const request = (pendingDayRefresh = { date });
         void refreshOfficeSession().then(
           () => {
@@ -135,7 +142,7 @@ export function bootstrapOffice(network: NetworkPort = createOfficeNetwork()): v
             pendingDayRefresh = undefined;
           },
           () => {
-            // Keep the previous date so the next scheduled tick retries the read.
+            // Keep the previous date and projected schedules so the next tick can retry.
             if (pendingDayRefresh === request) pendingDayRefresh = undefined;
           },
         );
