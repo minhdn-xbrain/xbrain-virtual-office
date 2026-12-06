@@ -290,11 +290,12 @@ export function WorkspaceDock() {
             type="button"
             data-testid="hud-open-gamecenter-btn"
             aria-pressed={isGameActive}
-            onClick={(e) => {
+            aria-haspopup="dialog"
+            onClick={() => {
               setOfficeMenuOpen(false);
               setActiveGameTab('gomoku');
-              setActiveModal('gameCenter');
-              e.currentTarget.blur();
+              // The transient Game Center item unmounts; keep its persistent parent as the return target.
+              setActiveModal('gameCenter', officeMenuTriggerRef.current ?? undefined);
             }}
             className={`flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${
               isGameActive ? theme.accentActive : theme.buttonIdle

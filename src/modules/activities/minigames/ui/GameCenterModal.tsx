@@ -1,7 +1,8 @@
 import { officeBusinessTime } from '../../../../app/officeBusinessClock';
 import { useOfficeOverlayStore } from '../../../../ui/overlay/useOfficeOverlayStore';
+import { overlayManager } from '../../../../ui/overlay/OverlayManager';
 import { useMinigamesStore } from '../store/useMinigamesStore';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Grid3X3, Trophy, X } from 'lucide-react';
 import { getMiniGameLabelVi } from '../domain/leaderboard';
 import type { DailyCapsState } from '../../../../kernel/types/economy';
@@ -68,6 +69,38 @@ export const GameCenterModal: React.FC<GameCenterProps> = ({
   remainingCooldown,
 }) => {
   const closeActiveModal = useOfficeOverlayStore((s) => s.closeActiveModal);
+  const isGomokuModal = useOfficeOverlayStore((s) => s.activeModal === 'gomoku');
+  const overlayId = isGomokuModal ? 'modal:gomoku' : 'modal:gameCenter';
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const headerCloseRef = useRef<HTMLButtonElement>(null);
+  const footerCloseRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const containTab = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab' || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
+      const dialog = dialogRef.current;
+      const topmost = overlayManager.getTopmostOverlay();
+      if (!dialog || (topmost && topmost.id !== overlayId)) return;
+
+      const active = document.activeElement;
+      const activeDialog = active?.closest('dialog, [role="dialog"], [role="alertdialog"]');
+      if (activeDialog && activeDialog !== dialog && dialog.contains(activeDialog)) return;
+
+      // The Close buttons bracket every game/tab; allow native order inside those stable endpoints.
+      const fromEdge = event.shiftKey ? active === headerCloseRef.current : active === footerCloseRef.current;
+      if (!dialog.contains(active) || fromEdge) {
+        event.preventDefault();
+        (event.shiftKey ? footerCloseRef : headerCloseRef).current?.focus();
+      }
+    };
+    // A game control can become disabled or unmount and leave focus on body.
+    document.addEventListener('keydown', containTab);
+    return () => document.removeEventListener('keydown', containTab);
+  }, [overlayId]);
+
+  const closeFromControl = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (event.detail !== 0 || !overlayManager.close(overlayId)) closeActiveModal();
+  };
 
   const leaderboards = useMinigamesStore((s) => s.leaderboards);
   const activeGameTab = useMinigamesStore((s) => s.activeGameTab);
@@ -102,10 +135,12 @@ export const GameCenterModal: React.FC<GameCenterProps> = ({
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="gamecenter-modal-title"
       data-testid="game-center-modal"
+      data-overlay-id={overlayId}
       className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3"
       onClick={(e) => {
         if (e.target === e.currentTarget) closeActiveModal();
@@ -137,11 +172,13 @@ export const GameCenterModal: React.FC<GameCenterProps> = ({
               </div>
             )}
             <button
+              ref={headerCloseRef}
               type="button"
+              autoFocus
               data-testid="close-gamecenter-btn"
               aria-label="Đóng Trung tâm Game"
               title="Đóng (Esc)"
-              onClick={closeActiveModal}
+              onClick={closeFromControl}
               className={`flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 ${FOCUS_RING}`}
             >
               <X className="h-4 w-4" />
@@ -297,8 +334,9 @@ export const GameCenterModal: React.FC<GameCenterProps> = ({
         <div className="flex items-center justify-between border-t border-slate-200 bg-white px-5 py-2.5 text-xs text-slate-600">
           <span>Nhấn Esc để đóng Trung tâm Game và quay lại văn phòng</span>
           <button
+            ref={footerCloseRef}
             type="button"
-            onClick={closeActiveModal}
+            onClick={closeFromControl}
             className={`min-h-[34px] rounded-lg bg-[#223042] px-3.5 py-1.5 font-semibold text-white transition-colors hover:bg-[#192433] ${FOCUS_RING}`}
           >
             Đóng
