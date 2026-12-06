@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { GraphicsQuality } from '../../kernel/types/world';
 import type { VoxelBoxSpecData, VoxelMaterial, VoxelPrimitive } from '../../kernel/types/voxel';
@@ -30,6 +30,7 @@ interface VoxelInstancedGroupProps {
 
 const dummy = new THREE.Object3D();
 const color = new THREE.Color();
+const emissiveColor = new THREE.Color();
 
 function VoxelDetail({ quality, children }: { quality: GraphicsQuality; children: ReactNode }) {
   const ref = useRef<THREE.Group>(null);
@@ -59,6 +60,7 @@ function VoxelBatch({
   quality,
 }: VoxelInstancedGroupProps & { smooth: boolean; detail: boolean; quality: GraphicsQuality }) {
   const ref = useRef<THREE.InstancedMesh>(null);
+  const invalidate = useThree((state) => state.invalidate);
   const geometry = getBatchGeometry(primitive, smooth);
   const preset = material && voxelMaterialPresets[material];
   const shared = Boolean(material && !transparent && opacity === 1 && depthWrite && emissiveIntensity === 0);
@@ -68,27 +70,25 @@ function VoxelBatch({
       color: '#ffffff',
       roughness: preset ? preset.roughness : roughness,
       metalness: preset ? preset.metalness : metalness,
-      emissive,
-      emissiveIntensity,
+      emissiveIntensity: 0,
       transparent,
       opacity,
       depthWrite,
     });
     if (isSoftBox(primitive)) softenInstances(instanceMaterial, primitive);
     return instanceMaterial;
-  }, [
-    material,
-    shared,
-    primitive,
-    preset,
-    roughness,
-    metalness,
-    emissive,
-    emissiveIntensity,
-    transparent,
-    opacity,
-    depthWrite,
-  ]);
+  }, [material, shared, primitive, preset, roughness, metalness, transparent, opacity, depthWrite]);
+
+  useLayoutEffect(() => {
+    if (shared) return;
+    // Presets change these uniforms, not the shader. Retain the private material
+    // so disposing the last owner cannot evict a still-needed program.
+    emissiveColor.set(emissive);
+    if (appearance.emissive.equals(emissiveColor) && appearance.emissiveIntensity === emissiveIntensity) return;
+    appearance.emissive.copy(emissiveColor);
+    appearance.emissiveIntensity = emissiveIntensity;
+    invalidate();
+  }, [appearance, emissive, emissiveIntensity, invalidate, shared]);
 
   useLayoutEffect(() => {
     const mesh = ref.current;
