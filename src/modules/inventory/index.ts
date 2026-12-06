@@ -15,3 +15,25 @@ export { ItemVoxelBadge, PetManagerTab } from './ui/PetManagerTab';
 export { itemBehaviorService } from './services/itemBehaviorService';
 
 export { InventoryHotbar } from './ui/InventoryHotbar';
+export {
+  assignItemToQuickbarSlot,
+  containsRawDebugMetadata,
+  formatEnhancementBadge,
+  formatOfficeCoins,
+  formatStackCount,
+  getCosmeticSlot,
+  isItemCurrentlyEquipped,
+  MAX_DISPLAY_STACK_COUNT,
+  removeQuickbarItem,
+  reorderQuickbarSlots,
+  resolveDropActionState,
+  resolvePrimaryItemAction,
+  toggleQuickbarPin,
+} from './domain/inventoryViewModel';
+export type {
+  InventoryDropState,
+  InventoryItemActionContext,
+  InventoryPrimaryAction,
+  InventoryPrimaryActionKind,
+  StackCountDisplay,
+} from './domain/inventoryViewModel';

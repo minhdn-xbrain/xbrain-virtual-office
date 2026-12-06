@@ -1,6 +1,6 @@
 import { lazy } from 'react';
 
-export { getEffectivePermissions, hasPermission, canAccessChatChannel, getWorldActionPermission, canPerformWorldAction, getPermissionDeniedReason, canEditDesk, permissionEvaluator } from './domain/permissionPolicy';
+export { getEffectivePermissions, hasPermission, canAccessChatChannel, getWorldActionPermission, canPerformWorldAction, getPermissionDeniedReason, getRoleDisplayLabel, canEditDesk, permissionEvaluator } from './domain/permissionPolicy';
 export { createIdentityPort } from './services/identityPort';
 export { connectIdentityNetwork, useIdentityStore, setIdentitySession } from './store/useIdentityStore';
 export { connectOfficeAdminClient, useOfficeAdminStore } from './store/useOfficeAdminStore';
