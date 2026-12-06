@@ -10,7 +10,11 @@ import type {
 } from '../../../shared/multiplayer/types/world';
 import type { NetworkPlayerSnapshot } from '../../kernel/types/world';
 import { KootaWorld } from '../ecs/KootaWorld';
-import { SnapshotInterpolationAdapter } from '../interpolation/SnapshotInterpolationAdapter';
+import type { HybridPilotDiagnostics } from '../diagnostics/HybridPilotDiagnostics';
+import {
+  SnapshotInterpolationAdapter,
+  type InterpolationObservation,
+} from '../interpolation/SnapshotInterpolationAdapter';
 
 type RemoteClock = {
   epoch: string;
@@ -21,7 +25,30 @@ type RemoteClock = {
   sentAt: number;
   motion?: RoomTransform;
   visualBlockedUntil?: number;
+  renderedVisualSamples?: number;
+  pilotGeneration?: number;
+  checkpointAt?: number;
 };
+
+// These clocks and positions belong exclusively to the displayed avatar, never to authority consumers.
+type AvatarDraw = {
+  id: string;
+  clock: RemoteClock;
+  source: 'sfu' | 'websocket';
+  now: number;
+  x: number;
+  z: number;
+  handoff?: { at: number; x: number; z: number };
+  resumeSfuAfter?: number;
+};
+
+const VISUAL_BUFFER_MS = 75;
+const VISUAL_MAX_AGE_MS = 280;
+const CONTINUITY_MAX_FRAME_GAP_MS = 300;
+const HANDOFF_MAX_OFFSET_M = 2;
+const HANDOFF_BLEND_MS = 300;
+const FALLBACK_BUFFER_GROWTH = 0.25;
+const RETURN_FRESH_VISUAL_SAMPLES = 3;
 
 function readPlayer(id: string, player: PlayerState): NetworkPlayerSnapshot {
   const pet = player.equippedPet;
@@ -84,24 +111,38 @@ export class EntityReplicationAdapter {
   private readonly visual: SnapshotInterpolationAdapter;
   private readonly clocks = new Map<string, RemoteClock>();
   private readonly entities = new Set<string>();
+  private avatarHandoffs?: {
+    previous: Map<string, AvatarDraw>;
+    awaitingDraw: WeakMap<NetworkPlayerSnapshot, AvatarDraw>;
+  };
+  private readonly authorityBufferMs: number;
   private readonly petMotion: SnapshotInterpolationAdapter;
   private readonly petSamples = new Map<string, { x: number; z: number; itemId: string }>();
   private slotRevision = -1;
+  private pilotGeneration = 0;
   private snapshot: WorldProjectionSnapshot = { revision: -1, chunks: {}, entities: [], slots: {} };
 
   constructor(
     interpolationMs: number,
     private readonly visualFallback: () => void = () => {},
+    private readonly pilot?: HybridPilotDiagnostics,
   ) {
-    this.authority = new SnapshotInterpolationAdapter(interpolationMs);
-    this.visual = new SnapshotInterpolationAdapter(75);
+    this.authorityBufferMs = pilot?.config.bufferMs ?? interpolationMs;
+    this.authority = new SnapshotInterpolationAdapter(this.authorityBufferMs);
+    this.visual = new SnapshotInterpolationAdapter(pilot?.config.bufferMs ?? VISUAL_BUFFER_MS);
     this.petMotion = new SnapshotInterpolationAdapter(interpolationMs);
   }
 
-  apply(bytes: Uint8Array, now = Date.now()): { full: boolean; world?: WorldProjectionSnapshot; npcEnabled?: boolean } {
+  apply(
+    bytes: Uint8Array,
+    now = Date.now(),
+    pilotSelf?: string,
+  ): { full: boolean; world?: WorldProjectionSnapshot; npcEnabled?: boolean } {
+    const receivedMs = this.pilot?.arrive();
     const { state, full, ignored } = this.read(bytes);
     if (ignored) return { full };
     if (full) {
+      this.avatarHandoffs?.previous.clear();
       this.world.clear();
       this.authority.clear();
       this.visual.clear();
@@ -115,12 +156,15 @@ export class EntityReplicationAdapter {
       const previous = this.world.player(id);
       const clock = this.clocks.get(id);
       const newSession = !clock || clock.epoch !== entry.epoch;
+      const checkpointChanged = newSession || entry.sequence !== clock.checkpoint;
       const transition = Boolean(
         previous &&
         (previous.sittingChairId !== player.sittingChairId ||
+          (this.avatarHandoffs && previous.zoneId !== player.zoneId) ||
           Math.hypot(previous.x - player.x, previous.z - player.z) > 2),
       );
       if (newSession || transition) {
+        this.avatarHandoffs?.previous.delete(id);
         this.authority.remove(id);
         this.visual.remove(id);
         this.clocks.set(id, {
@@ -131,11 +175,17 @@ export class EntityReplicationAdapter {
           streamSequence: newSession ? 0 : clock.streamSequence,
           sentAt: newSession ? 0 : clock.sentAt,
           visualBlockedUntil: transition ? now + 300 : undefined,
+          ...(this.pilot ? { pilotGeneration: ++this.pilotGeneration, checkpointAt: receivedMs } : {}),
         });
       } else {
-        if (entry.sequence > clock.checkpoint && clock.visual > clock.checkpoint && now - clock.receivedAt > 280)
+        if (
+          entry.sequence > clock.checkpoint &&
+          clock.visual > clock.checkpoint &&
+          now - clock.receivedAt > VISUAL_MAX_AGE_MS
+        )
           this.visualFallback();
         clock.checkpoint = entry.sequence;
+        if (this.pilot && checkpointChanged) clock.checkpointAt = receivedMs;
       }
       if (
         newSession ||
@@ -150,12 +200,20 @@ export class EntityReplicationAdapter {
         previous.lookYaw !== player.lookYaw ||
         previous.lookPitch !== player.lookPitch
       )
-        this.authority.push(id, player, now);
+        this.authority.push(
+          id,
+          player,
+          now,
+          receivedMs === undefined ? undefined : { seq: entry.sequence, arrivedAt: receivedMs },
+        );
+      if (this.pilot && checkpointChanged && !player.isNpc && id !== pilotSelf)
+        this.pilot.checkpoint(id, entry.sequence);
       this.world.setPlayer(player);
     }
     for (const id of this.clocks.keys()) {
       if (state.players.has(id)) continue;
       this.clocks.delete(id);
+      this.avatarHandoffs?.previous.delete(id);
       this.authority.remove(id);
       this.visual.remove(id);
       this.world.remove(id);
@@ -255,34 +313,112 @@ export class EntityReplicationAdapter {
       now - clock.receivedAt < 12 ||
       Math.abs(packet.transform.y - player.y) > 0.3 ||
       Math.hypot(packet.transform.x - player.x, packet.transform.z - player.z) > 2
-    )
+    ) {
+      this.pilot?.received(id, false, 0, packet.sequence);
       return;
+    }
     const missing = clock.streamSequence ? Math.min(120, packet.streamSequence - clock.streamSequence - 1) : 0;
     clock.visual = packet.sequence;
     clock.streamSequence = packet.streamSequence;
     clock.motion = packet.transform;
     clock.sentAt = packet.at;
     clock.receivedAt = now;
-    this.visual.push(id, packet.transform, now);
+    if (this.avatarHandoffs) clock.renderedVisualSamples = (clock.renderedVisualSamples ?? 0) + 1;
+    const receivedMs = this.pilot?.arrive();
+    this.visual.push(
+      id,
+      packet.transform,
+      now,
+      receivedMs === undefined ? undefined : { seq: packet.sequence, arrivedAt: receivedMs },
+    );
+    this.pilot?.received(id, true, clock.pilotGeneration ?? 0, packet.sequence);
     return missing;
   }
 
+  enableAvatarHandoffs(): void {
+    this.avatarHandoffs ??= { previous: new Map(), awaitingDraw: new WeakMap() };
+  }
+
+  hasAvatarHandoffs(): boolean {
+    return this.avatarHandoffs !== undefined;
+  }
+
+  avatarPose(id: string, now: number, allowSfu: boolean): NetworkPlayerSnapshot | undefined {
+    if (!this.avatarHandoffs) return;
+    const player = this.world.player(id);
+    const clock = this.clocks.get(id);
+    if (!player || !clock || player.isNpc || player.sittingChairId) return;
+    return this.samplePlayer(id, now, { allowSfu, clock });
+  }
+
+  confirmAvatarDraw(pose: NetworkPlayerSnapshot): void {
+    const handoffs = this.avatarHandoffs;
+    const draw = handoffs?.awaitingDraw.get(pose);
+    if (!handoffs || !draw) return;
+    handoffs.awaitingDraw.delete(pose);
+    if (this.clocks.get(draw.id) === draw.clock && draw.now >= (handoffs.previous.get(draw.id)?.now ?? 0))
+      handoffs.previous.set(draw.id, draw);
+  }
+
   player(id: string, now?: number): NetworkPlayerSnapshot | undefined {
+    return this.samplePlayer(id, now);
+  }
+
+  private samplePlayer(
+    id: string,
+    now?: number,
+    avatar?: { allowSfu: boolean; clock: RemoteClock },
+  ): NetworkPlayerSnapshot | undefined {
     const player = this.world.player(id);
     if (!player) return;
     const clock = this.clocks.get(id);
-    const visual =
-      now !== undefined && clock && clock.visual > clock.checkpoint && now - clock.receivedAt < 280
-        ? this.visual.sample(id, now)
+    const previousDraw = avatar && this.avatarHandoffs?.previous.get(id);
+    const before =
+      previousDraw && now !== undefined && now - previousDraw.now <= CONTINUITY_MAX_FRAME_GAP_MS
+        ? previousDraw
         : undefined;
-    const pose = now === undefined ? undefined : (visual ?? this.authority.sample(id, now));
+    if (before && now !== undefined) now = Math.max(before.now, now);
+    const acceptedVisualSamples = avatar?.clock.renderedVisualSamples ?? 0;
+    const observation: InterpolationObservation | undefined = this.pilot ? { seq: -1, arrivedAt: 0 } : undefined;
+    const visual =
+      now !== undefined &&
+      clock &&
+      (!avatar ||
+        (avatar.allowSfu &&
+          (before?.resumeSfuAfter === undefined || acceptedVisualSamples >= before.resumeSfuAfter))) &&
+      clock.visual > clock.checkpoint &&
+      now - clock.receivedAt < VISUAL_MAX_AGE_MS
+        ? this.visual.sample(id, now, undefined, observation)
+        : undefined;
+    const source = visual ? 'sfu' : 'websocket';
+    const switched = before !== undefined && source !== before.source;
+    let handoff = switched ? undefined : before?.handoff;
+    const handoffAge = now !== undefined && handoff ? now - handoff.at : 0;
+    const authorityBuffer =
+      avatar && source === 'websocket' && (switched || handoff)
+        ? Math.min(this.authorityBufferMs, handoffAge * FALLBACK_BUFFER_GROWTH)
+        : undefined;
+    const pose =
+      now === undefined ? undefined : (visual ?? this.authority.sample(id, now, authorityBuffer, observation));
+    if (avatar && now !== undefined && before && switched && pose?.x !== undefined && pose.z !== undefined) {
+      const dx = before.x - pose.x;
+      const dz = before.z - pose.z;
+      const bounded = Math.hypot(dx, dz) <= HANDOFF_MAX_OFFSET_M;
+      handoff = { at: now, x: bounded ? dx : 0, z: bounded ? dz : 0 };
+    }
+    const resumeSfuAfter =
+      source === 'sfu'
+        ? undefined
+        : switched
+          ? acceptedVisualSamples + RETURN_FRESH_VISUAL_SAMPLES
+          : before?.resumeSfuAfter;
     const motion = visual ? clock?.motion : undefined;
     const petId = `pet:${id}`;
     const pet =
       player.equippedPet && now !== undefined
         ? (this.petMotion.sample(petId, now) ?? this.petMotion.sample(petId, now, 0))
         : undefined;
-    return {
+    const result: NetworkPlayerSnapshot = {
       ...player,
       ...motion,
       ...pose,
@@ -298,6 +434,34 @@ export class EntityReplicationAdapter {
       emote:
         (player.emoteUntil || !player.isNpc) && (player.emoteUntil ?? 0) <= (now ?? Date.now()) ? null : player.emote,
     };
+    if (avatar && now !== undefined && this.avatarHandoffs) {
+      if (handoff) {
+        const retained = Math.max(0, 1 - handoffAge / HANDOFF_BLEND_MS);
+        result.x += handoff.x * retained;
+        result.z += handoff.z * retained;
+        if (handoffAge >= Math.max(HANDOFF_BLEND_MS, this.authorityBufferMs / FALLBACK_BUFFER_GROWTH))
+          handoff = undefined;
+      }
+      this.avatarHandoffs.awaitingDraw.set(result, {
+        id,
+        clock: avatar.clock,
+        source,
+        now,
+        x: result.x,
+        z: result.z,
+        handoff,
+        resumeSfuAfter,
+      });
+    }
+    if (this.pilot && now !== undefined && clock && observation)
+      this.pilot.selected(result, {
+        source,
+        seq: observation.seq >= 0 ? observation.seq : clock.checkpoint,
+        arrivedAt: observation.seq >= 0 ? observation.arrivedAt : (clock.checkpointAt ?? this.pilot.arrive()),
+        generation: clock.pilotGeneration ?? 0,
+        stale: clock.visual > clock.checkpoint && now - clock.receivedAt >= VISUAL_MAX_AGE_MS,
+      });
+    return result;
   }
 
   players(): NetworkPlayerSnapshot[] {
@@ -309,6 +473,7 @@ export class EntityReplicationAdapter {
 
   clear(): void {
     this.read = createWorldReader();
+    this.avatarHandoffs = undefined;
     this.world.clear();
     this.clocks.clear();
     this.entities.clear();

@@ -73,6 +73,48 @@ export function updateLocalPetTargetAnchor(pet: LocalPetTarget | null): void {
   });
 }
 
+const HIDDEN_PICKUP_MAX_WAIT_MS = 1_200;
+const HIDDEN_PICKUP_POSE_POLL_MS = 40;
+
+function waitForHiddenPickup(deadline: number, moving: () => boolean, isCurrent: () => boolean): Promise<boolean> {
+  return new Promise((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let done = false;
+    const finish = (canSubmit: boolean) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      unsubscribe();
+      resolve(canSubmit);
+    };
+    const check = () => {
+      if (done) return;
+      if (!isCurrent()) return finish(false);
+      const remaining = deadline - performance.now();
+      // The Worker independently checks fresh stationarity and range, including on timeout.
+      if (remaining <= 0 || !moving()) return finish(true);
+      if (timer === undefined) {
+        timer = setTimeout(
+          () => {
+            timer = undefined;
+            check();
+          },
+          Math.min(HIDDEN_PICKUP_POSE_POLL_MS, remaining),
+        );
+      }
+    };
+    const unsubscribe = useWorldStore.subscribe((state, previous) => {
+      // Leaving and quickly reopening the office must not revive an old pickup.
+      if (state.screen !== 'playing') return finish(false);
+      if (state.activityStatus === 'idle' && previous.activityStatus !== 'idle') {
+        // Read pose after the frame and other synchronous store listeners have finished.
+        queueMicrotask(check);
+      }
+    });
+    check();
+  });
+}
+
 /**
  * Ensures static world targets and domain action handlers are registered once.
  */
@@ -192,19 +234,19 @@ export function ensureOfficeInteractionRuntimeInitialized(): void {
       useOfficeOverlayStore.getState().setActiveModal('gameCenter');
     },
     collectHiddenObject: async (hiddenObjectId, interactionId) => {
-      const actor = worldBindings.identity.getSession(networkAdapter.localPlayerId);
-      const deadline = performance.now() + 1_200;
+      const network = networkAdapter;
+      const actor = worldBindings.identity.getSession(network.localPlayerId);
+      const isCurrent = () =>
+        networkAdapter === network &&
+        worldBindings.identity.getSession(network.localPlayerId) === actor &&
+        useWorldStore.getState().screen === 'playing';
       const moving = () =>
-        playerRuntime.isMoving || (networkAdapter.mode === 'multiplayer' && networkAdapter.getLocalPose?.()?.isMoving);
+        playerRuntime.isMoving || (network.mode === 'multiplayer' && network.getLocalPose?.()?.isMoving === true);
+      const deadline = performance.now() + HIDDEN_PICKUP_MAX_WAIT_MS;
       while (moving() && performance.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 40));
+        if (!(await waitForHiddenPickup(deadline, moving, isCurrent))) return { ok: false, notified: true };
       }
-      if (
-        worldBindings.identity.getSession(networkAdapter.localPlayerId) !== actor ||
-        useWorldStore.getState().screen !== 'playing'
-      ) {
-        return { ok: false, notified: true };
-      }
+      if (!isCurrent()) return { ok: false, notified: true };
       return worldBindings.collectHiddenObject(hiddenObjectId, interactionId);
     },
     openDeskEditor: () => {

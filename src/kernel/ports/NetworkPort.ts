@@ -76,6 +76,8 @@ export interface RoomSimulationPort {
   updateMotion?(transform: RoomTransform): void;
   getLocalPose?(): NetworkPlayerSnapshot | undefined;
   getRemotePose?(id: string): NetworkPlayerSnapshot | undefined;
+  getRemoteAvatarPose?(id: string): NetworkPlayerSnapshot | undefined;
+  confirmRemoteAvatarDraw?(pose: NetworkPlayerSnapshot): void;
   getWorldEntities?(): WorldEntity[];
   tickSimulation?(dt: number, actorId?: EmployeeId): void;
   tickPresentation?(dt: number): void;

@@ -1,6 +1,7 @@
 import { getEmotePose } from '../engine/avatarEmotePose';
 import { EMOTE_DURATIONS } from '../../kernel/types/social';
 import { useOfficeOverlayStore } from '../../ui/overlay/useOfficeOverlayStore';
+import { pilotCaptureAvailable, recordPilotDraw } from '../../multiplayer/diagnostics/HybridPilotDiagnostics';
 import { networkAdapter } from '../store/worldBindings';
 import { useWorldProjection } from '../store/useWorldProjection';
 import { useEffect, useMemo, useRef } from 'react';
@@ -41,6 +42,8 @@ function RemoteCharacterInstance({ player, isSelected }: RemoteCharacterProps) {
   const leftLegRef = useRef<THREE.Group>(null);
   const rightLegRef = useRef<THREE.Group>(null);
   const shadowRef = useRef<THREE.Mesh>(null);
+  const pilotDrawPose = useRef<NetworkPlayerSnapshot | undefined>(undefined);
+  const capturePilotDraw = !player.isNpc && pilotCaptureAvailable();
 
   const snapshotRef = useRef(player);
   snapshotRef.current = player;
@@ -56,7 +59,9 @@ function RemoteCharacterInstance({ player, isSelected }: RemoteCharacterProps) {
   useFrame(({ clock }, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05);
     const t = clock.elapsedTime;
-    const snap = networkAdapter.getRemotePose?.(player.id) ?? snapshotRef.current;
+    const avatarPose = networkAdapter.getRemoteAvatarPose?.(player.id);
+    const snap = avatarPose ?? networkAdapter.getRemotePose?.(player.id) ?? snapshotRef.current;
+    pilotDrawPose.current = undefined;
 
     const root = rootRef.current;
     const bodyRig = bodyRigRef.current;
@@ -155,6 +160,7 @@ function RemoteCharacterInstance({ player, isSelected }: RemoteCharacterProps) {
 
     if (shadowRef.current) {
       shadowRef.current.visible = !isSitting;
+      if (avatarPose || capturePilotDraw) pilotDrawPose.current = snap;
     }
   }, -1);
 
@@ -181,6 +187,13 @@ function RemoteCharacterInstance({ player, isSelected }: RemoteCharacterProps) {
       {/* Grounding Contact Shadow */}
       <mesh
         ref={shadowRef}
+        onAfterRender={() => {
+          const pose = pilotDrawPose.current;
+          if (!pose) return;
+          pilotDrawPose.current = undefined;
+          networkAdapter.confirmRemoteAvatarDraw?.(pose);
+          if (capturePilotDraw) recordPilotDraw(pose);
+        }}
         geometry={UNIT_CIRCLE_GEO}
         material={getSharedContactShadowMaterial()}
         rotation={[-Math.PI / 2, 0, 0]}

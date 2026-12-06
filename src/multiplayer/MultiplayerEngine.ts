@@ -22,9 +22,11 @@ import type { ChatChannel, ChatMessage, EmoteType, GiftEventPayload } from '../k
 import type { HeldItemType, NetworkPlayerSnapshot } from '../kernel/types/world';
 import { ClientPrediction } from './prediction/ClientPrediction';
 import { EntityReplicationAdapter } from './replication/EntityReplicationAdapter';
+import { browserHybridPilot, type HybridPilotDiagnostics } from './diagnostics/HybridPilotDiagnostics';
 import { NetworkDiagnostics } from './diagnostics/NetworkDiagnostics';
 import { OfficeProfile, type NetworkProfile } from './profiles/NetworkProfile';
 import { HybridTransport } from './transport/HybridTransport';
+import { readSfuAdmission, sfuPilotRemaining, type SfuAdmission } from './transport/SfuPilotLease';
 import { CloudflareSfuTransport } from './transport/CloudflareSfuTransport';
 
 interface LocalOfficeHooks {
@@ -76,6 +78,7 @@ export class MultiplayerEngine implements NetworkPort {
   private epoch = '';
   private radius = DEFAULT_VISIBILITY_RADIUS;
   private sfuHz = 0;
+  private sfuAdmission?: SfuAdmission;
   private channel: ChatChannel = 'proximity';
   private pendingChat?: {
     text: string;
@@ -115,6 +118,7 @@ export class MultiplayerEngine implements NetworkPort {
   private readonly worldActions = new Map<string, Pending<{ ok: boolean; error?: string }>>();
   private diagnostics = new NetworkDiagnostics();
   private readonly replication: EntityReplicationAdapter;
+  private readonly pilot?: HybridPilotDiagnostics;
   private readonly prediction: ClientPrediction;
   private readonly sfu?: CloudflareSfuTransport;
   private readonly hybrid: HybridTransport;
@@ -130,13 +134,19 @@ export class MultiplayerEngine implements NetworkPort {
     this.mode = local ? 'local-mock' : 'multiplayer';
     this.supportsDemoNPCs = supportsDemoNPCs;
     if (local) this.localPlayerId = 'unbound-local-player';
-    this.replication = new EntityReplicationAdapter(profile.interpolationMs, () => this.diagnostics.missed());
+    this.pilot = local ? undefined : browserHybridPilot();
+    this.replication = new EntityReplicationAdapter(
+      profile.interpolationMs,
+      () => this.diagnostics.missed(),
+      this.pilot,
+    );
     this.prediction = new ClientPrediction(profile.correctionThreshold);
-    if (!local)
+    if (!local && this.pilot?.config.mode !== 'ws-only')
       this.sfu = new CloudflareSfuTransport(
         (operation) => this.signal(operation),
         (id, packet) => this.receiveVisual(id, packet),
         () => this.hybrid.refreshVisual(),
+        this.pilot ? (kind) => this.pilot?.transport(kind) : undefined,
       );
     this.hybrid = new HybridTransport(
       {
@@ -221,6 +231,7 @@ export class MultiplayerEngine implements NetworkPort {
     this.deskRevisions.clear();
     this.communityRevision = -1;
     this.diagnostics = new NetworkDiagnostics();
+    this.pilot?.reset();
   }
 
   updateLocalTransform(x: number, y: number, z: number, rotationY: number): void {
@@ -294,6 +305,17 @@ export class MultiplayerEngine implements NetworkPort {
 
   getRemotePose(id: string): NetworkPlayerSnapshot | undefined {
     return id === this.localPlayerId ? undefined : this.replication.player(id, Date.now());
+  }
+
+  getRemoteAvatarPose(id: string): NetworkPlayerSnapshot | undefined {
+    if (id === this.localPlayerId || !this.replication.hasAvatarHandoffs()) return;
+    const lease = this.sfuAdmission;
+    const now = Date.now();
+    return this.replication.avatarPose(id, now, Boolean(lease && lease !== 'legacy' && sfuPilotRemaining(lease, now)));
+  }
+
+  confirmRemoteAvatarDraw(pose: NetworkPlayerSnapshot): void {
+    this.replication.confirmAvatarDraw(pose);
   }
 
   getRemotePlayers(): NetworkPlayerSnapshot[] {
@@ -579,6 +601,7 @@ export class MultiplayerEngine implements NetworkPort {
     this.expiredChatEpoch = undefined;
     this.epoch = '';
     this.sfuHz = 0;
+    this.sfuAdmission = undefined;
     this.pendingChair = undefined;
     this.clearTravel();
     this.nextTravelAt = 0;
@@ -646,7 +669,11 @@ export class MultiplayerEngine implements NetworkPort {
     }
     if (!this.epoch) return;
     try {
-      const { full, world, npcEnabled } = this.replication.apply(data);
+      const { full, world, npcEnabled } = this.replication.apply(
+        data,
+        Date.now(),
+        this.pilot ? this.localPlayerId : undefined,
+      );
       if (npcEnabled === undefined) return;
       if (full && !this.replication.player(this.localPlayerId)) throw new Error('Room identity missing from snapshot');
       if (npcEnabled !== this.npcEnabled) {
@@ -681,8 +708,10 @@ export class MultiplayerEngine implements NetworkPort {
         this.localPlayerId = event.playerId;
         this.epoch = event.epoch;
         this.radius = event.visibilityRadius;
-        this.sfuHz = event.sfuHz;
+        this.sfuAdmission = event.sfuHz ? readSfuAdmission(event) : undefined;
+        this.sfuHz = this.sfuAdmission ? event.sfuHz : 0;
         this.replication.clear();
+        if (this.sfu && this.sfuAdmission && this.sfuAdmission !== 'legacy') this.replication.enableAvatarHandoffs();
         this.hybrid.reset();
         this.prediction.reset();
         this.setPhase('resyncing');
@@ -763,8 +792,10 @@ export class MultiplayerEngine implements NetworkPort {
         this.worldActions.get(event.key)?.resolve(event);
         break;
       case 'SFU_PEERS':
-        this.sfuHz = event.hz;
-        this.sfu?.update(event, this.localPlayerId);
+        this.sfuAdmission = event.hz ? readSfuAdmission(event) : undefined;
+        this.sfuHz = this.sfuAdmission ? event.hz : 0;
+        if (this.sfu && this.sfuAdmission && this.sfuAdmission !== 'legacy') this.replication.enableAvatarHandoffs();
+        this.sfu?.update(event, this.localPlayerId, this.sfuAdmission);
         break;
       case 'SFU_RESULT': {
         const pending = this.signals.get(event.requestId);
@@ -810,7 +841,7 @@ export class MultiplayerEngine implements NetworkPort {
       this.events.onLocalChairChange?.(player.sittingChairId, player);
       this.events.onRoomReconnected?.();
     }
-    this.sfu?.start(this.sfuHz);
+    this.sfu?.start(this.sfuHz, this.sfuAdmission);
     if (!this.local) this.send({ type: 'PING', at: Date.now() });
     if (this.officeMetadata) this.updateLocalOfficeMetadata(this.officeMetadata);
     initial?.resolve();

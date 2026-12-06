@@ -37,4 +37,6 @@ export interface RoomConnection {
   movementMessagesInWindow?: number;
   windowStartedAt: number;
   sfu?: SfuSession;
+  sfuAdvertised?: boolean;
+  sfuOrigin?: string;
 }
