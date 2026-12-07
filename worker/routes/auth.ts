@@ -18,7 +18,11 @@ import { loadWorld } from '../database/officeRepository';
 import { avatar, displayName, username, employeePassword } from '../services/identityValidation';
 
 const guestInput = avatar.extend({ displayName });
-const loginInput = avatar.partial().extend({ username, password: z.string().min(1).max(256) });
+const loginInput = avatar.partial().extend({
+  username,
+  password: z.string().min(1).max(256),
+  rememberMe: z.boolean().optional(),
+});
 const bootstrapInput = avatar.extend({ username, displayName, password: employeePassword });
 
 async function startSession(
@@ -26,8 +30,9 @@ async function startSession(
   env: Env,
   user: SessionUser,
   employeeRevision?: number,
+  rememberMe?: boolean,
 ): Promise<Response> {
-  const { cookie, previous } = await issueSession(request, env.DB, user, employeeRevision);
+  const { cookie, previous } = await issueSession(request, env.DB, user, employeeRevision, rememberMe);
   if (previous) await closeRevokedConnection(env, previous);
   return json({ user }, 200, { 'Set-Cookie': cookie });
 }
@@ -63,7 +68,7 @@ export async function login(request: Request, env: Env): Promise<Response> {
   const inputs = loginInput.safeParse(await readJson(request));
   const invalid = new ApiError(401, 'INVALID_CREDENTIALS', 'The username or password is incorrect.');
   if (!inputs.success) throw invalid;
-  const { username, password, avatarPresetId, clothingColorId } = inputs.data;
+  const { username, password, avatarPresetId, clothingColorId, rememberMe } = inputs.data;
   await throttleAuth(request, env.DB, 'employee', 90, username);
   const account = await env.DB.prepare('SELECT * FROM employee_accounts WHERE username = ?')
     .bind(username)
@@ -83,6 +88,7 @@ export async function login(request: Request, env: Env): Promise<Response> {
       clothingColorId: clothingColorId ?? account.clothing_color_id,
     },
     account.revision,
+    rememberMe,
   );
 }
 

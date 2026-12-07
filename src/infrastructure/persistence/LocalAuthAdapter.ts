@@ -1,5 +1,5 @@
 import type { SessionUser } from '../../kernel/types/identity';
-import type { AuthAdapter, LocalDevEmployeeAccount } from '../../kernel/ports/AuthPort';
+import { EMPLOYEE_SESSION_TTL_MS, type AuthAdapter, type LocalDevEmployeeAccount } from '../../kernel/ports/AuthPort';
 import { SCHEMA_VERSION } from '../../kernel/ports/officeSave';
 import {
   EMPLOYEE_SESSION_KEY,
@@ -82,7 +82,8 @@ function toSessionUser(account: LocalDevEmployeeAccount, avatarPresetId: string,
 }
 
 function parseSession(raw: string | null, accounts: readonly LocalDevEmployeeAccount[]): SessionUser | null {
-  const user = readSchemaRecord(raw)?.user;
+  const record = readSchemaRecord(raw);
+  const user = record?.user;
   if (
     !isRecord(user) ||
     typeof user.id !== 'string' ||
@@ -109,6 +110,9 @@ function parseSession(raw: string | null, accounts: readonly LocalDevEmployeeAcc
     return { ...profile, accountType: 'guest', roles: ['guest'] };
   }
   if (user.accountType === 'employee' && typeof user.username === 'string') {
+    // Legacy local sessions had no issuance time. Require sign-in rather than extend an unknown lifetime.
+    const expiresAt = record?.expiresAt;
+    if (typeof expiresAt !== 'number' || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) return null;
     const account = accounts.find((entry) => entry.id === user.id);
     if (account) {
       return { ...profile, username: user.username, accountType: 'employee', roles: [...account.roles] };
@@ -158,6 +162,7 @@ export class LocalAuthAdapter implements AuthAdapter {
       createdAt: Date.now(),
     };
     this.localStorage?.removeItem(EMPLOYEE_SESSION_KEY);
+    this.sessionStorage?.removeItem(EMPLOYEE_SESSION_KEY);
     this.sessionStorage?.setItem(GUEST_SESSION_KEY, JSON.stringify({ schemaVersion: SCHEMA_VERSION, user }));
     return { ok: true, user };
   }
@@ -167,6 +172,7 @@ export class LocalAuthAdapter implements AuthAdapter {
     password: string,
     avatarPresetId?: string,
     clothingColorId?: string,
+    rememberMe = true,
   ): Promise<{ ok: true; user: SessionUser } | { ok: false; errorVi: string }> {
     const normalizedUsername = username.trim().toLowerCase();
     const account = this.accounts.find(
@@ -181,19 +187,29 @@ export class LocalAuthAdapter implements AuthAdapter {
       clothingColorId || account.clothingColorId,
     );
     this.sessionStorage?.removeItem(GUEST_SESSION_KEY);
-    this.localStorage?.setItem(EMPLOYEE_SESSION_KEY, JSON.stringify({ schemaVersion: SCHEMA_VERSION, user }));
+    // Local development has no signed cookie; sessionStorage is its tab-scoped approximation.
+    const storage = rememberMe ? this.localStorage : this.sessionStorage;
+    const otherStorage = rememberMe ? this.sessionStorage : this.localStorage;
+    otherStorage?.removeItem(EMPLOYEE_SESSION_KEY);
+    storage?.setItem(
+      EMPLOYEE_SESSION_KEY,
+      JSON.stringify({ schemaVersion: SCHEMA_VERSION, user, expiresAt: Date.now() + EMPLOYEE_SESSION_TTL_MS }),
+    );
     return { ok: true, user };
   }
 
   async getCurrentSession(): Promise<SessionUser | null> {
     const guest = parseSession(this.sessionStorage?.getItem(GUEST_SESSION_KEY) ?? null, this.accounts);
     if (guest?.accountType === 'guest') return guest;
-    const employee = parseSession(this.localStorage?.getItem(EMPLOYEE_SESSION_KEY) ?? null, this.accounts);
+    const employee =
+      parseSession(this.sessionStorage?.getItem(EMPLOYEE_SESSION_KEY) ?? null, this.accounts) ??
+      parseSession(this.localStorage?.getItem(EMPLOYEE_SESSION_KEY) ?? null, this.accounts);
     return employee?.accountType === 'employee' ? employee : null;
   }
 
   async logout(): Promise<void> {
     this.localStorage?.removeItem(EMPLOYEE_SESSION_KEY);
+    this.sessionStorage?.removeItem(EMPLOYEE_SESSION_KEY);
     this.sessionStorage?.removeItem(GUEST_SESSION_KEY);
   }
 

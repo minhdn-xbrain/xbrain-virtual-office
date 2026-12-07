@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import net from 'node:net';
@@ -20,6 +21,7 @@ import type { SessionUser } from '../../src/kernel/types/identity';
 import type { EconomyCommandResult, OfficeWorldState, PlayerProfileState } from '../../src/kernel/ports/officeSave';
 import { getCatalogItemById } from '../../src/modules/inventory';
 import { OFFICE_MAP_DATA } from '../../src/world/map/officeMapData';
+import { sessionCookie } from '../services/auth';
 import { hashPassword } from '../services/password';
 
 interface TestApiBody extends EmployeePage {
@@ -304,8 +306,54 @@ test(
     const invalidLogin = await api('/api/auth/login', { method: 'POST', body: { ...admin, password: 'invalid' } });
     assert.equal(invalidLogin.status, 401, log);
     assert.deepEqual(invalidLogin.data, unknownLogin.data);
+    const signIn = (rememberMe: unknown, cookie?: string, headers?: Record<string, string>) =>
+      api('/api/auth/login', { method: 'POST', body: { ...admin, rememberMe }, cookie, headers });
+    const secureRequest = new Request('https://office.example.test/api/auth/login');
+    assert.equal(
+      sessionCookie(secureRequest, 'fixture'),
+      '__Host-xbrain_session=fixture; Path=/; HttpOnly; SameSite=Strict; Secure',
+    );
+    assert.equal((await signIn(false, undefined, { Origin: 'https://other.example.test' })).status, 403);
+    assert.equal((await signIn('false')).status, 401);
+
+    const remembered = await signIn(true);
+    assert.equal(remembered.status, 200);
+    assert.match(remembered.headers.get('Set-Cookie') ?? '', /; Max-Age=604800(?:;|$)/);
+    const rememberedCookie = cookie(remembered);
+
+    const beforeLogin = Date.now();
+    const nonremembered = await signIn(false, rememberedCookie);
+    const afterLogin = Date.now();
+    assert.equal(nonremembered.status, 200);
+    assert.match(nonremembered.headers.get('Set-Cookie') ?? '', /; Path=\/; HttpOnly; SameSite=Strict$/);
+    const sessionOnlyCookie = cookie(nonremembered);
+    assert.deepEqual((await api('/api/auth/session', { cookie: rememberedCookie })).data, { user: null });
+    assert.equal((await api('/api/auth/session', { cookie: sessionOnlyCookie })).data.user.username, admin.username);
+    const tokenHash = createHash('sha256').update(sessionOnlyCookie.split('=')[1]).digest('hex');
+    function sessionQuery(command: string) {
+      const result = spawnSync(
+        wrangler,
+        ['d1', 'execute', 'DB', '--local', '--persist-to', state, '--json', '--command', command],
+        { env: bindings, encoding: 'utf8' },
+      );
+      assert.equal(result.status, 0, 'Isolated local auth session query failed');
+      return JSON.parse(result.stdout)[0].results;
+    }
+    const [{ expires_at: expiresAt }] = sessionQuery(
+      `SELECT expires_at FROM auth_sessions WHERE token_hash = '${tokenHash}'`,
+    );
+    const week = 604_800_000;
+    assert.ok(expiresAt >= beforeLogin + week && expiresAt <= afterLogin + week);
+    sessionQuery(`UPDATE auth_sessions SET expires_at = 1 WHERE token_hash = '${tokenHash}'`);
+    assert.deepEqual((await api('/api/auth/session', { cookie: sessionOnlyCookie })).data, { user: null });
+    assert.equal((await api('/api/admin/employees', { cookie: sessionOnlyCookie })).status, 401);
+    const logoutSessionOnly = await api('/api/auth/logout', { method: 'POST', cookie: sessionOnlyCookie });
+    assert.equal(logoutSessionOnly.status, 200);
+    assert.match(logoutSessionOnly.headers.get('Set-Cookie') ?? '', /; Max-Age=0(?:;|$)/);
+
     const employee = await api('/api/auth/login', { method: 'POST', body: admin });
     assert.equal(employee.status, 200, log);
+    assert.match(employee.headers.get('Set-Cookie') ?? '', /; Max-Age=604800(?:;|$)/);
     assert.equal(employee.data.user.username, admin.username);
     assert.deepEqual(employee.data.user.roles, ['employee', 'admin']);
     const adminCookie = cookie(employee);

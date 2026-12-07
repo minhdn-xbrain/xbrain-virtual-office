@@ -214,6 +214,39 @@ test('Interaction allows Guest desk inspection but blocks editing, hidden-object
   assert.match(guestHidden?.unavailableReasonVi ?? '', /Nhân viên/);
 });
 
+test('LocalAuthAdapter scopes session-only Employee sign-in and rejects expired or legacy records', async () => {
+  const localStorage = new MemoryStorage();
+  const sessionStorage = new MemoryStorage();
+  const auth = new LocalAuthAdapter({ localStorage, sessionStorage });
+  const key = 'xbrain_office.employee-session';
+  const beforeLogin = Date.now();
+  assert.equal((await auth.authenticateEmployee('minh', 'minh123')).ok, true);
+  const remembered = localStorage.getItem(key);
+  assert.ok(remembered);
+  const record = JSON.parse(remembered);
+  assert.ok(record.expiresAt >= beforeLogin + 604_800_000 && record.expiresAt <= Date.now() + 604_800_000);
+  assert.equal(
+    (await new LocalAuthAdapter({ localStorage, sessionStorage: new MemoryStorage() }).getCurrentSession())?.id,
+    'employee-minh',
+  );
+  localStorage.setItem(key, JSON.stringify({ schemaVersion: SCHEMA_VERSION, user: record.user }));
+  assert.equal(await auth.getCurrentSession(), null);
+
+  assert.equal((await auth.authenticateEmployee('minh', 'minh123', undefined, undefined, false)).ok, true);
+  assert.equal(localStorage.getItem(key), null);
+  const temporary = sessionStorage.getItem(key);
+  assert.ok(temporary);
+  assert.equal((await new LocalAuthAdapter({ localStorage, sessionStorage }).getCurrentSession())?.id, 'employee-minh');
+  assert.equal(
+    await new LocalAuthAdapter({ localStorage, sessionStorage: new MemoryStorage() }).getCurrentSession(),
+    null,
+  );
+  sessionStorage.setItem(key, JSON.stringify({ ...JSON.parse(temporary), expiresAt: Date.now() }));
+  assert.equal(await auth.getCurrentSession(), null);
+  await auth.logout();
+  assert.equal(sessionStorage.getItem(key), null);
+});
+
 test('LocalAuthAdapter keeps Guest sessions in sessionStorage and Employee sessions in localStorage', async () => {
   const localStorage = new MemoryStorage();
   const sessionStorage = new MemoryStorage();

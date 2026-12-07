@@ -153,7 +153,7 @@ export const useWorldStore = create<WorldStoreState>((set, get) => ({
   currentZone: initialSpawnZone,
 
   lightingMode: DEFAULT_LIGHTING_MODE,
-  audioEnabled: true,
+  audioEnabled: audioManager.isEnabled(),
 
   sittingChairId: null,
   nearbyChairId: null,

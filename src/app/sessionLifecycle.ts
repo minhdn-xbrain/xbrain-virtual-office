@@ -198,13 +198,14 @@ export async function loginGuest(displayName: string) {
   return (await enterOffice()) ? ({ ok: true } as const) : enterError;
 }
 
-export async function loginEmployee(username: string, password: string, useAccountAvatar = false) {
+export async function loginEmployee(username: string, password: string, useAccountAvatar = false, rememberMe = true) {
   const { avatarPresetId, clothingColorId } = useIdentityStore.getState();
   const result = await authAdapter.authenticateEmployee(
     username,
     password,
     useAccountAvatar ? undefined : avatarPresetId,
     useAccountAvatar ? undefined : clothingColorId,
+    rememberMe,
   );
   if (!result.ok) return result;
   setIdentitySession(result.user);

@@ -1,10 +1,10 @@
 import { timingSafeEqual } from 'node:crypto';
+import { EMPLOYEE_SESSION_TTL_MS } from '../../src/kernel/ports/AuthPort';
 import type { EmployeeStatus } from '../../src/kernel/types/employee';
 import type { SessionUser } from '../../src/kernel/types/identity';
 import { ApiError } from '../middleware/http';
 
 const GUEST_TTL = 8 * 60 * 60 * 1000;
-const EMPLOYEE_TTL = 7 * 24 * 60 * 60 * 1000;
 
 export interface EmployeeRow {
   id: string;
@@ -54,9 +54,10 @@ function cookieName(request: Request): string {
   return secureRequest(request) ? '__Host-xbrain_session' : 'xbrain_session';
 }
 
-export function sessionCookie(request: Request, token: string, maxAge: number): string {
+export function sessionCookie(request: Request, token: string, maxAge?: number): string {
   const secure = secureRequest(request) ? '; Secure' : '';
-  return `${cookieName(request)}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure}`;
+  const lifetime = maxAge === undefined ? '' : `; Max-Age=${maxAge}`;
+  return `${cookieName(request)}=${token}; Path=/; HttpOnly; SameSite=Strict${lifetime}${secure}`;
 }
 
 function hex(bytes: Uint8Array): string {
@@ -121,12 +122,18 @@ export function requireAdmin(user: SessionUser): void {
   }
 }
 
-export async function issueSession(request: Request, db: D1Database, user: SessionUser, employeeRevision?: number) {
+export async function issueSession(
+  request: Request,
+  db: D1Database,
+  user: SessionUser,
+  employeeRevision?: number,
+  rememberMe = true,
+) {
   const token = hex(crypto.getRandomValues(new Uint8Array(32)));
   const tokenHash = hex(await digest(token));
   const previous = await readTokenHash(request);
   const now = Date.now();
-  const ttl = user.accountType === 'guest' ? GUEST_TTL : EMPLOYEE_TTL;
+  const ttl = user.accountType === 'guest' ? GUEST_TTL : EMPLOYEE_SESSION_TTL_MS;
   const insert =
     user.accountType === 'employee'
       ? db
@@ -157,7 +164,8 @@ export async function issueSession(request: Request, db: D1Database, user: Sessi
       .bind(now),
   ]);
   if (!session.meta.changes) throw new ApiError(401, 'INVALID_CREDENTIALS', 'The username or password is incorrect.');
-  return { cookie: sessionCookie(request, token, ttl / 1000), previous };
+  const maxAge = user.accountType === 'employee' && !rememberMe ? undefined : ttl / 1000;
+  return { cookie: sessionCookie(request, token, maxAge), previous };
 }
 
 export async function throttleAuth(

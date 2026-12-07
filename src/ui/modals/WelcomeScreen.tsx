@@ -33,6 +33,7 @@ export function WelcomeScreen({
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [useAccountAvatar, setUseAccountAvatar] = useState(true);
+  const [rememberMe, setRememberMe] = useState(true);
   const [showDevAccounts, setShowDevAccounts] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const guestNameInput = useRef<HTMLInputElement>(null);
@@ -101,7 +102,7 @@ export function WelcomeScreen({
       const result =
         activeTab === 'guest'
           ? await loginGuest(displayName)
-          : await loginEmployee(username, password, useAccountAvatar);
+          : await loginEmployee(username, password, useAccountAvatar, rememberMe);
       if (result.ok === false) setErrorText(result.errorVi);
     } catch {
       setErrorText('Không thể đăng nhập lúc này. Vui lòng thử lại.');
@@ -274,15 +275,26 @@ export function WelcomeScreen({
                 )}
 
                 {activeTab === 'employee' && (
-                  <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={useAccountAvatar}
-                      onChange={(event) => setUseAccountAvatar(event.target.checked)}
-                      className="accent-[#DF7138]"
-                    />
-                    Dùng nhân vật mặc định của tài khoản
-                  </label>
+                  <>
+                    <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={useAccountAvatar}
+                        onChange={(event) => setUseAccountAvatar(event.target.checked)}
+                        className="accent-[#DF7138]"
+                      />
+                      Dùng nhân vật mặc định của tài khoản
+                    </label>
+                    <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={rememberMe}
+                        onChange={(event) => setRememberMe(event.target.checked)}
+                        className="accent-[#DF7138]"
+                      />
+                      Ghi nhớ đăng nhập (tối đa 7 ngày)
+                    </label>
+                  </>
                 )}
                 {(activeTab === 'guest' || !useAccountAvatar) && (
                   <>

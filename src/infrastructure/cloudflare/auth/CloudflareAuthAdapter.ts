@@ -34,11 +34,17 @@ export class CloudflareAuthAdapter implements AuthAdapter {
     return this.signIn(api.guest, { displayName: displayName.trim().slice(0, 24), avatarPresetId, clothingColorId });
   }
 
-  authenticateEmployee(username: string, password: string, avatarPresetId?: string, clothingColorId?: string) {
-    return this.signIn(api.login, { username, password, avatarPresetId, clothingColorId });
+  authenticateEmployee(
+    username: string,
+    password: string,
+    avatarPresetId?: string,
+    clothingColorId?: string,
+    rememberMe?: boolean,
+  ) {
+    return this.signIn(api.login, { username, password, avatarPresetId, clothingColorId, rememberMe });
   }
 
-  private async signIn(path: string, body: Record<string, string | undefined>) {
+  private async signIn(path: string, body: Record<string, string | boolean | undefined>) {
     try {
       const result = sessionUserSchema.safeParse((await cloudApi(path, 'POST', body)).user);
       if (!result.success) throw invalidResponse();
