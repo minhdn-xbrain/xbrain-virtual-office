@@ -4,6 +4,7 @@ import { createLocalOfficePersistence } from '../app/localPersistence';
 import type { EconomyCommandEnvelope, OfficeCommandPayloads } from '../kernel/ports/officeSave';
 import { ASSET_GIFT_LIFETIME_MS } from '../kernel/types/assetGift';
 import type { SessionUser } from '../kernel/types/identity';
+import { selectGiftMailbox } from '../modules/social/domain/giftMailbox';
 
 test('local gift and marketplace escrow transfer or refund exactly once without leaking another account’s inbox', async () => {
   let time = Date.UTC(2026, 11, 4);
@@ -564,4 +565,101 @@ test('local gift and marketplace escrow transfer or refund exactly once without 
     true,
   );
   assert.equal(await quantity(sender.id), stockBeforeListing - 1);
+});
+
+test('mailbox status filtering keeps only the actor’s selected direction and distinguishes empty from no matches', async () => {
+  let time = Date.UTC(2026, 11, 4);
+  const identity = (id: string): SessionUser => ({
+    id,
+    username: id,
+    accountType: 'employee',
+    roles: ['employee'],
+    displayName: id,
+    avatarPresetId: 'minh',
+    clothingColorId: 'sky',
+    createdAt: 1,
+  });
+  const actor = identity('local-mailbox-actor');
+  const peer = identity('local-mailbox-peer');
+  const other = identity('local-mailbox-other');
+  let current = actor;
+  const storage = new Map<string, string>();
+  const adapter = createLocalOfficePersistence({
+    storage: {
+      getItem: (key) => storage.get(key) ?? null,
+      setItem: (key, value) => {
+        storage.set(key, value);
+      },
+      removeItem: (key) => {
+        storage.delete(key);
+      },
+    },
+    currentSession: () => current,
+    currentActorId: () => current.id,
+    clock: { now: () => time },
+    findAssetGiftRecipientById: async (id) => [actor, peer, other].find((user) => user.id === id) ?? null,
+  });
+  const submit = <T extends keyof OfficeCommandPayloads>(type: T, key: string, payload: OfficeCommandPayloads[T]) =>
+    adapter.submitCommand(
+      { playerId: current.id, clientTimestamp: time, type, idempotencyKey: key, payload },
+      current.id,
+    );
+  const send = async (from: SessionUser, to: SessionUser, key: string) => {
+    current = from;
+    const message = `Synthetic mailbox: ${key}`;
+    const result = await submit('SEND_ASSET_GIFT', key, {
+      recipientId: to.id,
+      source: 'inventory',
+      lines: [{ itemId: 'gift-iced-milk-coffee', quantity: 1 }],
+      wrapping: 'celebration',
+      message,
+    });
+    assert.equal(result.ok, true, result.errorVi);
+    const gift = result.profile.assetGifts?.find((entry) => entry.message === message);
+    assert.ok(gift);
+    return gift;
+  };
+  const sent = await send(actor, peer, 'mail:sent');
+  const received = await send(peer, actor, 'mail:received');
+  const unrelated = await send(other, peer, 'mail:unrelated');
+
+  current = actor;
+  const own = (await adapter.loadPlayerProfile(actor.id)).assetGifts ?? [];
+  assert.deepEqual(new Set(own.map((gift) => gift.id)), new Set([sent.id, received.id]));
+  assert.ok(!own.some((gift) => gift.id === unrelated.id));
+  // A mixed input must still never render an unrelated gift or an unauthenticated mailbox.
+  const mixed = [...own, unrelated];
+  const mailbox = (direction: 'inbox' | 'outbox', filter: 'all' | 'pending' | 'claimed' | 'expired') =>
+    selectGiftMailbox(mixed, actor.id, direction, filter, time);
+  assert.deepEqual(
+    mailbox('inbox', 'pending').visibleGifts.map((gift) => gift.id),
+    [received.id],
+  );
+  assert.deepEqual(
+    mailbox('outbox', 'pending').visibleGifts.map((gift) => gift.id),
+    [sent.id],
+  );
+  assert.deepEqual(mailbox('outbox', 'claimed'), { empty: false, visibleGifts: [] });
+  assert.deepEqual(
+    mailbox('outbox', 'all').visibleGifts.map((gift) => gift.id),
+    [sent.id],
+  );
+  assert.deepEqual(selectGiftMailbox(mixed, other.id, 'inbox', 'all', time), { empty: true, visibleGifts: [] });
+  assert.deepEqual(selectGiftMailbox(mixed, undefined, 'outbox', 'all', time), { empty: true, visibleGifts: [] });
+
+  const claimed = await submit('SETTLE_ASSET_GIFT', 'mail:claim', { giftId: received.id, decision: 'claim' });
+  assert.equal(claimed.ok, true, claimed.errorVi);
+  const settled = selectGiftMailbox(claimed.profile.assetGifts ?? [], actor.id, 'inbox', 'claimed', time);
+  assert.equal(settled.visibleGifts[0]?.id, received.id);
+  assert.equal(settled.visibleGifts[0]?.message, received.message);
+  assert.equal(settled.visibleGifts[0]?.wrapping, 'celebration');
+  assert.deepEqual(settled.visibleGifts[0]?.lines, received.lines);
+
+  time = sent.expiresAt;
+  assert.deepEqual(mailbox('outbox', 'pending'), { empty: false, visibleGifts: [] });
+  assert.deepEqual(
+    mailbox('outbox', 'expired').visibleGifts.map((gift) => gift.id),
+    [sent.id],
+  );
+  assert.equal(sent.status, 'pending', 'past-due presentation must not mutate the authoritative record');
 });
