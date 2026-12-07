@@ -193,6 +193,18 @@ test('ranking view shows all game and period controls, true ready-empty and pros
   );
   assert.match(unread, /Chưa cập nhật dữ liệu kỳ này/);
   assert.doesNotMatch(unread, /Không có điểm xếp hạng trong phạm vi này|Đang tải lại/);
+  const local = renderToStaticMarkup(
+    createElement(LeaderboardPanel, {
+      ...props,
+      observation: undefined,
+      refresh: undefined,
+      game: 'memory',
+      period: 'today',
+    }),
+  );
+  assert.match(local, /Không thể tải lại thủ công trong phiên này/);
+  assert.match(local, /Chưa cập nhật dữ liệu kỳ này/);
+  assert.doesNotMatch(local, /Tải lại bảng xếp hạng|Hãy tải lại|Không có điểm xếp hạng trong phạm vi này|Đang tải lại/);
 });
 
 test('ranking panel tolerates unrenderable dates without reporting a confirmed empty period', () => {

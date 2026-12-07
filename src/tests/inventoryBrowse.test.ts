@@ -1,15 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createLocalOfficePersistence } from '../app/localPersistence';
-import {
-  clearOfficeSession,
-  hydrateOfficeSession,
-  readOfficeSnapshot,
-  refreshOfficeSession,
-} from '../app/officeSession';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { CloudflarePersistenceAdapter } from '../infrastructure/cloudflare/persistence/CloudflarePersistenceAdapter';
+import { InventoryTab } from '../modules/inventory/ui/InventoryTab';
+import { clearOfficeSession, hydrateOfficeSession, getManualCloudflareSnapshotRefresh } from '../app/officeSession';
 import { createDefaultOfficeWorldState, createEphemeralGuestProfile } from '../app/persistenceDefaults';
 import { persistenceAdapter, setPersistenceAdapter } from '../app/persistenceAdapter';
-import type { PersistencePort } from '../kernel/ports/PersistencePort';
 import type { SessionUser } from '../kernel/types/identity';
 import { useInventoryStore } from '../modules/inventory/store/useInventoryStore';
 import type { CatalogRevision } from '../kernel/types/catalogManagement';
@@ -19,7 +16,6 @@ import {
   filterInventoryTiles,
   INVENTORY_PAGE_SIZE,
   inventoryCategoryOptions,
-  refreshOwnedInventory,
   updateInventoryFilters,
 } from '../modules/inventory/ui/inventoryBrowse';
 
@@ -68,57 +64,9 @@ test('inventory categories and combined filters use the effective definitions of
   assert.deepEqual(keys(filterInventoryTiles(tiles, reset, [])), keys(tiles));
 });
 
-test('inventory refresh cannot treat a scope mismatch, session loss, or same-actor relogin as success', async () => {
-  let active: { id: string } | null = null;
-  const read = () => active;
-  let calls = 0;
-  const refresh = async () => {
-    calls++;
-  };
-  assert.throws(() => refreshOwnedInventory('employee:mine', read, refresh), /not active/);
-  active = { id: 'employee:other' };
-  assert.throws(() => refreshOwnedInventory('employee:mine', read, refresh), /not active/);
-  assert.equal(calls, 0, 'no read started for the wrong or missing actor');
-
-  active = { id: 'employee:mine' };
-  await refreshOwnedInventory('employee:mine', read, refresh);
-  assert.equal(calls, 1);
-
-  for (const next of [null, { id: 'employee:other' }, { id: 'employee:mine' }]) {
-    active = { id: 'employee:mine' };
-    let settle!: () => void;
-    const inFlight = refreshOwnedInventory(
-      'employee:mine',
-      read,
-      () =>
-        new Promise<void>((resolve) => {
-          settle = resolve;
-        }),
-    );
-    active = next;
-    settle();
-    await assert.rejects(inFlight, /session changed/);
-  }
-});
-
-test('inventory refresh propagates the existing read failure rather than treating it as loaded-empty', async () => {
-  const session = { id: 'employee:mine' };
-  const rejection = new Error('Snapshot read failed');
-  await assert.rejects(
-    refreshOwnedInventory(
-      session.id,
-      () => session,
-      async () => {
-        throw rejection;
-      },
-    ),
-    (error) => error === rejection,
-  );
-});
-
 test('inventory revalidation uses the office snapshot, keeps the last owned projection on failure and retries', async (t) => {
   const originalAdapter = persistenceAdapter;
-  const adapter: PersistencePort = createLocalOfficePersistence({ storage: null });
+  const adapter = new CloudflarePersistenceAdapter();
   const now = Date.UTC(2026, 11, 7, 5);
   const actor: SessionUser = {
     id: 'employee:inventory-browse',
@@ -142,6 +90,8 @@ test('inventory revalidation uses the office snapshot, keeps the last owned proj
       profile: { ...createEphemeralGuestProfile(id, now), inventory: attempt === 1 ? before : after },
       world: createDefaultOfficeWorldState(true, now),
       revision: attempt,
+      serverTimestamp: now + attempt,
+      timeZone: 'Asia/Ho_Chi_Minh',
     };
   };
   setPersistenceAdapter(adapter);
@@ -151,12 +101,36 @@ test('inventory revalidation uses the office snapshot, keeps the last owned proj
   });
 
   await hydrateOfficeSession(actor);
-  const readOwnSession = () => readOfficeSnapshot().sessionUser;
-  const refreshInventory = () => refreshOwnedInventory(actor.id, readOwnSession, refreshOfficeSession);
+  const refreshInventory = getManualCloudflareSnapshotRefresh(actor.id);
+  assert.ok(refreshInventory);
   assert.deepEqual(useInventoryStore.getState().inventory, before);
   await assert.rejects(refreshInventory(), (error) => error === failure);
   assert.deepEqual(useInventoryStore.getState().inventory, before);
   await refreshInventory();
   assert.deepEqual(useInventoryStore.getState().inventory, after);
   assert.equal(attempt, 3, 'one initial snapshot and two real calls to the existing refresh adapter');
+});
+
+test('inventory without manual snapshot capability renders its current projection without a retry or spinner', () => {
+  const item = getItemDefinition('gift-iced-milk-coffee')!;
+  const html = renderToStaticMarkup(
+    createElement(InventoryTab, {
+      ownedItems: [{ entry: { itemId: item.id, quantity: 1, acquiredAt: 0 }, item }],
+      character: null,
+      equippedPet: null,
+      walletBalance: 0,
+      avatarCosmetics: {},
+      usedQuantity: () => 0,
+      openShop: () => {},
+      openGifts: () => {},
+      openMarket: () => {},
+      openDeskEditor: () => {},
+      handleEquipAvatarStyle: async () => {},
+      handleSelectPetFromInventory: async () => {},
+      handleSelectPetAccessory: async () => {},
+    }),
+  );
+  assert.ok(html.includes(item.nameVi));
+  assert.match(html, /Không thể tải lại thủ công trong phiên này/);
+  assert.doesNotMatch(html, /Tải lại kho đồ|Thử tải lại kho đồ|Đang tải lại kho đồ/);
 });

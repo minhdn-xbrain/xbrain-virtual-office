@@ -52,16 +52,3 @@ export function filterInventoryTiles<T extends { item: CatalogItem }>(
     )
     .sort((a, b) => compareCatalogItems(a.item, b.item, browse.sort));
 }
-
-/** The existing snapshot refresh may resolve without a read when the session is no longer active. */
-export function refreshOwnedInventory(
-  actorId: string,
-  readSession: () => { id: string } | null,
-  refreshOfficeSession: () => Promise<void>,
-): Promise<void> {
-  const ownSession = readSession();
-  if (!ownSession || ownSession.id !== actorId) throw new Error('Inventory session is not active.');
-  return refreshOfficeSession().then(() => {
-    if (readSession() !== ownSession) throw new Error('Inventory session changed during refresh.');
-  });
-}

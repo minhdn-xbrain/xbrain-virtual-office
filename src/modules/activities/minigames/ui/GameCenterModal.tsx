@@ -53,7 +53,7 @@ function GameCooldownBadge({
 }
 
 interface GameCenterProps {
-  refreshLeaderboard: () => Promise<void>;
+  refreshLeaderboard?: () => Promise<void>;
   canEarnOc: boolean;
   walletBalance: number;
   dailyCaps: DailyCapsState;

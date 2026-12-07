@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { createLocalOfficePersistence } from '../app/localPersistence';
+import { CloudflarePersistenceAdapter } from '../infrastructure/cloudflare/persistence/CloudflarePersistenceAdapter';
 import {
   clearOfficeSession,
+  getManualCloudflareSnapshotRefresh,
   hydrateOfficeSession,
   readOfficeSnapshot,
   refreshOfficeSession,
@@ -12,6 +14,7 @@ import { createDefaultOfficeWorldState, createEphemeralGuestProfile } from '../a
 import type { OfficeSnapshot } from '../kernel/ports/officeSave';
 import type { PersistencePort } from '../kernel/ports/PersistencePort';
 import type { SessionUser } from '../kernel/types/identity';
+import { ASSET_GIFT_LIFETIME_MS } from '../kernel/types/assetGift';
 
 const initialTime = Date.UTC(2026, 11, 6, 3);
 const user = (name: string): SessionUser => ({
@@ -24,20 +27,21 @@ const user = (name: string): SessionUser => ({
   createdAt: initialTime,
 });
 
-function snapshot(actorId: string, revision: number, announcementMessage: string): OfficeSnapshot {
+function snapshot(actorId: string, revision: number, announcementMessage: string) {
   const at = initialTime + revision;
   return {
     profile: createEphemeralGuestProfile(actorId, at),
     world: { ...createDefaultOfficeWorldState(false, at), announcementMessage },
     revision,
     serverTimestamp: at,
+    timeZone: 'Asia/Ho_Chi_Minh',
   };
 }
 
 function deferRead() {
-  let resolve!: (value: OfficeSnapshot) => void;
+  let resolve!: (value: ReturnType<typeof snapshot>) => void;
   let reject!: (reason: Error) => void;
-  const promise = new Promise<OfficeSnapshot>((onResolve, onReject) => {
+  const promise = new Promise<ReturnType<typeof snapshot>>((onResolve, onReject) => {
     resolve = onResolve;
     reject = onReject;
   });
@@ -140,4 +144,120 @@ test('failure from an old office session does not consume the new session’s qu
     ],
   );
   assert.equal(readOfficeSnapshot().world.announcementMessage, 'new session latest');
+});
+
+test('manual browse refresh is absent in warmed local mode even when a GET-like snapshot would reclaim an expired gift', async (t) => {
+  const previous = persistenceAdapter;
+  let now = initialTime;
+  const employee = (name: string): SessionUser => ({
+    ...user(name),
+    id: `employee:${name}`,
+    username: name,
+    accountType: 'employee',
+    roles: ['employee'],
+  });
+  const actor = employee('owned');
+  const peer = employee('peer');
+  const store = new Map<string, string>();
+  const local = createLocalOfficePersistence({
+    storage: {
+      getItem: (key) => store.get(key) ?? null,
+      setItem: (key, value) => void store.set(key, value),
+      removeItem: (key) => void store.delete(key),
+    },
+    currentSession: () => actor,
+    currentActorId: () => actor.id,
+    findAssetGiftRecipientById: async (id) => (id === peer.id ? peer : null),
+    clock: { now: () => now },
+  });
+  setPersistenceAdapter(local);
+  t.after(() => {
+    clearOfficeSession();
+    setPersistenceAdapter(previous);
+  });
+
+  await hydrateOfficeSession(actor);
+  const sent = await local.submitCommand(
+    {
+      playerId: actor.id,
+      clientTimestamp: now,
+      idempotencyKey: 'manual-snapshot-scope:gift',
+      type: 'SEND_ASSET_GIFT',
+      payload: {
+        recipientId: peer.id,
+        source: 'inventory',
+        lines: [{ itemId: 'gift-iced-milk-coffee', quantity: 1 }],
+        wrapping: 'classic',
+        message: 'Disposable regression fixture',
+      },
+    },
+    actor.id,
+  );
+  assert.equal(sent.ok, true, sent.errorVi);
+  const giftId = sent.profile.assetGifts?.[0]?.id;
+  assert.ok(giftId);
+  now += ASSET_GIFT_LIFETIME_MS;
+  const storedBefore = new Map(store);
+  // Both Inventory and Leaderboard receive their handler only from this exact App boundary.
+  assert.equal(getManualCloudflareSnapshotRefresh(actor.id), undefined);
+  assert.deepEqual(store, storedBefore, 'manual browse capability check cannot settle gifts or write local state');
+  const positiveControl = await local.loadSnapshot(actor.id);
+  assert.equal(positiveControl.profile.assetGifts?.find((gift) => gift.id === giftId)?.status, 'expired');
+  assert.notDeepEqual(
+    store,
+    storedBefore,
+    'fixture establishes that an unguarded local snapshot really does settle it',
+  );
+});
+
+test('manual Cloudflare snapshot callback requires warmed exact actor and expires on session or adapter replacement', async (t) => {
+  const previous = persistenceAdapter;
+  const actor = user('cloud');
+  const pending = deferRead();
+  const adapter = new CloudflarePersistenceAdapter();
+  const calls: string[] = [];
+  adapter.loadSnapshot = async (actorId) => {
+    calls.push(actorId);
+    return calls.length === 2 ? pending.promise : snapshot(actorId, calls.length, 'cloud projection');
+  };
+  setPersistenceAdapter(adapter);
+  t.after(() => {
+    clearOfficeSession();
+    setPersistenceAdapter(previous);
+  });
+
+  assert.equal(getManualCloudflareSnapshotRefresh(actor.id), undefined);
+  await hydrateOfficeSession(actor);
+  assert.equal(getManualCloudflareSnapshotRefresh('other'), undefined);
+  const refresh = getManualCloudflareSnapshotRefresh(actor.id);
+  assert.ok(refresh);
+  const inFlight = refresh();
+  const queued = refresh();
+  const errors = [
+    assert.rejects(inFlight, /session changed during refresh/),
+    assert.rejects(queued, /session changed during refresh/),
+  ];
+  const local = createLocalOfficePersistence({ storage: null });
+  let localReads = 0;
+  local.loadSnapshot = async () => {
+    localReads++;
+    throw new Error('Local snapshot must not run.');
+  };
+  setPersistenceAdapter(local);
+  pending.resolve(snapshot(actor.id, 99, 'stale adapter'));
+  await Promise.all(errors);
+  assert.equal(localReads, 0, 'a coalesced follow-up may not fall through to local maintenance');
+  assert.equal(getManualCloudflareSnapshotRefresh(actor.id), undefined);
+  assert.throws(refresh, /no longer active/);
+  assert.equal(readOfficeSnapshot().world.announcementMessage, 'cloud projection');
+
+  setPersistenceAdapter(adapter);
+  await hydrateOfficeSession(actor);
+  assert.throws(refresh, /no longer active/, 'even the same SessionUser object needs a fresh capability after relogin');
+  const next = getManualCloudflareSnapshotRefresh(actor.id);
+  assert.ok(next);
+  await next();
+  assert.deepEqual(calls, [actor.id, actor.id, actor.id, actor.id]);
+  clearOfficeSession();
+  assert.throws(next, /no longer active/);
 });

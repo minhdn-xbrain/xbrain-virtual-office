@@ -27,7 +27,7 @@ import {
 
 interface InventoryTabProps {
   ownedItems: Array<{ entry: InventoryEntry; item: ItemDefinition }>;
-  refreshInventory: () => Promise<void>;
+  refreshInventory?: () => Promise<void>;
   equippedPet: EquippedPetLoadout | null;
   walletBalance: number;
   usedQuantity: (itemId: string) => number;
@@ -96,7 +96,7 @@ export function InventoryTab({
   );
 
   async function refresh() {
-    if (refreshOperation.current) return;
+    if (!refreshInventory || refreshOperation.current) return;
     const operation = {};
     refreshOperation.current = operation;
     try {
@@ -260,17 +260,24 @@ export function InventoryTab({
               ))}
             </select>
           </label>
-          <button
-            type="button"
-            aria-disabled={refreshStatus === 'loading'}
-            className={`${actionStyle} aria-disabled:opacity-50`}
-            onClick={refresh}
-          >
-            {refreshStatus === 'error' ? 'Thử tải lại kho đồ' : 'Tải lại kho đồ'}
-          </button>
+          {refreshInventory && (
+            <button
+              type="button"
+              aria-disabled={refreshStatus === 'loading'}
+              className={`${actionStyle} aria-disabled:opacity-50`}
+              onClick={refresh}
+            >
+              {refreshStatus === 'error' ? 'Thử tải lại kho đồ' : 'Tải lại kho đồ'}
+            </button>
+          )}
         </div>
-        {refreshStatus === 'loading' && <p role="status">Đang tải lại kho đồ…</p>}
-        {refreshStatus === 'error' && (
+        {!refreshInventory && (
+          <p className="text-xs text-slate-600">
+            Đang hiển thị kho đồ hiện có. Không thể tải lại thủ công trong phiên này.
+          </p>
+        )}
+        {refreshInventory && refreshStatus === 'loading' && <p role="status">Đang tải lại kho đồ…</p>}
+        {refreshInventory && refreshStatus === 'error' && (
           <p role="alert">Không thể tải lại kho đồ. Đang dùng dữ liệu tải thành công gần nhất.</p>
         )}
         <CatalogBrowseControls

@@ -39,7 +39,7 @@ export function LeaderboardPanel({
   period: LeaderboardPeriod;
   setGame: (game: MiniGameId) => void;
   setPeriod: (period: LeaderboardPeriod) => void;
-  refresh: () => Promise<void>;
+  refresh?: () => Promise<void>;
 }) {
   const [loadState, setLoadState] = useState<'ready' | 'loading' | 'error'>('ready');
   const operation = useRef<object | undefined>(undefined);
@@ -78,7 +78,7 @@ export function LeaderboardPanel({
   }
 
   async function load() {
-    if (operation.current) return;
+    if (!refresh || operation.current) return;
     const request = {};
     operation.current = request;
     try {
@@ -128,22 +128,28 @@ export function LeaderboardPanel({
           {trackingDate && ` Điểm đầu tiên được ghi nhận ngày ${trackingDate}.`}
         </p>
       )}
-      <button
-        type="button"
-        className={`${filterClass(false)} aria-disabled:opacity-50`}
-        aria-disabled={loadState === 'loading'}
-        onClick={load}
-      >
-        {loadState === 'error' ? 'Thử tải lại bảng xếp hạng' : 'Tải lại bảng xếp hạng'}
-      </button>
-      {loadState === 'loading' && <p role="status">Đang tải lại bảng xếp hạng…</p>}
-      {loadState === 'error' && (
+      {refresh ? (
+        <button
+          type="button"
+          className={`${filterClass(false)} aria-disabled:opacity-50`}
+          aria-disabled={loadState === 'loading'}
+          onClick={load}
+        >
+          {loadState === 'error' ? 'Thử tải lại bảng xếp hạng' : 'Tải lại bảng xếp hạng'}
+        </button>
+      ) : (
+        <p className="text-xs text-slate-600">
+          Đang hiển thị dữ liệu xếp hạng hiện có. Không thể tải lại thủ công trong phiên này.
+        </p>
+      )}
+      {refresh && loadState === 'loading' && <p role="status">Đang tải lại bảng xếp hạng…</p>}
+      {refresh && loadState === 'error' && (
         <p role="alert">Không thể tải lại bảng xếp hạng. Đang dùng dữ liệu tải thành công gần nhất.</p>
       )}
       <div
         className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white"
         role="region"
-        aria-busy={loadState === 'loading'}
+        aria-busy={Boolean(refresh) && loadState === 'loading'}
         aria-label="Kết quả xếp hạng"
       >
         {entries.map((entry, index) => (
@@ -175,11 +181,13 @@ export function LeaderboardPanel({
             </div>
           </div>
         ))}
-        {!entries.length && loadState === 'ready' && (
+        {!entries.length && (!refresh || loadState === 'ready') && (
           <p className="px-4 py-3 text-xs text-slate-600">
             {currentWindowObserved
               ? 'Không có điểm xếp hạng trong phạm vi này.'
-              : 'Chưa cập nhật dữ liệu kỳ này. Hãy tải lại bảng xếp hạng.'}
+              : refresh
+                ? 'Chưa cập nhật dữ liệu kỳ này. Hãy tải lại bảng xếp hạng.'
+                : 'Chưa cập nhật dữ liệu kỳ này.'}
           </p>
         )}
       </div>
