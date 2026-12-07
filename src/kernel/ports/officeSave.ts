@@ -23,8 +23,8 @@ import type {
 import type {
   ActivityKind,
   GameResultProof,
-  MiniGameId,
-  LeaderboardEntry,
+  GameLeaderboards,
+  LeaderboardPeriods,
   DailyQuestId,
   DailyQuestProgress,
   AchievementId,
@@ -100,7 +100,8 @@ export interface OfficeWorldState {
   deskLayouts: Record<string, DeskLayout>;
   officeMoments?: import('../types/officeMoment').OfficeMoment[];
   deskOwners: Record<string, DeskOwnerRecord>;
-  leaderboards: Record<MiniGameId, LeaderboardEntry[]>;
+  leaderboards: GameLeaderboards;
+  leaderboardPeriods?: LeaderboardPeriods;
   activeSeasonalEvent: SeasonalEventId;
   communityGoal: CommunityGoalState;
   guestAccessEnabled: boolean;

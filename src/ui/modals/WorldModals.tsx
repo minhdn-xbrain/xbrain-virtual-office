@@ -22,7 +22,7 @@ import {
 } from '../../modules/economy';
 import { hasPermission, LazyAdminConsoleModal, useIdentityStore } from '../../modules/identity';
 import { GiftCampaignPanel } from '../../modules/social';
-import { refreshOfficeSession } from '../../app/officeSession';
+import { readOfficeSnapshot, refreshOfficeSession } from '../../app/officeSession';
 import {
   AdminAssetPanel,
   CatalogManagerPanel,
@@ -48,6 +48,13 @@ function GameCenterRoute() {
   return (
     <LazyGameCenterModal
       key={sessionUser?.id}
+      refreshLeaderboard={() => {
+        const scope = readOfficeSnapshot().sessionUser;
+        if (!scope || scope.id !== sessionUser?.id) throw new Error('Leaderboard session unavailable.');
+        return refreshOfficeSession().then(() => {
+          if (readOfficeSnapshot().sessionUser !== scope) throw new Error('Leaderboard session changed.');
+        });
+      }}
       canEarnOc={hasPermission(sessionUser, 'economy.earn')}
       walletBalance={walletBalance}
       dailyCaps={dailyCaps}

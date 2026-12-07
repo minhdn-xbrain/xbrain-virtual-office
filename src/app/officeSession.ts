@@ -2,7 +2,7 @@ import { canonicalFingerprint } from './commandEvidence';
 import { LocalPersistenceAdapter } from '../infrastructure/persistence/LocalPersistenceAdapter';
 import { CloudflarePersistenceAdapter } from '../infrastructure/cloudflare/persistence/CloudflarePersistenceAdapter';
 import { CloudflareApiError } from '../infrastructure/cloudflare/api';
-import { syncOfficeBusinessClock } from './officeBusinessClock';
+import { officeBusinessTime, syncOfficeBusinessClock } from './officeBusinessClock';
 import type { OfficeCommandRequest, OfficeSnapshot } from '../kernel/ports/officeSave';
 import { DEFAULT_COMMERCE_POLICY } from '../kernel/types/economy';
 import type { ActivityKind } from '../kernel/types/activity';
@@ -150,7 +150,12 @@ export function projectOfficeSnapshot(nextProfile: PlayerProfileState, nextWorld
     activeSeasonalEvent,
     communityGoal,
   });
-  useMinigamesStore.setState({ leaderboards });
+  useMinigamesStore.setState({
+    leaderboards,
+    leaderboardPeriods: world.leaderboardPeriods,
+    leaderboardObservation:
+      projectionTimestamp > 0 ? { at: projectionTimestamp, timeZone: officeBusinessTime().timeZone } : undefined,
+  });
   useOfficeAdminStore.setState({ announcementMessage, guestAccessEnabled, auditLogs });
   useWorldProjection.setState({
     deskLayouts,
@@ -214,6 +219,7 @@ export async function hydrateOfficeSession(user: SessionUser): Promise<void> {
   resetCommandSession();
   projectionRevision = -1;
   projectionTimestamp = 0;
+  useMinigamesStore.setState({ leaderboardObservation: undefined });
   if (switchingActor) projectOfficeSnapshot(createEphemeralGuestProfile(user.id), createDefaultOfficeWorldState(true));
   const snapshot = await readSnapshot(user);
   if (generation !== sessionRevision) return;

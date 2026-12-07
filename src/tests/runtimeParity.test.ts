@@ -237,10 +237,19 @@ test('a completed authoritative minigame can be claimed once after a local resta
     committed.world.leaderboards.gomoku.find(({ playerId }) => playerId === 'alice')?.score,
     game.result.score,
   );
+  const periods = committed.world.leaderboardPeriods;
+  assert.ok(periods);
+  assert.equal(periods.today.boards.gomoku.find(({ playerId }) => playerId === 'alice')?.score, game.result.score);
+  assert.equal(periods.week.boards.gomoku.find(({ playerId }) => playerId === 'alice')?.score, game.result.score);
+  assert.deepEqual(
+    (await createLocalOfficePersistence(options).loadOfficeWorldState('alice')).leaderboardPeriods,
+    periods,
+  );
   assert.equal((await reloaded.submitCommand(command)).deduplicated, true);
   assert.equal(
     (await reloaded.submitCommand({ ...command, idempotencyKey: 'gomoku-repeat' })).errorCode,
     'ENTITLEMENT_CONSUMED',
   );
   assert.equal((await reloaded.loadPlayerProfile('alice')).stats.gamesPlayed, 1);
+  assert.deepEqual((await reloaded.loadOfficeWorldState('alice')).leaderboardPeriods, periods);
 });

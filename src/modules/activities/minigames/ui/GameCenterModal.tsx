@@ -3,10 +3,11 @@ import { useOfficeOverlayStore } from '../../../../ui/overlay/useOfficeOverlaySt
 import { overlayManager } from '../../../../ui/overlay/OverlayManager';
 import { useMinigamesStore } from '../store/useMinigamesStore';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Grid3X3, Trophy, X } from 'lucide-react';
+import { Grid3X3, X } from 'lucide-react';
 import { getMiniGameLabelVi } from '../domain/leaderboard';
+import { LeaderboardPanel } from './LeaderboardPanel';
 import type { DailyCapsState } from '../../../../kernel/types/economy';
-import type { MiniGameId } from '../../../../kernel/types/activity';
+import type { LeaderboardPeriod, MiniGameId } from '../../../../kernel/types/activity';
 import { FOCUS_RING } from '../../../../ui/hud/hudTheme';
 import { GomokuPanel } from './GomokuPanel';
 import { MemoryPanel } from './MemoryPanel';
@@ -52,6 +53,7 @@ function GameCooldownBadge({
 }
 
 interface GameCenterProps {
+  refreshLeaderboard: () => Promise<void>;
   canEarnOc: boolean;
   walletBalance: number;
   dailyCaps: DailyCapsState;
@@ -61,6 +63,7 @@ interface GameCenterProps {
 }
 
 export const GameCenterModal: React.FC<GameCenterProps> = ({
+  refreshLeaderboard,
   canEarnOc,
   walletBalance,
   dailyCaps,
@@ -103,12 +106,15 @@ export const GameCenterModal: React.FC<GameCenterProps> = ({
   };
 
   const leaderboards = useMinigamesStore((s) => s.leaderboards);
+  const leaderboardPeriods = useMinigamesStore((s) => s.leaderboardPeriods);
+  const observation = useMinigamesStore((s) => s.leaderboardObservation);
   const activeGameTab = useMinigamesStore((s) => s.activeGameTab);
   const setActiveGameTab = useMinigamesStore((s) => s.setActiveGameTab);
   const submitGameResult = useMinigamesStore((s) => s.submitGameResult);
 
   const [rewardBanner, setRewardBanner] = useState<RewardBannerState | null>(null);
   const [boardFilter, setBoardFilter] = useState<MiniGameId>('gomoku');
+  const [boardPeriod, setBoardPeriod] = useState<LeaderboardPeriod>('lifetime');
 
   const normalizedCaps = useMemo(() => {
     const { now, timeZone } = officeBusinessTime();
@@ -277,56 +283,16 @@ export const GameCenterModal: React.FC<GameCenterProps> = ({
           {activeGameTab === 'memory' && <MemoryPanel onComplete={completeGame} />}
 
           {activeGameTab === 'leaderboard' && (
-            <div className="space-y-3" data-testid="gamecenter-leaderboard">
-              <div className="flex flex-wrap gap-1.5">
-                {(['gomoku', 'snake', 'tetris', 'memory'] as const).map((gid) => (
-                  <button
-                    key={gid}
-                    type="button"
-                    onClick={() => setBoardFilter(gid)}
-                    className={`min-h-[34px] rounded-lg border px-3 py-1 text-xs font-semibold transition-colors ${FOCUS_RING} ${
-                      boardFilter === gid
-                        ? 'border-teal-700 bg-teal-700 text-white'
-                        : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
-                    }`}
-                  >
-                    {getMiniGameLabelVi(gid)}
-                  </button>
-                ))}
-              </div>
-
-              <div className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white">
-                {(leaderboards[boardFilter] ?? []).map((entry, index) => (
-                  <div key={entry.playerId} className="flex items-center justify-between px-4 py-2.5 text-xs">
-                    <div className="flex items-center gap-2.5">
-                      <span
-                        className={`flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold ${
-                          index === 0
-                            ? 'bg-amber-100 text-amber-900'
-                            : index === 1
-                              ? 'bg-slate-200 text-slate-800'
-                              : index === 2
-                                ? 'bg-orange-100 text-orange-900'
-                                : 'bg-slate-100 text-slate-700'
-                        }`}
-                      >
-                        {index + 1}
-                      </span>
-                      <span className="font-bold text-slate-900">{entry.playerName}</span>
-                      {entry.isNpc && (
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                          Đồng nghiệp
-                        </span>
-                      )}
-                    </div>
-                    <div className="font-mono-num flex items-center gap-1 font-bold text-slate-900">
-                      {index === 0 && <Trophy className="h-3.5 w-3.5 text-amber-500" />}
-                      <span>{entry.score.toLocaleString('vi-VN')} điểm</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <LeaderboardPanel
+              leaderboards={leaderboards}
+              leaderboardPeriods={leaderboardPeriods}
+              observation={observation}
+              game={boardFilter}
+              period={boardPeriod}
+              setGame={setBoardFilter}
+              setPeriod={setBoardPeriod}
+              refresh={refreshLeaderboard}
+            />
           )}
         </div>
 
