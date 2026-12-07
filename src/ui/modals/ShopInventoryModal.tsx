@@ -365,6 +365,7 @@ export const ShopInventoryModal: React.FC = () => {
               />
               <ShopTab
                 key={`catalog-${sessionUser?.id}`}
+                refreshCatalog={getManualCloudflareSnapshotRefresh(sessionUser?.id)}
                 initialQuery={collectionShopQuery}
                 avatarPresetId={avatarPresetId}
                 buyAsGift={

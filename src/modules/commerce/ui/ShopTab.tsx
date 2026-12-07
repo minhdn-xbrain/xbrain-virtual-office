@@ -25,10 +25,43 @@ import { getShopCatalogPage } from './shopCatalogPage';
 
 const pagerButtonClass = `inline-flex min-h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-slate-700 hover:bg-slate-50 disabled:opacity-45 ${FOCUS_RING}`;
 
+type CatalogReadState = 'ready' | 'loading' | 'error';
+
+export function ShopCatalogRefresh({ refresh, state }: { refresh?: () => void; state: CatalogReadState }) {
+  return (
+    <div className="space-y-1">
+      <div className="flex flex-wrap items-center gap-2">
+        {refresh && (
+          <button
+            type="button"
+            className={`${pagerButtonClass} text-xs font-semibold aria-disabled:opacity-45`}
+            aria-disabled={state === 'loading'}
+            onClick={refresh}
+          >
+            {state === 'error' ? 'Thử tải lại danh mục' : 'Tải lại danh mục'}
+          </button>
+        )}
+        {(!refresh || state === 'ready') && (
+          <p className="text-xs text-slate-600">
+            {refresh
+              ? 'Đang hiển thị danh mục cửa hàng hiện có.'
+              : 'Đang hiển thị danh mục hiện có. Không thể tải lại thủ công trong phiên này.'}
+          </p>
+        )}
+      </div>
+      {refresh && state === 'loading' && <p role="status">Đang tải lại danh mục cửa hàng…</p>}
+      {refresh && state === 'error' && (
+        <p role="alert">Không thể tải lại danh mục cửa hàng. Đang dùng danh mục đã tải trước đó.</p>
+      )}
+    </div>
+  );
+}
+
 const ItemModelPreview = lazy(() => import('../../../ui/shared/ItemModelPreview'));
 
 interface ShopTabProps {
   initialQuery?: string;
+  refreshCatalog?: () => Promise<void>;
   recoveryScope?: CartRecoveryScope;
   categoryFilter: 'all' | CatalogCategory;
   setCategoryFilter: (category: 'all' | CatalogCategory) => void;
@@ -62,6 +95,7 @@ export function ShopTab({
   shopCatalog,
   quantityOf,
   initialQuery = '',
+  refreshCatalog,
   recoveryScope,
   activeSeasonalEvent,
   busyItemId,
@@ -75,6 +109,31 @@ export function ShopTab({
   buyAsGift,
 }: ShopTabProps) {
   const [query, setQuery] = useState(initialQuery);
+  const [catalogReadState, setCatalogReadState] = useState<CatalogReadState>('ready');
+  const catalogReadInFlight = useRef<object | undefined>(undefined);
+  useEffect(
+    () => () => {
+      catalogReadInFlight.current = undefined;
+    },
+    [],
+  );
+
+  async function reloadCatalog() {
+    if (!refreshCatalog || catalogReadInFlight.current) return;
+    const operation = {};
+    catalogReadInFlight.current = operation;
+    try {
+      const pending = refreshCatalog();
+      setCatalogReadState('loading');
+      await pending;
+      if (catalogReadInFlight.current === operation) setCatalogReadState('ready');
+    } catch {
+      if (catalogReadInFlight.current === operation) setCatalogReadState('error');
+    } finally {
+      if (catalogReadInFlight.current === operation) catalogReadInFlight.current = undefined;
+    }
+  }
+
   const [rank, setRank] = useState<CatalogRankFilter>('all');
   const [sort, setSort] = useState<CatalogSort>('default');
   const [cart, setCart] = useState<Record<string, { item: CatalogItem; quantity: number }>>({});
@@ -209,6 +268,7 @@ export function ShopTab({
   ] satisfies Array<{ id: 'all' | CatalogCategory; labelVi: string }>;
   return (
     <div className="space-y-4">
+      <ShopCatalogRefresh refresh={refreshCatalog ? reloadCatalog : undefined} state={catalogReadState} />
       {/* Category Filter Strip */}
       <div className="flex flex-wrap gap-1.5">
         {categories.map((cat) => (
@@ -274,12 +334,16 @@ export function ShopTab({
         )}
       </div>
 
-      {visibleCatalog.length === 0 && (
+      {visibleCatalog.length === 0 && (!refreshCatalog || catalogReadState === 'ready') && (
         <div
           role="status"
           className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-slate-300 bg-white p-4 text-sm text-slate-600"
         >
-          <span>Không tìm thấy vật phẩm phù hợp với bộ lọc hiện tại.</span>
+          <span>
+            {shopCatalog.length === 0
+              ? 'Hiện không có vật phẩm trong danh mục cửa hàng.'
+              : 'Không tìm thấy vật phẩm phù hợp với bộ lọc hiện tại.'}
+          </span>
           {hasActiveFilters && (
             <button
               type="button"
