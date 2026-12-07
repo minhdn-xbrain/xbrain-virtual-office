@@ -5,6 +5,7 @@ import { getPlacedItemTargets } from './placedItemTargets';
 import { HIDDEN_INTERACTION_RADIUS } from '../../../app/commandEvidence';
 import type { OfficePropAction } from '../../../../shared/multiplayer/types/world';
 import { useOfficeOverlayStore } from '../../../ui/overlay/useOfficeOverlayStore';
+import { openAnnouncementBoardOverlay } from '../../../ui/overlay/announcementFocus';
 import { worldBindings, networkAdapter } from '../../store/worldBindings';
 import { useWorldProjection } from '../../store/useWorldProjection';
 
@@ -217,7 +218,7 @@ export function ensureOfficeInteractionRuntimeInitialized(): void {
     },
     openAnnouncements: () => {
       movementCoordinator.cancel('modal-open');
-      useOfficeOverlayStore.getState().setActiveModal('announcements');
+      openAnnouncementBoardOverlay(() => useWorldStore.getState().screen === 'playing');
     },
     openMeetingProjector: () => {
       movementCoordinator.cancel('modal-open');

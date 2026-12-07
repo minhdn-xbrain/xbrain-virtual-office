@@ -22,7 +22,7 @@ type ObservedSocket = {
   on(event: 'framereceived', listener: (frame: { payload: string | Buffer }) => void): void;
 };
 
-test('A01 announcement delivery and initial-room catch-up', { timeout: 90_000 }, async (t) => {
+test('A01 announcement delivery, initial-room catch-up, and native board focus', { timeout: 180_000 }, async (t) => {
   assert.match(origin, /^http:\/\/(127\.0\.0\.1|localhost):\d+$/);
   const oldNotice = 'Synthetic QA notice: before publication';
   const newNotice = 'Synthetic QA notice: after publication';
@@ -64,8 +64,12 @@ test('A01 announcement delivery and initial-room catch-up', { timeout: 90_000 },
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   });
   t.after(() => browser.close());
-  async function guestPage() {
-    const page = await browser.newPage({ viewport: { width: 1024, height: 700 }, reducedMotion: 'reduce' });
+  async function guestPage(options?: { narrow: boolean; touch: boolean }) {
+    const page = await browser.newPage({
+      viewport: options?.narrow ? { width: 320, height: 568 } : { width: 1024, height: 700 },
+      hasTouch: options?.touch ?? false,
+      reducedMotion: 'reduce',
+    });
     page.setDefaultTimeout(25_000);
     await page.addInitScript(() => {
       // The bootstrap office-day poll also refreshes once on entry. Defer its 5 s interval
@@ -108,7 +112,8 @@ test('A01 announcement delivery and initial-room catch-up', { timeout: 90_000 },
     };
   }
 
-  async function openBoard(page: Awaited<ReturnType<typeof guestPage>>['page']) {
+  type BoardInput = 'pointer' | 'world-key' | 'context-key' | 'touch';
+  async function openBoard(page: Awaited<ReturnType<typeof guestPage>>['page'], mode: BoardInput = 'pointer') {
     await page.locator('#guest-display-name').fill('Announcement QA Guest');
     await page.getByRole('button', { name: 'Vào văn phòng với tư cách Khách' }).click();
     await page
@@ -136,13 +141,24 @@ test('A01 announcement delivery and initial-room catch-up', { timeout: 90_000 },
       } finally {
         for (const key of keys) await page.keyboard.up(key);
       }
-      await action.click();
-      break;
+      const contextualOpener = await action.elementHandle();
+      assert.ok(contextualOpener, 'the actual board prompt must be mounted before activation');
+      if (mode === 'world-key') await page.keyboard.press('e');
+      else if (mode === 'context-key') {
+        for (let attempt = 0; attempt < 70; attempt++) {
+          if (await contextualOpener.evaluate((el: HTMLElement) => el.ownerDocument.activeElement === el)) break;
+          await page.keyboard.press('Tab');
+        }
+        assert.equal(await contextualOpener.evaluate((el: HTMLElement) => el.ownerDocument.activeElement === el), true);
+        await page.keyboard.press('Enter');
+      } else if (mode === 'touch') await action.tap();
+      else await action.click();
+      return { board: page.getByTestId('shared-office-announcement'), contextualOpener };
     }
-    return page.getByTestId('shared-office-announcement');
+    throw Error('Board approach did not yield a mounted contextual prompt');
   }
 
-  async function noticeAppears(board: Awaited<ReturnType<typeof openBoard>>, notice: string) {
+  async function noticeAppears(board: Awaited<ReturnType<typeof openBoard>>['board'], notice: string) {
     return board
       .getByText(notice, { exact: true })
       .waitFor({ state: 'visible', timeout: 8_000 })
@@ -155,7 +171,7 @@ test('A01 announcement delivery and initial-room catch-up', { timeout: 90_000 },
   await t.test('the already open board updates in the same connected guest session', async (sub) => {
     const guest = await guestPage();
     sub.after(() => guest.page.close());
-    const board = await openBoard(guest.page);
+    const { board } = await openBoard(guest.page);
     await board.getByText(oldNotice, { exact: true }).waitFor({ state: 'visible' });
     const originalBoard = await board.elementHandle();
     guest.assertStable();
@@ -202,7 +218,7 @@ test('A01 announcement delivery and initial-room catch-up', { timeout: 90_000 },
       await route.fulfill({ response: staleSnapshot });
     });
 
-    const board = await openBoard(guest.page);
+    const { board } = await openBoard(guest.page);
     assert.ifError(fixtureError);
     assert.equal(deliveredStaleSnapshot, true, 'the browser must enter using the real pre-publication snapshot');
 
@@ -210,5 +226,65 @@ test('A01 announcement delivery and initial-room catch-up', { timeout: 90_000 },
     guest.assertStable();
     assert.equal(caughtUp, true, `First room join missed the published notice; rendered: ${await board.innerText()}`);
     assert.equal(await board.getByText(oldNotice, { exact: true }).count(), 0);
+  });
+
+  for (const mode of ['world-key', 'context-key', 'pointer', 'touch'] as const) {
+    await t.test(`A01 announcement focus at 320px via ${mode}`, async (sub) => {
+      const guest = await guestPage({ narrow: true, touch: mode === 'touch' });
+      const { page } = guest;
+      sub.after(() => page.close());
+      const { board, contextualOpener } = await openBoard(page, mode);
+      await board.waitFor({ state: 'visible' });
+      const dialog = page.getByRole('dialog', { name: 'Bảng thông báo công ty' });
+      const close = dialog.getByRole('button', { name: 'Đóng bảng thông báo' });
+      const content = dialog.getByRole('region', { name: 'Nội dung bảng thông báo' });
+      const footer = dialog.getByRole('button', { name: 'Đóng', exact: true });
+      const focused = (locator: typeof close) =>
+        locator.evaluate((el: HTMLElement) => el.ownerDocument.activeElement === el);
+      assert.equal(await focused(close), true, 'the labeled announcement close starts focused');
+      await page.keyboard.press('Shift+Tab');
+      assert.equal(await focused(footer), true, 'Shift+Tab wraps to the footer close');
+      await page.keyboard.press('Tab');
+      assert.equal(await focused(close), true, 'Tab wraps to the header close');
+      await page.keyboard.press('Tab');
+      assert.equal(await focused(content), true, 'keyboard reaches the native announcement scroll region');
+      await page.keyboard.press('Tab');
+      assert.equal(await focused(footer), true);
+      if (mode === 'pointer') await close.click();
+      else if (mode === 'touch') await footer.tap();
+      else await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'hidden' });
+      const restored = await contextualOpener.evaluate((el: HTMLButtonElement) => {
+        const marker = el.hasAttribute('data-announcement-trigger');
+        const available =
+          el.isConnected &&
+          marker &&
+          !el.disabled &&
+          !el.closest('[hidden], [inert]') &&
+          Boolean(el.getClientRects().length);
+        const active = el.ownerDocument.activeElement;
+        return active === el || (!available && active?.matches('[data-testid="dock-office-menu-btn"]'));
+      });
+      assert.equal(restored, true, 'intentional close restores the exact board trigger or the named neutral control');
+      guest.assertStable();
+    });
+  }
+
+  await t.test('A01 unavailable original opener uses the actual neutral Office control', async (sub) => {
+    const guest = await guestPage({ narrow: true, touch: false });
+    const { page } = guest;
+    sub.after(() => page.close());
+    const { board, contextualOpener } = await openBoard(page, 'world-key');
+    await board.waitFor({ state: 'visible' });
+    const dialog = page.getByRole('dialog', { name: 'Bảng thông báo công ty' });
+    // A controlled unavailable-trigger fixture, not a synthetic focus operation.
+    await contextualOpener.evaluate((el: HTMLElement) => {
+      el.hidden = true;
+    });
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    const safeControl = page.getByTestId('dock-office-menu-btn');
+    assert.equal(await safeControl.evaluate((el: HTMLElement) => el.ownerDocument.activeElement === el), true);
+    guest.assertStable();
   });
 });

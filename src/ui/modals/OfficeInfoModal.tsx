@@ -1,7 +1,9 @@
+import { useLayoutEffect, useRef } from 'react';
 import { Calendar, CheckCircle2, Circle, ClipboardList, Megaphone, X } from 'lucide-react';
 import { useOfficeAdminStore } from '../../modules/identity';
 import { COMPANY_ANNOUNCEMENTS, MEETING_NOTES_A03 } from '../../world/config/officeContent';
 import { FOCUS_RING } from '../hud/hudTheme';
+import { dismissAnnouncementOverlay, registerAnnouncementOverlay } from '../overlay/announcementFocus';
 
 export function OfficeInfoModal({
   activeModal,
@@ -11,6 +13,14 @@ export function OfficeInfoModal({
   closeActiveModal: () => void;
 }) {
   const announcementMessage = useOfficeAdminStore((s) => s.announcementMessage);
+  const boardClose = useRef<HTMLButtonElement>(null);
+  const boardFooterClose = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(() => {
+    if (activeModal === 'announcements' && registerAnnouncementOverlay()) {
+      boardClose.current?.focus({ preventScroll: true });
+    }
+  }, [activeModal]);
 
   if (activeModal === 'announcements') {
     return (
@@ -20,8 +30,27 @@ export function OfficeInfoModal({
         aria-labelledby="announcements-modal-title"
         data-testid="modal-announcements"
         className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-slate-950/45 p-4"
-        onClick={(e) => {
-          if (e.target === e.currentTarget) closeActiveModal();
+        onClick={(event) => {
+          if (event.target === event.currentTarget) dismissAnnouncementOverlay();
+        }}
+        onKeyDown={(event) => {
+          if (
+            event.key !== 'Tab' ||
+            event.defaultPrevented ||
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.nativeEvent.isComposing
+          )
+            return;
+          // Native Tab visits the scroll region between the fixed endpoints. Wrap only at the edges.
+          if (event.shiftKey && event.target === boardClose.current) {
+            event.preventDefault();
+            boardFooterClose.current?.focus({ preventScroll: true });
+          } else if (!event.shiftKey && event.target === boardFooterClose.current) {
+            event.preventDefault();
+            boardClose.current?.focus({ preventScroll: true });
+          }
         }}
       >
         <div className="flex max-h-[85vh] w-full max-w-[540px] flex-col overflow-hidden rounded-2xl border border-slate-300 bg-[#fbfaf7] shadow-2xl">
@@ -39,8 +68,9 @@ export function OfficeInfoModal({
             </div>
             <button
               type="button"
+              ref={boardClose}
               data-testid="modal-close-button"
-              onClick={closeActiveModal}
+              onClick={dismissAnnouncementOverlay}
               aria-label="Đóng bảng thông báo"
               className={`flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 ${FOCUS_RING}`}
             >
@@ -48,7 +78,12 @@ export function OfficeInfoModal({
             </button>
           </div>
 
-          <div className="flex-1 divide-y divide-slate-200/80 overflow-y-auto px-5 py-2">
+          <div
+            role="region"
+            aria-label="Nội dung bảng thông báo"
+            tabIndex={0}
+            className={`flex-1 divide-y divide-slate-200/80 overflow-y-auto px-5 py-2 ${FOCUS_RING}`}
+          >
             <article
               className="my-3 rounded-xl border border-[#D8BB8E] bg-[#fff8ee] p-3.5"
               data-testid="shared-office-announcement"
@@ -75,7 +110,8 @@ export function OfficeInfoModal({
             <span>Nhấn Esc để đóng và quay lại văn phòng</span>
             <button
               type="button"
-              onClick={closeActiveModal}
+              ref={boardFooterClose}
+              onClick={dismissAnnouncementOverlay}
               className={`min-h-[34px] rounded-lg bg-[#223042] px-3.5 py-1.5 font-semibold text-white transition-colors hover:bg-[#192433] ${FOCUS_RING}`}
             >
               Đóng
