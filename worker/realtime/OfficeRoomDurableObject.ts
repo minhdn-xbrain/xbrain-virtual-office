@@ -575,11 +575,11 @@ export class OfficeRoomDurableObject extends Server<Env> {
       }
       const { x, z, rotationY } = OFFICE_MAP_DATA.spawnPoint;
       const previous = this.resume(tokenHash);
-      const avatarPresetId = cosmetics.avatarPresetId ?? user.avatarPresetId;
+      const avatarPresetId = user.avatarPresetId;
       const freeAppearance = {
-        clothingColorId: freeShirt(cosmetics.clothingColorId ?? user.clothingColorId, avatarPresetId),
-        hasGlasses: cosmetics.hasGlasses ?? getAvatarPresetById(avatarPresetId).hasGlasses,
-        hasHeadphones: cosmetics.hasHeadphones ?? false,
+        clothingColorId: freeShirt(user.clothingColorId, avatarPresetId),
+        hasGlasses: user.hasGlasses ?? getAvatarPresetById(avatarPresetId).hasGlasses,
+        hasHeadphones: user.hasHeadphones ?? false,
       };
       const equippedAppearance = snapshot
         ? equippedAvatarAppearance(snapshot.profile, (id) => getItemDefinition(id, snapshot.world.catalogRevisions))

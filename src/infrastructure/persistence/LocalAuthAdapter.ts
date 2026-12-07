@@ -1,4 +1,5 @@
-import type { SessionUser } from '../../kernel/types/identity';
+import type { AvatarCustomization, SessionUser } from '../../kernel/types/identity';
+import { AVATAR_PRESETS, CLOTHING_COLORS, getAvatarPresetById } from '../../world/config/avatars';
 import { EMPLOYEE_SESSION_TTL_MS, type AuthAdapter, type LocalDevEmployeeAccount } from '../../kernel/ports/AuthPort';
 import { SCHEMA_VERSION } from '../../kernel/ports/officeSave';
 import {
@@ -103,6 +104,8 @@ function parseSession(raw: string | null, accounts: readonly LocalDevEmployeeAcc
     displayName: user.displayName,
     avatarPresetId: user.avatarPresetId,
     clothingColorId: user.clothingColorId,
+    ...(typeof user.hasGlasses === 'boolean' && { hasGlasses: user.hasGlasses }),
+    ...(typeof user.hasHeadphones === 'boolean' && { hasHeadphones: user.hasHeadphones }),
     createdAt: user.createdAt,
   };
 
@@ -205,6 +208,46 @@ export class LocalAuthAdapter implements AuthAdapter {
       parseSession(this.sessionStorage?.getItem(EMPLOYEE_SESSION_KEY) ?? null, this.accounts) ??
       parseSession(this.localStorage?.getItem(EMPLOYEE_SESSION_KEY) ?? null, this.accounts);
     return employee?.accountType === 'employee' ? employee : null;
+  }
+
+  async saveSessionAppearance(appearance: Partial<AvatarCustomization>): Promise<AvatarCustomization> {
+    const { avatarPresetId, clothingColorId, hasGlasses, hasHeadphones } = appearance;
+    if (
+      (avatarPresetId !== undefined && !AVATAR_PRESETS.some((entry) => entry.id === avatarPresetId)) ||
+      (clothingColorId !== undefined && !CLOTHING_COLORS.some((entry) => entry.id === clothingColorId)) ||
+      (hasGlasses !== undefined && typeof hasGlasses !== 'boolean') ||
+      (hasHeadphones !== undefined && typeof hasHeadphones !== 'boolean') ||
+      [avatarPresetId, clothingColorId, hasGlasses, hasHeadphones].every((value) => value === undefined)
+    )
+      throw new Error('Invalid session appearance');
+    for (const [storage, key] of [
+      [this.sessionStorage, GUEST_SESSION_KEY],
+      [this.sessionStorage, EMPLOYEE_SESSION_KEY],
+      [this.localStorage, EMPLOYEE_SESSION_KEY],
+    ] as const) {
+      if (!storage) continue;
+      const raw = storage.getItem(key);
+      const record = readSchemaRecord(raw);
+      const user = parseSession(raw, this.accounts);
+      if (!record || !user) continue;
+      const nextAvatar = avatarPresetId ?? user.avatarPresetId;
+      const result = {
+        avatarPresetId: nextAvatar,
+        clothingColorId: clothingColorId ?? user.clothingColorId,
+        hasGlasses: hasGlasses ?? user.hasGlasses ?? getAvatarPresetById(nextAvatar).hasGlasses,
+        hasHeadphones: hasHeadphones ?? user.hasHeadphones ?? false,
+      };
+      const changedUser = {
+        ...user,
+        ...(avatarPresetId !== undefined && { avatarPresetId }),
+        ...(clothingColorId !== undefined && { clothingColorId }),
+        ...(hasGlasses !== undefined && { hasGlasses }),
+        ...(hasHeadphones !== undefined && { hasHeadphones }),
+      };
+      storage.setItem(key, JSON.stringify({ ...record, user: changedUser }));
+      return result;
+    }
+    throw new Error('Active session required');
   }
 
   async logout(): Promise<void> {

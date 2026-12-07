@@ -460,14 +460,14 @@ test('Security & RBAC boundaries: guest and non-admin blocked from privileged co
   assert.equal(selfGift.ok, false);
 });
 
-test('D1 SQL migrations 0001..0029 pass fresh install and 0016->0029 legacy upgrade with foreign-key and integrity checks', () => {
+test('D1 SQL migrations 0001..0030 pass fresh install and 0016->0030 legacy upgrade with foreign-key and integrity checks', () => {
   const migrationsDir = resolve('migrations');
   const files = readdirSync(migrationsDir)
     .filter((name) => /^\d{4}_.+\.sql$/.test(name))
     .sort();
-  assert.equal(files.length, 29, `Expected 29 SQL migrations, found ${files.length}`);
+  assert.equal(files.length, 30, `Expected 30 SQL migrations, found ${files.length}`);
 
-  // 1. Fresh database: apply 0001..0029
+  // 1. Fresh database: apply 0001..0030
   const freshDb = new DatabaseSync(':memory:');
   try {
     freshDb.exec('PRAGMA foreign_keys = ON;');
@@ -483,7 +483,7 @@ test('D1 SQL migrations 0001..0029 pass fresh install and 0016->0029 legacy upgr
     freshDb.close();
   }
 
-  // 2. Upgrade database: apply 0001..0016, seed legacy rows, then apply 0017..0029
+  // 2. Upgrade database: apply 0001..0016, seed legacy rows, then apply 0017..0030
   const upgradeDb = new DatabaseSync(':memory:');
   try {
     upgradeDb.exec('PRAGMA foreign_keys = ON;');
@@ -511,6 +511,13 @@ test('D1 SQL migrations 0001..0029 pass fresh install and 0016->0029 legacy upgr
       .prepare(`INSERT INTO inventory (player_id, items_json) VALUES (?, ?)`)
       .run('legacy-emp-1', JSON.stringify([{ itemId: 'decor-cactus-mini', quantity: 1, acquiredAt: NOW }]));
 
+    upgradeDb
+      .prepare(
+        `INSERT INTO auth_sessions (token_hash, employee_id, avatar_preset_id, clothing_color_id, expires_at)
+        VALUES ('legacy-session', 'legacy-emp-1', 'minh', 'sky', ?)`,
+      )
+      .run(NOW + 60000);
+
     for (const file of post) {
       upgradeDb.exec(readFileSync(resolve(migrationsDir, file), 'utf8'));
     }
@@ -520,6 +527,22 @@ test('D1 SQL migrations 0001..0029 pass fresh install and 0016->0029 legacy upgr
       .get('legacy-emp-1') as { id: string; username: string; status: string };
     assert.equal(preserved.id, 'legacy-emp-1');
     assert.equal(preserved.status, 'active');
+    const legacySession = upgradeDb
+      .prepare(
+        `SELECT avatar_preset_id, clothing_color_id, expires_at, has_glasses, has_headphones
+       FROM auth_sessions WHERE token_hash = 'legacy-session'`,
+      )
+      .get();
+    assert.deepEqual(
+      { ...legacySession },
+      {
+        avatar_preset_id: 'minh',
+        clothing_color_id: 'sky',
+        expires_at: NOW + 60000,
+        has_glasses: null,
+        has_headphones: null,
+      },
+    );
 
     const integrity = upgradeDb.prepare('PRAGMA integrity_check;').get() as { integrity_check: string };
     assert.equal(integrity.integrity_check, 'ok');

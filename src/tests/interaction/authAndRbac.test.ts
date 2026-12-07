@@ -33,6 +33,11 @@ import { bootstrapOffice } from '../../app/bootstrap';
 import { hydrateOfficeSession, projectOfficeSnapshot, readOfficeSnapshot } from '../../app/officeSession';
 import { setPersistenceAdapter, persistenceAdapter } from '../../app/persistenceAdapter';
 import { logout } from '../../app/sessionLifecycle';
+import {
+  saveConfirmedSessionAppearance,
+  connectIdentityNetwork,
+  setIdentitySession,
+} from '../../modules/identity/store/useIdentityStore';
 
 import { useWorldStore } from '../../world/store/useWorldStore';
 import { networkAdapter } from '../../world/store/worldBindings';
@@ -245,6 +250,123 @@ test('LocalAuthAdapter scopes session-only Employee sign-in and rejects expired 
   assert.equal(await auth.getCurrentSession(), null);
   await auth.logout();
   assert.equal(sessionStorage.getItem(key), null);
+});
+
+test('LocalAuthAdapter keeps session-only appearance isolated and restores only confirmed auth cosmetics', async () => {
+  const localStorage = new MemoryStorage();
+  const sessionStorage = new MemoryStorage();
+  const auth = new LocalAuthAdapter({ localStorage, sessionStorage });
+  await assert.rejects(() => auth.saveSessionAppearance({ hasGlasses: true }), /Active session required/);
+  await auth.createGuestSession('QA Guest', 'minh', 'sky');
+  assert.deepEqual(await auth.saveSessionAppearance({ avatarPresetId: 'linh', clothingColorId: 'coral' }), {
+    avatarPresetId: 'linh',
+    clothingColorId: 'coral',
+    hasGlasses: false,
+    hasHeadphones: false,
+  });
+  await auth.saveSessionAppearance({ hasHeadphones: true, hasGlasses: true });
+  const restored = new LocalAuthAdapter({ localStorage, sessionStorage });
+  const guest = await restored.getCurrentSession();
+  assert.equal(guest?.avatarPresetId, 'linh');
+  assert.equal(guest?.clothingColorId, 'coral');
+  assert.equal(guest?.hasGlasses, true);
+  assert.equal(guest?.hasHeadphones, true);
+  await assert.rejects(() => auth.saveSessionAppearance({ clothingColorId: 'emerald' }), /Invalid session appearance/);
+  assert.deepEqual(await auth.getCurrentSession(), guest);
+  await auth.logout();
+  assert.equal(await restored.getCurrentSession(), null);
+  await auth.authenticateEmployee('minh', 'minh123', undefined, undefined, false);
+  await auth.saveSessionAppearance({ hasHeadphones: true });
+  assert.equal(
+    await new LocalAuthAdapter({ localStorage, sessionStorage: new MemoryStorage() }).getCurrentSession(),
+    null,
+  );
+  assert.equal((await restored.getCurrentSession())?.hasHeadphones, true);
+  await auth.authenticateEmployee('minh', 'minh123');
+  assert.equal((await auth.getCurrentSession())?.hasHeadphones, undefined, 'new sign-in restores defaults');
+});
+
+function deferAppearance<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+test('Profile save lane survives close/reopen, keeps deferred acks ordered and never crosses a restored login', async () => {
+  const before = useIdentityStore.getState();
+  const announced: unknown[] = [];
+  connectIdentityNetwork({
+    updateLocalProfile: (appearance) => {
+      announced.push(appearance);
+    },
+  });
+  try {
+    const first = { ...makeUser('guest:first', 'guest', ['guest']), avatarPresetId: 'minh', clothingColorId: 'sky' };
+    const firstAck = { avatarPresetId: 'huy', clothingColorId: 'slate', hasGlasses: false, hasHeadphones: false };
+    const secondAck = { ...firstAck, hasHeadphones: true };
+    const firstDeferred = deferAppearance<typeof firstAck>();
+    const secondDeferred = deferAppearance<typeof secondAck>();
+    const calls: string[] = [];
+    setIdentitySession(first);
+    assert.equal(useIdentityStore.getState().hasGlasses, true);
+    const saveFirst = saveConfirmedSessionAppearance({ avatarPresetId: 'huy' }, async () => {
+      calls.push('first');
+      return firstDeferred.promise;
+    });
+
+    // Two consumers share the same lane even when the first Profile instance is closed.
+    useOfficeOverlayStore.getState().setProfilePopoverOpen(false);
+    useOfficeOverlayStore.getState().setProfilePopoverOpen(true);
+    assert.equal(useIdentityStore.getState().appearanceSaveStatus, 'saving');
+    const saveSecond = saveConfirmedSessionAppearance({ hasHeadphones: true }, async () => {
+      calls.push('second');
+      assert.equal(useIdentityStore.getState().avatarPresetId, 'huy');
+      return secondDeferred.promise;
+    });
+    await Promise.resolve();
+    assert.deepEqual(calls, ['first']);
+    assert.deepEqual(announced, []);
+    firstDeferred.resolve(firstAck);
+    await saveFirst;
+    assert.deepEqual(announced, [firstAck]);
+    assert.equal(useIdentityStore.getState().appearanceSaveStatus, 'saving');
+    secondDeferred.resolve(secondAck);
+    await saveSecond;
+    assert.deepEqual(calls, ['first', 'second']);
+    assert.deepEqual(announced, [firstAck, secondAck]);
+    assert.equal(useIdentityStore.getState().appearanceSaveStatus, 'idle');
+    assert.equal(useIdentityStore.getState().hasHeadphones, true);
+
+    await saveConfirmedSessionAppearance({ hasGlasses: true }, async () => {
+      throw new Error('no ack');
+    });
+    assert.equal(useIdentityStore.getState().appearanceSaveStatus, 'unconfirmed');
+    assert.equal(useIdentityStore.getState().hasGlasses, false);
+    assert.deepEqual(announced, [firstAck, secondAck]);
+
+    const stale = deferAppearance<typeof firstAck>();
+    const oldActive = saveConfirmedSessionAppearance({ hasGlasses: true }, () => stale.promise);
+    const oldQueued = saveConfirmedSessionAppearance({ hasHeadphones: false }, async () => {
+      calls.push('stale-queued');
+      return firstAck;
+    });
+    await Promise.resolve();
+    // The same account/Guest ID can have a distinct login/restore epoch.
+    setIdentitySession(first);
+    stale.resolve(firstAck);
+    await Promise.all([oldActive, oldQueued]);
+    assert.equal(useIdentityStore.getState().avatarPresetId, 'minh');
+    assert.equal(useIdentityStore.getState().hasHeadphones, false);
+    assert.equal(useIdentityStore.getState().appearanceSaveStatus, 'idle');
+    assert.deepEqual(calls, ['first', 'second']);
+    assert.deepEqual(announced, [firstAck, secondAck]);
+  } finally {
+    useOfficeOverlayStore.getState().setProfilePopoverOpen(false);
+    connectIdentityNetwork(networkAdapter);
+    useIdentityStore.setState(before);
+  }
 });
 
 test('LocalAuthAdapter keeps Guest sessions in sessionStorage and Employee sessions in localStorage', async () => {

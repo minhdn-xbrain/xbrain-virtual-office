@@ -20,6 +20,8 @@ export const sessionUserSchema = z
     roles: z.array(z.enum(['guest', 'employee', 'admin'])),
     avatarPresetId: z.string(),
     clothingColorId: z.string(),
+    hasGlasses: z.boolean().optional(),
+    hasHeadphones: z.boolean().optional(),
     createdAt: z.number(),
   })
   .refine(({ accountType, roles }) =>

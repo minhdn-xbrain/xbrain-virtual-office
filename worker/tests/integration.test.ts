@@ -26,6 +26,7 @@ import { hashPassword } from '../services/password';
 
 interface TestApiBody extends EmployeePage {
   employee: EmployeeAccount;
+  appearance: Pick<SessionUser, 'avatarPresetId' | 'clothingColorId' | 'hasGlasses' | 'hasHeadphones'>;
   error: { code: string };
   user: SessionUser;
   world: OfficeWorldState;
@@ -374,6 +375,74 @@ test(
       403,
     );
 
+    const appearancePath = '/api/auth/session/appearance';
+    const changeAppearance = (cookie: string | undefined, body: object, headers?: Record<string, string>) =>
+      api(appearancePath, { method: 'PATCH', cookie, body, headers });
+    const baseAppearance = (user: SessionUser) => ({
+      avatarPresetId: user.avatarPresetId,
+      clothingColorId: user.clothingColorId,
+      hasGlasses: user.hasGlasses,
+      hasHeadphones: user.hasHeadphones,
+    });
+    const expiresFor = (session: string) => {
+      const hash = createHash('sha256').update(session.split('=')[1]).digest('hex');
+      return sessionQuery(`SELECT expires_at FROM auth_sessions WHERE token_hash = '${hash}'`)[0].expires_at;
+    };
+    assert.equal((await changeAppearance(undefined, { hasGlasses: true })).status, 401);
+    assert.equal((await changeAppearance(sessionOnlyCookie, { hasGlasses: true })).status, 401);
+    const guestExpiry = expiresFor(guest);
+    const initialGuestSession = (await api('/api/auth/session', { cookie: guest })).data.user;
+    assert.equal(initialGuestSession.hasGlasses, undefined);
+    for (const invalid of [
+      {},
+      { id: employee.data.user.id, hasGlasses: false },
+      { workingStatus: 'focus' },
+      { avatarPresetId: 'unknown' },
+      { clothingColorId: 'emerald' },
+      { hasHeadphones: 'false' },
+      { roles: ['admin'], hasHeadphones: true },
+    ])
+      assert.equal((await changeAppearance(guest, invalid)).status, 400);
+    assert.equal(
+      (await changeAppearance(guest, { hasGlasses: true }, { Origin: 'https://other.example.test' })).status,
+      403,
+    );
+    assert.deepEqual((await api('/api/auth/session', { cookie: guest })).data.user, initialGuestSession);
+
+    const savedGuest = { avatarPresetId: 'huy', clothingColorId: 'slate', hasGlasses: false, hasHeadphones: true };
+    const beforeWorldAppearanceEdit = (await api('/api/office/world', { cookie: adminCookie })).data.world;
+    const beforeGuestProfile = (await api('/api/players/me/profile', { cookie: guest })).data.profile;
+    for (const response of await Promise.all([
+      changeAppearance(guest, { avatarPresetId: 'huy', clothingColorId: 'slate', hasGlasses: false }),
+      changeAppearance(guest, { hasHeadphones: true }),
+    ])) {
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('Set-Cookie'), null);
+    }
+    const readAppearance = async (cookie: string) =>
+      baseAppearance((await api('/api/auth/session', { cookie })).data.user);
+    assert.deepEqual(await readAppearance(guest), savedGuest);
+    assert.equal(expiresFor(guest), guestExpiry);
+    assert.deepEqual((await api('/api/players/me/profile', { cookie: guest })).data.profile, beforeGuestProfile);
+    assert.deepEqual((await api('/api/office/world', { cookie: adminCookie })).data.world, beforeWorldAppearanceEdit);
+
+    const regularEmployee = cookie(colleague);
+    const separateLogin = await api('/api/auth/login', {
+      method: 'POST',
+      body: { ...admin, username: 'ownership-test' },
+    });
+    assert.equal(separateLogin.status, 200, log);
+    const independentCookie = cookie(separateLogin);
+    const employeeExpiry = expiresFor(regularEmployee);
+    const ownedAppearance = { avatarPresetId: 'linh', clothingColorId: 'sand', hasGlasses: true, hasHeadphones: false };
+    assert.deepEqual((await changeAppearance(regularEmployee, ownedAppearance)).data.appearance, ownedAppearance);
+    assert.deepEqual(await readAppearance(regularEmployee), ownedAppearance);
+    assert.equal(expiresFor(regularEmployee), employeeExpiry);
+    assert.deepEqual(await readAppearance(independentCookie), baseAppearance(separateLogin.data.user));
+    assert.deepEqual(await readAppearance(adminCookie), baseAppearance(employee.data.user));
+    assert.equal((await api('/api/auth/logout', { method: 'POST', cookie: independentCookie })).status, 200);
+    assert.equal((await changeAppearance(independentCookie, { hasHeadphones: true })).status, 401);
+
     const initialProfile = (await api('/api/players/me/profile', { cookie: adminCookie })).data.profile;
     assert.equal(initialProfile.playerId, employee.data.user.id);
     const itemId = 'gift-iced-milk-coffee';
@@ -429,6 +498,9 @@ test(
     const [firstJoined, secondJoined] = await Promise.all([first.join(), second.join()]);
     assert.equal(firstJoined.playerId, employee.data.user.id);
     assert.equal(secondJoined.playerId, guestResult.data.user.id);
+    // JOIN used the fixture's stale client avatar, but the authenticated D1 session wins.
+    for (const [key, value] of Object.entries(savedGuest))
+      assert.equal(second.state?.players.get(secondJoined.playerId)?.[key as keyof typeof savedGuest], value);
     assert.equal(firstJoined.sfuHz, 0);
     assert.ok([...first.state!.players.values()].some((player) => player.isNpc));
     await until(
@@ -460,6 +532,8 @@ test(
     assert.equal(typeof equippedRevision, 'number');
     assert.ok((await first.next('OFFICE_PROFILE_UPDATED')).revision >= equippedRevision!);
     await until(() => second.state?.players.get(firstJoined.playerId)?.clothingColorId === 'emerald');
+    assert.equal((await changeAppearance(adminCookie, { clothingColorId: 'coral' })).status, 200);
+    assert.equal((await readAppearance(adminCookie)).clothingColorId, 'coral');
     first.send({ type: 'UPDATE_PROFILE', profile: { clothingColorId: 'coral', workingStatus: 'focus' } });
     await until(() => second.state?.players.get(firstJoined.playerId)?.workingStatus === 'focus');
     assert.equal(second.state!.players.get(firstJoined.playerId)!.clothingColorId, 'emerald');
@@ -489,7 +563,9 @@ test(
     await until(() => second.state?.npcEnabled === false && npcCount(first) === 0 && npcCount(second) === 0);
     const joiningOff = new RoomSocket(origin, cookie(colleague));
     sockets.push(joiningOff);
-    await joiningOff.join();
+    const regularJoined = await joiningOff.join();
+    for (const [key, value] of Object.entries(ownedAppearance))
+      assert.equal(joiningOff.state?.players.get(regularJoined.playerId)?.[key as keyof typeof ownedAppearance], value);
     assert.equal(joiningOff.state?.npcEnabled, false);
     assert.equal(npcCount(joiningOff), 0);
     setNpcs(joiningOff, true, 'employee-denied');
@@ -1010,6 +1086,7 @@ test(
       200,
     );
     assert.equal(await visitorRoom.close, 4401);
+    assert.equal((await changeAppearance(cookie(visitor), { hasHeadphones: true })).status, 403);
     assert.doesNotMatch(log, /Unhandled API error|\[wrangler:error\]/);
   },
 );

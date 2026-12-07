@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useOfficeOverlayStore } from '../../../ui/overlay/useOfficeOverlayStore';
-import { useIdentityStore } from '../store/useIdentityStore';
+import { saveConfirmedSessionAppearance, useIdentityStore } from '../store/useIdentityStore';
+import type { AvatarCustomization } from '../../../kernel/types/identity';
+import { authAdapter } from '../../../app/authAdapter';
 import { Glasses, Headphones, UserRoundCog, X } from 'lucide-react';
 import { AVATAR_PRESETS, CLOTHING_COLORS } from '../../../world/config/avatars';
 import { getWorkingStatusDefinition, WORKING_STATUSES } from '../../../world/config/officeContent';
@@ -32,10 +34,12 @@ export function ProfilePopover({
 
   const setProfilePopoverOpen = useOfficeOverlayStore((s) => s.setProfilePopoverOpen);
   const setWorkingStatus = useIdentityStore((s) => s.setWorkingStatus);
-  const setAvatarPresetId = useIdentityStore((s) => s.setAvatarPresetId);
-  const setClothingColorId = useIdentityStore((s) => s.setClothingColorId);
-  const setHasGlasses = useIdentityStore((s) => s.setHasGlasses);
-  const setHasHeadphones = useIdentityStore((s) => s.setHasHeadphones);
+  const appearanceSaveStatus = useIdentityStore((s) => s.appearanceSaveStatus);
+  const savingAppearance = appearanceSaveStatus === 'saving';
+  const saveAppearance = (change: Partial<AvatarCustomization>) => {
+    if (useIdentityStore.getState().appearanceSaveStatus === 'saving') return;
+    void saveConfirmedSessionAppearance(change, (input) => authAdapter.saveSessionAppearance(input));
+  };
 
   const theme = getHudTheme(lightingMode);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -152,6 +156,11 @@ export function ProfilePopover({
         </div>
       </div>
 
+      {savingAppearance && <p role="status">Đang lưu ngoại hình...</p>}
+      {appearanceSaveStatus === 'unconfirmed' && (
+        <p role="alert">Không xác nhận được ngoại hình đã lưu. Vui lòng thử lại hoặc tải lại.</p>
+      )}
+
       {/* Quick Avatar Preset */}
       <div className="mt-3.5">
         <div className={`text-[11px] font-semibold ${theme.textMuted}`}>Kiểu nhân vật</div>
@@ -165,10 +174,14 @@ export function ProfilePopover({
                 data-testid={`avatar-preset-btn-${preset.id}`}
                 aria-pressed={active}
                 title={preset.nameVi}
-                onClick={(e) => {
-                  setAvatarPresetId(preset.id);
-                  e.currentTarget.blur();
-                }}
+                aria-disabled={savingAppearance}
+                onClick={() =>
+                  void saveAppearance({
+                    avatarPresetId: preset.id,
+                    clothingColorId: preset.defaultShirtId,
+                    hasGlasses: preset.hasGlasses,
+                  })
+                }
                 className={`flex flex-col items-center rounded-lg border p-1 transition-colors ${FOCUS_RING} ${
                   active
                     ? theme.isDark
@@ -209,10 +222,8 @@ export function ProfilePopover({
                 aria-pressed={active}
                 title={color.nameVi}
                 aria-label={`Chọn màu áo ${color.nameVi}`}
-                onClick={(e) => {
-                  setClothingColorId(color.id);
-                  e.currentTarget.blur();
-                }}
+                aria-disabled={savingAppearance}
+                onClick={() => void saveAppearance({ clothingColorId: color.id })}
                 className={`h-8 w-8 rounded-lg border-2 transition-transform ${FOCUS_RING} ${
                   active
                     ? theme.isDark
@@ -235,10 +246,8 @@ export function ProfilePopover({
             type="button"
             data-testid="toggle-glasses"
             aria-pressed={hasGlasses}
-            onClick={(e) => {
-              setHasGlasses(!hasGlasses);
-              e.currentTarget.blur();
-            }}
+            aria-disabled={savingAppearance}
+            onClick={() => void saveAppearance({ hasGlasses: !hasGlasses })}
             className={`flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${FOCUS_RING} ${
               hasGlasses
                 ? theme.isDark
@@ -254,10 +263,8 @@ export function ProfilePopover({
             type="button"
             data-testid="toggle-headphones"
             aria-pressed={hasHeadphones}
-            onClick={(e) => {
-              setHasHeadphones(!hasHeadphones);
-              e.currentTarget.blur();
-            }}
+            aria-disabled={savingAppearance}
+            onClick={() => void saveAppearance({ hasHeadphones: !hasHeadphones })}
             className={`flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${FOCUS_RING} ${
               hasHeadphones
                 ? theme.isDark
