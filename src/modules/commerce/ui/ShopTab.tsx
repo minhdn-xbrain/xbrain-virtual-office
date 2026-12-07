@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { ItemRankBadge } from '../../../ui/hud/ItemRankBadge';
 import {
   CatalogBrowseControls,
@@ -19,6 +20,10 @@ import {
 import type { ItemDefinition } from '../../../kernel/types/inventoryAsset';
 import { FOCUS_RING } from '../../../ui/hud/hudTheme';
 import { createCartRecovery, type CartRecoveryScope } from '../services/cartRecovery';
+
+import { getShopCatalogPage } from './shopCatalogPage';
+
+const pagerButtonClass = `inline-flex min-h-9 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 text-slate-700 hover:bg-slate-50 disabled:opacity-45 ${FOCUS_RING}`;
 
 const ItemModelPreview = lazy(() => import('../../../ui/shared/ItemModelPreview'));
 
@@ -165,6 +170,26 @@ export function ShopTab({
     .filter((item) => !savedOnly || wishlist.has(item.id))
     .filter((item) => ownership === 'all' || quantityOf(item.id) > 0 === (ownership === 'owned'))
     .sort((a, b) => compareCatalogItems(a, b, sort));
+  const browseKey = JSON.stringify([initialQuery, categoryFilter, rank, query, sort, savedOnly, ownership]);
+  const [pagination, setPagination] = useState({ browseKey, requestedPage: 1 });
+  const pageSummaryRef = useRef<HTMLSpanElement>(null);
+  const catalogPage = getShopCatalogPage(
+    visibleCatalog,
+    pagination.browseKey === browseKey ? pagination.requestedPage : 1,
+  );
+  // Reconcile during render so a filter change or shrinking projection never paints a stale page.
+  if (pagination.browseKey !== browseKey || pagination.requestedPage !== catalogPage.page) {
+    setPagination({ browseKey, requestedPage: catalogPage.page });
+  }
+  const turnPage = (direction: -1 | 1) => {
+    const nextPage = catalogPage.page + direction;
+    if (nextPage < 1 || nextPage > catalogPage.pageCount) return;
+    // The clicked button becomes disabled at this boundary. Preserve focus in the pager.
+    if (direction === -1 ? nextPage === 1 : nextPage === catalogPage.pageCount) {
+      pageSummaryRef.current?.focus();
+    }
+    setPagination({ browseKey, requestedPage: nextPage });
+  };
   const previewItem = previewId ? (filteredCatalog.find((item) => item.id === previewId) ?? null) : null;
   const toggleWishlist = async (itemId: string) => {
     if (!canPurchase || updatingWishlist) return;
@@ -414,8 +439,36 @@ export function ShopTab({
       )}
 
       {/* Catalog Grid */}
+      <nav
+        aria-label="Trang danh mục cửa hàng"
+        className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600"
+      >
+        <span ref={pageSummaryRef} tabIndex={-1} role="status" className={FOCUS_RING}>
+          {visibleCatalog.length} vật phẩm · Trang {catalogPage.page}/{catalogPage.pageCount}
+        </span>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            aria-label="Trang trước"
+            className={pagerButtonClass}
+            disabled={catalogPage.page <= 1}
+            onClick={() => turnPage(-1)}
+          >
+            <ChevronLeft size={16} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label="Trang sau"
+            className={pagerButtonClass}
+            disabled={catalogPage.page >= catalogPage.pageCount}
+            onClick={() => turnPage(1)}
+          >
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
+        </div>
+      </nav>
       <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
-        {visibleCatalog.map((item) => {
+        {catalogPage.items.map((item) => {
           const qty = quantityOf(item.id);
           const alreadyOwned = !item.consumable && qty > 0;
           const quantity = item.consumable ? (quantities[item.id] ?? 1) : 1;
