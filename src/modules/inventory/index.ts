@@ -14,6 +14,7 @@ export { inventoryCommands } from './services/commands';
 export { createInventoryPort } from './services/inventoryPort';
 export { connectInventoryClient, useInventoryStore } from './store/useInventoryStore';
 export { InventoryTab } from './ui/InventoryTab';
+export { refreshOwnedInventory } from './ui/inventoryBrowse';
 export { CatalogManagerPanel } from './ui/CatalogManagerPanel';
 export { AdminAssetPanel } from './ui/AdminAssetPanel';
 export { CraftingTab } from './ui/CraftingTab';

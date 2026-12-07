@@ -14,6 +14,7 @@ import {
 } from '../../modules/commerce';
 import {
   InventoryTab,
+  refreshOwnedInventory,
   CraftingTab,
   useInventoryStore,
   CATALOG_CATEGORY_LABELS_VI,
@@ -26,7 +27,7 @@ import {
 import { GiftCenter } from '../../modules/social';
 import { authAdapter } from '../../app/authAdapter';
 import { officeBusinessTime } from '../../app/officeBusinessClock';
-import { refreshOfficeSession } from '../../app/officeSession';
+import { readOfficeSnapshot, refreshOfficeSession } from '../../app/officeSession';
 import { runtimeMode } from '../../app/runtimeMode';
 import { AvatarLoadoutPanel, useCustomizationStore } from '../../modules/customization';
 import type { AvatarCosmeticSlot } from '../../kernel/types/customization';
@@ -402,6 +403,13 @@ export const ShopInventoryModal: React.FC = () => {
           {activeShopTab === 'inventory' && (
             <div className="space-y-3" key={`inventory-${sessionUser?.id}`}>
               <InventoryTab
+                refreshInventory={() =>
+                  refreshOwnedInventory(
+                    sessionUser?.id ?? '',
+                    () => readOfficeSnapshot().sessionUser,
+                    refreshOfficeSession,
+                  )
+                }
                 character={
                   <>
                     <AvatarPreviewSvg
