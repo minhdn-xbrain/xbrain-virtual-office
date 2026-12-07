@@ -1024,6 +1024,20 @@ test(
         { code: 'COMMAND_REJECTED' },
       );
 
+      // Give the fee comparison its own two sale units; either account can win the last offer above.
+      const feeStock = await execute(
+        'policy:seed-listings',
+        'ADMIN_ASSET_ACTION',
+        {
+          username: otherEmployee.id,
+          itemId: giftItemId,
+          quantity: 2,
+          reason: 'Synthetic market fee test',
+          action: 'grant',
+        },
+        adminSession,
+      );
+      assert.equal(feeStock.result.ok, true);
       const policyInput = {
         revision: 0,
         marketFeePercent: 15,

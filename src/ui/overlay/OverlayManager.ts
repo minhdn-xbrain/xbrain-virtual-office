@@ -257,10 +257,11 @@ interface OverlayUiStoreState {
   settingsPopoverOpen: boolean;
   emotePickerOpen: boolean;
   officeMenuOpen: boolean;
+  officeMenuOpener: FocusableElementLike | null;
   controlsHelpOpen: boolean;
   setSettingsPopoverOpen: (open: boolean) => void;
   setEmotePickerOpen: (open: boolean) => void;
-  setOfficeMenuOpen: (open: boolean) => void;
+  setOfficeMenuOpen: (open: boolean, opener?: FocusableElementLike) => void;
   setControlsHelpOpen: (open: boolean) => void;
   closeAllUiPopovers: () => void;
 }
@@ -269,25 +270,27 @@ export const useOverlayUiStore = create<OverlayUiStoreState>((set) => ({
   settingsPopoverOpen: false,
   emotePickerOpen: false,
   officeMenuOpen: false,
+  officeMenuOpener: null,
   controlsHelpOpen: false,
 
   setSettingsPopoverOpen: (open) => {
     set({
       settingsPopoverOpen: open,
-      ...(open ? { emotePickerOpen: false, officeMenuOpen: false } : {}),
+      ...(open ? { emotePickerOpen: false, officeMenuOpen: false, officeMenuOpener: null } : {}),
     });
   },
 
   setEmotePickerOpen: (open) => {
     set({
       emotePickerOpen: open,
-      ...(open ? { settingsPopoverOpen: false, officeMenuOpen: false } : {}),
+      ...(open ? { settingsPopoverOpen: false, officeMenuOpen: false, officeMenuOpener: null } : {}),
     });
   },
 
-  setOfficeMenuOpen: (open) => {
+  setOfficeMenuOpen: (open, opener) => {
     set({
       officeMenuOpen: open,
+      officeMenuOpener: open ? (opener ?? null) : null,
       ...(open ? { settingsPopoverOpen: false, emotePickerOpen: false } : {}),
     });
   },
@@ -295,7 +298,9 @@ export const useOverlayUiStore = create<OverlayUiStoreState>((set) => ({
   setControlsHelpOpen: (open) => {
     set({
       controlsHelpOpen: open,
-      ...(open ? { settingsPopoverOpen: false, emotePickerOpen: false, officeMenuOpen: false } : {}),
+      ...(open
+        ? { settingsPopoverOpen: false, emotePickerOpen: false, officeMenuOpen: false, officeMenuOpener: null }
+        : {}),
     });
   },
 
@@ -304,6 +309,7 @@ export const useOverlayUiStore = create<OverlayUiStoreState>((set) => ({
       settingsPopoverOpen: false,
       emotePickerOpen: false,
       officeMenuOpen: false,
+      officeMenuOpener: null,
       controlsHelpOpen: false,
     });
   },

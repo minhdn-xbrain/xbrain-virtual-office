@@ -477,7 +477,7 @@ export function WorkspaceDock() {
             aria-expanded={officeMenuOpen}
             aria-haspopup="menu"
             onClick={(e) => {
-              setOfficeMenuOpen(!officeMenuOpen);
+              setOfficeMenuOpen(!officeMenuOpen, e.currentTarget);
               e.currentTarget.blur();
             }}
             className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-all duration-150 lg:h-11 lg:w-11 ${FOCUS_RING} ${

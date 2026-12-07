@@ -260,6 +260,7 @@ export function UiInputBridge() {
       if (!overlayManager.isOpen('popover:officeMenu')) {
         overlayManager.open({
           id: 'popover:officeMenu',
+          previousFocus: useOverlayUiStore.getState().officeMenuOpener,
           kind: 'popover',
           dismissPolicy: 'escape-and-outside-click',
           onClose: () => {

@@ -15,6 +15,7 @@ test('HUD popovers return keyboard focus without stealing pointer focus', { time
   for (const [width, height] of [
     [320, 568],
     [390, 844],
+    [1280, 800],
   ]) {
     await t.test(`${width}px`, async () => {
       const page = await browser.newPage({ viewport: { width, height } });
@@ -27,6 +28,7 @@ test('HUD popovers return keyboard focus without stealing pointer focus', { time
         const settings = page.getByTestId('settings-popover-trigger');
         const profile = page.getByTestId('profile-popover-trigger');
         const menu = page.getByTestId('dock-office-menu-btn');
+        const menuPanel = page.getByTestId('workspace-dock');
         const settingsPanel = page.getByTestId('settings-popover');
         const profilePanel = page.getByTestId('profile-popover');
         const escapeFrom = async (panel: typeof profilePanel) => {
@@ -46,6 +48,29 @@ test('HUD popovers return keyboard focus without stealing pointer focus', { time
         assert.equal(await focused(), 'profile-popover-trigger');
         await page.keyboard.press('Tab');
         assert.equal(await focused(), 'hotbar-slot-1');
+
+        for (const open of [() => menu.press('Enter'), () => menu.click()]) {
+          await open();
+          await menuPanel.waitFor({ state: 'visible' });
+          assert.notEqual(await focused(), 'dock-office-menu-btn', 'opening leaves focus free for world input');
+          await page.getByTestId('hud-open-profile-btn').focus();
+          assert.equal(await focused(), 'hud-open-profile-btn');
+          await page.keyboard.press('Escape');
+          await menuPanel.waitFor({ state: 'hidden' });
+          assert.equal(await focused(), 'dock-office-menu-btn', 'Escape restores the persistent Office opener');
+          await page.keyboard.press('Tab');
+          assert.equal(await focused(), 'dock-all-items-btn');
+        }
+
+        await menu.click();
+        await menuPanel.waitFor({ state: 'visible' });
+        await page.mouse.click(1, 1);
+        await menuPanel.waitFor({ state: 'hidden' });
+        assert.notEqual(
+          await focused(),
+          'dock-office-menu-btn',
+          'outside click does not move focus back into the dock',
+        );
 
         await menu.press('Enter');
         await page.getByTestId('hud-open-profile-btn').press('Enter');
