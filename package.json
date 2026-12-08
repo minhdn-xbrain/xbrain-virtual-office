@@ -61,6 +61,7 @@
     "@types/ws": "^8.18.2",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.25.0",
+    "gitnexus": "^1.6.12",
     "prettier": "3.10.2",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
