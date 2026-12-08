@@ -90,7 +90,6 @@ export const ShopInventoryModal: React.FC = () => {
 
   const deskLayouts = useCustomizationStore((s) => s.deskLayouts);
   const walletBalance = useWalletStore((s) => s.walletBalance);
-  const transactions = useWalletStore((s) => s.transactions);
   const inventory = useInventoryStore((s) => s.inventory);
   const inventoryAssets = useInventoryStore((s) => s.inventoryAssets);
   const reservations = useInventoryStore((s) => s.reservations);

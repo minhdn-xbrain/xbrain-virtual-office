@@ -1,10 +1,11 @@
-import { OFFICE_WELCOME_ANNOUNCEMENT } from '../kernel/config/brand';
-import { INITIAL_WALLET_COINS } from '../modules/economy';
-import { createSeededNpcLeaderboards } from '../modules/activities/minigames';
-import { getLocalDateKey } from '../kernel/types/dateKeys';
-import { createInitialCommunityGoal, createInitialDailyQuests } from '../modules/activities/quests';
+import { OFFICE_WELCOME_ANNOUNCEMENT } from '../../src/kernel/config/brand';
+import { INITIAL_WALLET_COINS } from '../../src/modules/economy/domain/wallet';
+import { createSeededNpcLeaderboards } from '../../src/modules/activities/minigames/domain/leaderboard';
+import { getLocalDateKey } from '../../src/kernel/types/dateKeys';
+import { createInitialCommunityGoal } from '../../src/modules/activities/quests/domain/communityGoal';
+import { createInitialDailyQuests } from '../../src/modules/activities/quests/domain/dailyQuests';
 
-import { SCHEMA_VERSION, type OfficeWorldState, type PlayerProfileState } from '../kernel/ports/officeSave';
+import { SCHEMA_VERSION, type OfficeWorldState, type PlayerProfileState } from '../../src/kernel/ports/officeSave';
 
 export function createDefaultPlayerProfile(
   playerId: string,

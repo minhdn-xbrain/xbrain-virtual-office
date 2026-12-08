@@ -1,19 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { assertLocalBrowserOrigin, loadBrowserLauncher, readBrowserOrigin } from './browserHarness';
 
-const origin = new URL(process.env.XBRAIN_BROWSER_ORIGIN ?? 'http://127.0.0.1:4391').origin;
+const origin = readBrowserOrigin();
 
 test(
   'an office tab replaced by another tab returns to sign-in without revoking the shared session',
   { timeout: 90_000 },
   async (t) => {
-    assert.match(origin, /^http:\/\/(127\.0\.0\.1|localhost):\d+$/);
-    const modulePath = process.env.XBRAIN_PLAYWRIGHT_MODULE ?? 'playwright';
-    const { chromium } = await import(modulePath);
-    const browser = await chromium.launch({
-      executablePath: process.env.XBRAIN_CHROME,
-      args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-    });
+    assertLocalBrowserOrigin(origin);
+    const launchChromium = await loadBrowserLauncher();
+    const browser = await launchChromium();
     t.after(() => browser.close());
     const context = await browser.newContext();
     const first = await context.newPage();

@@ -1,12 +1,12 @@
 import { DEFAULT_OFFICE_TIME_ZONE } from '../../src/kernel/types/dateKeys';
 import { normalizeCommunityGoal } from '../../src/modules/activities/quests/domain/communityGoal';
-import { createEphemeralGuestProfile } from '../../src/app/persistenceDefaults';
+import { createEphemeralGuestProfile } from '../../shared/world/persistenceDefaults';
 import type { Env } from '../env';
 import { requireSession } from '../services/auth';
 import { ApiError, json, readJson } from '../middleware/http';
-import { hasPermission } from '../../src/modules/identity';
-import { equippedAvatarAppearance } from '../../src/modules/customization';
-import { getItemDefinition } from '../../src/modules/inventory';
+import { hasPermission } from '../../src/modules/identity/domain/permissionPolicy';
+import { equippedAvatarAppearance } from '../../src/modules/customization/domain/avatarCosmetics';
+import { getItemDefinition } from '../../src/modules/inventory/domain/itemCatalog';
 import { listCampaignSchedules } from '../database/giftCampaignScheduleRepository';
 import { loadCommerceMetrics } from '../database/commerceMetricsRepository';
 import { loadPublicShowcases } from '../database/showcaseRepository';
@@ -14,7 +14,7 @@ import { loadCommandSnapshot, loadProfile, loadWorld } from '../database/officeR
 import { flushPrivateProfileOutbox } from '../services/privateProfileOutbox';
 import { submitCommand, visibleWorld } from '../services/officeCommands';
 import { updateSettings } from '../services/worldSettings';
-import type { PersistenceEvent } from '../realtime/OfficeRoomDurableObject';
+import type { PersistenceEvent } from '../realtime/RoomEventRevisions';
 import { resolveOffice } from '../realtime/roomRegistry';
 import { CloudflareGameSessions } from '../services/minigames';
 import { parseCommandIntent } from '../services/commandIntent';

@@ -3,7 +3,7 @@ const ESTIMATED_PACKET_BYTES = 512;
 const MAX_SFU_PLAYERS = 15;
 
 /** Reserves a conservative room-level estimate in UTC minute windows. */
-export class QuotaController {
+export class SfuQuotaController {
   private readonly budget: number;
   private lease?: { minute: number; hz: number };
 

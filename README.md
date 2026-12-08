@@ -21,7 +21,7 @@ bun run dev
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `bun run format:check <file> [...]` | Check formatting for the given files.                                                                      |
 | `bun run format <file> [...]`       | Apply Prettier to the given files.                                                                         |
-| `bun run check:source`              | Type-check the app and Worker, then run the app tests.                                                     |
+| `bun run check:source`              | Type-check the app and Worker, then run app and offline QA tests.                                          |
 | `bun run build`                     | Build the frontend with the default runtime into `dist-local/`.                                            |
 | `bun run preview`                   | Serve the existing default build from `dist-local/` on your machine.                                       |
 | `bun run check`                     | Run source checks, build the Cloudflare frontend, validate assets, and package the Worker in dry-run mode. |

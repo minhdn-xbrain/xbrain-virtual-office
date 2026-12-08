@@ -5,6 +5,7 @@ import { basename, dirname, resolve } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
+const previewEntrypoint = 'worker/acceptance/previewWorker.ts';
 export const acceptancePreviewName = 'develop-acceptance';
 export const workerName = 'xbrain-virtual-office';
 
@@ -48,7 +49,7 @@ export function guardedOverlay(source, expectedDatabaseId) {
   );
   return {
     ...source,
-    main: resolve(repo, 'worker/index.acceptance.ts'),
+    main: resolve(repo, previewEntrypoint),
     assets: { ...source.assets, run_worker_first: true },
   };
 }
@@ -89,14 +90,14 @@ async function main() {
   const effective = read(output);
   validateAcceptancePreviewShape(effective, confirmedDatabase);
   assert.equal(effective.assets.run_worker_first, true, 'Preview assets must unconditionally invoke Worker first');
-  assert.equal(effective.main, resolve(repo, 'worker/index.acceptance.ts'), 'Guarded Worker entry point missing');
+  assert.equal(effective.main, resolve(repo, previewEntrypoint), 'Guarded Worker entry point missing');
   assert.deepEqual(effective, result, 'Unexpected outgoing configuration reparse');
   const sha256 = createHash('sha256').update(readFileSync(output)).digest('hex');
   console.log(
     JSON.stringify({
       worker: workerName,
       requestedPreview: acceptancePreviewName,
-      main: 'worker/index.acceptance.ts',
+      main: previewEntrypoint,
       runWorkerFirst: true,
       sha256,
     }),

@@ -51,3 +51,27 @@ export interface InventoryAsset extends InventoryEntry {
   definitionVersion: number;
   enhancement: number;
 }
+
+const isAssetIdentifier = (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= 180;
+const isNonnegativeSafeInteger = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+
+export function isInventoryAsset(value: unknown): value is InventoryAsset {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const asset = value as Record<string, unknown>;
+  return (
+    isAssetIdentifier(asset.itemId) &&
+    isAssetIdentifier(asset.assetId) &&
+    typeof asset.kind === 'string' &&
+    (ASSET_KINDS as readonly string[]).includes(asset.kind) &&
+    typeof asset.source === 'string' &&
+    (ASSET_SOURCES as readonly string[]).includes(asset.source) &&
+    isNonnegativeSafeInteger(asset.quantity) &&
+    asset.quantity > 0 &&
+    isNonnegativeSafeInteger(asset.acquiredAt) &&
+    isNonnegativeSafeInteger(asset.definitionVersion) &&
+    isNonnegativeSafeInteger(asset.enhancement) &&
+    asset.enhancement <= 100 &&
+    (asset.kind !== 'instance' || asset.quantity === 1)
+  );
+}

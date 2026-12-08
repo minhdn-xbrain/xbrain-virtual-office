@@ -1,19 +1,9 @@
 import { legacyPlacementId } from '../../../kernel/types/customization';
-import type { ItemBehaviorDefinition, ItemInstanceState } from '../../../kernel/types/itemBehavior';
+import type { ItemInstanceState } from '../../../kernel/types/itemBehavior';
 import { OFFICE_MAP_DATA } from '../../map/officeMapData';
 import { renderBindings } from '../../store/renderBindings';
 import type { useWorldProjection } from '../../store/useWorldProjection';
-import type { InteractionTarget } from './interactionTypes';
-
-export interface PlacedItemTargetData {
-  instance: ItemInstanceState;
-  behaviors: readonly ItemBehaviorDefinition[];
-  ownerId?: string;
-  rotationY: number;
-  scale: number;
-  worldObjectId?: string;
-  worldObjectRevision?: number;
-}
+import type { InteractionTarget, PlacedItemTargetData } from './interactionTypes';
 
 type Projection = ReturnType<typeof useWorldProjection.getState>;
 let cache:

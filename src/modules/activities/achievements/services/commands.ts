@@ -31,7 +31,7 @@ export const achievementsCommands = {
     return { ok: true, coinsDelta: def.rewardOc, profile, world };
   },
 
-  EQUIP_BADGE: (tx, command, now) => {
+  EQUIP_BADGE: (tx, command) => {
     let { profile, world } = tx;
     const { achievementId } = command.payload;
     let unlockedAchievements = profile.unlockedAchievements;

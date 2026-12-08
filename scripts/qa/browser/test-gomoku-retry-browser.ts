@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { assertLocalBrowserOrigin, loadBrowserLauncher, readBrowserOrigin } from './browserHarness';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const origin = new URL(process.env.XBRAIN_BROWSER_ORIGIN ?? 'http://127.0.0.1:4391').origin;
+const origin = readBrowserOrigin();
 const admin = {
   username: 'browser-gomoku-admin',
   displayName: 'Browser Gomoku Admin',
@@ -31,9 +32,8 @@ test(
   'Gomoku preserves a queued move when a committed earlier move loses its response',
   { timeout: 90_000 },
   async (t) => {
-    assert.match(origin, /^http:\/\/(127\.0\.0\.1|localhost):\d+$/);
-    const modulePath = process.env.XBRAIN_PLAYWRIGHT_MODULE ?? 'playwright';
-    const { chromium } = await import(modulePath);
+    assertLocalBrowserOrigin(origin);
+    const launchChromium = await loadBrowserLauncher();
     const seed = await fetch(origin + '/api/auth/bootstrap-admin', {
       method: 'POST',
       headers: {
@@ -44,10 +44,7 @@ test(
       body: JSON.stringify(admin),
     });
     assert.equal(seed.status, 201, 'use fresh disposable local D1 for this test');
-    const browser = await chromium.launch({
-      executablePath: process.env.XBRAIN_CHROME,
-      args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-    });
+    const browser = await launchChromium();
     t.after(() => browser.close());
     const page = await browser.newPage();
     page.setDefaultTimeout(25_000);

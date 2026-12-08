@@ -221,7 +221,7 @@ export const inventoryCommands = {
     return { ok: true, coinsDelta: 0, profile, world };
   },
 
-  EQUIP_ITEM: (tx, command, now) => {
+  EQUIP_ITEM: (tx, command) => {
     let { profile, world } = tx;
     const { itemId } = command.payload;
     const item = tx.inventory.getCatalogItem(command.playerId, itemId);

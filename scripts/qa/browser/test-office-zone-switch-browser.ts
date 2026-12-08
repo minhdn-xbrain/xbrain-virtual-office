@@ -1,20 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { assertLocalBrowserOrigin, loadBrowserLauncher, readBrowserOrigin } from './browserHarness';
 
 interface TrafficSocket {
   url(): string;
   on(event: 'framesent' | 'framereceived', listener: (frame: { payload: string | Buffer }) => void): unknown;
 }
 
-const origin = new URL(process.env.XBRAIN_BROWSER_ORIGIN ?? 'http://127.0.0.1:4388').origin;
+const origin = readBrowserOrigin(4388);
 
 test('rapid pointer and keyboard zone selection reaches the latest requested zone', { timeout: 45_000 }, async (t) => {
-  assert.match(origin, /^http:\/\/(127\.0\.0\.1|localhost):\d+$/);
-  const { chromium } = await import(process.env.XBRAIN_PLAYWRIGHT_MODULE ?? 'playwright');
-  const browser = await chromium.launch({
-    executablePath: process.env.XBRAIN_CHROME,
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-  });
+  assertLocalBrowserOrigin(origin);
+  const launchChromium = await loadBrowserLauncher();
+  const browser = await launchChromium();
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const sent: string[] = [];

@@ -13,6 +13,7 @@ Treat `README.md`, `package.json`, and `docs/` as the live source of truth for s
 - `src/infrastructure/` — Local and Cloudflare adapters implement the frontend ports. Keep their I/O separate from shared command rules.
 - `shared/http/`, `shared/multiplayer/`, and `shared/world/` — Browser-free HTTP paths, wire protocol and sync schemas, and cross-runtime placement and world command rules, respectively.
 - `worker/` — Cloudflare request routing and authoritative Durable Object lifecycle; `worker/database/` and `migrations/` own D1 persistence and schema.
+- `shared/minigames/` owns cross-runtime minigame adapters; `shared/world/persistenceDefaults.ts` owns portable profile/world initial values. New Worker modules must not depend on frontend composition or UI.
 - `docs/` and `scripts/` — Canonical docs and tooling.
 
 ## Engineering Principles

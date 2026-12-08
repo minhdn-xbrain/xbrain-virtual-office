@@ -303,7 +303,6 @@ export interface NavDirtyRect {
 export class IncrementalNavGrid {
   private readonly staticWalkable: Uint8Array;
   private readonly meta: GridMeta;
-  private dynamicColliders: readonly AABB[] = [];
   private combinedMap: NavigationMap;
   public lastUpdatedCellCount = 0;
 
@@ -324,7 +323,6 @@ export class IncrementalNavGrid {
   }
 
   applyDirtyRegions(dirtyRects: readonly NavDirtyRect[], dynamicColliders: readonly AABB[]): number {
-    this.dynamicColliders = dynamicColliders;
     this.combinedMap =
       dynamicColliders.length === 0
         ? this.baseMap

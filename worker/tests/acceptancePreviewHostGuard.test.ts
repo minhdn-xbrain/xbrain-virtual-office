@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ACCEPTANCE_PREVIEW_ORIGIN as named, acceptanceOriginAllowed, wrapAcceptanceFetch } from '../acceptanceOrigin';
+import {
+  ACCEPTANCE_PREVIEW_ORIGIN as named,
+  acceptanceOriginAllowed,
+  wrapAcceptanceFetch,
+} from '../acceptance/previewHostGuard';
 
 const generatedAlias = 'https://00000000-xbrain-virtual-office.dangnhatminh09032002.workers.dev';
 const ordinary = 'https://develop-xbrain-virtual-office.dangnhatminh09032002.workers.dev';

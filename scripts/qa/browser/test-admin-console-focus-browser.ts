@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { assertLocalBrowserOrigin, loadBrowserLauncher, readBrowserOrigin } from './browserHarness';
 
-const origin = new URL(process.env.XBRAIN_BROWSER_ORIGIN ?? 'http://127.0.0.1:4391').origin;
+const origin = readBrowserOrigin();
 
 test('Admin dialog traps Tab and restores its opener on Escape', { timeout: 90_000 }, async (t) => {
-  assert.match(origin, /^http:\/\/(127\.0\.0\.1|localhost):\d+$/);
+  assertLocalBrowserOrigin(origin);
   const headers = { Origin: origin, 'Content-Type': 'application/json' };
   const admin = { username: 'browser-focus-admin', password: 'browser-focus-password-2026' };
   const seed = await fetch(origin + '/api/auth/bootstrap-admin', {
@@ -17,11 +18,8 @@ test('Admin dialog traps Tab and restores its opener on Escape', { timeout: 90_0
   });
   assert.equal(seed.status, 201, 'use fresh disposable local D1 for this test');
 
-  const { chromium } = await import(process.env.XBRAIN_PLAYWRIGHT_MODULE ?? 'playwright');
-  const browser = await chromium.launch({
-    executablePath: process.env.XBRAIN_CHROME,
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-  });
+  const launchChromium = await loadBrowserLauncher();
+  const browser = await launchChromium();
   t.after(() => browser.close());
 
   for (const [width, height] of [

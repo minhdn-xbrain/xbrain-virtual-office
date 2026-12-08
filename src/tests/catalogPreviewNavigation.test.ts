@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  bindCatalogGridKeyboard,
+  catalogGridColumns,
   computeModelFraming,
   isEditableEventTarget,
   resolveSelectedKey,
@@ -60,4 +62,53 @@ test('isEditableEventTarget protects search inputs, selects, and textareas from 
   assert.equal(isEditableEventTarget({ tagName: 'INPUT', type: 'checkbox' }), false);
   assert.equal(isEditableEventTarget({ tagName: 'BUTTON' }), false);
   assert.equal(isEditableEventTarget(null), false);
+});
+
+test('catalog grid steps by two columns below sm and by three at and above it', () => {
+  assert.equal(catalogGridColumns(), 2);
+  assert.equal(catalogGridColumns(639), 2);
+  assert.equal(catalogGridColumns(640), 3);
+  assert.equal(catalogGridColumns(1280), 3);
+});
+
+test('catalog keyboard binding protects editable fields and removes the same listener on teardown', () => {
+  let listener: ((event: KeyboardEvent) => void) | undefined;
+  const actions: string[] = [];
+  const unbind = bindCatalogGridKeyboard(
+    {
+      addEventListener(type, nextListener) {
+        assert.equal(type, 'keydown');
+        assert.equal(listener, undefined);
+        listener = nextListener;
+      },
+      removeEventListener(type, oldListener) {
+        assert.equal(type, 'keydown');
+        assert.equal(oldListener, listener);
+        listener = undefined;
+      },
+    },
+    (direction) => actions.push(direction),
+  );
+
+  const keydown = (key: string, props: Record<string, unknown> = {}) => {
+    const event = Object.assign(new Event('keydown', { cancelable: true }), { key }) as KeyboardEvent;
+    for (const [name, value] of Object.entries(props)) Object.defineProperty(event, name, { value });
+    listener?.(event);
+    return event;
+  };
+
+  assert.equal(keydown('ArrowRight').defaultPrevented, true);
+  assert.equal(keydown('ArrowLeft', { shiftKey: true }).defaultPrevented, true);
+  assert.equal(keydown('ArrowDown', { target: { tagName: 'INPUT', type: 'checkbox' } }).defaultPrevented, true);
+  assert.equal(keydown('ArrowUp').defaultPrevented, true);
+  assert.equal(keydown('ArrowDown', { altKey: true }).defaultPrevented, false);
+  assert.equal(keydown('ArrowDown', { ctrlKey: true }).defaultPrevented, false);
+  assert.equal(keydown('ArrowDown', { metaKey: true }).defaultPrevented, false);
+  assert.equal(keydown('ArrowDown', { target: { tagName: 'INPUT', type: 'search' } }).defaultPrevented, false);
+  assert.equal(keydown('Enter').defaultPrevented, false);
+  keydown('ArrowDown', { defaultPrevented: true });
+
+  unbind();
+  assert.equal(keydown('ArrowDown').defaultPrevented, false);
+  assert.deepEqual(actions, ['next', 'prev', 'down', 'up']);
 });

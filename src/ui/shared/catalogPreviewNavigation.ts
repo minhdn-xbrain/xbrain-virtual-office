@@ -156,3 +156,38 @@ export function isEditableEventTarget(target: unknown): boolean {
   }
   return false;
 }
+
+// Matches the two-column base layout and three-column Tailwind sm layout.
+export function catalogGridColumns(viewportWidth = 0): number {
+  return viewportWidth >= 640 ? 3 : 2;
+}
+
+interface CatalogKeyboardTarget {
+  addEventListener(type: 'keydown', listener: (event: KeyboardEvent) => void): void;
+  removeEventListener(type: 'keydown', listener: (event: KeyboardEvent) => void): void;
+}
+
+const catalogArrowDirections = new Map<string, GridNavigationDirection>([
+  ['ArrowRight', 'next'],
+  ['ArrowLeft', 'prev'],
+  ['ArrowDown', 'down'],
+  ['ArrowUp', 'up'],
+]);
+
+export function bindCatalogGridKeyboard(
+  target: CatalogKeyboardTarget,
+  stepSelection: (direction: GridNavigationDirection) => void,
+): () => void {
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (isEditableEventTarget(event.target)) return;
+
+    const direction = catalogArrowDirections.get(event.key);
+    if (!direction) return;
+    event.preventDefault();
+    stepSelection(direction);
+  };
+
+  target.addEventListener('keydown', onKeyDown);
+  return () => target.removeEventListener('keydown', onKeyDown);
+}

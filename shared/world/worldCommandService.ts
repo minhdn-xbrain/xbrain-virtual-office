@@ -1,9 +1,8 @@
-import { applyPlacedItemMutation, interactWithPlacedItem } from '../../src/app/worldItemAuthority';
-import { isInventoryAsset } from '../../src/infrastructure/persistence/officeSaveValidation';
+import { applyPlacedItemMutation, interactWithPlacedItem } from './worldItemAuthority';
 import type { OfficeWorldState, PlayerProfileState } from '../../src/kernel/ports/officeSave';
 import type { DeskLayout } from '../../src/kernel/types/customization';
 import type { SessionUser } from '../../src/kernel/types/identity';
-import type { InventoryAsset } from '../../src/kernel/types/inventoryAsset';
+import { isInventoryAsset, type InventoryAsset } from '../../src/kernel/types/inventoryAsset';
 import type { NetworkPlayerSnapshot } from '../../src/kernel/types/world';
 import type { ZoneDefinition, ZoneInstanceId } from '../../src/kernel/types/zone';
 import { hasPermission } from '../../src/modules/identity/domain/permissionPolicy';
@@ -93,22 +92,6 @@ function near(
   return Math.hypot(x - player.x, z - player.z) <= radius + 0.2;
 }
 
-function reservedItemCount(
-  profile: PlayerProfileState | undefined,
-  world: OfficeWorldState,
-  userId: string,
-  itemId: string,
-): number {
-  const equipped = profile?.equippedPet;
-  return (
-    Number(equipped?.petId === itemId || equipped?.accessoryId === itemId) +
-    Object.values(world.deskLayouts)
-      .filter((layout) => layout.ownerId === userId)
-      .flatMap((layout) => Object.values(layout.slots))
-      .filter((id) => id === itemId).length
-  );
-}
-
 function makeInventoryPort(
   profile: PlayerProfileState,
   world: OfficeWorldState,
@@ -181,8 +164,7 @@ export async function executeWorldCommand(input: WorldCommandInput): Promise<Wor
 
       const inventory = actorInventory();
       if (!inventory) return { ok: false, error: 'WORLD_FORBIDDEN' };
-      const reserved = reservedItemCount(nextActorProfile, world, user.id, def.itemId);
-      const heldAsset = inventory.takeWorldItem(user.id, def.itemId, reserved, action.instance);
+      const heldAsset = inventory.takeWorldItem(user.id, def.itemId, undefined, action.instance);
       if (!heldAsset) return { ok: false, error: 'ITEM_NOT_OWNED' };
 
       const objectId = `obj:${generateId()}`;
@@ -476,8 +458,7 @@ export async function executeWorldCommand(input: WorldCommandInput): Promise<Wor
       if (!inventory) return { ok: false, error: 'WORLD_FORBIDDEN' };
       const droppedCount = [...state.entities.values()].filter((entity) => entity.kind === 'item').length;
       if (droppedCount >= state.zone.rules.maxItems) return { ok: false, error: 'WORLD_ITEM_LIMIT' };
-      const reserved = reservedItemCount(nextActorProfile, world, user.id, action.itemId);
-      const heldAsset = inventory.takeWorldItem(user.id, action.itemId, reserved, action.instance);
+      const heldAsset = inventory.takeWorldItem(user.id, action.itemId, undefined, action.instance);
       if (!heldAsset) return { ok: false, error: 'ITEM_NOT_OWNED' };
 
       return {

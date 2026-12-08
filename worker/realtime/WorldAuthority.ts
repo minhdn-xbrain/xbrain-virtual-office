@@ -1,4 +1,4 @@
-import { officeItemFixtures } from '../../src/app/worldItemAuthority';
+import { officeItemFixtures } from '../../shared/world/worldItemAuthority';
 import type { PlayerProfileState } from '../../src/kernel/ports/officeSave';
 import type { DeskLayout } from '../../src/kernel/types/customization';
 import type { SessionUser } from '../../src/kernel/types/identity';

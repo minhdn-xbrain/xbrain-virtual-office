@@ -7,7 +7,7 @@ import {
   type OfficeNpcAgent,
 } from './officeNpcSimulation';
 import type { AvatarCustomization, WorkingStatus } from '../../kernel/types/identity';
-import { EMOTE_COOLDOWN_MS, EMOTE_DURATIONS } from '../../kernel/types/social';
+import { CHAT_TEXT_MAX_LENGTH, EMOTE_COOLDOWN_MS, EMOTE_DURATIONS } from '../../kernel/types/social';
 import type {
   ChatChannel,
   ChatMessage,
@@ -210,7 +210,7 @@ export class LocalOfficeSimulation {
 
   sendChatMessage(rawText: string, channel?: ChatChannel): ChatMessage | null {
     if (!this.localPlayer) return null;
-    const text = this.social.sanitizeChatMessage(rawText, 140);
+    const text = this.social.sanitizeChatMessage(rawText, CHAT_TEXT_MAX_LENGTH);
     if (!text) return null;
 
     this.messageCounter += 1;

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { officeBusinessTime } from '../app/officeBusinessClock';
-import { createDefaultOfficeWorldState } from '../app/persistenceDefaults';
+import { createDefaultOfficeWorldState } from '../../shared/world/persistenceDefaults';
 import { isOfficeWorld } from '../infrastructure/persistence/officeSaveValidation';
 import { LEADERBOARD_LIMIT } from '../kernel/types/activity';
 import { getIsoWeekKey, getLocalDateKey } from '../kernel/types/dateKeys';

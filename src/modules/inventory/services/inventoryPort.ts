@@ -96,13 +96,15 @@ export function createInventoryPort(
       );
       return choice.target;
     },
-    takeWorldItem: (actorId, itemId, reservedQuantity, selectedAsset) => {
+    takeWorldItem: (actorId, itemId, legacyReservedQuantity, selectedAsset) => {
       const profile = draft.read(actorId);
       if (profile.protectedCatalogItemIds?.includes(itemId) || !getItemDefinition(itemId, history)?.capabilities.drop)
         return null;
       const assets = owned(profile);
       const placements = world ? reservedInventoryAssets(profile, world, assets) : undefined;
-      let reserved = reservedQuantity;
+      // World-backed operations reserve by asset ID. Only the legacy path needs a SKU quantity.
+      if (!placements && legacyReservedQuantity === undefined) return null;
+      let reserved = legacyReservedQuantity ?? 0;
       const index = assets.findIndex((asset) => {
         if (
           asset.itemId !== itemId ||

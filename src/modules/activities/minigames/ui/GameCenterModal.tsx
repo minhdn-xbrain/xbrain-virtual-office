@@ -4,7 +4,6 @@ import { overlayManager } from '../../../../ui/overlay/OverlayManager';
 import { useMinigamesStore } from '../store/useMinigamesStore';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Grid3X3, X } from 'lucide-react';
-import { getMiniGameLabelVi } from '../domain/leaderboard';
 import { LeaderboardPanel } from './LeaderboardPanel';
 import type { DailyCapsState } from '../../../../kernel/types/economy';
 import type { LeaderboardPeriod, MiniGameId } from '../../../../kernel/types/activity';

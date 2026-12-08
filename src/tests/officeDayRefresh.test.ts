@@ -5,7 +5,7 @@ import { bootstrapOffice } from '../app/bootstrap';
 import { createLocalOfficePersistence } from '../app/localPersistence';
 import { clearOfficeSession, hydrateOfficeSession } from '../app/officeSession';
 import { persistenceAdapter, setPersistenceAdapter } from '../app/persistenceAdapter';
-import { createDefaultOfficeWorldState, createEphemeralGuestProfile } from '../app/persistenceDefaults';
+import { createDefaultOfficeWorldState, createEphemeralGuestProfile } from '../../shared/world/persistenceDefaults';
 import { createOfficeNetwork } from '../app/runtimeNetwork';
 import type { OfficeSnapshot } from '../kernel/ports/officeSave';
 import type { PersistencePort } from '../kernel/ports/PersistencePort';

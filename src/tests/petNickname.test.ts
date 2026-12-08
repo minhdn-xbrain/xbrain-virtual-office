@@ -119,7 +119,7 @@ async function setupOwnedPet(catalogName = 'Corgi Vàng Bản Giới Hạn') {
     makeCommandKey: (prefix) => `${prefix}:${++sequence}`,
     notify: () => {},
     play: () => {},
-    getItemName: (actorId, itemId) => getItemDefinition(itemId, world.catalogRevisions)?.nameVi,
+    getItemName: (_actorId, itemId) => getItemDefinition(itemId, world.catalogRevisions)?.nameVi,
   };
   return {
     actions: createInventoryActions(() => client),

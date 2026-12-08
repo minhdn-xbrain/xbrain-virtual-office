@@ -39,7 +39,7 @@ import { audioManager } from '../world/engine/audioManager';
 import { useWorldProjection } from '../world/store/useWorldProjection';
 import { clock } from './localPersistence';
 import { persistenceAdapter } from './persistenceAdapter';
-import { createDefaultOfficeWorldState, createEphemeralGuestProfile } from './persistenceDefaults';
+import { createDefaultOfficeWorldState, createEphemeralGuestProfile } from '../../shared/world/persistenceDefaults';
 
 let profile = createEphemeralGuestProfile('guest:uninitialized');
 let world = createDefaultOfficeWorldState(true);

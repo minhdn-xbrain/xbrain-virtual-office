@@ -26,7 +26,6 @@ import { useWorldProjection } from '../../world/store/useWorldProjection';
 import { useOverlayUiStore } from '../overlay/OverlayManager';
 import { AvatarPreviewSvg } from '../shared/AvatarPreviewSvg';
 import { BuildModeBar } from './BuildModeBar';
-import { ContextActionPill } from './ContextActionPill';
 import { ControlsHelp } from './ControlsHelp';
 import { FOCUS_RING, getHudTheme } from './hudTheme';
 

@@ -1,5 +1,8 @@
-import type { ItemBehaviorRequest } from '../../../kernel/types/itemBehavior';
-import type { PlacedItemTargetData } from './placedItemTargets';
+import type {
+  ItemBehaviorDefinition,
+  ItemBehaviorRequest,
+  ItemInstanceState,
+} from '../../../kernel/types/itemBehavior';
 import type { HeldItemType } from '../../../kernel/types/world';
 import type { ZoneId } from '../../../kernel/types/zone';
 import type { LightingMode, SnapSlotData, SnapSlotState } from '../../types/worldTypes';
@@ -43,6 +46,16 @@ export type InteractionActionId =
   | 'PetInteract';
 
 export type ClickPolicy = 'immediate' | 'approach-then-interact' | 'select-only';
+
+export interface PlacedItemTargetData {
+  instance: ItemInstanceState;
+  behaviors: readonly ItemBehaviorDefinition[];
+  ownerId?: string;
+  rotationY: number;
+  scale: number;
+  worldObjectId?: string;
+  worldObjectRevision?: number;
+}
 
 export interface InteractionTargetMetadata {
   chairId?: string;

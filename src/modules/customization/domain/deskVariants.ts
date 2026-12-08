@@ -4,7 +4,6 @@ import type {
   DeskVariantId,
   DeskVariantStyleMeta,
 } from '../../../kernel/types/deskPresentation';
-import type { DeskSlotId } from '../../../kernel/types/customization';
 import type { VoxelBoxSpecData } from '../../../kernel/types/voxel';
 import { CORPORATE_COZY_PALETTE } from '../../../kernel/types/voxelPalette';
 import { hashStringDeterministic } from '../../../kernel/types/deterministicHash';

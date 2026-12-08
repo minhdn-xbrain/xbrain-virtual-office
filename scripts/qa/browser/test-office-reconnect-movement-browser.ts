@@ -1,19 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { assertLocalBrowserOrigin, loadBrowserLauncher, readBrowserOrigin } from './browserHarness';
 
-const origin = new URL(process.env.XBRAIN_BROWSER_ORIGIN ?? 'http://127.0.0.1:4391').origin;
+const origin = readBrowserOrigin();
 const distance = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 test(
   'walking is paused during room reconnect and resumes after the authoritative pose',
   { timeout: 80_000 },
   async (t) => {
-    assert.match(origin, /^http:\/\/(127\.0\.0\.1|localhost):\d+$/);
-    const { chromium } = await import(process.env.XBRAIN_PLAYWRIGHT_MODULE ?? 'playwright');
-    const browser = await chromium.launch({
-      executablePath: process.env.XBRAIN_CHROME,
-      args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-    });
+    assertLocalBrowserOrigin(origin);
+    const launchChromium = await loadBrowserLauncher();
+    const browser = await launchChromium();
     t.after(() => browser.close());
     const context = await browser.newContext({ viewport: { width: 1024, height: 700 } });
     await context.addInitScript(() => {

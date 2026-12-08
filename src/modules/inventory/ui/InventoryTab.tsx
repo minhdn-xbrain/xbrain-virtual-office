@@ -17,7 +17,6 @@ import {
 } from 'lucide-react';
 import {
   MAX_INVENTORY_QUICKBAR,
-  type CatalogCategory,
   type CatalogItem,
   type EquippedPetLoadout,
   type InventoryEntry,
@@ -30,7 +29,8 @@ import { FOCUS_RING } from '../../../ui/hud/hudTheme';
 import { PortalMenu, type PortalMenuItem } from '../../../ui/shared/PortalMenu';
 import {
   ENHANCEMENT_PREVIEW_TIERS,
-  isEditableEventTarget,
+  bindCatalogGridKeyboard,
+  catalogGridColumns,
   resolveSelectedKey,
   stepGridSelection,
   type GridNavigationDirection,
@@ -233,12 +233,7 @@ export function InventoryTab({
   const stepSelection = useCallback(
     (direction: GridNavigationDirection) => {
       const keys = visibleTiles.map((tile) => tile.key);
-      const cols =
-        typeof window !== 'undefined' && window.innerWidth >= 1280
-          ? 3
-          : typeof window !== 'undefined' && window.innerWidth >= 640
-            ? 3
-            : 2;
+      const cols = catalogGridColumns(typeof window === 'undefined' ? undefined : window.innerWidth);
       const nextKey = stepGridSelection(keys, resolvedKey, direction, cols);
       if (nextKey && nextKey !== resolvedKey) {
         const match = visibleTiles.find((tile) => tile.key === nextKey);
@@ -248,27 +243,7 @@ export function InventoryTab({
     [resolvedKey, select, visibleTiles],
   );
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
-      if (isEditableEventTarget(event.target)) return;
-      if (event.key === 'ArrowRight') {
-        event.preventDefault();
-        stepSelection('next');
-      } else if (event.key === 'ArrowLeft') {
-        event.preventDefault();
-        stepSelection('prev');
-      } else if (event.key === 'ArrowDown') {
-        event.preventDefault();
-        stepSelection('down');
-      } else if (event.key === 'ArrowUp') {
-        event.preventDefault();
-        stepSelection('up');
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [stepSelection]);
+  useEffect(() => bindCatalogGridKeyboard(window, stepSelection), [stepSelection]);
 
   const isProtected = Boolean(item && protectedCatalogItemIds.includes(item.id));
   const isFavorite = Boolean(item && favoriteCatalogItemIds.includes(item.id));

@@ -10,7 +10,7 @@ import {
   refreshOfficeSession,
 } from '../app/officeSession';
 import { persistenceAdapter, setPersistenceAdapter } from '../app/persistenceAdapter';
-import { createDefaultOfficeWorldState, createEphemeralGuestProfile } from '../app/persistenceDefaults';
+import { createDefaultOfficeWorldState, createEphemeralGuestProfile } from '../../shared/world/persistenceDefaults';
 import type { OfficeSnapshot } from '../kernel/ports/officeSave';
 import type { PersistencePort } from '../kernel/ports/PersistencePort';
 import type { SessionUser } from '../kernel/types/identity';

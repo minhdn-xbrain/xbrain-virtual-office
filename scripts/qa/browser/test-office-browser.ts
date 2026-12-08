@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {
+  assertLocalBrowserOrigin,
+  loadBrowserLauncher,
+  readBrowserOrigin,
+  SOFTWARE_WEBGL_ARGS,
+} from './browserHarness';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createWorldReader, type WorldState } from '../../../shared/multiplayer/schema/WorldState';
 import type { RoomServerMessage } from '../../../shared/multiplayer/protocol/messages';
 import { OFFICE_MAP_DATA } from '../../../src/world/map/officeMapData';
 
-const origin = new URL(process.env.XBRAIN_BROWSER_ORIGIN ?? 'http://127.0.0.1:4391').origin;
+const origin = readBrowserOrigin();
 const avatar = { avatarPresetId: 'minh', clothingColorId: 'sky' };
 const admin = {
   ...avatar,
@@ -30,9 +36,8 @@ async function until(condition: () => unknown | Promise<unknown>, label: string,
 }
 
 test('Two independent Chromium sessions share human state and autonomous NPCs', { timeout: 300_000 }, async (t) => {
-  assert.match(origin, /^http:\/\/(127\.0\.0\.1|localhost):\d+$/);
-  const modulePath = process.env.XBRAIN_PLAYWRIGHT_MODULE ?? 'playwright';
-  const { chromium } = await import(modulePath);
+  assertLocalBrowserOrigin(origin);
+  const launchChromium = await loadBrowserLauncher();
   const seed = await fetch(origin + '/api/auth/bootstrap-admin', {
     method: 'POST',
     headers: {
@@ -43,15 +48,7 @@ test('Two independent Chromium sessions share human state and autonomous NPCs', 
     body: JSON.stringify(admin),
   });
   assert.ok(seed.status === 201 || seed.status === 409, `Admin fixture returned ${seed.status}`);
-  const browser = await chromium.launch({
-    executablePath: process.env.XBRAIN_CHROME,
-    args: [
-      '--use-gl=angle',
-      '--use-angle=swiftshader',
-      '--enable-unsafe-swiftshader',
-      '--disable-backgrounding-occluded-windows',
-    ],
-  });
+  const browser = await launchChromium([...SOFTWARE_WEBGL_ARGS, '--disable-backgrounding-occluded-windows']);
   t.after(() => browser.close());
   const diagnostics: string[] = [];
   t.after(() => {

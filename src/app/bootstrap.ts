@@ -24,7 +24,7 @@ import {
   permissionEvaluator,
   useIdentityStore,
 } from '../modules/identity';
-import { getCatalogItemById, getItemDefinition, useInventoryStore } from '../modules/inventory';
+import { getItemDefinition, useInventoryStore } from '../modules/inventory';
 import { configureSocialStore, syncChatChannel, useGiftsStore, useSocialStore } from '../modules/social';
 import { useNotificationStore } from '../ui/hud/useNotificationStore';
 import { audioManager } from '../world/engine/audioManager';

@@ -59,12 +59,7 @@ import {
   type AssetGiftLine,
   type AssetGiftParty,
 } from '../../kernel/types/assetGift';
-import {
-  ASSET_KINDS,
-  ASSET_SOURCES,
-  type AssetSelection,
-  type InventoryAsset,
-} from '../../kernel/types/inventoryAsset';
+import { isInventoryAsset, type AssetSelection } from '../../kernel/types/inventoryAsset';
 import {
   SHOP_OFFER_LIST_LIMIT,
   SHOP_OFFER_MAX_PRICE,
@@ -93,6 +88,8 @@ import {
   MAX_CATALOG_DRAFTS,
 } from '../../kernel/types/catalogManagement';
 import { isRecord } from './storageSchema';
+
+export { isInventoryAsset };
 
 type Check = (value: unknown) => boolean;
 type Fields<T> = { [K in keyof T]-?: Check };
@@ -351,22 +348,6 @@ export function isAssetGift(value: unknown): value is AssetGift {
     (!value.trade || value.source === 'inventory') &&
     (value.source === 'shop' || value.totalPaid === 0) &&
     value.lines.reduce((sum, line) => sum + line.quantity * line.unitPrice, 0) === value.totalPaid
-  );
-}
-
-export function isInventoryAsset(value: unknown): value is InventoryAsset {
-  return (
-    hasFields<InventoryAsset>(value, {
-      itemId: isIdentifier,
-      assetId: isIdentifier,
-      kind: oneOf(ASSET_KINDS),
-      source: oneOf(ASSET_SOURCES),
-      quantity: (qty) => isNonnegativeSafeInteger(qty) && (qty as number) > 0,
-      acquiredAt: isNonnegativeSafeInteger,
-      definitionVersion: isNonnegativeSafeInteger,
-      enhancement: (level) => isNonnegativeSafeInteger(level) && (level as number) <= 100,
-    }) &&
-    (value.kind !== 'instance' || value.quantity === 1)
   );
 }
 

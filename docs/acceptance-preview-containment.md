@@ -15,7 +15,7 @@ selection and WebSocket limitation](https://developers.cloudflare.com/workers/co
 
 1. Run the Worker type check and focused tests:
    `bun run typecheck:worker`,
-   `node --import tsx --test worker/tests/acceptanceOrigin.test.ts`,
+   `node --import tsx --test worker/tests/acceptancePreviewHostGuard.test.ts`,
    `node --import tsx scripts/qa/acceptance/test-acceptance-preview-local.mjs`.
    The last command only runs local Wrangler on 127.0.0.1 with throwaway HTTPS, assets, D1
    and Durable Object state. It verifies normal named assets/SPA/API and an actual local
@@ -32,7 +32,7 @@ selection and WebSocket limitation](https://developers.cloudflare.com/workers/co
    The command writes only a new local scratch config, leaves its source untouched, and
    emits a digest plus a non-secret entrypoint/asset/scope checklist. Retain the config
    locally; do not add it to Git or share it. The upload diff must only select
-   `worker/index.acceptance.ts` and set top-level `assets.run_worker_first` to the boolean
+   `worker/acceptance/previewWorker.ts` and set top-level `assets.run_worker_first` to the boolean
    `true`; it must preserve the existing asset binding and all isolated data/bindings.
    This is a required pair: a guard alone cannot prevent asset-first routing around the Worker.
    [Cloudflare Preview configuration](https://developers.cloudflare.com/workers/previews/configuration/)
@@ -45,6 +45,10 @@ selection and WebSocket limitation](https://developers.cloudflare.com/workers/co
    isolated named Preview. Never pass this overlay into production deployment, Preview-base
    config or URL settings commands. Do not publish if the exact scoped destination or
    protection is unverified.
+
+The Preview-only runtime lives in `worker/acceptance/`: `previewWorker.ts` is the
+entrypoint and `previewHostGuard.ts` checks the named HTTPS origin. Regenerate old local
+overlays that point at the previous entrypoint before packaging.
 
 The named HTTPS origin is a compile-time constant. The guard runs before app dispatch,
 assets, DB or room upgrade. It does not trust forwarded host/origin headers or the

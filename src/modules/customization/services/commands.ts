@@ -171,7 +171,7 @@ export const customizationCommands = {
     return { ok: true, coinsDelta: 0, profile, world };
   },
 
-  RELEASE_DESK: (tx, command, now) => {
+  RELEASE_DESK: (tx, command) => {
     let { profile, world } = tx;
     const { deskId } = command.payload ?? {};
     if (deskId && deskId !== profile.claimedDeskId) {

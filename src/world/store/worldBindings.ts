@@ -2,7 +2,6 @@ import type { InteractionActionResult } from '../engine/interaction/interactionT
 import type { NetworkPort } from '../../kernel/ports/NetworkPort';
 import type { ActivityKind, HiddenObjectSpawn, MiniGameId } from '../../kernel/types/activity';
 import type { IdentityPort } from '../../kernel/contracts/IdentityPort';
-import type { ActiveModalType } from '../../kernel/types/world';
 import type { ZoneId } from '../../kernel/types/zone';
 import type { EmoteType } from '../../kernel/types/social';
 import type { ToastTone } from '../../kernel/contracts/OfficeClientPort';

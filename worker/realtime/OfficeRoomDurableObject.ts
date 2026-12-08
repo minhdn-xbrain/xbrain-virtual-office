@@ -14,23 +14,32 @@ import {
   ROOM_TRAVEL_COOLDOWN_MS,
 } from '../../shared/multiplayer/protocol/version';
 import { createWorldWriter, writeEntity, writePlayer } from '../../shared/multiplayer/schema/WorldState';
-import { canAccessChatChannel, hasPermission } from '../../src/modules/identity';
-import { getChannelForZone, sanitizeChatMessage, shouldDeliverChatMessage } from '../../src/modules/social';
+import { canAccessChatChannel, hasPermission } from '../../src/modules/identity/domain/permissionPolicy';
+import {
+  getChannelForZone,
+  sanitizeChatMessage,
+  shouldDeliverChatMessage,
+} from '../../src/modules/social/domain/chatFilter';
 import { findSafePetSpot, PET_FOLLOW_TARGET_DIST } from '../../src/world/engine/petBehavior';
 import { PET_RADIUS } from '../../src/world/engine/petNavigation';
 import { isPointBlocked } from '../../src/world/engine/navigation';
 import { OFFICE_MAP_DATA, OFFICE_MEETING_DOOR } from '../../src/world/map/officeMapData';
 import { computeSafeStandPosition } from '../../src/world/engine/interaction';
 import type { NetworkPlayerSnapshot } from '../../src/kernel/types/world';
-import { EMOTE_COOLDOWN_MS, EMOTE_DURATIONS, type ChatChannel } from '../../src/kernel/types/social';
+import {
+  EMOTE_COOLDOWN_MS,
+  EMOTE_DURATIONS,
+  replaceChatControlCharacters,
+  type ChatChannel,
+} from '../../src/kernel/types/social';
 import type { PlayerProfileState } from '../../src/kernel/ports/officeSave';
 import type { Env } from '../env';
 import { getLocalDateKey, getOfficeHour } from '../../src/kernel/types/dateKeys';
 import type { ActivityKind } from '../../src/kernel/types/activity';
 import { recordVerifiedActivity } from '../services/officeCommands';
 import { loadCommandSnapshot, loadWorld } from '../database/officeRepository';
-import { equippedAvatarAppearance } from '../../src/modules/customization';
-import { getItemDefinition } from '../../src/modules/inventory';
+import { equippedAvatarAppearance } from '../../src/modules/customization/domain/avatarCosmetics';
+import { getItemDefinition } from '../../src/modules/inventory/domain/itemCatalog';
 import { CLOTHING_COLORS, getAvatarPresetById } from '../../src/world/config/avatars';
 import { ApiError, errorResponse } from '../middleware/http';
 import { hashPassword, verifyPassword } from '../services/password';
@@ -38,11 +47,12 @@ import { readSessionByHash, requireAdmin } from '../services/auth';
 import { officeMapWithDoor, petMapWithDoor } from '../../src/world/engine/officeDoors';
 import { acceptMovement, movementAck, zoneAt } from './MovementAuthority';
 import { RoomNpcs } from './RoomNpcs';
+import { RoomEventRevisions, type PersistenceEvent, type SharedRoomEvent } from './RoomEventRevisions';
 import { RoomVisibility, roomVisibilityFrame } from './RoomVisibility';
 import { OfficeProps } from './OfficeProps';
 import { WorldAuthority } from './WorldAuthority';
-import { QuotaController } from './QuotaController';
-import { PilotQuotaController } from './PilotQuotaController';
+import { SfuQuotaController } from './sfu/SfuQuotaController';
+import { SfuPilotQuotaController } from './sfu/SfuPilotQuotaController';
 import {
   CHAT_INTERVAL_MS,
   JOIN_TIMEOUT_MS,
@@ -69,10 +79,7 @@ import {
   sfuPilotPolicy,
 } from './sfu/PilotPolicy';
 
-export type PersistenceEvent = Extract<
-  RoomEvent,
-  { type: 'DESK_LAYOUT_UPDATED' | 'GIFT_RECEIVED' | 'COMMUNITY_GOAL_UPDATED' | 'OFFICE_MOMENTS_UPDATED' }
->;
+export type { PersistenceEvent } from './RoomEventRevisions';
 type OfficeMetadata = Pick<PlayerProfileState, 'claimedDeskId' | 'activeBadgeId' | 'equippedPet'> & {
   equippedAppearance: NonNullable<RoomConnection['equippedAppearance']>;
 };
@@ -88,12 +95,13 @@ export class OfficeRoomDurableObject extends Server<Env> {
   static options = { hibernate: true };
 
   private readonly writer = createWorldWriter();
+  private readonly revisions = new RoomEventRevisions(this.ctx.storage.sql);
   private readonly npcs = new RoomNpcs(this.ctx.storage, this.writer.state);
   private readonly props = new OfficeProps(this.ctx.storage.sql, this.writer.state);
   private readonly authority = new WorldAuthority(this.env.DB, this.writer.state, this.env.OFFICE_BUSINESS_TIME_ZONE);
   private readonly sfu = new SfuSessionAdapter(this.env);
-  private readonly quota = new QuotaController(this.ctx.storage.sql, this.env.REALTIME_SFU_DAILY_BYTES);
-  private readonly pilotQuota = new PilotQuotaController(this.ctx.storage.sql, this.env.REALTIME_SFU_DAILY_BYTES);
+  private readonly quota = new SfuQuotaController(this.ctx.storage.sql, this.env.REALTIME_SFU_DAILY_BYTES);
+  private readonly pilotQuota = new SfuPilotQuotaController(this.ctx.storage.sql, this.env.REALTIME_SFU_DAILY_BYTES);
   private readonly radius =
     Number(this.env.ROOM_VISIBILITY_RADIUS) > 0
       ? Math.min(
@@ -359,7 +367,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
     revision: number,
   ): Promise<void> {
     await this.setName(PRIMARY_OFFICE_ROOM_ID);
-    this.ensureOfficeEventTable();
+    this.revisions.ensureTable();
     for (const event of events) {
       if (event.type === 'GIFT_RECEIVED') {
         for (const socket of this.members()) {
@@ -375,25 +383,11 @@ export class OfficeRoomDurableObject extends Server<Env> {
 
   async publishAnnouncementUpdate(revision: number): Promise<void> {
     await this.setName(PRIMARY_OFFICE_ROOM_ID);
-    this.ensureOfficeEventTable();
-    if (this.recordRevision('announcement', revision)) this.emit({ type: 'OFFICE_ANNOUNCEMENT_UPDATED', revision });
+    this.publishWorldEvent({ type: 'OFFICE_ANNOUNCEMENT_UPDATED', revision });
   }
 
-  private ensureOfficeEventTable(): void {
-    this.ctx.storage.sql.exec(
-      'CREATE TABLE IF NOT EXISTS office_event_revision (event_key TEXT PRIMARY KEY, revision INTEGER NOT NULL)',
-    );
-  }
-
-  private publishWorldEvent(event: Exclude<PersistenceEvent, { type: 'GIFT_RECEIVED' }>): void {
-    this.ensureOfficeEventTable();
-    const key =
-      event.type === 'DESK_LAYOUT_UPDATED'
-        ? `desk:${event.deskId}`
-        : event.type === 'OFFICE_MOMENTS_UPDATED'
-          ? 'moments'
-          : 'community';
-    if (this.recordRevision(key, event.revision)) this.emit(event);
+  private publishWorldEvent(event: SharedRoomEvent): void {
+    if (this.revisions.accept(event)) this.emit(event);
   }
 
   async invalidatePrivateProfile(playerId: string, revision: number): Promise<void> {
@@ -421,21 +415,6 @@ export class OfficeRoomDurableObject extends Server<Env> {
       this.setMetadata(target, { ...snapshot.profile, equippedAppearance }, snapshot.revision);
       this.send(target, { type: 'OFFICE_PROFILE_UPDATED', revision: snapshot.revision });
     }
-  }
-
-  private recordRevision(key: string, revision: number): boolean {
-    return (
-      this.ctx.storage.sql
-        .exec(
-          `
-      INSERT INTO office_event_revision VALUES (?, ?) ON CONFLICT(event_key) DO UPDATE SET revision = excluded.revision
-      WHERE excluded.revision > office_event_revision.revision RETURNING revision
-    `,
-          key,
-          revision,
-        )
-        .toArray().length > 0
-    );
   }
 
   async onMessage(connection: Connection, raw: string | ArrayBuffer): Promise<void> {
@@ -998,7 +977,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
     now: number,
   ): Promise<void> {
     const state = socket.state!;
-    const text = sanitizeChatMessage(raw.replace(/[\p{Cc}\p{Cf}]/gu, ' '));
+    const text = sanitizeChatMessage(replaceChatControlCharacters(raw));
     if (!text) return this.fail(socket, 'INVALID_CHAT', 'Enter a chat message.');
     if (!canAccessChatChannel(state.identity.user, channel) || (channel === 'meeting:A03' && player.zoneId !== 'A03')) {
       return this.fail(socket, 'CHAT_FORBIDDEN', 'This chat channel is unavailable here.');

@@ -11,7 +11,7 @@ export interface InventoryPort {
   takeWorldItem(
     actorId: EmployeeId,
     itemId: ItemId,
-    reservedQuantity: number,
+    legacyReservedQuantity?: number,
     selected?: AssetSelection,
   ): InventoryAsset | null;
   restoreWorldItem(actorId: EmployeeId, asset: InventoryAsset): void;

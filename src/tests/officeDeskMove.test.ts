@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyOfficeCommand } from '../app/officeCommands';
-import { createDefaultOfficeWorldState, createDefaultPlayerProfile } from '../app/persistenceDefaults';
-import { applyPlacedItemMutation, interactWithPlacedItem } from '../app/worldItemAuthority';
+import { createDefaultOfficeWorldState, createDefaultPlayerProfile } from '../../shared/world/persistenceDefaults';
+import { applyPlacedItemMutation, interactWithPlacedItem } from '../../shared/world/worldItemAuthority';
 import type {
   EconomyCommandType,
   OfficeCommandPayloads,

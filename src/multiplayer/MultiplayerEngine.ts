@@ -25,7 +25,13 @@ import type { ReliableRoomTransport } from '../kernel/ports/MultiplayerTransport
 import type { ZoneId } from '../kernel/types/zone';
 import type { DeskLayout } from '../kernel/types/customization';
 import type { CommunityGoalState } from '../kernel/types/activity';
-import type { ChatChannel, ChatMessage, EmoteType, GiftEventPayload } from '../kernel/types/social';
+import {
+  replaceChatControlCharacters,
+  type ChatChannel,
+  type ChatMessage,
+  type EmoteType,
+  type GiftEventPayload,
+} from '../kernel/types/social';
 import type { HeldItemType, NetworkPlayerSnapshot } from '../kernel/types/world';
 import { ClientPrediction } from './prediction/ClientPrediction';
 import { EntityReplicationAdapter } from './replication/EntityReplicationAdapter';
@@ -474,7 +480,7 @@ export class MultiplayerEngine implements NetworkPort {
   }
 
   private canonicalChatText(text: string): string {
-    return this.sanitize(text.replace(/[\p{Cc}\p{Cf}]/gu, ' ')).trim();
+    return this.sanitize(replaceChatControlCharacters(text)).trim();
   }
 
   private queueChatConfirmation(text: string, channel: ChatChannel): Promise<ChatMessage | null> | null {

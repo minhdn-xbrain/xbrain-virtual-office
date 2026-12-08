@@ -13,7 +13,7 @@ import {
   createDefaultOfficeWorldState,
   createDefaultPlayerProfile,
   createEphemeralGuestProfile,
-} from './persistenceDefaults';
+} from '../../shared/world/persistenceDefaults';
 
 export const clock: ClockPort = { now: () => Date.now() };
 

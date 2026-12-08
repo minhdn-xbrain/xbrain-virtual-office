@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { CloudflarePersistenceAdapter } from '../infrastructure/cloudflare/persistence/CloudflarePersistenceAdapter';
 import { InventoryTab } from '../modules/inventory/ui/InventoryTab';
 import { clearOfficeSession, hydrateOfficeSession, getManualCloudflareSnapshotRefresh } from '../app/officeSession';
-import { createDefaultOfficeWorldState, createEphemeralGuestProfile } from '../app/persistenceDefaults';
+import { createDefaultOfficeWorldState, createEphemeralGuestProfile } from '../../shared/world/persistenceDefaults';
 import { persistenceAdapter, setPersistenceAdapter } from '../app/persistenceAdapter';
 import type { SessionUser } from '../kernel/types/identity';
 import { useInventoryStore } from '../modules/inventory/store/useInventoryStore';

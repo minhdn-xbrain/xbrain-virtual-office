@@ -1,5 +1,9 @@
 import { appendProgressMoments } from '../../app/officeMoments';
-import { applyPlacedItemMutation, interactWithPlacedItem, officeItemFixtures } from '../../app/worldItemAuthority';
+import {
+  applyPlacedItemMutation,
+  interactWithPlacedItem,
+  officeItemFixtures,
+} from '../../../shared/world/worldItemAuthority';
 import { blockKey, type WorldBlock, type WorldEntity } from '../../../shared/multiplayer/types/world';
 import { isWorldObject, type WorldObject } from '../../../shared/world/objects';
 import { executeWorldCommand } from '../../../shared/world/worldCommandService';

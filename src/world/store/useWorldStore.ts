@@ -16,8 +16,7 @@ import { DEFAULT_LIGHTING_MODE } from '../engine/lighting';
 import { findZoneAtPosition } from '../engine/movement';
 import { clearAutoApproachRuntime, playerRuntime, resetPlayerRuntime } from '../engine/playerRuntime';
 import { movementCoordinator } from '../engine/movement/MovementCoordinator';
-import type { ActiveEmote, ActiveSpeechBubble, ChatChannel, ChatMessage, EmoteType } from '../../kernel/types/social';
-import type { ActiveModalType, HeldItemType, NetworkPlayerSnapshot } from '../../kernel/types/world';
+import type { HeldItemType } from '../../kernel/types/world';
 import type { ZoneId } from '../../kernel/types/zone';
 import type {
   CameraMode,

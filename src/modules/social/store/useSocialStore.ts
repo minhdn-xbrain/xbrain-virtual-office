@@ -1,6 +1,11 @@
 import { BRAND } from '../../../kernel/config/brand';
 import { create } from 'zustand';
-import { EMOTE_COOLDOWN_MS, EMOTE_DURATIONS, SPEECH_BUBBLE_DURATION_MS } from '../../../kernel/types/social';
+import {
+  CHAT_TEXT_MAX_LENGTH,
+  EMOTE_COOLDOWN_MS,
+  EMOTE_DURATIONS,
+  SPEECH_BUBBLE_DURATION_MS,
+} from '../../../kernel/types/social';
 import type { RoomSessionPort, RoomSocialPort } from '../../../kernel/ports/NetworkPort';
 import type {
   ActiveEmote,
@@ -104,7 +109,7 @@ export const useSocialStore = create<SocialState>((set, get) => ({
   },
 
   sendChat: (rawText, channel = get().activeChatChannel) => {
-    const clean = sanitizeChatMessage(rawText, 140);
+    const clean = sanitizeChatMessage(rawText, CHAT_TEXT_MAX_LENGTH);
     if (!clean) return false;
 
     bindings.unlockAudio();

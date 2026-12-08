@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { applyOfficeCommand } from '../app/officeCommands';
-import { createDefaultOfficeWorldState, createDefaultPlayerProfile } from '../app/persistenceDefaults';
+import { createDefaultOfficeWorldState, createDefaultPlayerProfile } from '../../shared/world/persistenceDefaults';
 import { createEconomyPort } from '../modules/economy/services/walletPort';
 import { CRAFTING_RECIPES } from '../modules/inventory/domain/craftingRecipes';
 import { POLISHING_MATERIAL_ID, recycleYield, upgradeCost } from '../modules/inventory/domain/assetProgression';

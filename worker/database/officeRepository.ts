@@ -1,13 +1,15 @@
-import { createDefaultOfficeWorldState, createDefaultPlayerProfile } from '../../src/app/persistenceDefaults';
+import { createDefaultOfficeWorldState, createDefaultPlayerProfile } from '../../shared/world/persistenceDefaults';
 import { isOfficeWorld, isPlayerProfile } from '../../src/infrastructure/persistence/officeSaveValidation';
 import { MAX_RECENT_SHOP_ORDERS } from '../../src/kernel/types/inventory';
 import { getIsoWeekKey } from '../../src/kernel/types/dateKeys';
 import { normalizeCommunityGoal } from '../../src/modules/activities/quests/domain/communityGoal';
 import type { EconomyCommandResult, OfficeWorldState, PlayerProfileState } from '../../src/kernel/ports/officeSave';
-import { evaluateUnlockedAchievements } from '../../src/modules/activities/achievements';
-import { normalizeDailyQuestsAndHidden } from '../../src/modules/activities/quests';
-import { normalizeDailyCaps, MAX_TRANSACTION_HISTORY } from '../../src/modules/economy';
-import { buildDeskOwnerRegistry, inventoryFromAssets, migrateInventoryAssets } from '../../src/modules/inventory';
+import { evaluateUnlockedAchievements } from '../../src/modules/activities/achievements/domain/achievements';
+import { normalizeDailyQuestsAndHidden } from '../../src/modules/activities/quests/domain/dailyQuests';
+import { normalizeDailyCaps } from '../../src/modules/economy/domain/gameCaps';
+import { MAX_TRANSACTION_HISTORY } from '../../src/modules/economy/domain/wallet';
+import { buildDeskOwnerRegistry } from '../../src/modules/inventory/domain/deskOwnership';
+import { inventoryFromAssets, migrateInventoryAssets } from '../../src/modules/inventory/domain/inventoryAssets';
 
 import { assetRowInsert, inventoryAssetProjection, inventoryAssetWrites } from './inventoryAssetRepository';
 import { shopOfferProjection } from './shopOfferRepository';

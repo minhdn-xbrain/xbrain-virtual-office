@@ -1,4 +1,4 @@
-import { hasPermission } from '../../src/modules/identity';
+import { hasPermission } from '../../src/modules/identity/domain/permissionPolicy';
 import { z } from 'zod';
 import { EMPLOYEE_ROLES, EMPLOYEE_STATUSES } from '../../src/kernel/types/employee';
 import { AVATAR_PRESETS, CLOTHING_COLORS } from '../../src/world/config/avatars';

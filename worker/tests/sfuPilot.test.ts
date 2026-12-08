@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Env } from '../env';
 import { messageText, serverMessage } from '../../shared/multiplayer/protocol/messages';
-import { PilotQuotaController } from '../realtime/PilotQuotaController';
+import { ROOM_PROTOCOL_VERSION } from '../../shared/multiplayer/protocol/version';
+import { SfuPilotQuotaController } from '../realtime/sfu/SfuPilotQuotaController';
 import {
   hasSfuPilotConfig,
   sfuPilotCohort,
@@ -100,20 +101,20 @@ test('minute reservation uses maximum five-admitted-actor fanout and handles dai
     },
   } as unknown as SqlStorage;
   const budget = 12_288_000;
-  const quota = new PilotQuotaController(sql, String(budget));
+  const quota = new SfuPilotQuotaController(sql, String(budget));
   assert.equal(quota.rate(1, 20, now), 0);
   assert.equal(quota.rate(6, 20, now), 0);
   assert.equal(table.size, 0);
   assert.equal(quota.rate(2, 20, now), 20);
   assert.equal(quota.rate(5, 40, now), 20);
   assert.equal(table.get(Math.floor(now / 60_000))?.bytes, budget);
-  assert.equal(new PilotQuotaController(sql, String(budget)).rate(2, 20, now), 20);
-  assert.equal(new PilotQuotaController(sql, String(budget - 1)).rate(2, 20, now), 0);
+  assert.equal(new SfuPilotQuotaController(sql, String(budget)).rate(2, 20, now), 20);
+  assert.equal(new SfuPilotQuotaController(sql, String(budget - 1)).rate(2, 20, now), 0);
   assert.equal(quota.rate(2, 20, now + 60_000), 0);
   assert.equal(quota.rate(2, 20, now + 86_400_000), 20);
   assert.equal(table.size, 1);
 
-  const roomy = new PilotQuotaController(sql, '100000000');
+  const roomy = new SfuPilotQuotaController(sql, '100000000');
   assert.equal(roomy.rate(2, 40, now + 86_460_000), 40);
   assert.equal(roomy.rate(2, 20, now + 86_460_000), 20);
 });
@@ -159,4 +160,22 @@ test('any pilot marker retains fail-closed pilot mode; no marker preserves legac
   );
   assert.equal(peers.type === 'SFU_PEERS' && peers.sfuMode, 'legacy');
   assert.equal('sfuExpiresAt' in peers, false);
+});
+
+test('snapshot and peer messages accept the same optional SFU lease fields and bounds', () => {
+  const packets = [
+    { type: 'ROOM_SNAPSHOT', roomId: 'office', playerId: 'a', epoch: 'e', visibilityRadius: 14, sfuHz: 20 },
+    { type: 'SFU_PEERS', hz: 20, peers: [] },
+  ];
+  for (const fields of packets) {
+    const packet = { v: ROOM_PROTOCOL_VERSION, ...fields };
+    assert.deepEqual(serverMessage.parse(packet), packet);
+    for (const sfuLeaseMs of [1, 60_000]) {
+      const lease = { sfuMode: 'legacy', sfuExpiresAt: 0, sfuLeaseMs };
+      assert.deepEqual(serverMessage.parse({ ...packet, ...lease }), { ...packet, ...lease });
+    }
+    for (const lease of [{ sfuLeaseMs: 0 }, { sfuLeaseMs: 60_001 }, { sfuExpiresAt: -1 }, { sfuMode: 'pilot' }]) {
+      assert.equal(serverMessage.safeParse({ ...packet, ...lease }).success, false);
+    }
+  }
 });

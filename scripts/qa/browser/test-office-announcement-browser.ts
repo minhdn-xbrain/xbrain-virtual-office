@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { assertLocalBrowserOrigin, loadBrowserLauncher, readBrowserOrigin } from './browserHarness';
 
-const origin = new URL(process.env.XBRAIN_BROWSER_ORIGIN ?? 'http://127.0.0.1:4391').origin;
+const origin = readBrowserOrigin();
 const admin = {
   username: 'browser-announcement-admin',
   displayName: 'Announcement QA Admin',
@@ -23,7 +24,7 @@ type ObservedSocket = {
 };
 
 test('A01 announcement delivery, initial-room catch-up, and native board focus', { timeout: 180_000 }, async (t) => {
-  assert.match(origin, /^http:\/\/(127\.0\.0\.1|localhost):\d+$/);
+  assertLocalBrowserOrigin(origin);
   const oldNotice = 'Synthetic QA notice: before publication';
   const newNotice = 'Synthetic QA notice: after publication';
   const joinGapNotice = 'Synthetic QA notice: published before guest joined';
@@ -57,12 +58,8 @@ test('A01 announcement delivery, initial-room catch-up, and native board focus',
   }
 
   await publish(oldNotice, true);
-  const modulePath = process.env.XBRAIN_PLAYWRIGHT_MODULE ?? 'playwright';
-  const { chromium } = await import(modulePath);
-  const browser = await chromium.launch({
-    executablePath: process.env.XBRAIN_CHROME,
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-  });
+  const launchChromium = await loadBrowserLauncher();
+  const browser = await launchChromium();
   t.after(() => browser.close());
   async function guestPage(options?: { narrow: boolean; touch: boolean }) {
     const page = await browser.newPage({

@@ -1,10 +1,10 @@
-import { MAX_SFU_PILOT_ACTORS } from './sfu/PilotPolicy';
+import { MAX_SFU_PILOT_ACTORS } from './PilotPolicy';
 
 const LEASE_MS = 60_000;
 const ESTIMATED_PACKET_BYTES = 512;
 
 /** Reserves a conservative room-level estimate in UTC minute windows. */
-export class PilotQuotaController {
+export class SfuPilotQuotaController {
   private readonly budget: number;
   private lease?: { minute: number; hz: number };
 

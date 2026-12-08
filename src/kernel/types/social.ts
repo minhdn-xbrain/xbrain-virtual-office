@@ -27,6 +27,13 @@ export interface EmoteDefinition {
   accentColor: string;
 }
 
+// Canonical chat text after sanitization; the incoming wire payload allows pre-normalized text.
+export const CHAT_TEXT_MAX_LENGTH = 140;
+
+export function replaceChatControlCharacters(text: string): string {
+  return text.replace(/[\p{Cc}\p{Cf}]/gu, ' ');
+}
+
 export type ChatChannel = 'proximity' | 'meeting:A03';
 
 export interface ChatMessage {

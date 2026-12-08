@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseCommandIntent } from '../../worker/services/commandIntent';
 import { applyOfficeCommand } from '../app/officeCommands';
-import { createDefaultOfficeWorldState, createDefaultPlayerProfile } from '../app/persistenceDefaults';
+import { createDefaultOfficeWorldState, createDefaultPlayerProfile } from '../../shared/world/persistenceDefaults';
 import { createEmptyDeskSlots, isClaimableA02Desk } from '../modules/customization';
 import { OFFICE_MAP_DATA } from '../world/map/officeMapData';
 

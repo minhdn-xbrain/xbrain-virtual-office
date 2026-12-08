@@ -1,5 +1,5 @@
 import { BRAND } from '../../../../kernel/config/brand';
-import { gameEntropy } from '../../../../app/gameEntropy';
+import { gameEntropy } from '../../../../../shared/minigames/gameEntropy';
 import type { OfficeClientPort } from '../../../../kernel/contracts/OfficeClientPort';
 import type { GameInput } from '../../../../kernel/types/gameSession';
 import type { MiniGameId } from '../../../../kernel/types/activity';

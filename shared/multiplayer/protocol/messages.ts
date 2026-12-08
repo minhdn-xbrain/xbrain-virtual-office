@@ -1,6 +1,6 @@
 import { MAX_OFFICE_MOMENTS, OFFICE_MOMENT_KINDS } from '../../../src/kernel/types/officeMoment';
 import { DESK_SHOWCASE_THEMES, MAX_SHOWCASE_TITLE } from '../../../src/kernel/types/customization';
-import { EMOTE_TYPES } from '../../../src/kernel/types/social';
+import { CHAT_TEXT_MAX_LENGTH, EMOTE_TYPES } from '../../../src/kernel/types/social';
 import { z } from 'zod';
 
 import { PRIMARY_OFFICE_ROOM_ID, ROOM_PROTOCOL_VERSION } from './version';
@@ -32,7 +32,7 @@ const chat = z.object({
   id,
   senderId: id,
   senderName: z.string().max(24),
-  text: z.string().max(140),
+  text: z.string().max(CHAT_TEXT_MAX_LENGTH),
   timestamp: z.number(),
   channel,
   senderX: z.number(),
@@ -143,6 +143,12 @@ export const clientMessage = z.discriminatedUnion('type', [
   z.object({ v: version, type: z.literal('PING'), at: z.number() }),
 ]);
 
+const sfuLeaseFields = {
+  sfuMode: z.literal('legacy').optional(),
+  sfuExpiresAt: z.number().int().nonnegative().optional(),
+  sfuLeaseMs: z.number().int().min(1).max(60_000).optional(),
+};
+
 export const serverMessage = z.discriminatedUnion('type', [
   z.object({
     v: version,
@@ -152,9 +158,7 @@ export const serverMessage = z.discriminatedUnion('type', [
     epoch: z.string(),
     visibilityRadius: z.number(),
     sfuHz: z.number(),
-    sfuMode: z.literal('legacy').optional(),
-    sfuExpiresAt: z.number().int().nonnegative().optional(),
-    sfuLeaseMs: z.number().int().min(1).max(60_000).optional(),
+    ...sfuLeaseFields,
   }),
   z.object({
     v: version,
@@ -201,9 +205,7 @@ export const serverMessage = z.discriminatedUnion('type', [
     v: version,
     type: z.literal('SFU_PEERS'),
     hz: z.number(),
-    sfuMode: z.literal('legacy').optional(),
-    sfuExpiresAt: z.number().int().nonnegative().optional(),
-    sfuLeaseMs: z.number().int().min(1).max(60_000).optional(),
+    ...sfuLeaseFields,
     peers: z.array(z.object({ id, epoch: z.string() })),
   }),
   z.object({ v: version, type: z.literal('CHAT_MESSAGE'), message: chat }),

@@ -99,7 +99,7 @@ import {
 
 import { SCHEMA_VERSION } from '../kernel/ports/officeSave';
 import { createLocalOfficePersistence } from '../app/localPersistence';
-import { createDefaultOfficeWorldState, createDefaultPlayerProfile } from '../app/persistenceDefaults';
+import { createDefaultOfficeWorldState, createDefaultPlayerProfile } from '../../shared/world/persistenceDefaults';
 import { applyOfficeCommand } from '../app/officeCommands';
 
 import {

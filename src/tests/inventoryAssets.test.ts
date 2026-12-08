@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyOfficeCommand } from '../app/officeCommands';
-import { createDefaultOfficeWorldState, createDefaultPlayerProfile } from '../app/persistenceDefaults';
+import { createDefaultOfficeWorldState, createDefaultPlayerProfile } from '../../shared/world/persistenceDefaults';
+import { isInventoryAsset } from '../kernel/types/inventoryAsset';
 import type { PlayerProfileState } from '../kernel/ports/officeSave';
 import { enhancedVoxelParts } from '../world/engine/enhancedVoxelAssets';
 import { OFFICE_MAP_DATA } from '../world/map/officeMapData';
-import { isClaimableA02Desk } from '../modules/customization';
+import { createEmptyDeskSlots, isClaimableA02Desk } from '../modules/customization';
 import {
   getItemDefinition,
   createInventoryPort,
@@ -162,4 +163,75 @@ test('legacy inventory preserves counts and yields stable distinct instances, st
   inventoryPort.restoreWorldItem('alice', taken!);
   assert.equal(inventoryPort.quantity('alice', 'decor-cactus-mini'), 2);
   assert.equal(profile.inventoryAssets?.find((asset) => asset.assetId === taken!.assetId)?.acquiredAt, 12);
+});
+
+test('shared inventory asset validation retains the saved and held asset limits', () => {
+  const asset = {
+    itemId: 'decor-cactus-mini',
+    assetId: 'cactus:1',
+    kind: 'instance',
+    source: 'shop',
+    quantity: 1,
+    acquiredAt: 0,
+    definitionVersion: 0,
+    enhancement: 100,
+  };
+  assert.equal(isInventoryAsset(asset), true);
+  assert.equal(isInventoryAsset({ ...asset, kind: 'stack', quantity: 2 }), true);
+  assert.equal(isInventoryAsset({ ...asset, assetId: 'a'.repeat(180) }), true);
+  for (const invalid of [
+    null,
+    [],
+    { ...asset, assetId: '' },
+    { ...asset, assetId: 'a'.repeat(181) },
+    { ...asset, itemId: '' },
+    { ...asset, kind: 'other' },
+    { ...asset, source: 'unknown' },
+    { ...asset, quantity: 2 },
+    { ...asset, quantity: 0 },
+    { ...asset, acquiredAt: -1 },
+    { ...asset, definitionVersion: Number.MAX_SAFE_INTEGER + 1 },
+    { ...asset, enhancement: 101 },
+    { ...asset, enhancement: 2.5 },
+  ]) {
+    assert.equal(isInventoryAsset(invalid), false);
+  }
+});
+
+test('world-backed item selection preserves the exact desk asset without a legacy quantity', () => {
+  const itemId = 'decor-cactus-mini';
+  const deskId = 'test-desk';
+  const inventory = [{ itemId, quantity: 2, acquiredAt: 12 }];
+  const assets = migrateInventoryAssets('alice', inventory);
+  let profile: PlayerProfileState = {
+    ...createDefaultPlayerProfile('alice', 20),
+    claimedDeskId: deskId,
+    deskPlacementAssetIds: { slot_01: assets[0].assetId },
+    inventory,
+    inventoryAssets: assets,
+  };
+  const world = createDefaultOfficeWorldState(false, 20);
+  world.deskLayouts[deskId] = {
+    deskId,
+    ownerId: 'alice',
+    ownerName: 'Alice',
+    slots: { ...createEmptyDeskSlots(), slot_01: itemId },
+    version: 1,
+    updatedAt: 20,
+  };
+  const draft = {
+    read: () => profile,
+    write: (_actor: string, next: PlayerProfileState) => {
+      profile = next;
+    },
+  };
+  const selected = (index: number) => ({ assetId: assets[index].assetId, expectedLevel: assets[index].enhancement });
+  const port = createInventoryPort(draft, world.catalogRevisions, world);
+  assert.equal(port.takeWorldItem('alice', itemId, undefined, selected(0)), null);
+  assert.equal(createInventoryPort(draft).takeWorldItem('alice', itemId), null);
+  assert.equal(port.takeWorldItem('alice', itemId, undefined, selected(1))?.assetId, assets[1].assetId);
+  assert.deepEqual(
+    profile.inventoryAssets?.map((asset) => asset.assetId),
+    [assets[0].assetId],
+  );
 });

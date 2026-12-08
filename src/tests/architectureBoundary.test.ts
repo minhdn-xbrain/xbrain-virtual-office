@@ -24,6 +24,10 @@ const files = readdirSync(src, { recursive: true, withFileTypes: true })
   .filter((entry) => entry.isFile() && /\.[cm]?[jt]sx?$/.test(entry.name))
   .map((entry) => join(entry.parentPath, entry.name));
 const knownPaths = new Set(files);
+const sharedRuntimeFiles = ['world', 'minigames']
+  .flatMap((domain) => readdirSync(join(root, 'shared', domain), { recursive: true, withFileTypes: true }))
+  .filter((entry) => entry.isFile() && /\.[cm]?[jt]sx?$/.test(entry.name))
+  .map((entry) => join(entry.parentPath, entry.name));
 
 function moduleRoot(path: string): string | undefined {
   return /^modules\/(?:activities\/[^/]+|[^/]+)/.exec(path)?.[0];
@@ -73,6 +77,7 @@ const graph = new Map<string, string[]>();
 const moduleViolations: string[] = [];
 const purityViolations: string[] = [];
 const worldViolations: string[] = [];
+const sharedRuntimeViolations: string[] = [];
 
 const api = new API();
 try {
@@ -118,6 +123,24 @@ try {
 
     inspect(source);
   }
+  for (const file of sharedRuntimeFiles) {
+    const path = relative(root, file).split(sep).join('/');
+    const source = project.program.getSourceFile(file);
+    assert.ok(source, `The architecture scan must parse ${path}`);
+
+    function inspectSharedRuntime(node: Node): void {
+      const specifier = importSpecifier(node);
+      if (specifier) {
+        const target = localTarget(file, specifier);
+        if (packages.test(specifier) || (target && /^(app|infrastructure|ui)\//.test(target))) {
+          sharedRuntimeViolations.push(`${path} → ${target ? `src/${target}` : specifier}`);
+        }
+      }
+      node.forEachChild(inspectSharedRuntime);
+    }
+
+    inspectSharedRuntime(source);
+  }
   snapshot.dispose();
 } finally {
   api.close();
@@ -158,4 +181,69 @@ test('kernel and domain code stay independent of browser and rendering framework
 
 test('the world reads projections and never imports business modules directly', () => {
   assert.deepEqual(worldViolations, []);
+});
+
+test('shared world and minigame code do not import frontend composition, adapters, or rendering', () => {
+  assert.deepEqual(sharedRuntimeViolations, []);
+});
+
+// Existing cross-runtime command modules still under src/app are not frontend composition.
+const legacyWorkerAppImports = new Set([
+  'database/secretSantaRepository.ts:app/secretSantaOperation.ts',
+  'routes/minigames.ts:app/runtimeCommandPolicy.ts',
+  'services/commandIntent.ts:app/commandEvidence.ts',
+  'services/commandIntent.ts:app/runtimeCommandPolicy.ts',
+  'services/officeCommands.ts:app/assetAdminOperation.ts',
+  'services/officeCommands.ts:app/assetGiftOperation.ts',
+  'services/officeCommands.ts:app/commandEvidence.ts',
+  'services/officeCommands.ts:app/giftCampaignOperation.ts',
+  'services/officeCommands.ts:app/giftCampaignScheduleOperation.ts',
+  'services/officeCommands.ts:app/marketOperation.ts',
+  'services/officeCommands.ts:app/officeCommands.ts',
+  'services/officeCommands.ts:app/officeMoments.ts',
+  'services/officeCommands.ts:app/runtimeCommandPolicy.ts',
+  'services/officeCommands.ts:app/shopOfferOperation.ts',
+]);
+
+test('Worker production code does not add dependencies on frontend composition or UI', () => {
+  const worker = join(root, 'worker');
+  const workerConfig = join(root, 'tsconfig.worker.json');
+  const workerApi = new API();
+  const snapshot = workerApi.updateSnapshot({ openProjects: [workerConfig] });
+  try {
+    const project = snapshot.getProject(workerConfig);
+    assert.ok(project);
+    const violations = new Set<string>();
+    for (const entry of readdirSync(worker, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile() || !/\.[cm]?[jt]sx?$/.test(entry.name)) continue;
+      const file = join(entry.parentPath, entry.name);
+      const path = relative(worker, file).split(sep).join('/');
+      if (path.startsWith('tests/')) continue;
+      const source = project.program.getSourceFile(file);
+      assert.ok(source, 'The architecture scan must parse worker/' + path);
+
+      function inspect(node: Node): void {
+        const specifier = importSpecifier(node);
+        const target = specifier && localTarget(file, specifier);
+        const edge = path + ':' + target;
+        const feature = target ? moduleRoot(target) : undefined;
+        const featureUi = feature && (target === feature + '/index.ts' || target?.startsWith(feature + '/ui/'));
+        if (
+          specifier &&
+          (packages.test(specifier) ||
+            featureUi ||
+            (target && (/^ui\//.test(target) || (/^app\//.test(target) && !legacyWorkerAppImports.has(edge)))))
+        ) {
+          violations.add('worker/' + path + ' → ' + (target ? 'src/' + target : specifier));
+        }
+        node.forEachChild(inspect);
+      }
+
+      inspect(source);
+    }
+    assert.deepEqual([...violations].sort(), []);
+  } finally {
+    snapshot.dispose();
+    workerApi.close();
+  }
 });

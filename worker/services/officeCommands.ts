@@ -48,7 +48,7 @@ import type {
 } from '../../src/kernel/ports/officeSave';
 import type { ActivityKind } from '../../src/kernel/types/activity';
 import type { SessionUser } from '../../src/kernel/types/identity';
-import { evaluateUnlockedAchievements } from '../../src/modules/activities/achievements';
+import { evaluateUnlockedAchievements } from '../../src/modules/activities/achievements/domain/achievements';
 import { normalizeCommunityGoal } from '../../src/modules/activities/quests/domain/communityGoal';
 import {
   commandReceiptWrite,

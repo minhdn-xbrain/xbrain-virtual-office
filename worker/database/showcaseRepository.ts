@@ -1,4 +1,4 @@
-import { summarizeShowcase } from '../../src/modules/commerce';
+import { summarizeShowcase } from '../../src/modules/commerce/domain/collectionShowcase';
 import { SHOWCASE_MAX_PROFILES, type ShowcasePreference } from '../../src/kernel/types/showcase';
 import type { InventoryAsset } from '../../src/kernel/types/inventoryAsset';
 import type { AchievementId } from '../../src/kernel/types/activity';

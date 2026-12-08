@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { ACCEPTANCE_PREVIEW_ORIGIN } from '../../../worker/acceptanceOrigin.ts';
+import { ACCEPTANCE_PREVIEW_ORIGIN } from '../../../worker/acceptance/previewHostGuard.ts';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const named = new URL(ACCEPTANCE_PREVIEW_ORIGIN).hostname;
@@ -86,7 +86,7 @@ try {
     config,
     JSON.stringify({
       name: 'xbrain-acceptance-local-only',
-      main: resolve(root, 'worker/index.acceptance.ts'),
+      main: resolve(root, 'worker/acceptance/previewWorker.ts'),
       compatibility_date: '2026-07-15',
       compatibility_flags: ['nodejs_compat'],
       workers_dev: false,

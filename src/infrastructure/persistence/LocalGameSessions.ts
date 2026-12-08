@@ -1,5 +1,5 @@
 import { WORLD_STORAGE_KEY } from './storageSchema';
-import { gameEntropy } from '../../app/gameEntropy';
+import { gameEntropy } from '../../../shared/minigames/gameEntropy';
 import type { MiniGameId } from '../../kernel/types/activity';
 import type { ClockPort } from '../../kernel/ports/ClockPort';
 import type { GameSessionPort } from '../../kernel/ports/GameSessionPort';

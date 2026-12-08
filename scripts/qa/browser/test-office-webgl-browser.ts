@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { assertLocalBrowserOrigin, loadBrowserLauncher, readBrowserOrigin } from './browserHarness';
 
-const origin = new URL(process.env.XBRAIN_BROWSER_ORIGIN ?? 'http://127.0.0.1:4391').origin;
-const args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+const origin = readBrowserOrigin();
 
 interface ContextState {
   gl: WebGL2RenderingContext;
@@ -13,10 +13,10 @@ interface ContextState {
   draws: number;
 }
 
-async function launchBrowser(flags: string[]) {
-  assert.match(origin, /^http:\/\/(127\.0\.0\.1|localhost):\d+$/);
-  const { chromium } = await import(process.env.XBRAIN_PLAYWRIGHT_MODULE ?? 'playwright');
-  return chromium.launch({ executablePath: process.env.XBRAIN_CHROME, args: flags });
+async function launchBrowser(flags?: string[]) {
+  assertLocalBrowserOrigin(origin);
+  const launchChromium = await loadBrowserLauncher();
+  return launchChromium(flags);
 }
 
 test(
@@ -75,7 +75,7 @@ test(
 );
 
 test('a lost Office context restores drawing on the original mounted canvas', { timeout: 90_000 }, async (t) => {
-  const browser = await launchBrowser(args);
+  const browser = await launchBrowser();
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 960, height: 640 } });
   page.setDefaultTimeout(12_000);
@@ -187,7 +187,7 @@ test('a lost Office context restores drawing on the original mounted canvas', { 
 });
 
 test('an unrelated Canvas exception still surfaces as an application error', { timeout: 30_000 }, async (t) => {
-  const browser = await launchBrowser(args);
+  const browser = await launchBrowser();
   t.after(() => browser.close());
   const page = await browser.newPage();
   const unexpected = 'QA: unrelated Canvas initialization exception';

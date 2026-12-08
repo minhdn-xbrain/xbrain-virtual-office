@@ -1,4 +1,9 @@
-import type { ChatChannel, ChatMessage, ChatRecipientContext } from '../../../kernel/types/social';
+import {
+  CHAT_TEXT_MAX_LENGTH,
+  type ChatChannel,
+  type ChatMessage,
+  type ChatRecipientContext,
+} from '../../../kernel/types/social';
 import type { ZoneId } from '../../../kernel/types/zone';
 
 /** Maximum world distance (meters) for proximity chat in open office areas. */
@@ -68,6 +73,6 @@ export function appendUniqueChatMessage(
   return next.length > maxItems ? next.slice(next.length - maxItems) : next;
 }
 
-export function sanitizeChatMessage(raw: string, maxLength = 140): string {
+export function sanitizeChatMessage(raw: string, maxLength = CHAT_TEXT_MAX_LENGTH): string {
   return raw.replace(/\s+/g, ' ').trim().slice(0, maxLength);
 }

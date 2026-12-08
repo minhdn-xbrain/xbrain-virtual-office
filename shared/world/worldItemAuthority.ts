@@ -1,10 +1,12 @@
-import type { OfficeWorldState, PlayerProfileState } from '../kernel/ports/officeSave';
-import { legacyPlacementId, type DeskLayout } from '../kernel/types/customization';
-import type { ItemBehaviorRequest, ItemInstanceState } from '../kernel/types/itemBehavior';
-import type { WorldEntity } from '../../shared/multiplayer/types/world';
-import { DESK_SLOT_IDS, getDeskSlotWorldTransform } from '../modules/customization';
-import { createInventoryPort, getItemDefinition, itemBehaviorService } from '../modules/inventory';
-import { OFFICE_MAP_DATA } from '../world/map/officeMapData';
+import type { OfficeWorldState, PlayerProfileState } from '../../src/kernel/ports/officeSave';
+import { legacyPlacementId, type DeskLayout } from '../../src/kernel/types/customization';
+import type { ItemBehaviorRequest } from '../../src/kernel/types/itemBehavior';
+import { DESK_SLOT_IDS, getDeskSlotWorldTransform } from '../../src/modules/customization/domain/deskSystem';
+import { getItemDefinition } from '../../src/modules/inventory/domain/itemCatalog';
+import { createInventoryPort } from '../../src/modules/inventory/services/inventoryPort';
+import { itemBehaviorService } from '../../src/modules/inventory/services/itemBehaviorService';
+import { OFFICE_MAP_DATA } from '../../src/world/map/officeMapData';
+import type { WorldEntity } from '../multiplayer/types/world';
 
 export type PlacedItemMutation =
   | { ok: true; fixture: WorldEntity; layout?: never }

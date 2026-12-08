@@ -1,7 +1,7 @@
 import type { LocalWorldItemsPort } from '../kernel/contracts/LocalWorldItemsPort';
 import type { SessionUser } from '../kernel/types/identity';
 import { createLocalOfficePersistence } from './localPersistence';
-import { officeItemFixtures } from './worldItemAuthority';
+import { officeItemFixtures } from '../../shared/world/worldItemAuthority';
 import {
   BlockState,
   ChunkState,

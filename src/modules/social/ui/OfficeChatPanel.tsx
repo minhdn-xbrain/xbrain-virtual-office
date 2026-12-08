@@ -1,5 +1,6 @@
 import { INVITABLE_GAMES, readGameInvitation } from '../domain/gameInvitation';
 import type { MiniGameId } from '../../../kernel/types/activity';
+import { CHAT_TEXT_MAX_LENGTH } from '../../../kernel/types/social';
 import { useSocialStore } from '../store/useSocialStore';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { MessageSquare, Send } from 'lucide-react';
@@ -155,7 +156,7 @@ export function OfficeChatPanel({
             <input
               ref={inputRef}
               type="text"
-              maxLength={140}
+              maxLength={CHAT_TEXT_MAX_LENGTH}
               value={draft}
               onChange={(e) => {
                 draftRevision.current++;

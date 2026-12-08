@@ -7,7 +7,7 @@ import { canonicalFingerprint } from '../app/commandEvidence';
 import { applyOfficeCommand } from '../app/officeCommands';
 import { isPlayerProfile } from '../infrastructure/persistence/officeSaveValidation';
 import { createInventoryPort } from '../modules/inventory/services/inventoryPort';
-import { createDefaultOfficeWorldState, createDefaultPlayerProfile } from '../app/persistenceDefaults';
+import { createDefaultOfficeWorldState, createDefaultPlayerProfile } from '../../shared/world/persistenceDefaults';
 import { parseCommandIntent } from '../../worker/services/commandIntent';
 
 const now = Date.UTC(2026, 11, 4);

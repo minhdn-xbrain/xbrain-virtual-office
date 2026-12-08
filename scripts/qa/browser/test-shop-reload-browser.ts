@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { assertLocalBrowserOrigin, loadBrowserLauncher, readBrowserOrigin } from './browserHarness';
 import { INITIAL_WALLET_COINS } from '../../../src/modules/economy/domain/wallet';
 
-const origin = new URL(process.env.XBRAIN_BROWSER_ORIGIN ?? 'http://127.0.0.1:4391').origin;
+const origin = readBrowserOrigin();
 const admin = {
   username: 'browser-shop-admin',
   displayName: 'Browser Shop Admin',
@@ -22,9 +23,8 @@ test(
   'an uncertain cart receipt survives modal closure and full browser reload without a second debit',
   { timeout: 90_000 },
   async (t) => {
-    assert.match(origin, /^http:\/\/(127\.0\.0\.1|localhost):\d+$/);
-    const modulePath = process.env.XBRAIN_PLAYWRIGHT_MODULE ?? 'playwright';
-    const { chromium } = await import(modulePath);
+    assertLocalBrowserOrigin(origin);
+    const launchChromium = await loadBrowserLauncher();
     const seed = await fetch(origin + '/api/auth/bootstrap-admin', {
       method: 'POST',
       headers: {
@@ -35,10 +35,7 @@ test(
       body: JSON.stringify(admin),
     });
     assert.equal(seed.status, 201, 'use fresh disposable local D1 for this browser test');
-    const browser = await chromium.launch({
-      executablePath: process.env.XBRAIN_CHROME,
-      args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-    });
+    const browser = await launchChromium();
     t.after(() => browser.close());
     const page = await browser.newPage();
     page.setDefaultTimeout(25_000);
@@ -52,7 +49,9 @@ test(
     await page.getByTestId('hud-open-shop-btn').click();
     await page.getByTestId('shop-tab-shop').click();
 
-    const coffee = page.getByTestId('shop-item-gift-iced-milk-coffee');
+    const coffeeCard = page.getByTestId('shop-item-gift-iced-milk-coffee');
+    await coffeeCard.click();
+    const coffee = page.getByTestId('shop-preview-pane');
     await coffee.getByRole('button', { name: /Thêm .+ vào giỏ/i }).click();
     await coffee.getByTestId('buy-item-gift-iced-milk-coffee').click();
     const confirmIndividual = coffee.getByRole('button', { name: 'Xác nhận mua', exact: true });
@@ -118,6 +117,7 @@ test(
     assert.equal(pendingAfterModalReopen, true, 'uncertain receipt must survive modal close and reopen');
     assert.equal(keys.length, 2, 'reopening and reloading do not auto-submit an uncertain purchase');
     assert.deepEqual(await snap(), once, 'only the original debit and grant exist before recovery');
+    await coffeeCard.click();
     assert.equal(await coffee.getByRole('button', { name: /Thêm .+ vào giỏ/i }).isEnabled(), false);
     assert.equal(await coffee.getByTestId('buy-item-gift-iced-milk-coffee').isEnabled(), false);
     await recoverCart.click();
