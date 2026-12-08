@@ -4,6 +4,7 @@ import type { Env } from '../../env';
 export interface SfuSession {
   id: string;
   stage: 'offer' | 'connected';
+  control?: number;
   publisher?: number;
   subscriptions: Record<string, { epoch: string; channel: number }>;
 }
@@ -38,10 +39,16 @@ export class SfuSessionAdapter {
       reply.sessionDescription?.type !== 'offer' ||
       !reply.sessionDescription.sdp ||
       reply.dataChannel?.errorCode ||
-      !Number.isInteger(reply.dataChannel?.id)
+      reply.dataChannel?.id === undefined ||
+      !Number.isInteger(reply.dataChannel.id) ||
+      reply.dataChannel.id < 0 ||
+      reply.dataChannel.id > 65534
     )
       throw new Error('SFU offer unavailable');
-    return { session: { id: sessionId, stage: 'offer', subscriptions: {} }, offer: reply.sessionDescription.sdp };
+    return {
+      session: { id: sessionId, stage: 'offer', control: reply.dataChannel.id, subscriptions: {} },
+      offer: reply.sessionDescription.sdp,
+    };
   }
 
   async answer(session: SfuSession, sdp: string): Promise<void> {

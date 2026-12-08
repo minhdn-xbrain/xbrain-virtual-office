@@ -17,7 +17,7 @@ export async function updateSettings(
   user: SessionUser,
   input: unknown,
   timeZone?: string,
-): Promise<OfficeWorldState> {
+): Promise<{ world: OfficeWorldState; announcementRevision?: number }> {
   requireAdmin(user);
   const settings = configuration.parse(input);
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -46,11 +46,14 @@ export async function updateSettings(
         detail: updates.announcementMessage,
       });
     }
-    if (auditLogs.length === world.auditLogs.length) return world;
+    // A retry may need to publish an already committed announcement without writing another audit entry.
+    const announcementRequested = settings.announcementMessage !== undefined;
+    if (auditLogs.length === world.auditLogs.length)
+      return { world, announcementRevision: announcementRequested ? revision : undefined };
     const next = { ...world, ...updates, auditLogs: auditLogs.slice(-250) };
     try {
       await db.batch(worldWrites(db, revision, world, next, now));
-      return next;
+      return { world: next, announcementRevision: announcementRequested ? revision + 1 : undefined };
     } catch (error) {
       if (!isRevisionConflict(error)) throw error;
     }

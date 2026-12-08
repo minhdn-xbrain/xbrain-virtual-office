@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   ASSET_GIFT_MAX_LINES,
   ASSET_GIFT_MESSAGE_LIMIT,
+  ASSET_GIFT_STATUSES,
   ASSET_TRADE_MAX_COINS,
   GIFT_RECOGNITION,
   GIFT_RECOGNITION_VI,
@@ -15,6 +16,12 @@ import {
 import type { InventoryAsset, ItemDefinition } from '../../../kernel/types/inventoryAsset';
 import { MAX_SHOP_PURCHASE_QUANTITY, type InventoryEntry } from '../../../kernel/types/inventory';
 import { FOCUS_RING } from '../../../ui/hud/hudTheme';
+import {
+  isGiftPastDue,
+  selectGiftMailbox,
+  type GiftMailboxDirection,
+  type GiftMailboxFilter,
+} from '../domain/giftMailbox';
 import { useGiftsStore } from '../store/useGiftsStore';
 
 const states: Record<AssetGiftStatus, string> = {
@@ -71,7 +78,8 @@ export function GiftCenter({
   const thank = useGiftsStore((state) => state.thankAssetGift);
   const settle = useGiftsStore((state) => state.settleAssetGift);
   const changePreference = useGiftsStore((state) => state.setAcceptsAssetGifts);
-  const [direction, setDirection] = useState<'inbox' | 'outbox'>('inbox');
+  const [direction, setDirection] = useState<GiftMailboxDirection>('inbox');
+  const [statusFilter, setStatusFilter] = useState<GiftMailboxFilter>('all');
   const [source, setSource] = useState<AssetGiftSource>(shopGift ? 'shop' : 'inventory');
   const [trade, setTrade] = useState(false);
   const [wantId, setWantId] = useState('');
@@ -209,6 +217,7 @@ export function GiftCenter({
         setDraftRecipient(null);
         setRecipient('');
         setDirection('outbox');
+        setStatusFilter('all');
       }
     } finally {
       setBusy(false);
@@ -233,9 +242,14 @@ export function GiftCenter({
       setBusy(false);
     }
   };
-  const visibleGifts = gifts.filter((gift) =>
-    direction === 'inbox' ? gift.recipient.id === actorId : gift.sender.id === actorId,
-  );
+  const switchMailbox = (nextDirection: GiftMailboxDirection) => {
+    if (direction === nextDirection) return;
+    setDirection(nextDirection);
+    setStatusFilter('all');
+    setConfirmTradeId(null);
+  };
+  const mailboxNow = businessNow();
+  const { empty, visibleGifts } = selectGiftMailbox(gifts, actorId, direction, statusFilter, mailboxNow);
   return (
     <div className="space-y-4">
       <header className="flex flex-wrap items-center gap-2">
@@ -243,7 +257,7 @@ export function GiftCenter({
           type="button"
           aria-pressed={direction === 'inbox'}
           className={direction === 'inbox' ? activeControl : control}
-          onClick={() => setDirection('inbox')}
+          onClick={() => switchMailbox('inbox')}
         >
           Quà nhận
         </button>
@@ -251,7 +265,7 @@ export function GiftCenter({
           type="button"
           aria-pressed={direction === 'outbox'}
           className={direction === 'outbox' ? activeControl : control}
-          onClick={() => setDirection('outbox')}
+          onClick={() => switchMailbox('outbox')}
         >
           Quà gửi
         </button>
@@ -282,6 +296,24 @@ export function GiftCenter({
           </label>
         )}
       </header>
+      <label className="block w-full text-xs font-semibold text-slate-700 sm:max-w-xs">
+        Lọc theo trạng thái
+        <select
+          className={inputClass}
+          value={statusFilter}
+          onChange={(event) => {
+            setStatusFilter(event.currentTarget.value as GiftMailboxFilter);
+            setConfirmTradeId(null);
+          }}
+        >
+          <option value="all">Tất cả trạng thái</option>
+          {ASSET_GIFT_STATUSES.map((status) => (
+            <option key={status} value={status}>
+              {status === 'expired' ? 'Đã quá hạn' : states[status]}
+            </option>
+          ))}
+        </select>
+      </label>
       {error && (
         <p
           role="status"
@@ -308,14 +340,16 @@ export function GiftCenter({
           role="status"
           className="rounded-xl border border-dashed border-slate-300 bg-white p-4 text-center text-xs text-slate-600"
         >
-          {direction === 'inbox'
-            ? 'Hộp thư quà nhận đang trống. Khi đồng nghiệp gửi quà hoặc đề nghị trao đổi, thông báo sẽ xuất hiện tại đây.'
-            : 'Bạn chưa gửi món quà hoặc đề nghị trao đổi nào.'}
+          {!empty
+            ? 'Không có quà hoặc đề nghị trao đổi nào khớp với bộ lọc.'
+            : direction === 'inbox'
+              ? 'Hộp thư quà nhận đang trống. Khi đồng nghiệp gửi quà hoặc đề nghị trao đổi, thông báo sẽ xuất hiện tại đây.'
+              : 'Bạn chưa gửi món quà hoặc đề nghị trao đổi nào.'}
         </div>
       ) : (
         <ul className="space-y-2">
           {visibleGifts.map((gift) => {
-            const expiredPending = gift.status === 'pending' && businessNow() >= gift.expiresAt;
+            const expiredPending = isGiftPastDue(gift, mailboxNow);
             const reviewingTrade = confirmTradeId === gift.id && Boolean(gift.trade);
             return (
               <li key={gift.id} className="space-y-1.5 rounded-xl border border-slate-200 bg-white p-3 text-sm">

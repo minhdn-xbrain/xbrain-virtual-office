@@ -90,6 +90,14 @@ export function PlayerController() {
   const lastZoneDsRef = useRef('');
   const lastPosDsRef = useRef('');
 
+  const publishPose = () => {
+    const nextPos = `${playerRuntime.x.toFixed(2)},${playerRuntime.z.toFixed(2)}`;
+    if (lastPosDsRef.current !== nextPos) {
+      lastPosDsRef.current = nextPos;
+      document.body.dataset.playerPos = nextPos;
+    }
+  };
+
   useFrame((_, rawDelta) => {
     const store = useWorldStore.getState();
     if (store.screen !== 'playing') return;
@@ -118,8 +126,17 @@ export function PlayerController() {
 
     const worldKeyboardAllowed = inputManager.contextManager.isWorldKeyboardAllowed();
 
-    // Block walking while sitting, typing in chat, or inside any blocking modal
+    // Do not predict a walk that cannot reach the room. The authoritative reconnect pose still applies.
+    const movementReady = networkAdapter.isMovementReady?.() !== false;
+    if (!movementReady) {
+      movementCoordinator.cancel('explicit');
+      clearAutoApproachRuntime();
+      publishPose();
+    }
+
+    // Block walking while reconnecting, sitting, typing in chat, or inside any blocking modal.
     if (
+      !movementReady ||
       store.sittingChairId ||
       useWorldProjection.getState().chatOpen ||
       useOfficeOverlayStore.getState().activeModal !== null ||
@@ -277,14 +294,10 @@ export function PlayerController() {
     netSyncAccumRef.current += dt;
     if (netSyncAccumRef.current >= 0.1) {
       netSyncAccumRef.current = 0;
-      const nextPos = `${playerRuntime.x.toFixed(2)},${playerRuntime.z.toFixed(2)}`;
+      publishPose();
       const nextSitting = store.sittingChairId ? 'true' : 'false';
       const nextHeld = store.heldItem ?? 'none';
       const nextZone = zone?.id ?? '';
-      if (lastPosDsRef.current !== nextPos) {
-        lastPosDsRef.current = nextPos;
-        document.body.dataset.playerPos = nextPos;
-      }
       if (lastSittingDsRef.current !== nextSitting) {
         lastSittingDsRef.current = nextSitting;
         document.body.dataset.sitting = nextSitting;

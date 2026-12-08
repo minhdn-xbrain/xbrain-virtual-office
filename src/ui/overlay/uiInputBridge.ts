@@ -131,6 +131,7 @@ export function UiInputBridge() {
         if (!overlayManager.isOpen(overlayId)) {
           overlayManager.open({
             id: overlayId,
+            previousFocus: useOfficeOverlayStore.getState().modalOpener,
             kind: 'modal',
             dismissPolicy: 'escape-and-backdrop',
             onClose: () => {
@@ -151,6 +152,7 @@ export function UiInputBridge() {
         overlayManager.open({
           id: 'modal:controlsHelp',
           kind: 'modal',
+          previousFocus: null, // ControlsHelp restores its opener after the native dialog closes.
           dismissPolicy: 'escape-and-backdrop',
           onClose: () => {
             if (useOverlayUiStore.getState().controlsHelpOpen) {
@@ -258,6 +260,7 @@ export function UiInputBridge() {
       if (!overlayManager.isOpen('popover:officeMenu')) {
         overlayManager.open({
           id: 'popover:officeMenu',
+          previousFocus: useOverlayUiStore.getState().officeMenuOpener,
           kind: 'popover',
           dismissPolicy: 'escape-and-outside-click',
           onClose: () => {

@@ -1,8 +1,9 @@
 import { useOfficeOverlayStore } from '../../../ui/overlay/useOfficeOverlayStore';
+import { overlayManager } from '../../../ui/overlay/OverlayManager';
 import type { SeasonalEventId } from '../../../kernel/types/activity';
 import { useIdentityStore } from '../store/useIdentityStore';
 import { useOfficeAdminStore } from '../store/useOfficeAdminStore';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CalendarDays, ClipboardList, Settings2, Users, X } from 'lucide-react';
 import {
   getEffectivePermissions,
@@ -16,6 +17,8 @@ import type { SessionUser } from '../../../kernel/types/identity';
 import { FOCUS_RING } from '../../../ui/hud/hudTheme';
 
 type AdminTab = 'config' | 'people' | 'assets' | 'events';
+const dialogSelector = 'dialog, [role="dialog"], [role="alertdialog"]';
+const tabStopSelector = 'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]';
 
 export default function AdminConsoleModal({
   activeSeasonalEvent,
@@ -36,6 +39,7 @@ export default function AdminConsoleModal({
 }) {
   const sessionUser = useIdentityStore((state) => state.sessionUser);
   const closeActiveModal = useOfficeOverlayStore((state) => state.closeActiveModal);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const guestAccessEnabled = useOfficeAdminStore((s) => s.guestAccessEnabled);
   const announcementMessage = useOfficeAdminStore((s) => s.announcementMessage);
   const auditLogs = useOfficeAdminStore((s) => s.auditLogs);
@@ -49,6 +53,7 @@ export default function AdminConsoleModal({
   const [announcementDraft, setAnnouncementDraft] = useState(announcementMessage);
   const [loadingDirectory, setLoadingDirectory] = useState(true);
   const [directoryError, setDirectoryError] = useState(false);
+  const canAccessConsole = hasPermission(sessionUser, 'admin.console.access');
   const canConfigureOffice = hasPermission(sessionUser, 'admin.office.configure');
   const canBroadcast = hasPermission(sessionUser, 'admin.announcement.broadcast');
   const canTriggerEvents = hasPermission(sessionUser, 'admin.event.trigger');
@@ -58,6 +63,44 @@ export default function AdminConsoleModal({
   useEffect(() => {
     setAnnouncementDraft(announcementMessage);
   }, [announcementMessage]);
+
+  useEffect(() => {
+    if (!canAccessConsole) return;
+    const containTab = (event: KeyboardEvent) => {
+      const dialog = dialogRef.current;
+      if (event.key !== 'Tab' || event.defaultPrevented || !dialog || event.ctrlKey || event.altKey || event.metaKey) {
+        return;
+      }
+      const topmost = overlayManager.getTopmostOverlay();
+      if (topmost && topmost.id !== 'modal:adminConsole') return;
+
+      const active = document.activeElement;
+      const activeDialog = active?.closest(dialogSelector);
+      if (activeDialog && activeDialog !== dialog && dialog.contains(activeDialog)) return;
+
+      // Recalculate from the live panel: switching tabs or changing permissions can move either edge.
+      const stops = Array.from(dialog.querySelectorAll<HTMLElement>(tabStopSelector)).filter(
+        (element) =>
+          element.tabIndex >= 0 &&
+          !element.matches(':disabled') &&
+          !element.closest('[inert]') &&
+          element.closest(dialogSelector) === dialog &&
+          element.getClientRects().length > 0 &&
+          getComputedStyle(element).visibility === 'visible',
+      );
+      const first = stops[0];
+      const last = stops[stops.length - 1];
+      const focusLost = active === dialog || !dialog.contains(active);
+      const atEdge = event.shiftKey ? active === first : active === last;
+      if (focusLost || atEdge || !first) {
+        event.preventDefault();
+        ((event.shiftKey ? last : first) ?? dialog).focus();
+      }
+    };
+    // A disappearing/disabled focused control may leave focus on body, outside the dialog's event path.
+    document.addEventListener('keydown', containTab);
+    return () => document.removeEventListener('keydown', containTab);
+  }, [canAccessConsole]);
 
   useEffect(() => {
     if (activeTab !== 'people' || !canViewRoles || management) {
@@ -82,7 +125,7 @@ export default function AdminConsoleModal({
     };
   }, [activeTab, canViewRoles, listEmployees, management]);
 
-  if (!hasPermission(sessionUser, 'admin.console.access')) return null;
+  if (!canAccessConsole) return null;
 
   const toggleNpcs = async () => {
     if (!canConfigureOffice || npcEnabled === null || npcSaving || !updateNpcEnabled) return;
@@ -119,9 +162,11 @@ export default function AdminConsoleModal({
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="admin-console-title"
+      tabIndex={-1}
       data-testid="admin-console-modal"
       data-overlay-id="modal:adminConsole"
       className="pointer-events-auto fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-3 sm:p-5"
@@ -146,6 +191,7 @@ export default function AdminConsoleModal({
           </div>
           <button
             type="button"
+            autoFocus
             aria-label="Đóng Bảng điều khiển Quản trị"
             onClick={closeActiveModal}
             className={`flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 ${FOCUS_RING}`}

@@ -1,8 +1,16 @@
 import { z } from 'zod';
 import { EMPLOYEE_STATUSES } from '../../../kernel/types/employee';
 import type { AuthAdapter, EmployeeManagementService } from '../../../kernel/ports/AuthPort';
+import type { AvatarCustomization } from '../../../kernel/types/identity';
 import { CLOUDFLARE_REST_ENDPOINTS as api, employeePath } from '../../persistence/CloudflareAdapterContract';
 import { cloudApi, CloudflareApiError, invalidResponse, sessionUserSchema } from '../api';
+
+const appearanceSchema = z.strictObject({
+  avatarPresetId: z.string(),
+  clothingColorId: z.string(),
+  hasGlasses: z.boolean(),
+  hasHeadphones: z.boolean(),
+});
 
 const employeeSchema = z.intersection(
   sessionUserSchema,
@@ -34,11 +42,17 @@ export class CloudflareAuthAdapter implements AuthAdapter {
     return this.signIn(api.guest, { displayName: displayName.trim().slice(0, 24), avatarPresetId, clothingColorId });
   }
 
-  authenticateEmployee(username: string, password: string, avatarPresetId?: string, clothingColorId?: string) {
-    return this.signIn(api.login, { username, password, avatarPresetId, clothingColorId });
+  authenticateEmployee(
+    username: string,
+    password: string,
+    avatarPresetId?: string,
+    clothingColorId?: string,
+    rememberMe?: boolean,
+  ) {
+    return this.signIn(api.login, { username, password, avatarPresetId, clothingColorId, rememberMe });
   }
 
-  private async signIn(path: string, body: Record<string, string | undefined>) {
+  private async signIn(path: string, body: Record<string, string | boolean | undefined>) {
     try {
       const result = sessionUserSchema.safeParse((await cloudApi(path, 'POST', body)).user);
       if (!result.success) throw invalidResponse();
@@ -64,6 +78,10 @@ export class CloudflareAuthAdapter implements AuthAdapter {
       if (error instanceof CloudflareApiError && error.status === 401) return null;
       throw error;
     }
+  }
+
+  async saveSessionAppearance(appearance: Partial<AvatarCustomization>) {
+    return validated(appearanceSchema, (await cloudApi(api.sessionAppearance, 'PATCH', appearance)).appearance);
   }
 
   async logout(): Promise<void> {

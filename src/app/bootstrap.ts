@@ -25,7 +25,7 @@ import {
   useIdentityStore,
 } from '../modules/identity';
 import { getCatalogItemById, getItemDefinition, useInventoryStore } from '../modules/inventory';
-import { configureSocialStore, syncChatChannel, useSocialStore } from '../modules/social';
+import { configureSocialStore, syncChatChannel, useGiftsStore, useSocialStore } from '../modules/social';
 import { useNotificationStore } from '../ui/hud/useNotificationStore';
 import { audioManager } from '../world/engine/audioManager';
 import { configureOfficeOverlay, useOfficeOverlayStore } from '../ui/overlay/useOfficeOverlayStore';
@@ -107,19 +107,45 @@ export function bootstrapOffice(network: NetworkPort = createOfficeNetwork()): v
   let joinedAt = 0;
   let lastMinute = -1;
   let currentDate = '';
+  let pendingDayRefresh: { date: string } | undefined;
+  const resetDayRefresh = () => {
+    currentDate = '';
+    pendingDayRefresh = undefined;
+  };
+  useIdentityStore.subscribe((state, previous) => {
+    if (state.sessionUser?.id !== previous.sessionUser?.id) resetDayRefresh();
+  });
   useWorldStore.subscribe((state, previous) => {
     if (state.screen === previous.screen) return;
     joinedAt = state.screen === 'playing' ? officeBusinessTime().now : 0;
     lastMinute = -1;
+    resetDayRefresh();
   });
   if (typeof window !== 'undefined')
     window.setInterval(() => {
-      if (!joinedAt || !currentUser()) return;
+      const user = currentUser();
+      if (!joinedAt || !user) return;
       const { now, timeZone } = officeBusinessTime();
       const date = getLocalDateKey(now, timeZone);
-      if (date !== currentDate) {
-        currentDate = date;
-        void refreshOfficeSession().catch(() => {});
+      // Match the local persistence clock; Cloudflare dispatches scheduled campaigns independently.
+      const wallNow = Date.now();
+      const hasDueLocalCampaign =
+        network.mode === 'local-mock' &&
+        canRunOfficeCommand(user, 'MANAGE_GIFT_CAMPAIGN') &&
+        useGiftsStore.getState().campaignSchedules.some((row) => row.status === 'scheduled' && row.at <= wallNow);
+      if (!pendingDayRefresh && (date !== currentDate || hasDueLocalCampaign)) {
+        const request = (pendingDayRefresh = { date });
+        void refreshOfficeSession().then(
+          () => {
+            if (pendingDayRefresh !== request) return;
+            currentDate = request.date;
+            pendingDayRefresh = undefined;
+          },
+          () => {
+            // Keep the previous date and projected schedules so the next tick can retry.
+            if (pendingDayRefresh === request) pendingDayRefresh = undefined;
+          },
+        );
       }
       const minute = Math.floor(now / 60_000) - 1;
       const hour = getOfficeHour(minute * 60_000, timeZone);

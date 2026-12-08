@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { SessionUser } from '../../src/kernel/types/identity';
+import { AVATAR_PRESETS, CLOTHING_COLORS } from '../../src/world/config/avatars';
 import type { Env } from '../env';
 import { ApiError, json, readJson } from '../middleware/http';
 import { resolveOffice } from '../realtime/roomRegistry';
@@ -8,6 +9,8 @@ import {
   issueSession,
   matchesSecret,
   readSession,
+  requireSession,
+  updateSessionAppearance,
   readTokenHash,
   sessionCookie,
   throttleAuth,
@@ -18,7 +21,20 @@ import { loadWorld } from '../database/officeRepository';
 import { avatar, displayName, username, employeePassword } from '../services/identityValidation';
 
 const guestInput = avatar.extend({ displayName });
-const loginInput = avatar.partial().extend({ username, password: z.string().min(1).max(256) });
+const loginInput = avatar.partial().extend({
+  username,
+  password: z.string().min(1).max(256),
+  rememberMe: z.boolean().optional(),
+});
+const sessionAppearanceInput = z
+  .strictObject({
+    avatarPresetId: avatar.shape.avatarPresetId.refine((id) => AVATAR_PRESETS.some((preset) => preset.id === id)),
+    clothingColorId: avatar.shape.clothingColorId.refine((id) => CLOTHING_COLORS.some((color) => color.id === id)),
+    hasGlasses: z.boolean(),
+    hasHeadphones: z.boolean(),
+  })
+  .partial()
+  .refine((values) => Object.keys(values).length > 0);
 const bootstrapInput = avatar.extend({ username, displayName, password: employeePassword });
 
 async function startSession(
@@ -26,8 +42,9 @@ async function startSession(
   env: Env,
   user: SessionUser,
   employeeRevision?: number,
+  rememberMe?: boolean,
 ): Promise<Response> {
-  const { cookie, previous } = await issueSession(request, env.DB, user, employeeRevision);
+  const { cookie, previous } = await issueSession(request, env.DB, user, employeeRevision, rememberMe);
   if (previous) await closeRevokedConnection(env, previous);
   return json({ user }, 200, { 'Set-Cookie': cookie });
 }
@@ -63,7 +80,7 @@ export async function login(request: Request, env: Env): Promise<Response> {
   const inputs = loginInput.safeParse(await readJson(request));
   const invalid = new ApiError(401, 'INVALID_CREDENTIALS', 'The username or password is incorrect.');
   if (!inputs.success) throw invalid;
-  const { username, password, avatarPresetId, clothingColorId } = inputs.data;
+  const { username, password, avatarPresetId, clothingColorId, rememberMe } = inputs.data;
   await throttleAuth(request, env.DB, 'employee', 90, username);
   const account = await env.DB.prepare('SELECT * FROM employee_accounts WHERE username = ?')
     .bind(username)
@@ -83,6 +100,7 @@ export async function login(request: Request, env: Env): Promise<Response> {
       clothingColorId: clothingColorId ?? account.clothing_color_id,
     },
     account.revision,
+    rememberMe,
   );
 }
 
@@ -97,6 +115,19 @@ export async function logout(request: Request, env: Env): Promise<Response> {
 
 export async function restoreSession(request: Request, env: Env): Promise<Response> {
   return json({ user: (await readSession(request, env.DB))?.user ?? null });
+}
+
+export async function saveSessionAppearance(request: Request, env: Env): Promise<Response> {
+  const session = await requireSession(request, env.DB);
+  if (
+    session.user.accountType === 'guest' &&
+    (await env.DB.prepare(
+      "SELECT json_extract(state_json, '$.guestAccessEnabled') AS enabled FROM office_world WHERE id = 1",
+    ).first<number>('enabled')) !== 1
+  )
+    throw new ApiError(403, 'GUEST_ACCESS_DISABLED', 'Guest access is currently disabled.');
+  const change = sessionAppearanceInput.parse(await readJson(request));
+  return json({ appearance: await updateSessionAppearance(env.DB, session, change) });
 }
 
 export async function bootstrapAdmin(request: Request, env: Env): Promise<Response> {

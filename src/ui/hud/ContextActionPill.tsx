@@ -72,6 +72,9 @@ export function ContextActionPill() {
     <button
       type="button"
       data-testid="contextual-interact-hint"
+      data-announcement-trigger={
+        activeInteraction?.type === 'OpenAnnouncementBoard' ? activeInteraction.targetId : undefined
+      }
       disabled={pending}
       aria-busy={pending}
       onClick={(e) => {

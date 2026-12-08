@@ -11,6 +11,7 @@ import {
   PET_STATE_INTERVAL_MS,
   PRIMARY_OFFICE_ROOM_ID,
   ROOM_PROTOCOL_VERSION,
+  ROOM_TRAVEL_COOLDOWN_MS,
 } from '../../shared/multiplayer/protocol/version';
 import { createWorldWriter, writeEntity, writePlayer } from '../../shared/multiplayer/schema/WorldState';
 import { canAccessChatChannel, hasPermission } from '../../src/modules/identity';
@@ -41,6 +42,7 @@ import { RoomVisibility, roomVisibilityFrame } from './RoomVisibility';
 import { OfficeProps } from './OfficeProps';
 import { WorldAuthority } from './WorldAuthority';
 import { QuotaController } from './QuotaController';
+import { PilotQuotaController } from './PilotQuotaController';
 import {
   CHAT_INTERVAL_MS,
   JOIN_TIMEOUT_MS,
@@ -59,6 +61,13 @@ import {
 import type { RoomConnection } from './roomTypes';
 import { parseClientMessage, readRoomIdentity } from './roomValidation';
 import { SfuSessionAdapter, type SfuSession } from './sfu/SfuSessionAdapter';
+import {
+  hasSfuPilotConfig,
+  sfuPilotCohort,
+  sfuPilotDelivery,
+  sfuPilotLeaseFields,
+  sfuPilotPolicy,
+} from './sfu/PilotPolicy';
 
 export type PersistenceEvent = Extract<
   RoomEvent,
@@ -84,6 +93,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
   private readonly authority = new WorldAuthority(this.env.DB, this.writer.state, this.env.OFFICE_BUSINESS_TIME_ZONE);
   private readonly sfu = new SfuSessionAdapter(this.env);
   private readonly quota = new QuotaController(this.ctx.storage.sql, this.env.REALTIME_SFU_DAILY_BYTES);
+  private readonly pilotQuota = new PilotQuotaController(this.ctx.storage.sql, this.env.REALTIME_SFU_DAILY_BYTES);
   private readonly radius =
     Number(this.env.ROOM_VISIBILITY_RADIUS) > 0
       ? Math.min(
@@ -93,7 +103,8 @@ export class OfficeRoomDurableObject extends Server<Env> {
       : DEFAULT_VISIBILITY_RADIUS;
   private readonly visibility = new Map<string, RoomVisibility>();
   private readonly sfuBusy = new WeakSet<Socket>();
-  private sfuFingerprint = '';
+  private readonly sfuFingerprints = new WeakMap<Socket, string>();
+  private sfuSweepUnavailable = false;
   private worldQueue: Promise<unknown> = Promise.resolve();
   private npcTimer?: ReturnType<typeof setTimeout>;
   private patchTimer?: ReturnType<typeof setTimeout>;
@@ -229,7 +240,8 @@ export class OfficeRoomDurableObject extends Server<Env> {
     for (const socket of this.members()) this.write(socket, this.projectVisibility(socket, frame).full());
     this.writer.discard();
     this.startNpcClock();
-    if ([...this.connections()].some((socket) => socket.state)) await this.scheduleSweep(now + SESSION_RECHECK_MS);
+    if ([...this.connections()].some((socket) => socket.state))
+      await this.scheduleSfuSweep(Math.min(now + SESSION_RECHECK_MS, this.refreshSfu()));
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -271,8 +283,10 @@ export class OfficeRoomDurableObject extends Server<Env> {
       return socket.close(4408, 'Room full');
     }
     const now = Date.now();
+    const pilot = this.sfu.enabled ? sfuPilotPolicy(this.env, now) : null;
     socket.setState({
       identity,
+      sfuOrigin: pilot && pilot.origin === new URL(request.url).origin ? pilot.origin : undefined,
       protocolVersion: ROOM_PROTOCOL_VERSION,
       player: null,
       epoch: crypto.randomUUID(),
@@ -357,6 +371,12 @@ export class OfficeRoomDurableObject extends Server<Env> {
     }
     const socket = this.members().find((member) => member.state!.player!.id === playerId);
     if (socket) this.setMetadata(socket, metadata, revision);
+  }
+
+  async publishAnnouncementUpdate(revision: number): Promise<void> {
+    await this.setName(PRIMARY_OFFICE_ROOM_ID);
+    this.ensureOfficeEventTable();
+    if (this.recordRevision('announcement', revision)) this.emit({ type: 'OFFICE_ANNOUNCEMENT_UPDATED', revision });
   }
 
   private ensureOfficeEventTable(): void {
@@ -473,8 +493,9 @@ export class OfficeRoomDurableObject extends Server<Env> {
     this.expireMovement(now);
     const open = [...this.connections()].flatMap((socket) => (socket.state ? [socket.state] : []));
     if (open.length) {
-      this.refreshSfu();
+      const nextSfuRefresh = this.refreshSfu();
       const next = Math.min(
+        nextSfuRefresh,
         this.nextSessionCheckAt || now + SESSION_RECHECK_MS,
         ...open.map((state) =>
           Math.min(
@@ -485,7 +506,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
           ),
         ),
       );
-      await this.scheduleSweep(Math.max(now + 1, next));
+      await this.scheduleSfuSweep(Math.max(now + 1, next));
     }
   }
 
@@ -527,6 +548,17 @@ export class OfficeRoomDurableObject extends Server<Env> {
     if (alarm === null || alarm > at) await this.ctx.storage.setAlarm(at);
   }
 
+  private async scheduleSfuSweep(at: number): Promise<void> {
+    try {
+      await this.scheduleSweep(at);
+    } catch (error) {
+      // Without dependable expiry, revoke the pilot and keep WS on its normal path.
+      this.sfuSweepUnavailable = true;
+      this.refreshSfu();
+      throw error;
+    }
+  }
+
   private async join(socket: Socket, cosmetics: RoomProfile): Promise<void> {
     const current = socket.state!;
     if (!current.player) {
@@ -543,11 +575,11 @@ export class OfficeRoomDurableObject extends Server<Env> {
       }
       const { x, z, rotationY } = OFFICE_MAP_DATA.spawnPoint;
       const previous = this.resume(tokenHash);
-      const avatarPresetId = cosmetics.avatarPresetId ?? user.avatarPresetId;
+      const avatarPresetId = user.avatarPresetId;
       const freeAppearance = {
-        clothingColorId: freeShirt(cosmetics.clothingColorId ?? user.clothingColorId, avatarPresetId),
-        hasGlasses: cosmetics.hasGlasses ?? getAvatarPresetById(avatarPresetId).hasGlasses,
-        hasHeadphones: cosmetics.hasHeadphones ?? false,
+        clothingColorId: freeShirt(user.clothingColorId, avatarPresetId),
+        hasGlasses: user.hasGlasses ?? getAvatarPresetById(avatarPresetId).hasGlasses,
+        hasHeadphones: user.hasHeadphones ?? false,
       };
       const equippedAppearance = snapshot
         ? equippedAvatarAppearance(snapshot.profile, (id) => getItemDefinition(id, snapshot.world.catalogRevisions))
@@ -593,16 +625,24 @@ export class OfficeRoomDurableObject extends Server<Env> {
       this.flush(socket);
       this.startNpcClock();
     }
+    const sfu = this.sfuStatus();
+    const offer = sfu.cohort.includes(socket) ? this.sfuWireOffer(sfu) : { hz: 0 };
     this.send(socket, {
       type: 'ROOM_SNAPSHOT',
       roomId: PRIMARY_OFFICE_ROOM_ID,
       playerId: socket.state!.identity.user.id,
       epoch: socket.state!.epoch,
       visibilityRadius: this.radius,
-      sfuHz: this.sfuRate(),
+      sfuHz: offer.hz,
+      sfuMode: offer.sfuMode,
+      sfuExpiresAt: offer.sfuExpiresAt,
+      sfuLeaseMs: offer.sfuLeaseMs,
     });
     this.write(socket, this.projectVisibility(socket).full());
-    if (this.sfu.enabled) this.refreshSfu(socket);
+    if (this.sfu.enabled) {
+      const refreshAt = this.refreshSfu(socket, sfu);
+      if (Number.isFinite(refreshAt)) this.ctx.waitUntil(this.scheduleSfuSweep(refreshAt).catch(() => {}));
+    }
   }
 
   private async handleMessage(
@@ -688,7 +728,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
             rotationY: desk.rotationY + Math.PI,
             zoneId: desk.zoneId,
           });
-        if (!anchor || !hasPermission(user, 'world.move') || now - state.lastTravelAt < 500) {
+        if (!anchor || !hasPermission(user, 'world.move') || now - state.lastTravelAt < ROOM_TRAVEL_COOLDOWN_MS) {
           this.send(socket, { type: 'TRAVEL_RESULT', accepted: false, transform: movementAck(player) });
           return this.fail(socket, 'TRAVEL_UNAVAILABLE', 'This destination is unavailable.');
         }
@@ -897,6 +937,8 @@ export class OfficeRoomDurableObject extends Server<Env> {
         break;
       }
       case 'SFU_REQUEST': {
+        if (!this.canUseSfu(socket) && !(message.operation.type === 'stop' && state.sfu))
+          return this.send(socket, { type: 'SFU_RESULT', requestId: message.requestId, ok: false });
         const window =
           state.sfuWindow && now - state.sfuWindow.startedAt < 30_000
             ? state.sfuWindow
@@ -1113,10 +1155,8 @@ export class OfficeRoomDurableObject extends Server<Env> {
       this.npcs.save();
     }
     if (publish) this.flush();
-    if (state.sfu) {
-      this.closeSfu(state.sfu);
-      if (publish) this.refreshSfu();
-    }
+    if (state.sfu) this.closeSfu(state.sfu);
+    if (publish && this.sfu.enabled) this.refreshSfu();
   }
 
   private stoppedPlayer(player: NetworkPlayerSnapshot): NetworkPlayerSnapshot {
@@ -1222,38 +1262,88 @@ export class OfficeRoomDurableObject extends Server<Env> {
     this.send(socket, { type: 'ERROR', code, message });
   }
 
-  private sfuRate(): number {
-    const players = this.sfu.enabled ? this.members().length : 0;
-    return players >= 2 ? this.quota.rate(players) : 0;
+  private sfuStatus(now = Date.now()) {
+    const pilot = hasSfuPilotConfig(this.env);
+    const members = this.members();
+    const policy = this.sfu.enabled && !this.sfuSweepUnavailable ? sfuPilotPolicy(this.env, now) : null;
+    const cohort = pilot
+      ? sfuPilotCohort(
+          policy,
+          members.filter(
+            (member) =>
+              member.state!.identity.user.accountType === 'guest' && now - member.state!.lastSeenAt < ROOM_IDLE_MS,
+          ),
+          (member) => member.state!.identity.user.id,
+          (member) => member.state!.sfuOrigin,
+        )
+      : this.sfu.enabled
+        ? members
+        : [];
+    let hz = 0;
+    try {
+      if (pilot && policy && cohort.length) hz = this.pilotQuota.rate(cohort.length, policy.capHz, now);
+      else if (!pilot && cohort.length >= 2) hz = this.quota.rate(cohort.length, now);
+    } catch {
+      // A budget/storage failure must not break authenticated WS joins.
+    }
+    // Re-check a positive reservation before its UTC minute ends, and never
+    // rely on a client command or the ordinary session sweep to end a pilot.
+    const refreshAt =
+      policy && cohort.length ? Math.min(policy.expiresAt, (Math.floor(now / 60_000) + 1) * 60_000) : Infinity;
+    return { members, cohort, hz, refreshAt, pilot };
   }
 
-  private refreshSfu(joining?: Socket): void {
-    const hz = this.sfuRate();
-    const members = this.members();
-    const peers = hz
-      ? members.flatMap((socket) =>
-          socket.state!.sfu?.publisher === undefined
-            ? []
-            : [
-                {
-                  id: socket.state!.player!.id,
-                  epoch: socket.state!.epoch,
-                },
-              ],
-        )
-      : [];
-    if (!hz) for (const socket of members) this.stopSfu(socket);
-    const event = { type: 'SFU_PEERS' as const, hz, peers };
-    const fingerprint = JSON.stringify(event);
-    if (fingerprint !== this.sfuFingerprint) {
-      this.sfuFingerprint = fingerprint;
-      this.emit(event);
-    } else if (joining) this.send(joining, event);
+  private sfuWireOffer({
+    hz,
+    refreshAt,
+    pilot,
+  }: ReturnType<OfficeRoomDurableObject['sfuStatus']>): Pick<
+    Extract<RoomEvent, { type: 'SFU_PEERS' }>,
+    'hz' | 'sfuMode' | 'sfuExpiresAt' | 'sfuLeaseMs'
+  > {
+    if (!pilot) return hz > 0 ? { hz, sfuMode: 'legacy' as const } : { hz: 0 };
+    const lease = sfuPilotLeaseFields(hz, refreshAt);
+    return { hz: lease.sfuExpiresAt ? hz : 0, ...lease };
+  }
+
+  private canUseSfu(socket: Socket): boolean {
+    const { hz, cohort } = this.sfuStatus();
+    return hz > 0 && cohort.includes(socket);
+  }
+
+  private refreshSfu(joining?: Socket, status = this.sfuStatus()): number {
+    const { cohort, members, refreshAt } = status;
+    const offer = this.sfuWireOffer(status);
+    const peers = cohort.flatMap((socket) =>
+      socket.state!.sfu?.publisher === undefined ? [] : [{ id: socket.state!.player!.id, epoch: socket.state!.epoch }],
+    );
+    const event = { type: 'SFU_PEERS' as const, peers, ...offer };
+    const fingerprint = JSON.stringify([offer.hz, offer.sfuMode, offer.sfuExpiresAt, peers]);
+    for (const socket of members) {
+      const state = socket.state!;
+      const delivery = sfuPilotDelivery(socket, cohort, offer.hz, Boolean(state.sfuAdvertised || state.sfu));
+      if (delivery !== 'private') {
+        if (state.sfu) this.stopSfu(socket);
+        if (delivery === 'revoke') {
+          socket.setState({ ...socket.state!, sfuAdvertised: undefined });
+          this.send(socket, { type: 'SFU_PEERS', hz: 0, peers: [] });
+        }
+        this.sfuFingerprints.delete(socket);
+        continue;
+      }
+      if (!state.sfuAdvertised) socket.setState({ ...state, sfuAdvertised: true });
+      if (joining === socket || this.sfuFingerprints.get(socket) !== fingerprint) {
+        this.sfuFingerprints.set(socket, fingerprint);
+        this.send(socket, event);
+      }
+    }
+    return refreshAt;
   }
 
   private closeSfu(sfu: SfuSession): void {
     const ids = Object.values(sfu.subscriptions).map((subscription) => subscription.channel);
     if (sfu.publisher !== undefined) ids.push(sfu.publisher);
+    if (sfu.control !== undefined) ids.push(sfu.control);
     this.ctx.waitUntil(this.sfu.close(sfu, ids));
   }
 
@@ -1276,25 +1366,23 @@ export class OfficeRoomDurableObject extends Server<Env> {
       this.refreshSfu();
       return {};
     }
-    if (!this.sfuRate()) throw new Error('SFU unavailable');
+    if (!this.canUseSfu(socket)) throw new Error('SFU unavailable');
     if (operation.type === 'start') {
       if (now - state.lastSfuAt < 5_000) throw new Error('SFU retry limit');
       this.stopSfu(socket);
       this.refreshSfu();
       socket.setState({ ...socket.state!, lastSfuAt: now });
       const { session: next, offer } = await this.sfu.start();
-      if (!socket.state?.player || !this.sfuRate()) throw new Error('Membership changed');
+      if (socket.state?.epoch !== state.epoch || !this.canUseSfu(socket)) {
+        this.closeSfu(next);
+        throw new Error('Membership changed');
+      }
       socket.setState({ ...socket.state, sfu: next });
       return { offer };
     }
     if (!session) throw new Error('SFU session missing');
     const save = (next: SfuSession) => {
-      if (
-        !socket.state?.player ||
-        socket.state.identity.expiresAt <= Date.now() ||
-        socket.state.sfu?.id !== session.id ||
-        !this.sfuRate()
-      ) {
+      if (socket.state?.epoch !== state.epoch || socket.state.sfu?.id !== session.id || !this.canUseSfu(socket)) {
         this.closeSfu(next);
         throw new Error('Membership changed');
       }
@@ -1315,7 +1403,10 @@ export class OfficeRoomDurableObject extends Server<Env> {
     if (operation.type === 'subscribe' || operation.type === 'unsubscribe') {
       const previous = session.subscriptions[operation.peerId];
       const subscriptions = { ...session.subscriptions };
-      const peer = this.members(socket).find((other) => other.state!.player!.id === operation.peerId)?.state;
+      const findPublisher = () =>
+        this.sfuStatus().cohort.find((other) => other !== socket && other.state!.player!.id === operation.peerId)
+          ?.state;
+      const peer = findPublisher();
       if (operation.type === 'subscribe' && peer?.sfu?.publisher !== undefined && previous?.epoch === peer.epoch) {
         return { channelId: previous.channel };
       }
@@ -1327,6 +1418,11 @@ export class OfficeRoomDurableObject extends Server<Env> {
       if (operation.type === 'unsubscribe') return {};
       if (peer?.sfu?.publisher === undefined) throw new Error('Publisher unavailable');
       const channelId = await this.sfu.allocate(session, peer.sfu);
+      const currentPublisher = findPublisher();
+      if (currentPublisher?.epoch !== peer.epoch || currentPublisher?.sfu?.id !== peer.sfu.id) {
+        this.ctx.waitUntil(this.sfu.close(session, [channelId]));
+        throw new Error('Publisher unavailable');
+      }
       subscriptions[operation.peerId] = { epoch: peer.epoch, channel: channelId };
       save({ ...session, subscriptions });
       return { channelId };

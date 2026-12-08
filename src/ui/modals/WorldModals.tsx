@@ -22,7 +22,7 @@ import {
 } from '../../modules/economy';
 import { hasPermission, LazyAdminConsoleModal, useIdentityStore } from '../../modules/identity';
 import { GiftCampaignPanel } from '../../modules/social';
-import { refreshOfficeSession } from '../../app/officeSession';
+import { getManualCloudflareSnapshotRefresh, refreshOfficeSession } from '../../app/officeSession';
 import {
   AdminAssetPanel,
   CatalogManagerPanel,
@@ -48,6 +48,7 @@ function GameCenterRoute() {
   return (
     <LazyGameCenterModal
       key={sessionUser?.id}
+      refreshLeaderboard={getManualCloudflareSnapshotRefresh(sessionUser?.id)}
       canEarnOc={hasPermission(sessionUser, 'economy.earn')}
       walletBalance={walletBalance}
       dailyCaps={dailyCaps}

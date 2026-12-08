@@ -5,6 +5,7 @@ import { getPlacedItemTargets } from './placedItemTargets';
 import { HIDDEN_INTERACTION_RADIUS } from '../../../app/commandEvidence';
 import type { OfficePropAction } from '../../../../shared/multiplayer/types/world';
 import { useOfficeOverlayStore } from '../../../ui/overlay/useOfficeOverlayStore';
+import { openAnnouncementBoardOverlay } from '../../../ui/overlay/announcementFocus';
 import { worldBindings, networkAdapter } from '../../store/worldBindings';
 import { useWorldProjection } from '../../store/useWorldProjection';
 
@@ -70,6 +71,48 @@ export function updateLocalPetTargetAnchor(pet: LocalPetTarget | null): void {
     interactRadius: LOCAL_PET_INTERACT_RADIUS,
     clickPolicy: 'approach-then-interact',
     metadata: { petId: pet.id },
+  });
+}
+
+const HIDDEN_PICKUP_MAX_WAIT_MS = 1_200;
+const HIDDEN_PICKUP_POSE_POLL_MS = 40;
+
+function waitForHiddenPickup(deadline: number, moving: () => boolean, isCurrent: () => boolean): Promise<boolean> {
+  return new Promise((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let done = false;
+    const finish = (canSubmit: boolean) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      unsubscribe();
+      resolve(canSubmit);
+    };
+    const check = () => {
+      if (done) return;
+      if (!isCurrent()) return finish(false);
+      const remaining = deadline - performance.now();
+      // The Worker independently checks fresh stationarity and range, including on timeout.
+      if (remaining <= 0 || !moving()) return finish(true);
+      if (timer === undefined) {
+        timer = setTimeout(
+          () => {
+            timer = undefined;
+            check();
+          },
+          Math.min(HIDDEN_PICKUP_POSE_POLL_MS, remaining),
+        );
+      }
+    };
+    const unsubscribe = useWorldStore.subscribe((state, previous) => {
+      // Leaving and quickly reopening the office must not revive an old pickup.
+      if (state.screen !== 'playing') return finish(false);
+      if (state.activityStatus === 'idle' && previous.activityStatus !== 'idle') {
+        // Read pose after the frame and other synchronous store listeners have finished.
+        queueMicrotask(check);
+      }
+    });
+    check();
   });
 }
 
@@ -175,7 +218,7 @@ export function ensureOfficeInteractionRuntimeInitialized(): void {
     },
     openAnnouncements: () => {
       movementCoordinator.cancel('modal-open');
-      useOfficeOverlayStore.getState().setActiveModal('announcements');
+      openAnnouncementBoardOverlay(() => useWorldStore.getState().screen === 'playing');
     },
     openMeetingProjector: () => {
       movementCoordinator.cancel('modal-open');
@@ -192,19 +235,19 @@ export function ensureOfficeInteractionRuntimeInitialized(): void {
       useOfficeOverlayStore.getState().setActiveModal('gameCenter');
     },
     collectHiddenObject: async (hiddenObjectId, interactionId) => {
-      const actor = worldBindings.identity.getSession(networkAdapter.localPlayerId);
-      const deadline = performance.now() + 1_200;
+      const network = networkAdapter;
+      const actor = worldBindings.identity.getSession(network.localPlayerId);
+      const isCurrent = () =>
+        networkAdapter === network &&
+        worldBindings.identity.getSession(network.localPlayerId) === actor &&
+        useWorldStore.getState().screen === 'playing';
       const moving = () =>
-        playerRuntime.isMoving || (networkAdapter.mode === 'multiplayer' && networkAdapter.getLocalPose?.()?.isMoving);
+        playerRuntime.isMoving || (network.mode === 'multiplayer' && network.getLocalPose?.()?.isMoving === true);
+      const deadline = performance.now() + HIDDEN_PICKUP_MAX_WAIT_MS;
       while (moving() && performance.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 40));
+        if (!(await waitForHiddenPickup(deadline, moving, isCurrent))) return { ok: false, notified: true };
       }
-      if (
-        worldBindings.identity.getSession(networkAdapter.localPlayerId) !== actor ||
-        useWorldStore.getState().screen !== 'playing'
-      ) {
-        return { ok: false, notified: true };
-      }
+      if (!isCurrent()) return { ok: false, notified: true };
       return worldBindings.collectHiddenObject(hiddenObjectId, interactionId);
     },
     openDeskEditor: () => {
@@ -428,8 +471,11 @@ export function handleFloorWalkClick(worldX: number, worldZ: number): boolean {
     game.toggleSitChair();
   }
 
-  const res = movementCoordinator.walkToFloorPoint(playerRuntime.x, playerRuntime.z, worldX, worldZ, OFFICE_MAP_DATA);
+  return startFloorWalk(worldX, worldZ);
+}
 
+export function startFloorWalk(worldX: number, worldZ: number): boolean {
+  const res = movementCoordinator.walkToFloorPoint(playerRuntime.x, playerRuntime.z, worldX, worldZ, OFFICE_MAP_DATA);
   if (res.ok) {
     playerRuntime.autoApproachActive = true;
     playerRuntime.autoApproachTargetId = null;

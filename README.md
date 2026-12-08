@@ -28,6 +28,14 @@ bun run dev
 | `bun run check:ci`                  | Run the same checks as GitHub Actions, including both builds and Worker integration tests.                 |
 | `bun run clean`                     | Remove `dist/`, `dist-local/`, and the legacy `server.js` build output.                                    |
 
+### Repository scripts
+
+- `scripts/build/` contains build cleanup and asset validation.
+- `scripts/deploy/` contains the Cloudflare deployment entry point.
+- `scripts/qa/acceptance/` contains Preview setup and its loopback checks.
+- `scripts/qa/browser/` contains browser regressions for a locally running app.
+- `scripts/qa/live/` contains opt-in Preview checks and their artifact helper.
+
 ## Cloudflare runtime
 
 `bun run build:cloudflare` builds and validates the Cloudflare frontend in `dist/`. `bun run dev:cloudflare` also applies D1 migrations locally via `bun run db:migrate:local` and starts Wrangler. Use `bun run test:cloudflare` to build the frontend and run the Cloudflare adapter and Worker tests. Use `bun run test:worker` to rerun the Worker tests with an existing Cloudflare build. The Worker integration tests use disposable local state.
@@ -37,6 +45,29 @@ See the [Cloudflare Free deployment guide](docs/deployment/cloudflare-free-gitop
 Desk edits sent by the editor include the displayed layout version. Both runtimes reject stale edits without changing the desk or its reserved items; the editor refreshes the layout for review before another save.
 
 If a catalog price changes during checkout, the shop keeps the cart and requires a new review of the current quote before charging Office Coins. If the response is lost while the cart is open, checking again uses the original quote and operation key.
+
+## Optional live browser smoke
+
+This test is manual only. It does not run in CI, install a browser in the app, or target production.
+Install Playwright separately (for example, `npm install --prefix "$HOME/.xbrain-qa" playwright` and
+`"$HOME/.xbrain-qa/node_modules/.bin/playwright" install chromium`), then run from the repo:
+
+```sh
+RUN_LIVE=1 XBRAIN_LIVE_URL="https://develop-xbrain-virtual-office.dangnhatminh09032002.workers.dev/" \
+  XBRAIN_PLAYWRIGHT_MODULE="$HOME/.xbrain-qa/node_modules/playwright/index.mjs" \
+  node scripts/qa/live/test-live-preview.mjs
+```
+
+For the responsive HUD regression instead of chat, set `XBRAIN_LIVE_CASE=hud`. It checks the
+top controls and their menus at 320, 390, and 1280 CSS pixels. Set `XBRAIN_LIVE_IMAGES=1` to
+keep visual-review screenshots from a passing HUD run in the same ignored artifacts folder.
+
+The smoke uses two synthetic guest sessions and sends one test chat on the public Preview.
+Use a runner with access to that URL and WebGL; set `XBRAIN_SOFTWARE_WEBGL=1` only on an isolated
+runner when software WebGL is needed. Each run writes a small summary and captures screenshots
+only on failure in the Git-ignored `artifacts/playwright-live/`. On subsequent runs it removes
+expired output (seven days) and keeps at most five completed runs. The tracked reference images
+in other `artifacts/` directories are unaffected. Review screenshots before sharing them.
 
 ## Browser storage
 

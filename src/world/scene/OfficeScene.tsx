@@ -14,8 +14,10 @@ import { ReplicatedWorldObjects } from './ReplicatedWorldObjects';
 import { IsometricCameraRig } from './IsometricCameraRig';
 import { LivingOfficeWorldProps } from './LivingOfficeWorldProps';
 import { NpcAvatars } from './NpcAvatars';
+import { OfficeCanvasBoundary } from './OfficeCanvasBoundary';
 import { OfficeCeiling } from './OfficeCeiling';
 import { OfficeEnvironment } from './OfficeEnvironment';
+import { OfficeGraphicsStatusLayer } from './OfficeGraphicsStatusLayer';
 import { OfficePets } from './OfficePets';
 import { PlayerController } from './PlayerController';
 import { VoxelAvatar } from './VoxelAvatar';
@@ -30,14 +32,25 @@ function StudioEnvironmentRig() {
   const { gl, scene } = useThree();
 
   useEffect(() => {
-    const pmrem = new THREE.PMREMGenerator(gl);
-    const roomEnv = new RoomEnvironment();
-    const envTarget = pmrem.fromScene(roomEnv, 0.04);
-    scene.environment = envTarget.texture;
-    roomEnv.dispose();
-    pmrem.dispose();
+    const createEnvironment = () => {
+      const pmrem = new THREE.PMREMGenerator(gl);
+      const roomEnv = new RoomEnvironment();
+      const target = pmrem.fromScene(roomEnv, 0.04);
+      scene.environment = target.texture;
+      roomEnv.dispose();
+      pmrem.dispose();
+      return target;
+    };
+    let envTarget = createEnvironment();
+    // A restored context cannot recover the contents of the previous GPU render target.
+    const restoreEnvironment = () => {
+      envTarget.dispose();
+      envTarget = createEnvironment();
+    };
+    gl.domElement.addEventListener('webglcontextrestored', restoreEnvironment);
 
     return () => {
+      gl.domElement.removeEventListener('webglcontextrestored', restoreEnvironment);
       scene.environment = null;
       envTarget.dispose();
     };
@@ -217,7 +230,7 @@ declare global {
  * and exposes read-only renderer telemetry for automated QA without polluting the UI.
  */
 function SceneLifecycleAndTelemetry({ onContextLostChange }: { onContextLostChange: (lost: boolean) => void }) {
-  const { gl, scene } = useThree();
+  const { gl, scene, invalidate } = useThree();
 
   useEffect(() => {
     const canvas = gl.domElement;
@@ -227,6 +240,7 @@ function SceneLifecycleAndTelemetry({ onContextLostChange }: { onContextLostChan
     };
     const handleRestored = () => {
       onContextLostChange(false);
+      invalidate();
     };
     canvas.addEventListener('webglcontextlost', handleLost);
     canvas.addEventListener('webglcontextrestored', handleRestored);
@@ -261,13 +275,14 @@ function SceneLifecycleAndTelemetry({ onContextLostChange }: { onContextLostChan
         delete window.__VOXEL_QA_STATS__;
       }
     };
-  }, [gl, onContextLostChange, scene]);
+  }, [gl, invalidate, onContextLostChange, scene]);
 
   return null;
 }
 
 export function OfficeScene() {
   const [contextLost, setContextLost] = useState(false);
+  const isTitleScreen = useWorldStore((s) => s.screen === 'title');
   const lightingMode = useWorldStore((s) => s.lightingMode);
   const graphicsQuality = useWorldProjection((s) => s.graphicsQuality);
   const bgHex = getLightingPreset(lightingMode).backgroundColor;
@@ -279,16 +294,7 @@ export function OfficeScene() {
       className="fixed inset-0 h-full w-full transition-colors duration-300"
       style={{ backgroundColor: bgHex }}
     >
-      {contextLost ? (
-        <div className="flex h-full w-full items-center justify-center p-6 text-center">
-          <div className="max-w-sm rounded-2xl border border-slate-300 bg-white p-6 shadow-lg">
-            <h2 className="text-lg font-bold text-slate-900">Đang khôi phục đồ họa 3D</h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Kết nối WebGL tạm gián đoạn. Vui lòng tải lại trang nếu khung hình chưa tự hồi phục.
-            </p>
-          </div>
-        </div>
-      ) : (
+      <OfficeCanvasBoundary isTitleScreen={isTitleScreen}>
         <Canvas
           orthographic
           frameloop={isSoftwareGl ? 'demand' : 'always'}
@@ -333,6 +339,16 @@ export function OfficeScene() {
           <IsometricCameraRig />
           <OfficeCeiling />
         </Canvas>
+      </OfficeCanvasBoundary>
+      {contextLost && !isTitleScreen && (
+        <OfficeGraphicsStatusLayer>
+          <div role="status">
+            <h2 className="text-base font-bold text-slate-900 md:text-lg">Đang khôi phục đồ họa 3D</h2>
+            <p className="mt-1 text-xs text-slate-600 md:mt-2 md:text-sm">
+              WebGL tạm gián đoạn. Hãy tải lại nếu khung hình chưa hồi phục.
+            </p>
+          </div>
+        </OfficeGraphicsStatusLayer>
       )}
     </div>
   );

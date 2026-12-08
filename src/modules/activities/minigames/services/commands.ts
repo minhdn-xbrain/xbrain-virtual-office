@@ -1,5 +1,5 @@
 import type { OfficeCommandHandlers } from '../../../../kernel/contracts/OfficeTransaction';
-import { mergeLeaderboardScore, getMiniGameLabelVi } from '../domain/leaderboard';
+import { mergeLeaderboardScore, getMiniGameLabelVi, recordPeriodLeaderboardScore } from '../domain/leaderboard';
 
 export const minigamesCommands = {
   SUBMIT_GAME_SCORE: (tx, command, now) => {
@@ -46,6 +46,15 @@ export const minigamesCommands = {
         ...world.leaderboards,
         [proof.gameId]: nextBoard,
       },
+      leaderboardPeriods: recordPeriodLeaderboardScore(
+        world.leaderboardPeriods,
+        proof.gameId,
+        command.playerId,
+        playerName,
+        proof.score,
+        now,
+        tx.timeZone,
+      ),
     };
 
     tx.publish('minigame.completed', { actorId: command.playerId, occurredAt: now, won: proof.outcome === 'win' });

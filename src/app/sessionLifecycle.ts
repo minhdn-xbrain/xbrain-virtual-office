@@ -1,5 +1,9 @@
 import { LogicalOperations } from './logicalOperations';
-import { interactionCoordinator, useSelectedWorldItem } from '../world/engine/interaction/officeInteractionRuntime';
+import {
+  interactionCoordinator,
+  startFloorWalk,
+  useSelectedWorldItem,
+} from '../world/engine/interaction/officeInteractionRuntime';
 import { clearOfficeOverlays } from '../ui/overlay/useOfficeOverlayStore';
 import { setIdentitySession, useIdentityStore } from '../modules/identity';
 import { receiveChatMessage, resetSocialSession, useSocialStore } from '../modules/social';
@@ -51,6 +55,7 @@ async function enterOffice(): Promise<boolean> {
   audioManager.unlockFromUserGesture();
   const giftNotifications = new LogicalOperations();
   const refreshOffice = () => {
+    if (useIdentityStore.getState().sessionUser?.id !== user.id) return;
     void refreshOfficeSession().catch(() => {
       if (useIdentityStore.getState().sessionUser?.id !== user.id) return;
       useNotificationStore.getState().pushToast('Không thể cập nhật dữ liệu văn phòng.', 'warning');
@@ -82,7 +87,10 @@ async function enterOffice(): Promise<boolean> {
         ...(networkAdapter.mode === 'multiplayer'
           ? {
               onRoomReconnected: refreshOffice,
+              onMovementReadyChange: (roomMovementReady: boolean) => useWorldProjection.setState({ roomMovementReady }),
+              onZoneTravelChange: (pendingTravelZone) => useWorldProjection.setState({ pendingTravelZone }),
               onInventoryChange: refreshOffice,
+              onOfficeAnnouncementUpdated: refreshOffice,
               onLocalHeldItemChange: (heldItem: HeldItemType) => useWorldStore.setState({ heldItem }),
               onPositionReset: (transform: RoomTransform) => {
                 useWorldStore.getState().applyNetworkChair(null);
@@ -96,6 +104,9 @@ async function enterOffice(): Promise<boolean> {
                 playerRuntime.z += offset.z;
               },
               onLocalChairChange: (chairId, transform) => {
+                // A floor click can request standing and begin a route before the room confirms the stand pose.
+                const standRoute =
+                  chairId === null && transform && playerRuntime.sitting ? movementCoordinator.getState() : null;
                 if (
                   transform &&
                   (chairId ||
@@ -106,6 +117,9 @@ async function enterOffice(): Promise<boolean> {
                   applyPosition(transform);
                 }
                 useWorldStore.getState().applyNetworkChair(chairId);
+                if (standRoute?.mode === 'walk-to-point' && standRoute.active && standRoute.destination) {
+                  startFloorWalk(standRoute.destination.x, standRoute.destination.z);
+                }
               },
               onCommunityGoalUpdated: applyLiveCommunityGoal,
               onGiftReceived: (gift) =>
@@ -116,7 +130,18 @@ async function enterOffice(): Promise<boolean> {
                       .pushToast(`${gift.fromPlayerName} đã tặng bạn ${gift.itemNameVi}.`, 'success');
                   }
                 }),
-              onNetworkError: (_code, message) => useNotificationStore.getState().pushToast(message, 'warning'),
+              onNetworkError: (code, message) => {
+                if (code === 'ROOM_SESSION_ENDED') {
+                  if (
+                    useIdentityStore.getState().sessionUser?.id === user.id &&
+                    useWorldStore.getState().screen === 'playing'
+                  ) {
+                    leaveOffice('Phiên kết nối văn phòng đã kết thúc. Vui lòng đăng nhập lại.');
+                  }
+                  return;
+                }
+                useNotificationStore.getState().pushToast(message, 'warning');
+              },
             }
           : {}),
       },
@@ -125,6 +150,8 @@ async function enterOffice(): Promise<boolean> {
     if (networkAdapter.mode === 'multiplayer') {
       await hydrateOfficeSession(user);
       await connect();
+      // Catch changes committed between the initial snapshot and room membership.
+      refreshOffice();
     } else {
       await Promise.all([connect(), hydrateOfficeSession(user)]);
     }
@@ -136,7 +163,7 @@ async function enterOffice(): Promise<boolean> {
     useIdentityStore.setState({ sessionUser: null, nickname: '' });
     return false;
   }
-  useIdentityStore.setState({ nickname, sessionUser: { ...user, displayName: nickname } });
+  useIdentityStore.setState({ nickname, sessionError: '', sessionUser: { ...user, displayName: nickname } });
   useSocialStore.setState({ activeChatChannel: 'proximity', chatOpen: false });
   clearOfficeOverlays();
   useWorldStore.getState().startWorldSession();
@@ -171,13 +198,14 @@ export async function loginGuest(displayName: string) {
   return (await enterOffice()) ? ({ ok: true } as const) : enterError;
 }
 
-export async function loginEmployee(username: string, password: string, useAccountAvatar = false) {
+export async function loginEmployee(username: string, password: string, useAccountAvatar = false, rememberMe = true) {
   const { avatarPresetId, clothingColorId } = useIdentityStore.getState();
   const result = await authAdapter.authenticateEmployee(
     username,
     password,
     useAccountAvatar ? undefined : avatarPresetId,
     useAccountAvatar ? undefined : clothingColorId,
+    rememberMe,
   );
   if (!result.ok) return result;
   setIdentitySession(result.user);
@@ -200,6 +228,11 @@ export async function logout(): Promise<void> {
     return;
   }
   if (world.sittingChairId) networkAdapter.releaseChair(world.sittingChairId);
+  leaveOffice();
+}
+
+// Client-side exit only. A room close can replace this tab while another tab still uses the shared login.
+function leaveOffice(sessionError = ''): void {
   inputManager.clearHeldKeys();
   overlayManager.clearAll();
   useOverlayUiStore.getState().closeAllUiPopovers();
@@ -207,8 +240,8 @@ export async function logout(): Promise<void> {
   interactionCoordinator.reset();
   useSelectedWorldItem.setState({ id: null });
   clearOfficeSession();
-  useIdentityStore.setState({ sessionUser: null, nickname: '' });
+  useIdentityStore.setState({ sessionUser: null, sessionError, nickname: '' });
   resetSocialSession();
   clearOfficeOverlays();
-  world.stopWorldSession();
+  useWorldStore.getState().stopWorldSession();
 }

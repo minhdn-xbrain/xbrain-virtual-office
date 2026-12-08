@@ -10,8 +10,8 @@
     "preview": "vite preview",
     "build": "vite build",
     "build:cloudflare": "vite build --mode cloudflare && bun run validate:assets -- --dist",
-    "validate:assets": "bun scripts/validate-assets.ts",
-    "clean": "bun scripts/clean.ts",
+    "validate:assets": "bun scripts/build/validate-assets.ts",
+    "clean": "bun scripts/build/clean.ts",
     "format": "prettier --write",
     "format:check": "prettier --check",
     "hooks:install": "git config --local core.hooksPath .githooks",
@@ -27,7 +27,7 @@
     "check:ci": "bun run check && bun run build && bun run test:worker",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "deploy:cloudflare:dry-run": "wrangler deploy --dry-run",
-    "deploy:cloudflare": "bun scripts/deploy-cloudflare.ts"
+    "deploy:cloudflare": "bun scripts/deploy/deploy-cloudflare.ts"
   },
   "dependencies": {
     "@colyseus/schema": "5.0.52",

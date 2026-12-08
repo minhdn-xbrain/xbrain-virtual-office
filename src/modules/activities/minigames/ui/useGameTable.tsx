@@ -74,8 +74,11 @@ export function useGameTable<K extends MiniGameId>(gameId: K, onComplete: Comple
       return;
     }
     const token = (request.current = {});
-    const prior = attempt.current ?? { sequence: view.sequence, input };
+    const retrying = attempt.current;
+    if (retrying && input.type !== 'poll') queuedInput.current = input;
+    const prior = retrying ?? { sequence: view.sequence, input };
     attempt.current = prior;
+    let transportFailed = false;
     if (input.type !== 'poll') setError(undefined);
     void active
       .play(view.id, prior.sequence, prior.input)
@@ -83,6 +86,7 @@ export function useGameTable<K extends MiniGameId>(gameId: K, onComplete: Comple
         if (mount.current !== generation) return;
         if (next.id !== view.id || next.gameId !== gameId || next.sequence < view.sequence) return;
         attempt.current = undefined;
+        if (retrying) setError(undefined);
         current.current = next;
         setGame(next as Extract<GameSessionView, { gameId: K }>);
       })
@@ -97,15 +101,23 @@ export function useGameTable<K extends MiniGameId>(gameId: K, onComplete: Comple
           Number(error.status) < 500
         ) {
           attempt.current = undefined;
+        } else {
+          transportFailed = true;
         }
         fail(error);
       })
       .finally(() => {
-        if (request.current === token) {
-          request.current = undefined;
-          const queued = queuedInput.current;
+        if (mount.current !== generation || request.current !== token) return;
+        request.current = undefined;
+        const queued = queuedInput.current;
+        if (current.current?.result) {
           queuedInput.current = undefined;
-          if (queued && mount.current === generation) play(queued);
+        } else if (queued && !attempt.current) {
+          queuedInput.current = undefined;
+          play(queued);
+        } else if (queued && transportFailed && !retrying) {
+          // Reconcile the exact failed attempt once before consuming the queued input.
+          play({ type: 'poll' });
         }
       });
   };

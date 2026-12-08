@@ -47,7 +47,7 @@ interface SocialState {
   waveAtCharacter: (id: string) => void;
   setChatOpen: (open: boolean) => void;
   setActiveChatChannel: (channel: ChatChannel) => void;
-  sendChat: (rawText: string, channel?: ChatChannel) => boolean;
+  sendChat: (rawText: string, channel?: ChatChannel) => boolean | Promise<boolean>;
   triggerEmote: (emote: EmoteType) => void;
 }
 
@@ -113,29 +113,32 @@ export const useSocialStore = create<SocialState>((set, get) => ({
       bindings.denyChat(permission);
       return false;
     }
-    const msg = bindings.network.sendChatMessage(clean, channel);
-    if (!msg) return false;
+    const finishSend = (msg: ChatMessage | null) => {
+      if (!msg) return false;
+      bindings.playChatSent(msg.id);
 
-    bindings.playChatSent(msg.id);
+      const bubble: ActiveSpeechBubble = {
+        id: msg.id,
+        text: msg.text,
+        expiresAt: Date.now() + SPEECH_BUBBLE_DURATION_MS,
+      };
 
-    const now = Date.now();
-    const bubble: ActiveSpeechBubble = {
-      id: msg.id,
-      text: msg.text,
-      expiresAt: now + SPEECH_BUBBLE_DURATION_MS,
+      if (bubbleTimeoutId !== null) {
+        window.clearTimeout(bubbleTimeoutId);
+      }
+      bubbleTimeoutId = window.setTimeout(() => {
+        set((prev) => (prev.speechBubble?.id === bubble.id ? { speechBubble: null } : prev));
+        bubbleTimeoutId = null;
+      }, SPEECH_BUBBLE_DURATION_MS);
+
+      set({ speechBubble: bubble });
+      bindings.recordFriendlyActivity(`chat:${msg.id}`);
+      return true;
     };
-
-    if (bubbleTimeoutId !== null) {
-      window.clearTimeout(bubbleTimeoutId);
-    }
-    bubbleTimeoutId = window.setTimeout(() => {
-      set((prev) => (prev.speechBubble?.id === bubble.id ? { speechBubble: null } : prev));
-      bubbleTimeoutId = null;
-    }, SPEECH_BUBBLE_DURATION_MS);
-
-    set({ speechBubble: bubble });
-    bindings.recordFriendlyActivity(`chat:${msg.id}`);
-    return true;
+    const network = bindings.network;
+    return network.mode === 'multiplayer' && network.sendChatMessageConfirmed
+      ? network.sendChatMessageConfirmed(clean, channel).then(finishSend)
+      : finishSend(network.sendChatMessage(clean, channel));
   },
 
   triggerEmote: (emote) => {

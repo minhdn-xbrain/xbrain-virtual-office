@@ -1,3 +1,5 @@
+import { createAudioPreference } from '../../infrastructure/persistence/audioPreference';
+
 /**
  * Pure Web Audio API procedural sound effects synthesizer.
  * Zero external MP3/WAV files. Lazily initializes and resumes a single AudioContext
@@ -19,9 +21,9 @@ export type SoundEffectKind =
   | 'achievementUnlock'
   | 'hiddenCollect';
 
-class OfficeAudioManager {
+export class OfficeAudioManager {
   private ctx: AudioContext | null = null;
-  private enabled = true;
+  private enabled: boolean;
   private unlocked = false;
   private radio?: { id: string; timer: ReturnType<typeof setInterval> };
   get activeRadioId() {
@@ -31,6 +33,10 @@ class OfficeAudioManager {
   private footstepToggle = false;
   private playedChatIds = new Set<string>();
   private playedEventsLog: SoundEffectKind[] = [];
+
+  constructor(private readonly preference = createAudioPreference()) {
+    this.enabled = preference.load();
+  }
 
   public isEnabled(): boolean {
     return this.enabled;
@@ -42,6 +48,7 @@ class OfficeAudioManager {
 
   public setEnabled(next: boolean): void {
     this.enabled = next;
+    this.preference.save(next);
     if (next && this.ctx && this.ctx.state === 'suspended') {
       void this.ctx.resume().catch(() => {
         this.unlocked = false;

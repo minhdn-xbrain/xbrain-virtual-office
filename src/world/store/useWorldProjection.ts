@@ -4,6 +4,7 @@ import type { DeskLayout } from '../../kernel/types/customization';
 import type { EquippedPetLoadout } from '../../kernel/types/inventory';
 import type { ActiveEmote } from '../../kernel/types/social';
 import type { GraphicsQuality, NetworkPlayerSnapshot } from '../../kernel/types/world';
+import type { ZoneId } from '../../kernel/types/zone';
 import type { SeasonalEventId } from '../../kernel/types/activity';
 
 interface WorldProjection {
@@ -24,6 +25,8 @@ interface WorldProjection {
   chatOpen: boolean;
   replicatedWorld: WorldProjectionSnapshot;
   npcEnabled: boolean | null;
+  roomMovementReady: boolean;
+  pendingTravelZone: ZoneId | null;
 }
 
 export const useWorldProjection = create<WorldProjection>(() => ({
@@ -43,5 +46,7 @@ export const useWorldProjection = create<WorldProjection>(() => ({
   remotePlayers: [],
   chatOpen: false,
   npcEnabled: null,
+  roomMovementReady: true,
+  pendingTravelZone: null,
   replicatedWorld: { revision: -1, chunks: {}, entities: [], slots: {} },
 }));

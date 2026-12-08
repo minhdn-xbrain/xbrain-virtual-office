@@ -1,5 +1,6 @@
 node_modules/
 build/
+!/scripts/build/
 dist/
 dist-local/
 coverage/
@@ -10,3 +11,5 @@ coverage/
 .wrangler/
 .dev.vars*
 !.dev.vars.example
+/artifacts/playwright-live/
+.acceptance-preview-*.jsonc

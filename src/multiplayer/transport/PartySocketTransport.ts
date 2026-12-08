@@ -50,6 +50,10 @@ export class PartySocketTransport implements ReliableRoomTransport {
     });
   }
 
+  isOpen(): boolean {
+    return this.socket?.readyState === PartySocket.OPEN;
+  }
+
   send(command: RoomCommand): boolean {
     if (this.socket?.readyState !== 1 || this.socket.bufferedAmount > 64 * 1024) return false;
     this.socket.send(messageText(command));

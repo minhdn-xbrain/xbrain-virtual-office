@@ -7,12 +7,16 @@ import {
   type OfficeWorldState,
   type PlayerProfileState,
 } from '../../kernel/ports/officeSave';
+import { LEADERBOARD_LIMIT } from '../../kernel/types/activity';
+import { getIsoWeekKey, getLocalDateKey } from '../../kernel/types/dateKeys';
 import type {
   AchievementId,
   CommunityGoalState,
   DailyQuestId,
   DailyQuestProgress,
   LeaderboardEntry,
+  LeaderboardPeriods,
+  GameLeaderboards,
   MiniGameId,
   PlayerStatsCounters,
   SeasonalEventId,
@@ -658,15 +662,70 @@ const isDeskOwner = (value: unknown) =>
     ownerName: isString,
   });
 
-const isLeaderboard = listOf((value) =>
+const isLeaderboardEntry = (value: unknown): value is LeaderboardEntry =>
   hasFields<LeaderboardEntry>(value, {
     playerId: isString,
     playerName: isString,
     score: isNumber,
     updatedAt: isNumber,
     isNpc: (npc) => npc === undefined || isBoolean(npc),
-  }),
-);
+  });
+
+const areLeaderboards = (value: unknown, isBoard: Check) =>
+  hasFields<GameLeaderboards>(value, { gomoku: isBoard, snake: isBoard, tetris: isBoard, memory: isBoard });
+
+const isCanonicalInstant = (value: unknown): value is number =>
+  typeof value === 'number' && isNonnegativeSafeInteger(value) && Number.isFinite(new Date(value).getTime());
+
+function isCalendarDayKey(key: unknown): key is string {
+  if (typeof key !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return false;
+  const day = new Date(`${key}T00:00:00.000Z`);
+  return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === key;
+}
+
+function isValidIsoWeekKey(key: unknown): key is string {
+  if (typeof key !== 'string') return false;
+  const match = /^(\d{4})-W(0[1-9]|[1-4]\d|5[0-3])$/.exec(key);
+  if (!match) return false;
+  if (match[2] !== '53') return true;
+  const year = match[1];
+  const jan1 = new Date(`${year}-01-01T00:00:00.000Z`).getUTCDay();
+  const leapYear = new Date(`${year}-02-29T00:00:00.000Z`).getUTCDate() === 29;
+  return jan1 === 4 || (jan1 === 3 && leapYear);
+}
+
+function isPeriodBucket(value: unknown, window: 'today' | 'week', timeZone: string): boolean {
+  if (!isRecord(value)) return false;
+  const key = value.key;
+  if (!(window === 'today' ? isCalendarDayKey(key) : isValidIsoWeekKey(key))) return false;
+  const getKey = window === 'today' ? getLocalDateKey : getIsoWeekKey;
+  return areLeaderboards(
+    value.boards,
+    (board) =>
+      Array.isArray(board) &&
+      board.length <= LEADERBOARD_LIMIT &&
+      board.every(
+        (entry) =>
+          isLeaderboardEntry(entry) &&
+          !entry.isNpc &&
+          isCanonicalInstant(entry.updatedAt) &&
+          getKey(entry.updatedAt, timeZone) === key,
+      ),
+  );
+}
+
+function isLeaderboardPeriods(value: unknown): value is LeaderboardPeriods {
+  if (!isRecord(value) || !isCanonicalInstant(value.trackedFrom)) return false;
+  const timeZone = value.timeZone;
+  if (typeof timeZone !== 'string' || !timeZone.length || timeZone.length > 100) return false;
+  try {
+    // Validate the real zone even for an empty bucket; ICU aliases such as Asia/Ho_Chi_Minh remain valid.
+    getLocalDateKey(value.trackedFrom, timeZone);
+    return isPeriodBucket(value.today, 'today', timeZone) && isPeriodBucket(value.week, 'week', timeZone);
+  } catch {
+    return false;
+  }
+}
 
 const isCommunityGoal = (value: unknown) =>
   hasFields<CommunityGoalState>(value, {
@@ -740,13 +799,8 @@ export function isOfficeWorld(value: unknown): value is OfficeWorldState {
           }),
         )),
     deskOwners: recordOf(isDeskOwner),
-    leaderboards: (boards) =>
-      hasFields<OfficeWorldState['leaderboards']>(boards, {
-        gomoku: isLeaderboard,
-        snake: isLeaderboard,
-        tetris: isLeaderboard,
-        memory: isLeaderboard,
-      }),
+    leaderboards: (boards) => areLeaderboards(boards, listOf(isLeaderboardEntry)),
+    leaderboardPeriods: (periods) => periods === undefined || isLeaderboardPeriods(periods),
     activeSeasonalEvent: isSeasonalEvent,
     communityGoal: isCommunityGoal,
     guestAccessEnabled: isBoolean,

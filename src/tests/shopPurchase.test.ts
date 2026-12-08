@@ -135,8 +135,8 @@ test('an uncertain cart receipt is retried with the exact quote and operation ke
   } as unknown as OfficeClientPort;
   const actions = createCommerceActions(() => client);
   const quote = [{ itemId, quantity: 2, expectedUnitPrice: 45 }];
-  assert.equal(await actions.purchaseCart(quote, 'cart:stable-attempt'), 'pending');
-  assert.equal(await actions.purchaseCart(quote, 'cart:stable-attempt'), 'paid');
+  assert.equal(await actions.purchaseCart(quote, 'cart:stable-attempt', current.playerId), 'pending');
+  assert.equal(await actions.purchaseCart(quote, 'cart:stable-attempt', current.playerId), 'paid');
   assert.equal(current.walletBalance, 110);
   assert.equal(current.recentShopOrders?.length, 1);
 });
@@ -256,4 +256,35 @@ test('public command parsing retains the single-unit fingerprint and validates q
   assert.equal(canonicalFingerprint(single.type, single.payload), canonicalFingerprint('PURCHASE_ITEM', { itemId }));
   assert.notEqual(canonicalFingerprint(batch.type, batch.payload), canonicalFingerprint(single.type, single.payload));
   assert.throws(() => parseCommandIntent({ command: command(21) }));
+});
+
+test('cart recovery does not submit for another signed-in actor and cannot settle on a session error', async () => {
+  const activeProfile = profile();
+  const shared = world();
+  let permitted = true;
+  let errorCode = 'SESSION_CHANGED';
+  let calls = 0;
+  const client = {
+    session: () => ({ id: activeProfile.playerId }),
+    identity: { hasPermission: () => permitted },
+    clock: { now: () => now },
+    notify: () => {},
+    submit: async () => {
+      calls++;
+      return { ok: false, errorCode, profile: activeProfile, world: shared };
+    },
+  } as unknown as OfficeClientPort;
+  const actions = createCommerceActions(() => client);
+  const quote = [{ itemId, quantity: 2, expectedUnitPrice: 45 }];
+  assert.equal(await actions.purchaseCart(quote, 'cart:stable-attempt', 'another-actor'), 'pending');
+  permitted = false;
+  assert.equal(await actions.purchaseCart(quote, 'cart:stable-attempt', activeProfile.playerId), 'pending');
+  assert.equal(calls, 0);
+  permitted = true;
+  assert.equal(await actions.purchaseCart(quote, 'cart:stable-attempt', activeProfile.playerId), 'pending');
+  errorCode = 'UNAUTHENTICATED';
+  assert.equal(await actions.purchaseCart(quote, 'cart:stable-attempt', activeProfile.playerId), 'pending');
+  errorCode = 'SHOP_PRICE_CHANGED';
+  assert.equal(await actions.purchaseCart(quote, 'cart:stable-attempt', activeProfile.playerId), 'rejected');
+  assert.equal(calls, 3);
 });

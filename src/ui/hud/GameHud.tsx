@@ -20,6 +20,7 @@ import { CAMERA_MODE_LABELS_VI } from '../../world/engine/cameraMath';
 
 import { nudgeCameraYaw } from '../../world/scene/IsometricCameraRig';
 import { useWorldStore } from '../../world/store/useWorldStore';
+import { useWorldProjection } from '../../world/store/useWorldProjection';
 import { useOverlayUiStore } from '../overlay/OverlayManager';
 import { AvatarPreviewSvg } from '../shared/AvatarPreviewSvg';
 import { ContextActionPill } from './ContextActionPill';
@@ -58,6 +59,7 @@ export function GameHud() {
   const hasHeadphones = useIdentityStore((s) => s.hasHeadphones);
   const workingStatus = useIdentityStore((s) => s.workingStatus);
   const onlineCount = useSocialStore((s) => s.onlineCount);
+  const roomMovementReady = useWorldProjection((s) => s.roomMovementReady);
   const lightingMode = useWorldStore((s) => s.lightingMode);
   const cameraMode = useWorldStore((s) => s.cameraMode);
   const profilePopoverOpen = useOfficeOverlayStore((s) => s.profilePopoverOpen);
@@ -114,12 +116,12 @@ export function GameHud() {
 
       <div
         aria-label={`Giao diện ${BRAND.name}`}
-        className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-2.5 sm:p-3.5"
+        className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] sm:p-3.5 sm:pb-[calc(0.875rem+env(safe-area-inset-bottom))] md:pb-3.5"
       >
         {/* TOP ROW: Zone 1 (Top-Left) & Zone 2 (Top-Right) */}
-        <div className="flex items-start justify-between gap-2">
+        <div className="flex shrink-0 flex-col items-start gap-2 lg:flex-row lg:justify-between">
           {/* ZONE 1 — TOP LEFT: Brand + Online Presence + ZoneNavDropdown */}
-          <div className="pointer-events-auto flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
+          <div className="pointer-events-auto relative flex w-full min-w-0 flex-wrap items-center gap-1.5 sm:gap-2 lg:w-auto">
             <div className={`flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-1.5 sm:px-3 ${theme.panel}`}>
               <BrandLogo size="sm" isDark={theme.isDark} decorative />
               <div className="min-w-0 leading-tight">
@@ -129,12 +131,23 @@ export function GameHud() {
                   {BRAND.name}
                 </div>
                 <div className={`flex items-center gap-1 text-[11px] whitespace-nowrap ${theme.textMuted}`}>
-                  <span className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
                   <span
-                    data-testid="human-presence-count"
-                    className={`font-mono-num font-semibold ${theme.textSecondary}`}
+                    className={`inline-block h-1.5 w-1.5 rounded-full ${roomMovementReady ? 'bg-emerald-500' : 'bg-amber-500'}`}
+                    aria-hidden="true"
+                  />
+                  {roomMovementReady && (
+                    <span
+                      data-testid="human-presence-count"
+                      className={`font-mono-num font-semibold ${theme.textSecondary}`}
+                    >
+                      {onlineCount} người trực tuyến
+                    </span>
+                  )}
+                  <span
+                    role="status"
+                    className={roomMovementReady ? 'sr-only' : `font-semibold ${theme.textSecondary}`}
                   >
-                    {onlineCount} người trực tuyến
+                    {roomMovementReady ? '' : 'Đang kết nối lại…'}
                   </span>
                 </div>
               </div>
@@ -154,7 +167,7 @@ export function GameHud() {
           </div>
 
           {/* ZONE 2 — TOP RIGHT: OC Balance + Camera Controls + Settings + Profile */}
-          <div className="pointer-events-auto relative flex min-w-0 shrink-0 items-center justify-end gap-1.5 sm:gap-2">
+          <div className="pointer-events-auto relative flex w-full min-w-0 shrink-0 flex-wrap items-center justify-end gap-1.5 sm:gap-2 lg:w-auto lg:flex-nowrap">
             {/* OC Balance Pill */}
             {hasPermission(sessionUser, 'economy.earn') && (
               <button
@@ -209,7 +222,7 @@ export function GameHud() {
                 className={`flex h-8 items-center gap-1.5 rounded-lg px-2 text-[11px] font-semibold transition-colors whitespace-nowrap xl:px-2.5 xl:text-xs ${FOCUS_RING} ${theme.buttonIdle}`}
               >
                 <Camera className={`h-3.5 w-3.5 shrink-0 ${theme.iconMuted}`} />
-                <span>{CAMERA_MODE_LABELS_VI[cameraMode]}</span>
+                <span className="sr-only sm:not-sr-only">{CAMERA_MODE_LABELS_VI[cameraMode]}</span>
                 <kbd
                   className={`font-mono-num hidden rounded px-1 py-0.5 text-[10px] font-bold sm:inline ${theme.kbd}`}
                 >
@@ -243,7 +256,7 @@ export function GameHud() {
               title="Cài đặt (Ánh sáng, Đồ họa, Âm thanh)"
               onClick={(e) => {
                 setSettingsPopoverOpen(!settingsPopoverOpen);
-                e.currentTarget.blur();
+                if (e.detail !== 0) e.currentTarget.blur();
               }}
               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors ${FOCUS_RING} ${
                 settingsPopoverOpen ? `border-transparent ${theme.accentActive}` : `${theme.panel} ${theme.buttonIdle}`
@@ -256,9 +269,11 @@ export function GameHud() {
               <button
                 type="button"
                 data-testid="hud-open-admin-console-btn"
+                data-overlay-trigger="modal:adminConsole"
+                aria-haspopup="dialog"
                 title="Mở Bảng điều khiển Quản trị"
                 onClick={(event) => {
-                  setActiveModal('adminConsole');
+                  setActiveModal('adminConsole', event.currentTarget);
                   event.currentTarget.blur();
                 }}
                 className={`flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors ${FOCUS_RING} ${theme.panel} ${theme.buttonIdle}`}
@@ -277,7 +292,7 @@ export function GameHud() {
               aria-haspopup="dialog"
               onClick={(e) => {
                 setProfilePopoverOpen(!profilePopoverOpen);
-                e.currentTarget.blur();
+                if (e.detail !== 0) e.currentTarget.blur();
               }}
               className={`flex min-h-[36px] min-w-0 shrink-0 items-center gap-2 rounded-xl border px-2 py-1 text-left transition-colors xl:px-2.5 ${FOCUS_RING} ${theme.panel}`}
             >
@@ -306,7 +321,7 @@ export function GameHud() {
                 </div>
               </div>
               <ChevronDown
-                className={`h-3.5 w-3.5 shrink-0 transition-transform ${theme.iconMuted} ${
+                className={`hidden h-3.5 w-3.5 shrink-0 transition-transform sm:block ${theme.iconMuted} ${
                   profilePopoverOpen ? 'rotate-180' : ''
                 }`}
               />
@@ -317,16 +332,21 @@ export function GameHud() {
           </div>
         </div>
 
-        {/* ZONE 3 — BOTTOM CENTER: ItemActionMenu + Contextual Prompt + Auto-Fade Label + Unified 6-Slot Bottom Dock */}
-        <div className="pointer-events-none fixed bottom-2.5 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1.5 sm:bottom-3.5">
-          <ItemActionMenu />
-          <WorkspaceDock />
-        </div>
+        {/* On narrow screens the whole dock stack gets its own row, including contextual controls. */}
+        <div className="flex min-h-0 flex-col gap-2">
+          {/* Keep the dock itself in view when its contextual stack needs to scroll on a short screen. */}
+          <div className="flex min-h-0 flex-col-reverse overflow-y-auto md:contents">
+            <div className="flex shrink-0 flex-col items-center gap-1.5 md:fixed md:bottom-3.5 md:left-1/2 md:z-20 md:-translate-x-1/2">
+              <ItemActionMenu />
+              <WorkspaceDock />
+            </div>
+          </div>
 
-        {/* ZONE 4 — BOTTOM CORNERS: Bottom-Left Chat (+ Emotes) | Bottom-Right ControlsHelp (?) */}
-        <div className="mb-16 flex items-end justify-between gap-3 md:mb-0">
-          <OfficeChatPanel openGame={openGame} canJoinMeeting={canAccessChatChannel(sessionUser, 'meeting:A03')} />
-          <ControlsHelp />
+          {/* ZONE 4 — BOTTOM CORNERS: Bottom-Left Chat (+ Emotes) | Bottom-Right ControlsHelp (?) */}
+          <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
+            <OfficeChatPanel openGame={openGame} canJoinMeeting={canAccessChatChannel(sessionUser, 'meeting:A03')} />
+            <ControlsHelp />
+          </div>
         </div>
       </div>
     </>

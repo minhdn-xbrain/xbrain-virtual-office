@@ -43,7 +43,12 @@ export default defineConfig(({ mode }) => {
             groups: [
               {
                 name: 'vendor-three',
-                test: /node_modules[\\/](three|@react-three)[\\/]/,
+                test: /node_modules[\\/]three[\\/]/,
+                priority: 20,
+              },
+              {
+                name: 'vendor-react-three',
+                test: /node_modules[\\/]@react-three[\\/]/,
                 priority: 20,
               },
               {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import net from 'node:net';
@@ -20,10 +21,12 @@ import type { SessionUser } from '../../src/kernel/types/identity';
 import type { EconomyCommandResult, OfficeWorldState, PlayerProfileState } from '../../src/kernel/ports/officeSave';
 import { getCatalogItemById } from '../../src/modules/inventory';
 import { OFFICE_MAP_DATA } from '../../src/world/map/officeMapData';
+import { sessionCookie } from '../services/auth';
 import { hashPassword } from '../services/password';
 
 interface TestApiBody extends EmployeePage {
   employee: EmployeeAccount;
+  appearance: Pick<SessionUser, 'avatarPresetId' | 'clothingColorId' | 'hasGlasses' | 'hasHeadphones'>;
   error: { code: string };
   user: SessionUser;
   world: OfficeWorldState;
@@ -304,8 +307,54 @@ test(
     const invalidLogin = await api('/api/auth/login', { method: 'POST', body: { ...admin, password: 'invalid' } });
     assert.equal(invalidLogin.status, 401, log);
     assert.deepEqual(invalidLogin.data, unknownLogin.data);
+    const signIn = (rememberMe: unknown, cookie?: string, headers?: Record<string, string>) =>
+      api('/api/auth/login', { method: 'POST', body: { ...admin, rememberMe }, cookie, headers });
+    const secureRequest = new Request('https://office.example.test/api/auth/login');
+    assert.equal(
+      sessionCookie(secureRequest, 'fixture'),
+      '__Host-xbrain_session=fixture; Path=/; HttpOnly; SameSite=Strict; Secure',
+    );
+    assert.equal((await signIn(false, undefined, { Origin: 'https://other.example.test' })).status, 403);
+    assert.equal((await signIn('false')).status, 401);
+
+    const remembered = await signIn(true);
+    assert.equal(remembered.status, 200);
+    assert.match(remembered.headers.get('Set-Cookie') ?? '', /; Max-Age=604800(?:;|$)/);
+    const rememberedCookie = cookie(remembered);
+
+    const beforeLogin = Date.now();
+    const nonremembered = await signIn(false, rememberedCookie);
+    const afterLogin = Date.now();
+    assert.equal(nonremembered.status, 200);
+    assert.match(nonremembered.headers.get('Set-Cookie') ?? '', /; Path=\/; HttpOnly; SameSite=Strict$/);
+    const sessionOnlyCookie = cookie(nonremembered);
+    assert.deepEqual((await api('/api/auth/session', { cookie: rememberedCookie })).data, { user: null });
+    assert.equal((await api('/api/auth/session', { cookie: sessionOnlyCookie })).data.user.username, admin.username);
+    const tokenHash = createHash('sha256').update(sessionOnlyCookie.split('=')[1]).digest('hex');
+    function sessionQuery(command: string) {
+      const result = spawnSync(
+        wrangler,
+        ['d1', 'execute', 'DB', '--local', '--persist-to', state, '--json', '--command', command],
+        { env: bindings, encoding: 'utf8' },
+      );
+      assert.equal(result.status, 0, 'Isolated local auth session query failed');
+      return JSON.parse(result.stdout)[0].results;
+    }
+    const [{ expires_at: expiresAt }] = sessionQuery(
+      `SELECT expires_at FROM auth_sessions WHERE token_hash = '${tokenHash}'`,
+    );
+    const week = 604_800_000;
+    assert.ok(expiresAt >= beforeLogin + week && expiresAt <= afterLogin + week);
+    sessionQuery(`UPDATE auth_sessions SET expires_at = 1 WHERE token_hash = '${tokenHash}'`);
+    assert.deepEqual((await api('/api/auth/session', { cookie: sessionOnlyCookie })).data, { user: null });
+    assert.equal((await api('/api/admin/employees', { cookie: sessionOnlyCookie })).status, 401);
+    const logoutSessionOnly = await api('/api/auth/logout', { method: 'POST', cookie: sessionOnlyCookie });
+    assert.equal(logoutSessionOnly.status, 200);
+    assert.match(logoutSessionOnly.headers.get('Set-Cookie') ?? '', /; Max-Age=0(?:;|$)/);
+
     const employee = await api('/api/auth/login', { method: 'POST', body: admin });
     assert.equal(employee.status, 200, log);
+    assert.match(employee.headers.get('Set-Cookie') ?? '', /; Max-Age=604800(?:;|$)/);
     assert.equal(employee.data.user.username, admin.username);
     assert.deepEqual(employee.data.user.roles, ['employee', 'admin']);
     const adminCookie = cookie(employee);
@@ -325,6 +374,74 @@ test(
       (await api('/api/office/world', { method: 'PATCH', body: { guestAccessEnabled: false }, cookie: guest })).status,
       403,
     );
+
+    const appearancePath = '/api/auth/session/appearance';
+    const changeAppearance = (cookie: string | undefined, body: object, headers?: Record<string, string>) =>
+      api(appearancePath, { method: 'PATCH', cookie, body, headers });
+    const baseAppearance = (user: SessionUser) => ({
+      avatarPresetId: user.avatarPresetId,
+      clothingColorId: user.clothingColorId,
+      hasGlasses: user.hasGlasses,
+      hasHeadphones: user.hasHeadphones,
+    });
+    const expiresFor = (session: string) => {
+      const hash = createHash('sha256').update(session.split('=')[1]).digest('hex');
+      return sessionQuery(`SELECT expires_at FROM auth_sessions WHERE token_hash = '${hash}'`)[0].expires_at;
+    };
+    assert.equal((await changeAppearance(undefined, { hasGlasses: true })).status, 401);
+    assert.equal((await changeAppearance(sessionOnlyCookie, { hasGlasses: true })).status, 401);
+    const guestExpiry = expiresFor(guest);
+    const initialGuestSession = (await api('/api/auth/session', { cookie: guest })).data.user;
+    assert.equal(initialGuestSession.hasGlasses, undefined);
+    for (const invalid of [
+      {},
+      { id: employee.data.user.id, hasGlasses: false },
+      { workingStatus: 'focus' },
+      { avatarPresetId: 'unknown' },
+      { clothingColorId: 'emerald' },
+      { hasHeadphones: 'false' },
+      { roles: ['admin'], hasHeadphones: true },
+    ])
+      assert.equal((await changeAppearance(guest, invalid)).status, 400);
+    assert.equal(
+      (await changeAppearance(guest, { hasGlasses: true }, { Origin: 'https://other.example.test' })).status,
+      403,
+    );
+    assert.deepEqual((await api('/api/auth/session', { cookie: guest })).data.user, initialGuestSession);
+
+    const savedGuest = { avatarPresetId: 'huy', clothingColorId: 'slate', hasGlasses: false, hasHeadphones: true };
+    const beforeWorldAppearanceEdit = (await api('/api/office/world', { cookie: adminCookie })).data.world;
+    const beforeGuestProfile = (await api('/api/players/me/profile', { cookie: guest })).data.profile;
+    for (const response of await Promise.all([
+      changeAppearance(guest, { avatarPresetId: 'huy', clothingColorId: 'slate', hasGlasses: false }),
+      changeAppearance(guest, { hasHeadphones: true }),
+    ])) {
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('Set-Cookie'), null);
+    }
+    const readAppearance = async (cookie: string) =>
+      baseAppearance((await api('/api/auth/session', { cookie })).data.user);
+    assert.deepEqual(await readAppearance(guest), savedGuest);
+    assert.equal(expiresFor(guest), guestExpiry);
+    assert.deepEqual((await api('/api/players/me/profile', { cookie: guest })).data.profile, beforeGuestProfile);
+    assert.deepEqual((await api('/api/office/world', { cookie: adminCookie })).data.world, beforeWorldAppearanceEdit);
+
+    const regularEmployee = cookie(colleague);
+    const separateLogin = await api('/api/auth/login', {
+      method: 'POST',
+      body: { ...admin, username: 'ownership-test' },
+    });
+    assert.equal(separateLogin.status, 200, log);
+    const independentCookie = cookie(separateLogin);
+    const employeeExpiry = expiresFor(regularEmployee);
+    const ownedAppearance = { avatarPresetId: 'linh', clothingColorId: 'sand', hasGlasses: true, hasHeadphones: false };
+    assert.deepEqual((await changeAppearance(regularEmployee, ownedAppearance)).data.appearance, ownedAppearance);
+    assert.deepEqual(await readAppearance(regularEmployee), ownedAppearance);
+    assert.equal(expiresFor(regularEmployee), employeeExpiry);
+    assert.deepEqual(await readAppearance(independentCookie), baseAppearance(separateLogin.data.user));
+    assert.deepEqual(await readAppearance(adminCookie), baseAppearance(employee.data.user));
+    assert.equal((await api('/api/auth/logout', { method: 'POST', cookie: independentCookie })).status, 200);
+    assert.equal((await changeAppearance(independentCookie, { hasHeadphones: true })).status, 401);
 
     const initialProfile = (await api('/api/players/me/profile', { cookie: adminCookie })).data.profile;
     assert.equal(initialProfile.playerId, employee.data.user.id);
@@ -381,6 +498,9 @@ test(
     const [firstJoined, secondJoined] = await Promise.all([first.join(), second.join()]);
     assert.equal(firstJoined.playerId, employee.data.user.id);
     assert.equal(secondJoined.playerId, guestResult.data.user.id);
+    // JOIN used the fixture's stale client avatar, but the authenticated D1 session wins.
+    for (const [key, value] of Object.entries(savedGuest))
+      assert.equal(second.state?.players.get(secondJoined.playerId)?.[key as keyof typeof savedGuest], value);
     assert.equal(firstJoined.sfuHz, 0);
     assert.ok([...first.state!.players.values()].some((player) => player.isNpc));
     await until(
@@ -412,6 +532,8 @@ test(
     assert.equal(typeof equippedRevision, 'number');
     assert.ok((await first.next('OFFICE_PROFILE_UPDATED')).revision >= equippedRevision!);
     await until(() => second.state?.players.get(firstJoined.playerId)?.clothingColorId === 'emerald');
+    assert.equal((await changeAppearance(adminCookie, { clothingColorId: 'coral' })).status, 200);
+    assert.equal((await readAppearance(adminCookie)).clothingColorId, 'coral');
     first.send({ type: 'UPDATE_PROFILE', profile: { clothingColorId: 'coral', workingStatus: 'focus' } });
     await until(() => second.state?.players.get(firstJoined.playerId)?.workingStatus === 'focus');
     assert.equal(second.state!.players.get(firstJoined.playerId)!.clothingColorId, 'emerald');
@@ -441,7 +563,9 @@ test(
     await until(() => second.state?.npcEnabled === false && npcCount(first) === 0 && npcCount(second) === 0);
     const joiningOff = new RoomSocket(origin, cookie(colleague));
     sockets.push(joiningOff);
-    await joiningOff.join();
+    const regularJoined = await joiningOff.join();
+    for (const [key, value] of Object.entries(ownedAppearance))
+      assert.equal(joiningOff.state?.players.get(regularJoined.playerId)?.[key as keyof typeof ownedAppearance], value);
     assert.equal(joiningOff.state?.npcEnabled, false);
     assert.equal(npcCount(joiningOff), 0);
     setNpcs(joiningOff, true, 'employee-denied');
@@ -962,6 +1086,7 @@ test(
       200,
     );
     assert.equal(await visitorRoom.close, 4401);
+    assert.equal((await changeAppearance(cookie(visitor), { hasHeadphones: true })).status, 403);
     assert.doesNotMatch(log, /Unhandled API error|\[wrangler:error\]/);
   },
 );

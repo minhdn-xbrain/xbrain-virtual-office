@@ -203,7 +203,8 @@ export class LocalPersistenceAdapter implements PersistencePort, GameSessionPort
             ([id, listing]) => isMarketListing(listing) && listing.id === id,
           )))
     ) {
-      throw new Error('Invalid local office commit');
+      // Fall back to standalone records without modifying the invalid commit during a read.
+      return emptyCommit();
     }
     return saved as unknown as LocalCommit;
   }

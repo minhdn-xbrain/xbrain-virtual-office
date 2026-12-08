@@ -137,10 +137,21 @@ export const customizationCommands = {
   CLAIM_DESK: (tx, command, now) => {
     let { profile, world } = tx;
     const { deskId, playerName } = command.payload;
-    const claim = claimDeskInWorld(world.deskLayouts, tx.desks, command.playerId, playerName, deskId, now);
+    const claim = claimDeskInWorld(
+      world.deskLayouts,
+      tx.desks,
+      command.playerId,
+      playerName,
+      deskId,
+      now,
+      profile.claimedDeskId,
+    );
     if (!claim.ok || !claim.claimedDeskId) {
       return { ok: false, errorVi: claim.errorVi, profile, world };
     }
+    const retainsPlacementAssets =
+      (profile.claimedDeskId === claim.claimedDeskId && Boolean(world.deskLayouts[deskId])) ||
+      (claim.carriedFromDeskId !== undefined && profile.claimedDeskId === claim.carriedFromDeskId);
     world = {
       ...world,
       deskLayouts: claim.deskLayouts,
@@ -153,7 +164,7 @@ export const customizationCommands = {
     profile = {
       ...profile,
       claimedDeskId: claim.claimedDeskId,
-      ...(profile.claimedDeskId === claim.claimedDeskId ? {} : { deskPlacementAssetIds: {} }),
+      ...(retainsPlacementAssets ? {} : { deskPlacementAssetIds: {} }),
       processedIdempotencyKeys: tx.recordCommand(command.playerId, command.idempotencyKey),
     };
     tx.publish('customization.deskClaimed', { actorId: command.playerId, occurredAt: now, deskId });

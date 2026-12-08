@@ -1,6 +1,8 @@
 import type { EmployeeId } from '../types/actor';
 import type { EmployeeAccount, EmployeeFields, EmployeePage, EmployeeQuery } from '../types/employee';
-import type { SessionUser } from '../types/identity';
+import type { AvatarCustomization, SessionUser } from '../types/identity';
+
+export const EMPLOYEE_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * Authentication abstraction for local and hosted session providers.
@@ -17,8 +19,10 @@ export interface AuthSessionService {
     password: string,
     avatarPresetId?: string,
     clothingColorId?: string,
+    rememberMe?: boolean,
   ): Promise<{ ok: true; user: SessionUser } | { ok: false; errorVi: string }>;
   getCurrentSession(actorId?: EmployeeId): Promise<SessionUser | null>;
+  saveSessionAppearance(appearance: Partial<AvatarCustomization>): Promise<AvatarCustomization>;
   logout(actorId?: EmployeeId): Promise<void>;
 }
 

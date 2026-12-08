@@ -4,11 +4,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { getPlatformProxy } from 'wrangler';
 import type { SessionUser } from '../../src/kernel/types/identity';
 import { loadProfile } from '../database/officeRepository';
 import { parseCommandIntent } from '../services/commandIntent';
 import { submitCommand } from '../services/officeCommands';
+import { getLocalD1Proxy } from './localD1Proxy';
 
 test(
   'Worker D1 security regressions (DEF-01, DEF-02) and concurrency races preserve strict conservation',
@@ -40,12 +40,7 @@ test(
     );
     assert.equal(applied.status, 0, applied.stderr || applied.stdout);
 
-    const proxy = await getPlatformProxy<{ DB: D1Database }>({
-      configPath: resolve('wrangler.jsonc'),
-      envFiles: [],
-      remoteBindings: false,
-      persist: { path: join(scratch, 'v3') },
-    });
+    const proxy = await getLocalD1Proxy(scratch);
 
     try {
       const db = proxy.env.DB;

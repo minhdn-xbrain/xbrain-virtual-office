@@ -8,6 +8,8 @@ import type { EconomyCommandEnvelope } from '../kernel/ports/officeSave';
 import { getDailyHiddenObjects } from '../modules/activities/quests/domain/dailyQuests';
 import { advanceGame, createGameSession, projectGame } from '../modules/activities/minigames/domain/gameSession';
 import { parseCommandIntent } from '../../worker/services/commandIntent';
+import { SCHEMA_VERSION } from '../kernel/ports/officeSave';
+import { WORLD_STORAGE_KEY } from '../infrastructure/persistence/storageSchema';
 
 const marbleDate = Array.from({ length: 10 }, (_, day) => Date.UTC(2026, 11, day + 1)).find((at) =>
   getDailyHiddenObjects(getLocalDateKey(at)).some((object) => object.nameVi === 'Quân cờ Cẩm thạch'),
@@ -28,6 +30,32 @@ function memoryStorage() {
     },
   };
 }
+
+test('local office opens with defaults when the saved commit has malformed JSON or an invalid shape', async () => {
+  const key = `${WORLD_STORAGE_KEY}.commit`;
+  const clock = { now: () => marbleDate };
+  const baseline = await createLocalOfficePersistence({ storage: memoryStorage(), clock }).loadSnapshot('guest:alice');
+  const validEnvelope = { schemaVersion: SCHEMA_VERSION, revision: 7, players: {}, receipts: {}, entitlements: {} };
+  for (const raw of [
+    '{',
+    JSON.stringify({ ...validEnvelope, receipts: [] }),
+    JSON.stringify({ ...validEnvelope, world: { schemaVersion: SCHEMA_VERSION } }),
+  ]) {
+    const storage = memoryStorage();
+    storage.setItem(key, raw);
+    const adapter = createLocalOfficePersistence({ storage, clock });
+    const snapshot = await adapter.loadSnapshot('guest:alice');
+    assert.deepEqual(snapshot.profile, baseline.profile);
+    assert.deepEqual(snapshot.world, baseline.world);
+    assert.equal(snapshot.revision, 0);
+    assert.equal(storage.getItem(key), raw, 'start-up must not overwrite the malformed commit');
+
+    await adapter.saveOfficeWorldState({ ...snapshot.world, announcementMessage: 'Recovered office' });
+    const reloaded = await createLocalOfficePersistence({ storage, clock }).loadSnapshot('guest:alice');
+    assert.equal(reloaded.world.announcementMessage, 'Recovered office');
+    assert.equal(reloaded.revision, 1);
+  }
+});
 
 test('hidden-object evidence gates a 25 OC commit and its receipt survives storage reload', async () => {
   const storage = memoryStorage();
@@ -209,10 +237,19 @@ test('a completed authoritative minigame can be claimed once after a local resta
     committed.world.leaderboards.gomoku.find(({ playerId }) => playerId === 'alice')?.score,
     game.result.score,
   );
+  const periods = committed.world.leaderboardPeriods;
+  assert.ok(periods);
+  assert.equal(periods.today.boards.gomoku.find(({ playerId }) => playerId === 'alice')?.score, game.result.score);
+  assert.equal(periods.week.boards.gomoku.find(({ playerId }) => playerId === 'alice')?.score, game.result.score);
+  assert.deepEqual(
+    (await createLocalOfficePersistence(options).loadOfficeWorldState('alice')).leaderboardPeriods,
+    periods,
+  );
   assert.equal((await reloaded.submitCommand(command)).deduplicated, true);
   assert.equal(
     (await reloaded.submitCommand({ ...command, idempotencyKey: 'gomoku-repeat' })).errorCode,
     'ENTITLEMENT_CONSUMED',
   );
   assert.equal((await reloaded.loadPlayerProfile('alice')).stats.gamesPlayed, 1);
+  assert.deepEqual((await reloaded.loadOfficeWorldState('alice')).leaderboardPeriods, periods);
 });

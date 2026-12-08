@@ -1,15 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Lock, Pin, Star } from 'lucide-react';
 import { ItemRankBadge } from '../../../ui/hud/ItemRankBadge';
-import {
-  CatalogBrowseControls,
-  compareCatalogItems,
-  matchesCatalogText,
-  type CatalogRankFilter,
-  type CatalogSort,
-} from '../../../ui/hud/CatalogBrowseControls';
+import { CatalogBrowseControls } from '../../../ui/hud/CatalogBrowseControls';
 import {
   MAX_INVENTORY_QUICKBAR,
+  type CatalogCategory,
   type CatalogItem,
   type EquippedPetLoadout,
   type InventoryEntry,
@@ -17,13 +12,22 @@ import {
 import type { AvatarCosmetics, AvatarCosmeticSlot } from '../../../kernel/types/customization';
 import type { InventoryAsset, ItemDefinition } from '../../../kernel/types/inventoryAsset';
 import { FOCUS_RING } from '../../../ui/hud/hudTheme';
-import { getItemDefinition } from '../domain/itemCatalog';
+import { CATALOG_CATEGORY_LABELS_VI, getItemDefinition } from '../domain/itemCatalog';
 import { useInventoryStore } from '../store/useInventoryStore';
 import { AssetProgressionControls } from './AssetProgressionControls';
 import { ItemVoxelBadge } from './PetManagerTab';
+import {
+  DEFAULT_INVENTORY_BROWSE,
+  filterInventoryTiles,
+  INVENTORY_PAGE_SIZE,
+  inventoryCategoryOptions,
+  type InventoryBrowse,
+  updateInventoryFilters,
+} from './inventoryBrowse';
 
 interface InventoryTabProps {
   ownedItems: Array<{ entry: InventoryEntry; item: ItemDefinition }>;
+  refreshInventory?: () => Promise<void>;
   equippedPet: EquippedPetLoadout | null;
   walletBalance: number;
   usedQuantity: (itemId: string) => number;
@@ -45,6 +49,7 @@ const dragType = 'application/x-office-item';
 
 export function InventoryTab({
   ownedItems,
+  refreshInventory,
   equippedPet,
   walletBalance,
   usedQuantity,
@@ -72,55 +77,82 @@ export function InventoryTab({
     setInventoryFavorite,
     setQuickbar,
   } = useInventoryStore();
-  const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
-  const [rank, setRank] = useState<CatalogRankFilter>('all');
-  const [sort, setSort] = useState<CatalogSort>('default');
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
-  const [limit, setLimit] = useState(80);
+  // undefined follows selection from the existing quickbar; null explicitly clears local details.
+  const [selectedSlot, setSelectedSlot] = useState<string | null>();
+  const [browse, setBrowse] = useState(DEFAULT_INVENTORY_BROWSE);
   const [busy, setBusy] = useState(false);
+  const [refreshStatus, setRefreshStatus] = useState<'ready' | 'loading' | 'error'>('ready');
+  const refreshOperation = useRef<object | undefined>(undefined);
+  const categoryRef = useRef<HTMLSelectElement>(null);
   const longPress = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const detailRef = useRef<HTMLElement>(null);
   const cancelLongPress = () => clearTimeout(longPress.current);
-  useEffect(() => () => clearTimeout(longPress.current), []);
+  useEffect(
+    () => () => {
+      clearTimeout(longPress.current);
+      refreshOperation.current = undefined;
+    },
+    [],
+  );
 
-  const grid = ownedItems
-    .filter(
-      ({ item }) =>
-        (!favoritesOnly || favoriteCatalogItemIds.includes(item.id)) &&
-        (rank === 'all' || item.rank === rank) &&
-        matchesCatalogText(item, query),
-    )
-    .sort((a, b) => compareCatalogItems(a.item, b.item, sort))
-    .flatMap(({ item, entry }) => {
-      const instances = inventoryAssets.filter((asset) => asset.itemId === item.id && asset.kind === 'instance');
-      const stack = entry.quantity - instances.length;
-      return [
-        ...instances.map((asset) => ({
-          key: asset.assetId,
-          item: getItemDefinition(item.id, catalogRevisions, asset.definitionVersion) ?? item,
-          quantity: 1,
-          reserved: reservations.get(asset.assetId) ?? 0,
-          asset,
-        })),
-        ...(stack > 0
-          ? [
-              {
-                key: item.id,
-                item,
-                quantity: stack,
-                reserved: Math.max(
-                  0,
-                  usedQuantity(item.id) -
-                    instances.reduce((count, asset) => count + (reservations.get(asset.assetId) ?? 0), 0),
-                ),
-                asset: undefined as InventoryAsset | undefined,
-              },
-            ]
-          : []),
-      ];
-    });
-  const selection = grid.find(({ key }) => key === selectedSlot) ?? grid.find(({ item }) => item.id === selectedItemId);
+  async function refresh() {
+    if (!refreshInventory || refreshOperation.current) return;
+    const operation = {};
+    refreshOperation.current = operation;
+    try {
+      const pending = refreshInventory();
+      setRefreshStatus('loading');
+      await pending;
+      if (refreshOperation.current === operation) setRefreshStatus('ready');
+    } catch {
+      if (refreshOperation.current === operation) setRefreshStatus('error');
+    } finally {
+      if (refreshOperation.current === operation) refreshOperation.current = undefined;
+    }
+  }
+
+  function changeFilters(patch: Partial<Omit<InventoryBrowse, 'limit'>>) {
+    setBrowse((previous) => updateInventoryFilters(previous, patch));
+    setSelectedSlot(null);
+  }
+
+  const tiles = ownedItems.flatMap(({ item, entry }) => {
+    const instances = inventoryAssets.filter((asset) => asset.itemId === item.id && asset.kind === 'instance');
+    const stack = entry.quantity - instances.length;
+    return [
+      ...instances.map((asset) => ({
+        key: asset.assetId,
+        item: getItemDefinition(item.id, catalogRevisions, asset.definitionVersion) ?? item,
+        quantity: 1,
+        reserved: reservations.get(asset.assetId) ?? 0,
+        asset,
+      })),
+      ...(stack > 0
+        ? [
+            {
+              key: item.id,
+              item,
+              quantity: stack,
+              reserved: Math.max(
+                0,
+                usedQuantity(item.id) -
+                  instances.reduce((count, asset) => count + (reservations.get(asset.assetId) ?? 0), 0),
+              ),
+              asset: undefined as InventoryAsset | undefined,
+            },
+          ]
+        : []),
+    ];
+  });
+  const categories = inventoryCategoryOptions(tiles);
+  // Keep an active filter legible if its last tile disappears in an authoritative refresh.
+  if (browse.category !== 'all' && !categories.includes(browse.category)) categories.push(browse.category);
+  const grid = filterInventoryTiles(tiles, browse, favoriteCatalogItemIds);
+  const visibleTiles = grid.slice(0, browse.limit);
+  const selection =
+    selectedSlot === undefined
+      ? grid.find(({ item }) => item.id === selectedItemId)
+      : visibleTiles.find(({ key }) => key === selectedSlot);
   const item = selection?.item;
   const isProtected = !!item && protectedCatalogItemIds.includes(item.id);
   const isFavorite = !!item && favoriteCatalogItemIds.includes(item.id);
@@ -210,23 +242,84 @@ export function InventoryTab({
         </button>
       </aside>
       <div className="min-w-0 space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex items-center gap-2 text-xs font-semibold">
+            Danh mục kho đồ
+            <select
+              ref={categoryRef}
+              aria-label="Danh mục kho đồ"
+              className={actionStyle}
+              value={browse.category}
+              onChange={(event) => changeFilters({ category: event.currentTarget.value as CatalogCategory | 'all' })}
+            >
+              <option value="all">Tất cả</option>
+              {categories.map((category) => (
+                <option key={category} value={category}>
+                  {CATALOG_CATEGORY_LABELS_VI[category]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {refreshInventory && (
+            <button
+              type="button"
+              aria-disabled={refreshStatus === 'loading'}
+              className={`${actionStyle} aria-disabled:opacity-50`}
+              onClick={refresh}
+            >
+              {refreshStatus === 'error' ? 'Thử tải lại kho đồ' : 'Tải lại kho đồ'}
+            </button>
+          )}
+        </div>
+        {!refreshInventory && (
+          <p className="text-xs text-slate-600">
+            Đang hiển thị kho đồ hiện có. Không thể tải lại thủ công trong phiên này.
+          </p>
+        )}
+        {refreshInventory && refreshStatus === 'loading' && <p role="status">Đang tải lại kho đồ…</p>}
+        {refreshInventory && refreshStatus === 'error' && (
+          <p role="alert">Không thể tải lại kho đồ. Đang dùng dữ liệu tải thành công gần nhất.</p>
+        )}
         <CatalogBrowseControls
-          query={query}
-          setQuery={setQuery}
-          rank={rank}
-          setRank={setRank}
-          sort={sort}
-          setSort={setSort}
+          query={browse.query}
+          setQuery={(query) => changeFilters({ query })}
+          rank={browse.rank}
+          setRank={(rank) => changeFilters({ rank })}
+          sort={browse.sort}
+          setSort={(sort) => changeFilters({ sort })}
         />
-        <label className="flex items-center gap-2 text-xs">
-          <input type="checkbox" checked={favoritesOnly} onChange={(event) => setFavoritesOnly(event.target.checked)} />{' '}
-          Chỉ hiện yêu thích
-        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              checked={browse.favoritesOnly}
+              onChange={(event) => changeFilters({ favoritesOnly: event.target.checked })}
+            />{' '}
+            Chỉ hiện yêu thích
+          </label>
+          {(browse.category !== 'all' ||
+            browse.query !== '' ||
+            browse.rank !== 'all' ||
+            browse.sort !== 'default' ||
+            browse.favoritesOnly) && (
+            <button
+              type="button"
+              className={actionStyle}
+              onClick={() => {
+                changeFilters(DEFAULT_INVENTORY_BROWSE);
+                categoryRef.current?.focus();
+              }}
+            >
+              Xóa bộ lọc kho đồ
+            </button>
+          )}
+        </div>
         <div
           className="grid grid-cols-[repeat(auto-fill,minmax(3rem,1fr))] gap-1.5 rounded-xl border border-slate-200 bg-slate-100 p-2"
           aria-label="Ô vật phẩm"
+          aria-busy={refreshStatus === 'loading'}
         >
-          {grid.slice(0, limit).map(({ key, item: entry, quantity, reserved, asset }) => {
+          {visibleTiles.map(({ key, item: entry, quantity, reserved, asset }) => {
             const favorite = favoriteCatalogItemIds.includes(entry.id);
             const protect = protectedCatalogItemIds.includes(entry.id);
             return (
@@ -271,10 +364,16 @@ export function InventoryTab({
               </button>
             );
           })}
-          {!grid.length && <p className="col-span-full p-2 text-sm text-slate-600">Không có vật phẩm phù hợp.</p>}
+          {!grid.length && refreshStatus === 'ready' && (
+            <p className="col-span-full p-2 text-sm text-slate-600">Không có vật phẩm phù hợp.</p>
+          )}
         </div>
-        {grid.length > limit && (
-          <button type="button" className={actionStyle} onClick={() => setLimit(limit + 80)}>
+        {grid.length > browse.limit && (
+          <button
+            type="button"
+            className={actionStyle}
+            onClick={() => setBrowse((previous) => ({ ...previous, limit: previous.limit + INVENTORY_PAGE_SIZE }))}
+          >
             Xem thêm
           </button>
         )}

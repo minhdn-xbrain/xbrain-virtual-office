@@ -12,6 +12,8 @@ export function connectMinigamesClient(client: OfficeClientPort): void {
 
 interface MinigamesState extends ReturnType<typeof createMinigamesActions> {
   leaderboards: OfficeWorldState['leaderboards'];
+  leaderboardPeriods?: OfficeWorldState['leaderboardPeriods'];
+  leaderboardObservation?: { at: number; timeZone: string };
   activeGameTab: MiniGameId | 'leaderboard';
   setActiveGameTab: (tab: MiniGameId | 'leaderboard') => void;
 }

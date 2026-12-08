@@ -12,6 +12,7 @@ export const CLOUDFLARE_REST_ENDPOINTS = {
   login: '/api/auth/login',
   logout: '/api/auth/logout',
   session: '/api/auth/session',
+  sessionAppearance: '/api/auth/session/appearance',
   bootstrapAdmin: '/api/auth/bootstrap-admin',
   loadProfile: '/api/players/me/profile',
   world: '/api/office/world',

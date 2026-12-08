@@ -77,6 +77,7 @@ export function WorkspaceDock() {
   const [hoveredItemName, setHoveredItemName] = useState<string | null>(null);
   const [pulseVisible, setPulseVisible] = useState(false);
   const [lastVisibleLabel, setLastVisibleLabel] = useState<string | null>(null);
+  const officeMenuTriggerRef = useRef<HTMLButtonElement>(null);
   const prevHeldItemRef = useRef(heldItem);
   const prevActiveSlotRef = useRef(activeSlot);
 
@@ -289,11 +290,12 @@ export function WorkspaceDock() {
             type="button"
             data-testid="hud-open-gamecenter-btn"
             aria-pressed={isGameActive}
-            onClick={(e) => {
+            aria-haspopup="dialog"
+            onClick={() => {
               setOfficeMenuOpen(false);
               setActiveGameTab('gomoku');
-              setActiveModal('gameCenter');
-              e.currentTarget.blur();
+              // The transient Game Center item unmounts; keep its persistent parent as the return target.
+              setActiveModal('gameCenter', officeMenuTriggerRef.current ?? undefined);
             }}
             className={`flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${
               isGameActive ? theme.accentActive : theme.buttonIdle
@@ -386,9 +388,11 @@ export function WorkspaceDock() {
             type="button"
             data-testid="hud-open-profile-btn"
             onClick={(e) => {
+              // The menu item unmounts; keyboard dismissal must return to its surviving launcher.
+              if (e.detail === 0) officeMenuTriggerRef.current?.focus();
               setOfficeMenuOpen(false);
               setProfilePopoverOpen(true);
-              e.currentTarget.blur();
+              if (e.detail !== 0) e.currentTarget.blur();
             }}
             className={`flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${theme.buttonIdle}`}
           >
@@ -466,13 +470,14 @@ export function WorkspaceDock() {
         <div className="group relative flex items-center">
           <button
             type="button"
+            ref={officeMenuTriggerRef}
             data-testid="dock-office-menu-btn"
             data-overlay-trigger="popover:officeMenu"
             aria-label="Văn phòng"
             aria-expanded={officeMenuOpen}
             aria-haspopup="menu"
             onClick={(e) => {
-              setOfficeMenuOpen(!officeMenuOpen);
+              setOfficeMenuOpen(!officeMenuOpen, e.currentTarget);
               e.currentTarget.blur();
             }}
             className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-all duration-150 lg:h-11 lg:w-11 ${FOCUS_RING} ${
@@ -511,10 +516,7 @@ export function WorkspaceDock() {
             data-testid="dock-all-items-btn"
             aria-label="Tất cả"
             aria-pressed={isInventoryActive}
-            onClick={(e) => {
-              handleOpenAllInventory();
-              e.currentTarget.blur();
-            }}
+            onClick={handleOpenAllInventory}
             className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-all duration-150 lg:h-11 lg:w-11 ${FOCUS_RING} ${
               isInventoryActive ? actionSlotOpenClass : actionSlotIdleClass
             }`}

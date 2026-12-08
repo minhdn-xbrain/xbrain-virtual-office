@@ -1,10 +1,11 @@
 import { timingSafeEqual } from 'node:crypto';
+import { EMPLOYEE_SESSION_TTL_MS } from '../../src/kernel/ports/AuthPort';
 import type { EmployeeStatus } from '../../src/kernel/types/employee';
-import type { SessionUser } from '../../src/kernel/types/identity';
+import type { AvatarCustomization, SessionUser } from '../../src/kernel/types/identity';
+import { getAvatarPresetById } from '../../src/world/config/avatars';
 import { ApiError } from '../middleware/http';
 
 const GUEST_TTL = 8 * 60 * 60 * 1000;
-const EMPLOYEE_TTL = 7 * 24 * 60 * 60 * 1000;
 
 export interface EmployeeRow {
   id: string;
@@ -25,6 +26,8 @@ interface SessionRow extends EmployeeRow {
   expires_at: number;
   session_avatar: string;
   session_clothing: string;
+  has_glasses: number | null;
+  has_headphones: number | null;
 }
 
 export interface AuthenticatedSession {
@@ -54,9 +57,10 @@ function cookieName(request: Request): string {
   return secureRequest(request) ? '__Host-xbrain_session' : 'xbrain_session';
 }
 
-export function sessionCookie(request: Request, token: string, maxAge: number): string {
+export function sessionCookie(request: Request, token: string, maxAge?: number): string {
   const secure = secureRequest(request) ? '; Secure' : '';
-  return `${cookieName(request)}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${secure}`;
+  const lifetime = maxAge === undefined ? '' : `; Max-Age=${maxAge}`;
+  return `${cookieName(request)}=${token}; Path=/; HttpOnly; SameSite=Strict${lifetime}${secure}`;
 }
 
 function hex(bytes: Uint8Array): string {
@@ -93,7 +97,7 @@ export async function readSessionByHash(tokenHash: string, db: D1Database): Prom
     .prepare(
       `
     SELECT e.*, s.guest_json, s.expires_at,
-      s.avatar_preset_id AS session_avatar, s.clothing_color_id AS session_clothing
+      s.avatar_preset_id AS session_avatar, s.clothing_color_id AS session_clothing, s.has_glasses, s.has_headphones
     FROM auth_sessions s LEFT JOIN employee_accounts e ON e.id = s.employee_id
     WHERE s.token_hash = ? AND s.expires_at > ? AND (s.employee_id IS NULL OR e.status = 'active')
   `,
@@ -103,7 +107,13 @@ export async function readSessionByHash(tokenHash: string, db: D1Database): Prom
   if (!row) return null;
   const user: SessionUser = row.guest_json === null ? employeeUser(row) : JSON.parse(row.guest_json);
   return {
-    user: { ...user, avatarPresetId: row.session_avatar, clothingColorId: row.session_clothing },
+    user: {
+      ...user,
+      avatarPresetId: row.session_avatar,
+      clothingColorId: row.session_clothing,
+      ...(row.has_glasses !== null && { hasGlasses: row.has_glasses === 1 }),
+      ...(row.has_headphones !== null && { hasHeadphones: row.has_headphones === 1 }),
+    },
     tokenHash,
     expiresAt: row.expires_at,
   };
@@ -115,18 +125,66 @@ export async function requireSession(request: Request, db: D1Database): Promise<
   return session;
 }
 
+export async function updateSessionAppearance(
+  db: D1Database,
+  session: AuthenticatedSession,
+  appearance: Partial<AvatarCustomization>,
+): Promise<AvatarCustomization> {
+  // Recheck expiry and eligibility in the write itself for races with logout and account changes.
+  // Never upsert, prolong a session, or accept the token hash from caller JSON.
+  // Atomic partial updates also prevent one tab's stale copy from overwriting other fields.
+  const saved = await db
+    .prepare(
+      `UPDATE auth_sessions SET avatar_preset_id = coalesce(?, avatar_preset_id),
+        clothing_color_id = coalesce(?, clothing_color_id),
+        has_glasses = coalesce(?, has_glasses), has_headphones = coalesce(?, has_headphones)
+      WHERE token_hash = ? AND expires_at > ?
+        AND (
+          (employee_id IS NULL AND EXISTS (
+            SELECT 1 FROM office_world WHERE id = 1 AND json_extract(state_json, '$.guestAccessEnabled') = 1
+          )) OR EXISTS (
+            SELECT 1 FROM employee_accounts WHERE id = auth_sessions.employee_id AND status = 'active'
+          )
+        )
+      RETURNING avatar_preset_id, clothing_color_id, has_glasses, has_headphones`,
+    )
+    .bind(
+      appearance.avatarPresetId ?? null,
+      appearance.clothingColorId ?? null,
+      appearance.hasGlasses === undefined ? null : Number(appearance.hasGlasses),
+      appearance.hasHeadphones === undefined ? null : Number(appearance.hasHeadphones),
+      session.tokenHash,
+      Date.now(),
+    )
+    .first<Pick<SessionRow, 'avatar_preset_id' | 'clothing_color_id' | 'has_glasses' | 'has_headphones'>>();
+  if (!saved) throw new ApiError(401, 'SESSION_REQUIRED', 'Please sign in to continue.');
+  return {
+    avatarPresetId: saved.avatar_preset_id,
+    clothingColorId: saved.clothing_color_id,
+    hasGlasses:
+      saved.has_glasses === null ? getAvatarPresetById(saved.avatar_preset_id).hasGlasses : saved.has_glasses === 1,
+    hasHeadphones: saved.has_headphones === 1,
+  };
+}
+
 export function requireAdmin(user: SessionUser): void {
   if (user.accountType !== 'employee' || !user.roles.includes('admin')) {
     throw new ApiError(403, 'FORBIDDEN', 'Administrator access is required.');
   }
 }
 
-export async function issueSession(request: Request, db: D1Database, user: SessionUser, employeeRevision?: number) {
+export async function issueSession(
+  request: Request,
+  db: D1Database,
+  user: SessionUser,
+  employeeRevision?: number,
+  rememberMe = true,
+) {
   const token = hex(crypto.getRandomValues(new Uint8Array(32)));
   const tokenHash = hex(await digest(token));
   const previous = await readTokenHash(request);
   const now = Date.now();
-  const ttl = user.accountType === 'guest' ? GUEST_TTL : EMPLOYEE_TTL;
+  const ttl = user.accountType === 'guest' ? GUEST_TTL : EMPLOYEE_SESSION_TTL_MS;
   const insert =
     user.accountType === 'employee'
       ? db
@@ -157,7 +215,8 @@ export async function issueSession(request: Request, db: D1Database, user: Sessi
       .bind(now),
   ]);
   if (!session.meta.changes) throw new ApiError(401, 'INVALID_CREDENTIALS', 'The username or password is incorrect.');
-  return { cookie: sessionCookie(request, token, ttl / 1000), previous };
+  const maxAge = user.accountType === 'employee' && !rememberMe ? undefined : ttl / 1000;
+  return { cookie: sessionCookie(request, token, maxAge), previous };
 }
 
 export async function throttleAuth(

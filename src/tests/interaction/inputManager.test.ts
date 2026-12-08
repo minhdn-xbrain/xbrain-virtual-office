@@ -142,6 +142,53 @@ test('One-shot commands (E, V, I, ?, Enter, 1-4) dispatch once and suppress key 
   assert.equal(fired.length, 7);
 });
 
+test('Native button and link activation takes priority over world shortcuts', () => {
+  const mgr = new InputManager();
+  mgr.updateContext({ screen: 'playing' });
+  let chatOpens = 0;
+  mgr.onCommand('open-chat', () => {
+    chatOpens += 1;
+    return true;
+  });
+
+  const button = { tagName: 'BUTTON' };
+  const link = { tagName: 'A', hasAttribute: (name: string) => name === 'href' };
+  for (const [key, target] of [
+    ['Enter', button],
+    [' ', button],
+    ['Enter', link],
+  ] as const) {
+    const event = keyEvent(key, { target });
+    assert.equal(mgr.handleKeyDown(event), false);
+    assert.equal(event.prevented, false);
+  }
+  assert.equal(chatOpens, 0);
+
+  const event = keyEvent('Enter', { target: { tagName: 'CANVAS' } });
+  assert.equal(mgr.handleKeyDown(event), true);
+  assert.equal(event.prevented, true);
+  assert.equal(chatOpens, 1);
+});
+
+test('Native button Space activation is preserved even when Space is bound in the world', () => {
+  const enterBinding = DEFAULT_KEY_BINDINGS.find((binding) => binding.command === 'open-chat');
+  assert.ok(enterBinding);
+  const mgr = new InputManager([{ ...enterBinding, keys: [' '], codes: undefined }]);
+  mgr.updateContext({ screen: 'playing' });
+  let chatOpens = 0;
+  mgr.onCommand('open-chat', () => {
+    chatOpens += 1;
+    return true;
+  });
+
+  const spaceOnButton = keyEvent(' ', { target: { tagName: 'BUTTON' } });
+  assert.equal(mgr.handleKeyDown(spaceOnButton), false);
+  assert.equal(spaceOnButton.prevented, false);
+  assert.equal(chatOpens, 0);
+  assert.equal(mgr.handleKeyDown(keyEvent(' ', { target: { tagName: 'CANVAS' } })), true);
+  assert.equal(chatOpens, 1);
+});
+
 test('IME composition, Ctrl/Meta/Alt modifiers, editable targets, blur, and visibilitychange guards hold strictly', () => {
   const mgr = new InputManager();
   mgr.updateContext({ screen: 'playing' });

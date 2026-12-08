@@ -2,8 +2,9 @@ import { canonicalFingerprint } from './commandEvidence';
 import { LocalPersistenceAdapter } from '../infrastructure/persistence/LocalPersistenceAdapter';
 import { CloudflarePersistenceAdapter } from '../infrastructure/cloudflare/persistence/CloudflarePersistenceAdapter';
 import { CloudflareApiError } from '../infrastructure/cloudflare/api';
-import { syncOfficeBusinessClock } from './officeBusinessClock';
+import { officeBusinessTime, syncOfficeBusinessClock } from './officeBusinessClock';
 import type { OfficeCommandRequest, OfficeSnapshot } from '../kernel/ports/officeSave';
+import type { PersistencePort } from '../kernel/ports/PersistencePort';
 import { DEFAULT_COMMERCE_POLICY } from '../kernel/types/economy';
 import type { ActivityKind } from '../kernel/types/activity';
 import type { OfficeClientPort } from '../kernel/contracts/OfficeClientPort';
@@ -43,6 +44,7 @@ import { createDefaultOfficeWorldState, createEphemeralGuestProfile } from './pe
 let profile = createEphemeralGuestProfile('guest:uninitialized');
 let world = createDefaultOfficeWorldState(true);
 let activeUser: SessionUser | null = null;
+let hydratedAdapter: PersistencePort | undefined;
 let sessionRevision = 0;
 let projectionRevision = -1;
 let wishlistProjectionActor: string | null = null;
@@ -150,7 +152,12 @@ export function projectOfficeSnapshot(nextProfile: PlayerProfileState, nextWorld
     activeSeasonalEvent,
     communityGoal,
   });
-  useMinigamesStore.setState({ leaderboards });
+  useMinigamesStore.setState({
+    leaderboards,
+    leaderboardPeriods: world.leaderboardPeriods,
+    leaderboardObservation:
+      projectionTimestamp > 0 ? { at: projectionTimestamp, timeZone: officeBusinessTime().timeZone } : undefined,
+  });
   useOfficeAdminStore.setState({ announcementMessage, guestAccessEnabled, auditLogs });
   useWorldProjection.setState({
     deskLayouts,
@@ -163,8 +170,7 @@ export function projectOfficeSnapshot(nextProfile: PlayerProfileState, nextWorld
   });
 }
 
-async function readSnapshot(user: SessionUser): Promise<OfficeSnapshot> {
-  const adapter = persistenceAdapter;
+async function readSnapshot(user: SessionUser, adapter = persistenceAdapter): Promise<OfficeSnapshot> {
   if (adapter.loadSnapshot) return adapter.loadSnapshot(user.id);
   const [profile, world] = await Promise.all([
     user.accountType === 'guest'
@@ -177,8 +183,10 @@ async function readSnapshot(user: SessionUser): Promise<OfficeSnapshot> {
 
 export async function hydrateOfficeSession(user: SessionUser): Promise<void> {
   const generation = ++sessionRevision;
+  const adapter = persistenceAdapter;
   const switchingActor = profile.playerId !== user.id;
   activeUser = null;
+  hydratedAdapter = undefined;
   latestRefresh = undefined;
   refreshRequested = false;
   wishlistProjectionActor = user.id;
@@ -214,9 +222,11 @@ export async function hydrateOfficeSession(user: SessionUser): Promise<void> {
   resetCommandSession();
   projectionRevision = -1;
   projectionTimestamp = 0;
+  useMinigamesStore.setState({ leaderboardObservation: undefined });
   if (switchingActor) projectOfficeSnapshot(createEphemeralGuestProfile(user.id), createDefaultOfficeWorldState(true));
-  const snapshot = await readSnapshot(user);
-  if (generation !== sessionRevision) return;
+  const snapshot = await readSnapshot(user, adapter);
+  if (generation !== sessionRevision || adapter !== persistenceAdapter) return;
+  hydratedAdapter = adapter;
   activeUser = user;
   projectOrdered(snapshot);
   useWorldProjection.setState({ graphicsQuality: persistenceAdapter.loadGraphicsQuality(user.id) });
@@ -225,6 +235,7 @@ export async function hydrateOfficeSession(user: SessionUser): Promise<void> {
 export function refreshOfficeSession(): Promise<void> {
   const user = activeUser;
   const generation = sessionRevision;
+  const adapter = persistenceAdapter;
   if (!user) return Promise.resolve();
   if (latestRefresh) {
     refreshRequested = true;
@@ -233,15 +244,44 @@ export function refreshOfficeSession(): Promise<void> {
   const refresh = (async () => {
     do {
       refreshRequested = false;
-      const snapshot = await readSnapshot(user);
-      if (generation !== sessionRevision) return;
+      let snapshot: OfficeSnapshot;
+      try {
+        snapshot = await readSnapshot(user, adapter);
+      } catch (error) {
+        if (generation !== sessionRevision || adapter !== persistenceAdapter || !refreshRequested) throw error;
+        continue;
+      }
+      if (generation !== sessionRevision || adapter !== persistenceAdapter) return;
       projectOrdered(snapshot);
-    } while (refreshRequested);
+    } while (generation === sessionRevision && adapter === persistenceAdapter && refreshRequested);
   })();
   latestRefresh = refresh;
   return refresh.finally(() => {
     if (latestRefresh === refresh) latestRefresh = undefined;
   });
+}
+
+/** Local snapshots may settle commerce work; only a hydrated Cloudflare session may manually re-read. */
+export function getManualCloudflareSnapshotRefresh(actorId: string | undefined): (() => Promise<void>) | undefined {
+  const user = activeUser;
+  const adapter = persistenceAdapter;
+  const generation = sessionRevision;
+  if (
+    !user ||
+    user.id !== actorId ||
+    adapter.mode !== 'cloudflare-d1' ||
+    !adapter.loadSnapshot ||
+    hydratedAdapter !== adapter
+  )
+    return;
+
+  const sameSession = () => activeUser === user && sessionRevision === generation && persistenceAdapter === adapter;
+  return () => {
+    if (!sameSession()) throw new Error('Office snapshot session is no longer active.');
+    return refreshOfficeSession().then(() => {
+      if (!sameSession()) throw new Error('Office snapshot session changed during refresh.');
+    });
+  };
 }
 
 export async function recordLocalActivity(kind: ActivityKind, eventId: string): Promise<void> {
@@ -279,6 +319,7 @@ export function clearOfficeSession(): void {
   });
   resetCommandSession();
   activeUser = null;
+  hydratedAdapter = undefined;
   latestRefresh = undefined;
   refreshRequested = false;
   projectionRevision = -1;
@@ -365,7 +406,8 @@ const client: OfficeClientPort = {
     const generation = sessionRevision;
     const stale = (): EconomyCommandResult => ({ ok: false, errorCode: 'SESSION_CHANGED', profile, world });
     if (activeUser?.id !== actorId) return stale();
-    const key = canonicalFingerprint(command.type, command.payload);
+    const fingerprint = canonicalFingerprint(command.type, command.payload);
+    const key = command.type === 'PURCHASE_CART' ? `${command.idempotencyKey}:${fingerprint}` : fingerprint;
     const pending = pendingCommands.get(key);
     if (pending) {
       const result = await pending;

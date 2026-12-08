@@ -35,6 +35,8 @@ export interface NetworkEvents {
   onLocalChairChange?: (chairId: string | null, transform?: RoomTransform) => void;
   onNpcEnabledChange?: (enabled: boolean | null) => void;
   onRoomReconnected?: () => void;
+  onMovementReadyChange?: (ready: boolean) => void;
+  onZoneTravelChange?: (zoneId: ZoneId | null) => void;
   onLocalHeldItemChange?: (item: HeldItemType) => void;
   onWorldChange?: (world: WorldProjectionSnapshot) => void;
   onInventoryChange?: () => void;
@@ -42,6 +44,7 @@ export interface NetworkEvents {
   onPositionCorrection?: (offset: { x: number; z: number }) => void;
   onNetworkError?: (code: string, message: string) => void;
   /** Real-time multiplayer events for room synchronization */
+  onOfficeAnnouncementUpdated?: () => void;
   onOfficeMomentsUpdated?: (moments: import('../types/officeMoment').OfficeMoment[], revision: number) => void;
   onDeskLayoutUpdated?: (deskLayout: DeskLayout | null, deskId: string, revision?: number) => void;
   onGiftReceived?: (gift: GiftEventPayload) => void;
@@ -60,6 +63,7 @@ export interface RoomSessionPort {
 
 export interface RoomSocialPort {
   sendChatMessage(text: string, channel?: ChatChannel, actorId?: EmployeeId): ChatMessage | null;
+  sendChatMessageConfirmed?(text: string, channel?: ChatChannel): Promise<ChatMessage | null>;
   triggerEmote(emote: EmoteType, actorId?: EmployeeId): void;
   setChatChannel?(channel: ChatChannel, actorId?: EmployeeId): void;
   getActiveChannel?(actorId?: EmployeeId): ChatChannel;
@@ -67,10 +71,13 @@ export interface RoomSocialPort {
 }
 
 export interface RoomSimulationPort {
+  isMovementReady?(): boolean;
   updateLocalTransform(x: number, y: number, z: number, rotationY: number, actorId?: EmployeeId): void;
   updateMotion?(transform: RoomTransform): void;
   getLocalPose?(): NetworkPlayerSnapshot | undefined;
   getRemotePose?(id: string): NetworkPlayerSnapshot | undefined;
+  getRemoteAvatarPose?(id: string): NetworkPlayerSnapshot | undefined;
+  confirmRemoteAvatarDraw?(pose: NetworkPlayerSnapshot): void;
   getWorldEntities?(): WorldEntity[];
   tickSimulation?(dt: number, actorId?: EmployeeId): void;
   tickPresentation?(dt: number): void;

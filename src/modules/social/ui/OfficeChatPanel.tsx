@@ -28,6 +28,9 @@ export function OfficeChatPanel({
   const sendChat = useSocialStore((s) => s.sendChat);
 
   const [draft, setDraft] = useState('');
+  const draftRevision = useRef(0);
+  const pendingSend = useRef(false);
+  const [sending, setSending] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const listEndRef = useRef<HTMLDivElement>(null);
   const theme = getHudTheme(lightingMode);
@@ -46,12 +49,22 @@ export function OfficeChatPanel({
 
   const handleChatSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const sent = sendChat(draft);
-    if (sent) {
+    if (pendingSend.current) return;
+    const revision = draftRevision.current;
+    const finishSend = (sent: boolean) => {
+      if (!sent || draftRevision.current !== revision) return;
       setDraft('');
       setChatOpen(false);
       inputRef.current?.blur();
-    }
+    };
+    const sent = sendChat(draft);
+    if (typeof sent === 'boolean') return finishSend(sent);
+    pendingSend.current = true;
+    setSending(true);
+    void sent.then(finishSend).finally(() => {
+      pendingSend.current = false;
+      setSending(false);
+    });
   };
 
   const isMeetingChannel = activeChatChannel === 'meeting:A03';
@@ -70,12 +83,14 @@ export function OfficeChatPanel({
       )}
       {/* Header: Title + Active Channel Indicator + Compact EmotePicker */}
       <div className={`flex items-center justify-between gap-2 border-b px-2.5 py-2 ${theme.borderDivider}`}>
-        <div className="flex min-w-0 items-center gap-1.5">
-          <MessageSquare className={`h-3.5 w-3.5 shrink-0 ${theme.iconMuted}`} />
-          <span className={`text-xs font-semibold whitespace-nowrap ${theme.textPrimary}`}>Trò chuyện</span>
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1">
+          <span className={`flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap ${theme.textPrimary}`}>
+            <MessageSquare className={`h-3.5 w-3.5 shrink-0 ${theme.iconMuted}`} />
+            Trò chuyện
+          </span>
           <span
             data-testid="chat-channel-label"
-            className={`truncate rounded-md px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
+            className={`max-w-full rounded-md px-1.5 py-0.5 text-[10px] font-semibold wrap-anywhere ${
               isMeetingChannel
                 ? theme.isDark
                   ? 'bg-sky-900/90 text-sky-100'
@@ -136,13 +151,16 @@ export function OfficeChatPanel({
       {/* Chat Composer */}
       <div className={`border-t p-2 ${theme.borderDivider}`}>
         {chatOpen ? (
-          <form onSubmit={handleChatSubmit} className="flex items-center gap-1.5">
+          <form onSubmit={handleChatSubmit} aria-busy={sending} className="flex items-center gap-1.5">
             <input
               ref={inputRef}
               type="text"
               maxLength={140}
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => {
+                draftRevision.current++;
+                setDraft(e.target.value);
+              }}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing && e.key === 'Enter') {
                   e.preventDefault();
@@ -162,7 +180,8 @@ export function OfficeChatPanel({
             <button
               type="submit"
               aria-label="Gửi tin nhắn"
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${FOCUS_RING} ${
+              disabled={sending}
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors disabled:opacity-50 ${FOCUS_RING} ${
                 theme.isDark ? 'bg-sky-600 text-white hover:bg-sky-500' : 'bg-[#223042] text-white hover:bg-[#182331]'
               }`}
             >

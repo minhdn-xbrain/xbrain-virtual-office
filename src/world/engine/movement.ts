@@ -167,8 +167,8 @@ export function isOutsideCurvedCorner(
  * Resolves movement with true surface-normal wall sliding and substep anti-tunneling:
  * 1. Steps displacement in small safe substeps (<= radius * 0.45).
  * 2. Detects collision normal against existing AABB colliders AND curved NW perimeter.
- * 3. Strips the inward normal displacement component (dot(disp, n) < 0),
- *    preserving full tangential displacement so the player glides smoothly along walls.
+ * 3. Pushes the projected endpoint clear along contact normals, preserving
+ *    tangential displacement at straight walls without applying the input twice.
  * 4. Enforces map boundaries and runs a final depenetration guard against corners.
  */
 export function resolveMovementWithCollision(
@@ -209,43 +209,33 @@ export function resolveMovementWithCollision(
 
   let x = currentX;
   let z = currentZ;
-  let remX = deltaX / steps;
-  let remZ = deltaZ / steps;
+  const stepX = deltaX / steps;
+  const stepZ = deltaZ / steps;
 
   for (let s = 0; s < steps; s++) {
-    let stepX = remX;
-    let stepZ = remZ;
+    const previousX = x;
+    const previousZ = z;
+    const candidate = clampToFootprint(x + stepX, z + stepZ);
+    x = candidate.x;
+    z = candidate.z;
 
-    // Slide loop: up to 3 iterations handles concave 90-degree corners & curved NW glass cleanly
+    // Apply each substep once. A normal push corrects penetration; the candidate
+    // already contains the tangential movement, even when several contacts need fixing.
+    let reachedClearPosition = false;
     for (let iter = 0; iter < 3; iter++) {
-      const clamped = clampToFootprint(x + stepX, z + stepZ);
-      let candX = clamped.x;
-      let candZ = clamped.z;
-
-      const hit = findDeepestCollision(candX, candZ, radius, map.colliders);
+      const hit = findDeepestCollision(x, z, radius, map.colliders);
       if (!hit) {
-        x = candX;
-        z = candZ;
+        reachedClearPosition = true;
         break;
       }
 
-      // Push out just clear of surface along normal
       const push = hit.overlap + 1e-4;
-      const pushed = clampToFootprint(candX + hit.nx * push, candZ + hit.nz * push);
+      const pushed = clampToFootprint(x + hit.nx * push, z + hit.nz * push);
       x = pushed.x;
       z = pushed.z;
-
-      // Remove inward normal component to compute pure tangential slide remainder
-      const inwardDot = stepX * hit.nx + stepZ * hit.nz;
-      if (inwardDot < 0) {
-        stepX -= inwardDot * hit.nx;
-        stepZ -= inwardDot * hit.nz;
-        // Dampen tiny residual remainder so there is zero wall jitter
-        if (Math.hypot(stepX, stepZ) < 1e-4) break;
-      } else {
-        break;
-      }
     }
+
+    if (reachedClearPosition) continue;
 
     // Final multi-collider depenetration pass for tight corner intersections
     for (let pass = 0; pass < 2; pass++) {
@@ -269,6 +259,22 @@ export function resolveMovementWithCollision(
       x = clamped.x;
       z = clamped.z;
       if (!anyHit) break;
+    }
+
+    // A tight combination of contacts can exhaust the bounded solver. Do not
+    // abandon a clear pose for an overlapping one; an already embedded player
+    // may still use later substeps to try to escape.
+    if (findDeepestCollision(x, z, radius, map.colliders)) {
+      const previous = clampToFootprint(previousX, previousZ);
+      if (
+        Math.abs(previous.x - previousX) <= 1e-9 &&
+        Math.abs(previous.z - previousZ) <= 1e-9 &&
+        !findDeepestCollision(previousX, previousZ, radius, map.colliders)
+      ) {
+        x = previousX;
+        z = previousZ;
+        break;
+      }
     }
   }
 

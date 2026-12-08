@@ -19,6 +19,23 @@ export interface LeaderboardEntry {
   updatedAt: number;
 }
 
+export const LEADERBOARD_LIMIT = 10;
+export type GameLeaderboards = Record<MiniGameId, LeaderboardEntry[]>;
+export type LeaderboardPeriod = 'lifetime' | 'today' | 'week';
+export interface LeaderboardPeriodBucket {
+  key: string;
+  boards: GameLeaderboards;
+}
+
+export interface LeaderboardPeriods {
+  /** Format and rollover are based on the office time zone, not the user's browser. */
+  timeZone: string;
+  /** Timestamp of the first prospectively tracked accepted score in this time zone. */
+  trackedFrom: number;
+  today: LeaderboardPeriodBucket;
+  week: LeaderboardPeriodBucket;
+}
+
 export type DailyQuestId =
   | 'quest_morning_start'
   | 'quest_arcade_play'

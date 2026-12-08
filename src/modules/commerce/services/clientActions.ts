@@ -149,10 +149,11 @@ export function createCommerceActions(resolveClient: () => OfficeClientPort) {
     purchaseCart: async (
       lines: QuotedShopCartLine[],
       operationKey: string,
+      actorId: EmployeeId,
     ): Promise<'paid' | 'pending' | 'rejected'> => {
       const client = resolveClient();
-      const actorId = client.session()?.id;
-      if (!actorId || !client.identity.hasPermission(actorId, 'shop.purchase')) return 'rejected';
+      if (client.session()?.id !== actorId || !client.identity.hasPermission(actorId, 'shop.purchase'))
+        return 'pending';
       const command: EconomyCommandEnvelope<'PURCHASE_CART'> = {
         type: 'PURCHASE_CART',
         idempotencyKey: operationKey,
@@ -168,12 +169,11 @@ export function createCommerceActions(resolveClient: () => OfficeClientPort) {
         client.notify(actorId, result.errorVi, 'warning');
       }
       if (result.ok) return 'paid';
-      return result.errorCode &&
-        ['NETWORK_ERROR', 'INTERNAL_ERROR', 'INVALID_RESPONSE', 'WRITE_CONFLICT', 'PERSISTENCE_ERROR'].includes(
-          result.errorCode,
-        )
-        ? 'pending'
-        : 'rejected';
+      // The Worker checks the matching durable receipt before these business
+      // decisions. Session/auth or infrastructure errors cannot settle it.
+      return result.errorCode === 'COMMAND_REJECTED' || result.errorCode === 'SHOP_PRICE_CHANGED'
+        ? 'rejected'
+        : 'pending';
     },
     setWishlistItem: async (itemId: string, saved: boolean) => {
       const client = resolveClient();

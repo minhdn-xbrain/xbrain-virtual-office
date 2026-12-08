@@ -40,6 +40,8 @@ export interface SessionUser {
   roles: RoleId[];
   avatarPresetId: string;
   clothingColorId: string;
+  hasGlasses?: boolean;
+  hasHeadphones?: boolean;
   createdAt: number;
 }
 

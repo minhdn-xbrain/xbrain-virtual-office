@@ -9,5 +9,6 @@ export const DEFAULT_VISIBILITY_RADIUS = 14;
 export const CHECKPOINT_HZ = 40;
 export const CHECKPOINT_INTERVAL_MS = 1_000 / CHECKPOINT_HZ;
 export const PET_STATE_INTERVAL_MS = 200;
+export const ROOM_TRAVEL_COOLDOWN_MS = 500;
 export const SFU_CHANNEL = 'xbrain-movement';
 export const SFU_DELIVERY = { ordered: false, maxRetransmits: 0 } as const;
