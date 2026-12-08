@@ -28,6 +28,12 @@ Treat `README.md`, `package.json`, and `docs/` as the live source of truth for s
 - **Update docs in place:** Update existing canonical docs instead of creating duplicate files.
 - **Pause on real ambiguity:** Ask briefly before guessing on unclear product rules or breaking trade-offs.
 
+## GitNexus
+
+Use GitNexus for unfamiliar flows or cross-module changes. Start with `bun run gitnexus query "<keywords>"` to find a flow and `bun run gitnexus context <symbol>` to trace it. Before changing or removing a shared symbol, run `bun run gitnexus impact <symbol> --include-tests` to find callers and regression tests.
+
+If the index is missing or stale, run `bun run gitnexus analyze --index-only`. Verify findings in source and tests; fall back to `git grep` when results are missing or ambiguous. An empty result is not proof that code is unused.
+
 ## Guardrails (Compatibility Contracts)
 
 - **Brand:** Use _XBrain Office_ / `xbrain-office` and import brand values from `BRAND` in `src/kernel/config/brand.ts`.
