@@ -9,7 +9,7 @@ import { FOCUS_RING } from '../../../ui/hud/hudTheme';
 export function ItemVoxelBadge({ item, compact = false }: { item: CatalogItem; compact?: boolean }) {
   const body = getItemPreviewParts(item).body;
   const pieces = body
-    .slice(0, 28)
+    .slice(0, 80)
     .map((part) => {
       const [x, y, z] = part.pos;
       const [width, height, depth] = part.scale;

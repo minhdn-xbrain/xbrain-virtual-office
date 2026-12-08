@@ -12,6 +12,7 @@ import { areMicroDetailsVisible, getAmbientAnimationScale, shouldRenderVisualObj
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { useWorldStore } from '../store/useWorldStore';
 import type { CurvedCornerSpec, DeskUnit, PropItem, WallSegment } from '../types/worldTypes';
+import { buildFoliageCluster, buildSteppedPot, deriveToneRamp, voxelBox } from '../engine/voxelStyle';
 import { VoxelInstancedGroup, type VoxelBoxSpec } from './VoxelInstancedGroup';
 import {
   createCarpetTileTexture,
@@ -1285,22 +1286,30 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
     }
 
     case 'sofa-3seat': {
-      // A09: 3-Seat Light-Grey Upholstered Sofa (#C9C7C1) facing North (-Z)
+      // A09: 3-Seat Corporate Cozy Upholstered Sofa facing North (-Z)
       const col = '#a8b5a6';
+      const tone = deriveToneRamp(col);
       const seam = '#7c8c80';
       for (const sx of [-width / 2 + 0.14, width / 2 - 0.14]) {
         for (const sz of [-depth / 2 + 0.14, depth / 2 - 0.14]) {
           buckets.wood.push({
             pos: [x + sx, 0.08, z + sz],
-            scale: [0.07, 0.16, 0.07],
+            scale: [0.068, 0.16, 0.068],
             color: OFFICE_PALETTE.woodOakDark,
+            primitive: 'chamfer',
           });
         }
       }
-      // Base frame + 3 distinct seat cushions
+      // Tailored wood trim rail + upholstered base frame + 3 distinct beveled seat cushions
+      buckets.wood.push({
+        pos: [x, 0.165, z],
+        scale: [width - 0.04, 0.036, depth - 0.04],
+        color: OFFICE_PALETTE.woodOak,
+        primitive: 'chamfer',
+      });
       buckets.matte.push({
-        pos: [x, 0.24, z],
-        scale: [width, 0.16, depth],
+        pos: [x, 0.25, z],
+        scale: [width, 0.14, depth],
         color: '#7c8b80',
         primitive: 'bevel',
         material: 'fabric',
@@ -1309,9 +1318,9 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
       for (let i = -1; i <= 1; i++) {
         buckets.matte.push({
           pos: [x + i * (cushionW + 0.02), 0.37, z - 0.04],
-          scale: [cushionW - 0.02, 0.13, depth - 0.24],
-          color: col,
-          primitive: 'soft',
+          scale: [cushionW - 0.02, 0.128, depth - 0.24],
+          color: i === 0 ? tone.light : col,
+          primitive: 'bevel',
           material: 'fabric',
         });
       }
@@ -1320,7 +1329,7 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
         pos: [x, 0.62, z + depth / 2 - 0.11],
         scale: [width, 0.48, 0.18],
         color: seam,
-        primitive: 'soft',
+        primitive: 'bevel',
         material: 'fabric',
       });
       for (let i = -1; i <= 1; i++) {
@@ -1330,7 +1339,7 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
             pos: [center, 0.65, z + depth / 2 - 0.23],
             scale: [cushionW - 0.025, 0.4, 0.16],
             color: col,
-            primitive: 'soft',
+            primitive: 'bevel',
             material: 'fabric',
           },
           {
@@ -1344,8 +1353,8 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
         );
       }
       for (const [side, color] of [
-        [-1, '#b9876d'],
-        [1, '#e0d3bd'],
+        [-1, '#c28466'],
+        [1, '#e3d5be'],
       ] as const) {
         buckets.matte.push({
           pos: [x + side * (width / 2 - 0.37), 0.565, z + depth / 2 - 0.37],
@@ -1353,17 +1362,17 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
           rotX: -0.25,
           rotZ: side * 0.16,
           color,
-          primitive: 'soft',
+          primitive: 'bevel',
           material: 'fabric',
         });
       }
-      // Side armrests
+      // Crisp squared-bevel armrests
       for (const sx of [-width / 2 + 0.1, width / 2 - 0.1]) {
         buckets.matte.push({
           pos: [x + sx, 0.5, z - 0.03],
           scale: [0.18, 0.36, depth - 0.08],
-          color: col,
-          primitive: 'soft',
+          color: tone.mid,
+          primitive: 'bevel',
           material: 'fabric',
         });
       }
@@ -1371,68 +1380,88 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
     }
 
     case 'gomoku-table': {
-      // A11: Round Pale-Wood Coffee Table in Z06 Lounge hosting the interactive 9x9 Gomoku Board!
+      // A11: Sculpted Pale-Wood Lounge Coffee Table in Z06 hosting the interactive 9x9 Gomoku Board
       const topY = height ?? 0.46;
-      // Central oak pedestal & tripod feet
+      // Central oak pedestal & crossed plinth feet
       buckets.wood.push({
-        pos: [x, (topY - 0.05) / 2, z],
-        scale: [0.16, topY - 0.05, 0.16],
+        pos: [x, (topY - 0.06) / 2, z],
+        scale: [0.16, topY - 0.06, 0.16],
         color: OFFICE_PALETTE.woodOakDark,
+        primitive: 'chamfer',
       });
       buckets.wood.push({
-        pos: [x, 0.04, z],
-        scale: [0.52, 0.05, 0.12],
+        pos: [x, 0.036, z],
+        scale: [0.54, 0.052, 0.12],
         color: OFFICE_PALETTE.woodOakDark,
+        primitive: 'chamfer',
       });
       buckets.wood.push({
-        pos: [x, 0.04, z],
-        scale: [0.12, 0.05, 0.52],
+        pos: [x, 0.036, z],
+        scale: [0.12, 0.052, 0.54],
         color: OFFICE_PALETTE.woodOakDark,
+        primitive: 'chamfer',
       });
+      // Stepped faceted octagonal-silhouette blocky oak tabletop (crisp voxel aesthetic)
       buckets.wood.push(
         {
-          pos: [x, topY - 0.045, z],
-          scale: [width * 0.97, 0.055, depth * 0.97],
+          pos: [x, topY - 0.048, z],
+          scale: [width * 0.92, 0.042, depth * 0.92],
           color: OFFICE_PALETTE.woodOakGrain,
-          primitive: 'cylinder',
+          primitive: 'chamfer',
         },
         {
           pos: [x, topY - 0.02, z],
-          scale: [width, 0.04, depth],
+          scale: [width * 0.98, 0.038, depth * 0.74],
           color: OFFICE_PALETTE.woodOakLight,
-          primitive: 'cylinder',
+          primitive: 'chamfer',
+        },
+        {
+          pos: [x, topY - 0.02, z],
+          scale: [width * 0.74, 0.038, depth * 0.98],
+          color: OFFICE_PALETTE.woodOakLight,
+          primitive: 'chamfer',
+        },
+        {
+          pos: [x, topY - 0.02, z],
+          scale: [width * 0.86, 0.038, depth * 0.86],
+          rotY: Math.PI / 4,
+          color: OFFICE_PALETTE.woodOak,
+          primitive: 'chamfer',
         },
       );
-      // Raised 9x9 Gomoku Bamboo Board + Black & White Voxel Stones
+      // Raised 9x9 Gomoku Bamboo Board + frame border + Black & White Voxel Stones
       buckets.wood.push({
         pos: [x, topY + 0.018, z],
-        scale: [0.54, 0.034, 0.54],
+        scale: [0.55, 0.034, 0.55],
         color: '#e5c185',
+        primitive: 'chamfer',
       });
-      buckets.wood.push({
-        pos: [x, topY + 0.038, z - 0.23],
-        scale: [0.48, 0.008, 0.014],
-        color: '#6b4c2a',
-      });
-      buckets.wood.push({
-        pos: [x, topY + 0.038, z + 0.23],
-        scale: [0.48, 0.008, 0.014],
-        color: '#6b4c2a',
-      });
+      for (const offset of [-0.24, 0.24]) {
+        buckets.wood.push({
+          pos: [x, topY + 0.038, z + offset],
+          scale: [0.49, 0.008, 0.014],
+          color: '#6b4c2a',
+        });
+        buckets.wood.push({
+          pos: [x + offset, topY + 0.038, z],
+          scale: [0.014, 0.008, 0.49],
+          color: '#6b4c2a',
+        });
+      }
       const sampleStones: Array<[number, number, string]> = [
-        [-0.07, -0.07, '#17191b'],
-        [0, 0, '#17191b'],
-        [0.07, 0.07, '#17191b'],
-        [-0.07, 0.07, '#f7f8fa'],
-        [0.07, -0.07, '#f7f8fa'],
-        [0, -0.07, '#f7f8fa'],
+        [-0.07, -0.07, '#1b1f26'],
+        [0, 0, '#1b1f26'],
+        [0.07, 0.07, '#1b1f26'],
+        [-0.07, 0.07, '#f7f4ec'],
+        [0.07, -0.07, '#f7f4ec'],
+        [0, -0.07, '#f7f4ec'],
       ];
       for (const [sx, sz, col] of sampleStones) {
         buckets.matte.push({
-          pos: [x + sx, topY + 0.048, z + sz],
-          scale: [0.048, 0.02, 0.048],
+          pos: [x + sx, topY + 0.047, z + sz],
+          scale: [0.044, 0.018, 0.044],
           color: col,
-          primitive: 'cylinder',
+          primitive: 'chamfer',
           material: 'ceramic',
         });
       }
@@ -1551,57 +1580,100 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
     }
 
     case 'water-dispenser': {
-      buckets.matte.push({
-        pos: [x, 0.46, z],
-        scale: [width * 0.86, 0.92, depth * 0.86],
-        color: OFFICE_PALETTE.wallWarmWhite,
-      });
+      // Base plinth + matte housing + recessed tap niche + stepped water jug
       buckets.metal.push({
-        pos: [x, 0.66, z + depth * 0.36],
-        scale: [width * 0.58, 0.24, 0.1],
+        pos: [x, 0.035, z],
+        scale: [width * 0.82, 0.07, depth * 0.82],
         color: OFFICE_PALETTE.metalDark,
       });
-      // Hot (red) & Cold (blue) water taps
+      buckets.matte.push({
+        pos: [x, 0.49, z],
+        scale: [width * 0.86, 0.86, depth * 0.86],
+        color: OFFICE_PALETTE.wallWarmWhite,
+        primitive: 'bevel',
+      });
+      buckets.metal.push({
+        pos: [x, 0.66, z + depth * 0.37],
+        scale: [width * 0.6, 0.24, 0.09],
+        color: OFFICE_PALETTE.metalDark,
+      });
+      // Drip grate + hot (red) & cold (blue) tap levers
+      buckets.metal.push({
+        pos: [x, 0.56, z + depth * 0.42],
+        scale: [width * 0.56, 0.022, 0.08],
+        color: OFFICE_PALETTE.metalSilver,
+      });
       buckets.matte.push({
         pos: [x - 0.08, 0.72, z + depth * 0.42],
         scale: [0.045, 0.06, 0.04],
-        color: '#dc2626',
+        color: '#dc4536',
       });
       buckets.matte.push({
         pos: [x + 0.08, 0.72, z + depth * 0.42],
         scale: [0.045, 0.06, 0.04],
-        color: '#2563eb',
+        color: '#3478c6',
+      });
+      // Jug neck collar + stepped cool blue water carboy
+      buckets.matte.push({
+        pos: [x, 0.955, z],
+        scale: [width * 0.44, 0.07, depth * 0.44],
+        color: '#dbe2e8',
+        primitive: 'chamfer',
       });
       buckets.matte.push({
-        pos: [x, 1.16, z],
-        scale: [width * 0.64, 0.42, depth * 0.64],
+        pos: [x, 1.18, z],
+        scale: [width * 0.64, 0.39, depth * 0.64],
         color: '#8ecae6',
+        primitive: 'bevel',
+        material: 'frostedGlass',
+      });
+      buckets.matte.push({
+        pos: [x, 1.39, z],
+        scale: [width * 0.52, 0.05, depth * 0.52],
+        color: '#b5dff2',
+        primitive: 'chamfer',
+        material: 'frostedGlass',
       });
       break;
     }
 
     case 'fridge': {
+      // Base kick + brushed stainless refrigerator body + freezer/fridge door relief + dispenser niche
       buckets.metal.push({
-        pos: [x, height / 2, z],
-        scale: [width * 0.92, height, depth * 0.92],
-        color: '#cfd6de',
+        pos: [x, 0.04, z],
+        scale: [width * 0.88, 0.08, depth * 0.88],
+        color: OFFICE_PALETTE.metalDark,
       });
-      // Upper/lower door seam
       buckets.metal.push({
-        pos: [x, height * 0.64, z + depth * 0.46],
-        scale: [width * 0.92, 0.025, 0.02],
+        pos: [x, height / 2 + 0.02, z],
+        scale: [width * 0.92, height - 0.04, depth * 0.92],
+        color: '#cfd6de',
+        primitive: 'bevel',
+        material: 'brushedMetal',
+      });
+      // Upper/lower door seam + dispenser recess
+      buckets.metal.push({
+        pos: [x, height * 0.64, z + depth * 0.462],
+        scale: [width * 0.92, 0.024, 0.02],
         color: '#88929e',
       });
-      // Chrome vertical door handles
       buckets.metal.push({
-        pos: [x + width * 0.34, height * 0.76, z + depth * 0.48],
-        scale: [0.035, 0.32, 0.035],
+        pos: [x - width * 0.14, height * 0.78, z + depth * 0.464],
+        scale: [0.22, 0.28, 0.022],
+        color: '#2b323b',
+      });
+      // Brushed vertical door handles with standoff pegs
+      buckets.metal.push({
+        pos: [x + width * 0.34, height * 0.77, z + depth * 0.485],
+        scale: [0.032, 0.32, 0.032],
         color: '#4b5563',
+        material: 'brushedMetal',
       });
       buckets.metal.push({
-        pos: [x + width * 0.34, height * 0.44, z + depth * 0.48],
-        scale: [0.035, 0.42, 0.035],
+        pos: [x + width * 0.34, height * 0.43, z + depth * 0.485],
+        scale: [0.032, 0.44, 0.032],
         color: '#4b5563',
+        material: 'brushedMetal',
       });
       break;
     }
@@ -1990,100 +2062,121 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
     }
 
     case 'plant-tall': {
-      // Multi-shade Corporate Cozy indoor plant with varied pot finish, soil, branched stem, and layered foliage
+      // Multi-shade Corporate Cozy indoor plant with handcrafted stepped voxel pot, branched woody trunk & cubic foliage clusters
       const styleHash = hashStringDeterministic(prop.id);
       const potColors = [OFFICE_PALETTE.plantPot, OFFICE_PALETTE.plantPotTerracotta, OFFICE_PALETTE.plantPotSlate];
       const potCol = potColors[styleHash % potColors.length];
       const potH = 0.38;
-      const potW = 0.38;
-      // Stepped planter pot + rim + soil bed
-      buckets.matte.push({
-        pos: [x, potH * 0.45, z],
-        scale: [potW * 0.9, potH * 0.9, potW * 0.9],
+      const potW = 0.39;
+      for (const pBox of buildSteppedPot({
+        width: potW,
+        height: potH,
         color: potCol,
-        primitive: 'cylinder',
-        material: 'ceramic',
-      });
-      buckets.matte.push({
-        pos: [x, potH - 0.03, z],
-        scale: [potW, 0.065, potW],
-        color: potCol,
-        primitive: 'cylinder',
-        material: 'ceramic',
-      });
-      buckets.matte.push({
-        pos: [x, potH + 0.015, z],
-        scale: [potW - 0.08, 0.03, potW - 0.08],
-        color: OFFICE_PALETTE.plantSoil,
-        primitive: 'cylinder',
-        material: 'soil',
-      });
-      // Multi-branch woody trunk
-      buckets.wood.push({ pos: [x, potH + 0.26, z], scale: [0.075, 0.52, 0.075], color: '#6b4f38' });
-      buckets.wood.push({ pos: [x + 0.09, potH + 0.46, z - 0.06], scale: [0.045, 0.24, 0.045], color: '#7a5a40' });
-      buckets.wood.push({ pos: [x - 0.08, potH + 0.42, z + 0.07], scale: [0.045, 0.2, 0.045], color: '#7a5a40' });
+        soilColor: OFFICE_PALETTE.plantSoil,
+      })) {
+        buckets.matte.push({
+          ...pBox,
+          pos: [x + pBox.pos[0], pBox.pos[1], z + pBox.pos[2]],
+        });
+      }
+      // Multi-branch woody trunk with root flare
+      buckets.wood.push(
+        voxelBox(x, potH + 0.04, z, 0.11, 0.09, 0.11, '#5d432e', { primitive: 'chamfer', material: 'walnut' }),
+        voxelBox(x, potH + 0.27, z, 0.072, 0.5, 0.072, '#6b4f38', { primitive: 'chamfer', material: 'walnut' }),
+        voxelBox(x + 0.095, potH + 0.46, z - 0.06, 0.044, 0.24, 0.044, '#7a5a40', { primitive: 'chamfer', rotZ: -0.3 }),
+        voxelBox(x - 0.088, potH + 0.42, z + 0.07, 0.044, 0.21, 0.044, '#7a5a40', { primitive: 'chamfer', rotZ: 0.28 }),
+      );
 
       const leafY = potH + 0.52;
       const variantType = styleHash % 3;
       if (variantType === 0) {
-        // Layered fiddle-leaf cluster (4 harmonized botanical greens in foliage sway bucket)
-        buckets.foliage.push({ pos: [x, leafY + 0.14, z], scale: [0.46, 0.36, 0.46], color: OFFICE_PALETTE.leafDark });
-        buckets.foliage.push({
-          pos: [x + 0.15, leafY + 0.28, z - 0.11],
-          scale: [0.34, 0.28, 0.34],
-          color: OFFICE_PALETTE.leafMid,
-        });
-        buckets.foliage.push({
-          pos: [x - 0.14, leafY + 0.24, z + 0.12],
-          scale: [0.32, 0.26, 0.32],
-          color: OFFICE_PALETTE.leafLight,
-        });
-        buckets.foliage.push({
-          pos: [x + 0.03, leafY + 0.44, z + 0.02],
-          scale: [0.24, 0.2, 0.24],
-          color: OFFICE_PALETTE.leafHighlight,
-        });
+        // Layered fiddle-leaf cubic clusters
+        buckets.foliage.push(
+          ...buildFoliageCluster({
+            x,
+            y: leafY + 0.14,
+            z,
+            rx: 0.44,
+            ry: 0.32,
+            rz: 0.44,
+            baseColor: OFFICE_PALETTE.leafDark,
+          }),
+          ...buildFoliageCluster({
+            x: x + 0.16,
+            y: leafY + 0.3,
+            z: z - 0.11,
+            rx: 0.3,
+            ry: 0.24,
+            rz: 0.3,
+            baseColor: OFFICE_PALETTE.leafMid,
+            rotY: 0.2,
+          }),
+          ...buildFoliageCluster({
+            x: x - 0.14,
+            y: leafY + 0.26,
+            z: z + 0.12,
+            rx: 0.28,
+            ry: 0.22,
+            rz: 0.28,
+            baseColor: OFFICE_PALETTE.leafLight,
+            rotY: -0.25,
+          }),
+        );
       } else if (variantType === 1) {
         // Broad monstera-style stepped fronds
-        buckets.foliage.push({ pos: [x, leafY + 0.1, z], scale: [0.52, 0.26, 0.52], color: OFFICE_PALETTE.leafDark });
-        buckets.foliage.push({
-          pos: [x + 0.18, leafY + 0.24, z + 0.08],
-          scale: [0.32, 0.18, 0.26],
-          rotY: 0.4,
-          rotZ: 0.31,
-          color: OFFICE_PALETTE.leafMid,
-        });
-        buckets.foliage.push({
-          pos: [x - 0.18, leafY + 0.28, z - 0.09],
-          scale: [0.3, 0.18, 0.28],
-          rotY: -0.35,
-          rotZ: -0.37,
-          color: OFFICE_PALETTE.leafLight,
-        });
-        buckets.foliage.push({
-          pos: [x, leafY + 0.38, z + 0.04],
-          scale: [0.28, 0.2, 0.28],
-          rotY: 0.2,
-          color: OFFICE_PALETTE.leafHighlight,
-        });
+        buckets.foliage.push(
+          ...buildFoliageCluster({
+            x,
+            y: leafY + 0.1,
+            z,
+            rx: 0.48,
+            ry: 0.22,
+            rz: 0.48,
+            baseColor: OFFICE_PALETTE.leafDark,
+          }),
+          voxelBox(x + 0.19, leafY + 0.25, z + 0.08, 0.32, 0.08, 0.26, OFFICE_PALETTE.leafMid, {
+            primitive: 'bevel',
+            rotY: 0.4,
+            rotZ: 0.26,
+          }),
+          voxelBox(x - 0.19, leafY + 0.28, z - 0.09, 0.3, 0.08, 0.28, OFFICE_PALETTE.leafLight, {
+            primitive: 'bevel',
+            rotY: -0.35,
+            rotZ: -0.28,
+          }),
+          voxelBox(x + 0.02, leafY + 0.39, z + 0.04, 0.28, 0.1, 0.28, OFFICE_PALETTE.leafHighlight, {
+            primitive: 'bevel',
+            rotY: 0.2,
+          }),
+        );
       } else {
-        // Tall sculpted snake-leaf blades
-        buckets.foliage.push({ pos: [x, leafY + 0.16, z], scale: [0.38, 0.44, 0.38], color: OFFICE_PALETTE.leafDark });
-        buckets.foliage.push({
-          pos: [x + 0.11, leafY + 0.32, z - 0.08],
-          scale: [0.22, 0.36, 0.22],
-          color: OFFICE_PALETTE.leafMid,
-        });
-        buckets.foliage.push({
-          pos: [x - 0.11, leafY + 0.26, z + 0.09],
-          scale: [0.24, 0.32, 0.24],
-          color: OFFICE_PALETTE.leafLight,
-        });
-        buckets.foliage.push({
-          pos: [x + 0.04, leafY + 0.48, z - 0.02],
-          scale: [0.16, 0.24, 0.16],
-          color: OFFICE_PALETTE.leafHighlight,
-        });
+        // Tiered sculptural olive/ficus voxel canopy
+        buckets.foliage.push(
+          ...buildFoliageCluster({
+            x,
+            y: leafY + 0.12,
+            z,
+            rx: 0.44,
+            ry: 0.24,
+            rz: 0.44,
+            baseColor: OFFICE_PALETTE.leafDark,
+            rotY: 0.15,
+          }),
+          ...buildFoliageCluster({
+            x: x + 0.04,
+            y: leafY + 0.34,
+            z: z - 0.03,
+            rx: 0.34,
+            ry: 0.24,
+            rz: 0.34,
+            baseColor: OFFICE_PALETTE.leafMid,
+            rotY: 0.65,
+          }),
+          voxelBox(x - 0.02, leafY + 0.52, z + 0.02, 0.2, 0.14, 0.2, OFFICE_PALETTE.leafHighlight, {
+            primitive: 'bevel',
+            rotY: 0.3,
+          }),
+        );
       }
       break;
     }
@@ -2092,45 +2185,51 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
       const styleHash = hashStringDeterministic(prop.id);
       const potColors = [OFFICE_PALETTE.plantPotTerracotta, OFFICE_PALETTE.plantPot, OFFICE_PALETTE.plantPotSlate];
       const potH = 0.3;
-      const potW = 0.34;
-      buckets.matte.push({
-        pos: [x, potH / 2, z],
-        scale: [potW, potH, potW],
+      const potW = 0.35;
+      for (const pBox of buildSteppedPot({
+        width: potW,
+        height: potH,
         color: potColors[styleHash % potColors.length],
-        primitive: 'cylinder',
-        material: 'ceramic',
-      });
-      buckets.matte.push({
-        pos: [x, potH + 0.012, z],
-        scale: [potW - 0.06, 0.024, potW - 0.06],
-        color: OFFICE_PALETTE.plantSoil,
-        primitive: 'cylinder',
-        material: 'soil',
-      });
-      buckets.foliage.push({ pos: [x, potH + 0.15, z], scale: [0.42, 0.26, 0.42], color: OFFICE_PALETTE.leafDark });
-      buckets.foliage.push({
-        pos: [x + 0.08, potH + 0.26, z - 0.06],
-        scale: [0.28, 0.2, 0.28],
-        color: OFFICE_PALETTE.leafMid,
-      });
-      buckets.foliage.push({
-        pos: [x - 0.07, potH + 0.3, z + 0.05],
-        scale: [0.2, 0.16, 0.2],
-        color: OFFICE_PALETTE.leafHighlight,
-      });
+        soilColor: OFFICE_PALETTE.plantSoil,
+      })) {
+        buckets.matte.push({
+          ...pBox,
+          pos: [x + pBox.pos[0], pBox.pos[1], z + pBox.pos[2]],
+        });
+      }
+      buckets.foliage.push(
+        ...buildFoliageCluster({
+          x,
+          y: potH + 0.18,
+          z,
+          rx: 0.4,
+          ry: 0.28,
+          rz: 0.4,
+          baseColor: OFFICE_PALETTE.leafMid,
+          rotY: (styleHash % 5) * 0.22,
+        }),
+      );
       break;
     }
 
     case 'trash-bin': {
       buckets.metal.push({
-        pos: [x, 0.16, z],
-        scale: [width, 0.32, depth],
+        pos: [x, 0.03, z],
+        scale: [width * 0.88, 0.06, depth * 0.88],
+        color: OFFICE_PALETTE.metalDark,
+        primitive: 'chamfer',
+      });
+      buckets.metal.push({
+        pos: [x, 0.18, z],
+        scale: [width, 0.28, depth],
         color: '#464a50',
+        primitive: 'bevel',
       });
       buckets.metal.push({
         pos: [x, 0.33, z],
-        scale: [width + 0.02, 0.025, depth + 0.02],
+        scale: [width + 0.028, 0.028, depth + 0.028],
         color: OFFICE_PALETTE.metalDark,
+        primitive: 'chamfer',
       });
       break;
     }
@@ -2294,7 +2393,7 @@ function PlantFoliageSwayGroup({ boxes }: { boxes: VoxelBoxSpec[] }) {
 
   return (
     <group ref={groupRef} name="plant-foliage-sway">
-      <VoxelInstancedGroup boxes={boxes} primitive="soft" material="foliage" />
+      <VoxelInstancedGroup boxes={boxes} primitive="bevel" material="foliage" />
     </group>
   );
 }

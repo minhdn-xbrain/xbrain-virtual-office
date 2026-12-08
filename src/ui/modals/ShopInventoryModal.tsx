@@ -246,20 +246,26 @@ export const ShopInventoryModal: React.FC = () => {
         backdropPressRef.current = false;
       }}
     >
-      <div className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-300 bg-[#fbfaf7] shadow-2xl">
+      <div
+        className={`flex w-full flex-col overflow-hidden rounded-2xl border border-[#dcd4c7] bg-[#fbfaf7] shadow-2xl ${
+          activeShopTab === 'shop' || activeShopTab === 'inventory'
+            ? 'h-[90vh] max-h-[90vh] max-w-6xl'
+            : 'max-h-[86vh] max-w-4xl'
+        }`}
+      >
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3.5">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#e8e1d5] bg-white px-5 py-3">
           <div>
             <h2 id="shop-modal-title" className="text-base font-bold text-slate-900">
               Cửa hàng &amp; Kho đồ Văn phòng
             </h2>
             <p className="text-xs text-slate-600">
-              Mua sắm đồ trang trí bàn, thú cưng, trang phục và quà tặng bằng Office Coins (OC)
+              Xem trước 3D trực tiếp, mua sắm đồ trang trí bàn, thú cưng, trang phục và quà tặng bằng Office Coins (OC)
             </p>
           </div>
           <div className="flex items-center gap-2">
             <div
-              className="flex min-h-[36px] items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1 text-sm font-bold text-amber-900"
+              className="flex min-h-[36px] items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1 text-sm font-bold text-amber-900 tabular-nums"
               data-testid="shop-wallet-balance"
             >
               <span className="inline-block h-2.5 w-2.5 rounded-full bg-amber-500" aria-hidden="true" />
@@ -282,7 +288,7 @@ export const ShopInventoryModal: React.FC = () => {
         <div
           role="tablist"
           aria-label="Các mục cửa hàng và kho đồ"
-          className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 bg-white px-5 py-2.5"
+          className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-[#e8e1d5] bg-white px-5 py-2"
         >
           {(
             [
@@ -305,7 +311,7 @@ export const ShopInventoryModal: React.FC = () => {
                 setActiveShopTab(tab.id);
               }}
               data-testid={`shop-tab-${tab.id}`}
-              className={`min-h-[36px] rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${FOCUS_RING} ${
+              className={`min-h-[34px] whitespace-nowrap rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${FOCUS_RING} ${
                 activeShopTab === tab.id ? 'bg-[#223042] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
@@ -324,7 +330,7 @@ export const ShopInventoryModal: React.FC = () => {
                 setActiveShopTab(tab);
               }
             }}
-            className="min-h-9 rounded-lg border border-slate-300 bg-white px-2 text-xs"
+            className="min-h-[34px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700"
           >
             <option value="">Công cụ khác</option>
             <option value="pets">Thú cưng</option>
@@ -345,116 +351,118 @@ export const ShopInventoryModal: React.FC = () => {
               ? `shop-tab-trigger-${activeShopTab}`
               : 'shop-modal-title'
           }
-          className="flex-1 overflow-y-auto p-5"
+          className={
+            activeShopTab === 'shop' || activeShopTab === 'inventory'
+              ? 'flex min-h-0 flex-1 flex-col overflow-hidden'
+              : 'flex-1 overflow-y-auto p-5'
+          }
         >
           {activeShopTab === 'shop' && (
-            <div className="space-y-4">
-              <ShopOffersPanel
-                key={`offers-${sessionUser?.id}`}
-                catalog={catalog}
-                canBuy={canPurchase}
-                walletBalance={walletBalance}
-                businessNow={offerBusinessNow}
-                timeZone={officeBusinessTime().timeZone}
-                activeEvent={activeSeasonalEvent}
-                canGift={canPurchase && hasPermission(sessionUser, 'gift.send')}
-                canAdmin={
-                  sessionUser?.accountType === 'employee' && hasPermission(sessionUser, 'admin.office.configure')
-                }
-                refresh={refreshOfficeSession}
-              />
-              <ShopTab
-                key={`catalog-${sessionUser?.id}`}
-                refreshCatalog={getManualCloudflareSnapshotRefresh(sessionUser?.id)}
-                initialQuery={collectionShopQuery}
-                avatarPresetId={avatarPresetId}
-                buyAsGift={
-                  canPurchase && hasPermission(sessionUser, 'gift.send')
-                    ? (itemId, quantity) => {
-                        setShopGift({ itemId, quantity });
-                        setActiveShopTab('gifts');
-                      }
-                    : undefined
-                }
-                recoveryScope={
-                  sessionUser?.accountType === 'employee'
-                    ? { actorId: sessionUser.id, runtime: runtimeMode }
-                    : undefined
-                }
-                canPurchase={canPurchase}
-                purchaseCart={purchaseCart}
-                categoryFilter={categoryFilter}
-                setCategoryFilter={setCategoryFilter}
-                walletBalance={walletBalance}
-                shopCatalog={shopCatalog}
-                filteredCatalog={filteredCatalog}
-                quantityOf={(id) => getInventoryQuantity(inventory, id)}
-                activeSeasonalEvent={activeSeasonalEvent}
-                busyItemId={busyItemId}
-                handleBuy={handleBuy}
-                wishlistItemIds={wishlistItemIds}
-                setWishlistItem={setWishlistItem}
-                ItemVoxelBadge={ItemVoxelBadge}
-                categoryLabels={CATALOG_CATEGORY_LABELS_VI}
-              />
-            </div>
+            <ShopTab
+              key={`catalog-${sessionUser?.id}`}
+              offersPanel={
+                <ShopOffersPanel
+                  key={`offers-${sessionUser?.id}`}
+                  catalog={catalog}
+                  canBuy={canPurchase}
+                  walletBalance={walletBalance}
+                  businessNow={offerBusinessNow}
+                  timeZone={officeBusinessTime().timeZone}
+                  activeEvent={activeSeasonalEvent}
+                  canGift={canPurchase && hasPermission(sessionUser, 'gift.send')}
+                  canAdmin={
+                    sessionUser?.accountType === 'employee' && hasPermission(sessionUser, 'admin.office.configure')
+                  }
+                  refresh={refreshOfficeSession}
+                />
+              }
+              refreshCatalog={getManualCloudflareSnapshotRefresh(sessionUser?.id)}
+              initialQuery={collectionShopQuery}
+              avatarPresetId={avatarPresetId}
+              buyAsGift={
+                canPurchase && hasPermission(sessionUser, 'gift.send')
+                  ? (itemId, quantity) => {
+                      setShopGift({ itemId, quantity });
+                      setActiveShopTab('gifts');
+                    }
+                  : undefined
+              }
+              recoveryScope={
+                sessionUser?.accountType === 'employee' ? { actorId: sessionUser.id, runtime: runtimeMode } : undefined
+              }
+              canPurchase={canPurchase}
+              purchaseCart={purchaseCart}
+              categoryFilter={categoryFilter}
+              setCategoryFilter={setCategoryFilter}
+              walletBalance={walletBalance}
+              shopCatalog={shopCatalog}
+              filteredCatalog={filteredCatalog}
+              quantityOf={(id) => getInventoryQuantity(inventory, id)}
+              activeSeasonalEvent={activeSeasonalEvent}
+              busyItemId={busyItemId}
+              handleBuy={handleBuy}
+              wishlistItemIds={wishlistItemIds}
+              setWishlistItem={setWishlistItem}
+              ItemVoxelBadge={ItemVoxelBadge}
+              categoryLabels={CATALOG_CATEGORY_LABELS_VI}
+            />
           )}
 
           {activeShopTab === 'inventory' && (
-            <div className="space-y-3" key={`inventory-${sessionUser?.id}`}>
-              <InventoryTab
-                refreshInventory={getManualCloudflareSnapshotRefresh(sessionUser?.id)}
-                character={
-                  <>
-                    <AvatarPreviewSvg
-                      presetId={avatarPresetId}
-                      clothingColorId={
-                        getItemDefinition(avatarCosmetics.shirt ?? '', revisions)?.avatarStylePayload
-                          ?.clothingColorId ?? appearance
-                      }
-                      hasGlasses={Boolean(avatarCosmetics.glasses) || glasses}
-                      hasHeadphones={Boolean(avatarCosmetics.headphones) || headphones}
-                      size={96}
-                    />
-                    {equippedPet && <p className="text-xs text-slate-600">{equippedPet.nickname}</p>}
-                    {sessionUser?.accountType === 'employee' && hasPermission(sessionUser, 'inventory.manage') && (
-                      <AvatarLoadoutPanel itemName={(id) => getItemDefinition(id, revisions)?.nameVi ?? id} />
-                    )}
-                  </>
-                }
-                openGifts={(itemId, asset) => {
-                  setShopGift(undefined);
-                  setInventoryGift({
-                    itemId,
-                    quantity: 1,
-                    instance: asset ? { assetId: asset.assetId, expectedLevel: asset.enhancement } : undefined,
-                  });
-                  setActiveShopTab('gifts');
-                }}
-                openMarket={(itemId, asset) => {
-                  setMarketSelection(asset ? `instance:${asset.assetId}` : `stack:${itemId}`);
-                  setActiveShopTab('market');
-                }}
-                ownedItems={ownedItems}
-                walletBalance={walletBalance}
-                usedQuantity={(itemId) =>
-                  Number(equippedPet?.petId === itemId || equippedPet?.accessoryId === itemId) +
-                  Object.values(deskLayouts)
-                    .filter((layout) => layout.ownerId === sessionUser?.id)
-                    .flatMap((layout) => Object.values(layout.slots))
-                    .filter((id) => id === itemId).length
-                }
-                dropItem={networkAdapter.mode === 'multiplayer' ? handleDrop : undefined}
-                droppingItemId={busyItemId}
-                equippedPet={equippedPet}
-                avatarCosmetics={avatarCosmetics}
-                openShop={() => setActiveShopTab('shop')}
-                openDeskEditor={() => setActiveModal('deskEditor')}
-                handleEquipAvatarStyle={handleEquipAvatarStyle}
-                handleSelectPetFromInventory={handleSelectPetFromInventory}
-                handleSelectPetAccessory={handleSelectPetAccessory}
-              />
-            </div>
+            <InventoryTab
+              key={`inventory-${sessionUser?.id}`}
+              avatarPresetId={avatarPresetId}
+              refreshInventory={getManualCloudflareSnapshotRefresh(sessionUser?.id)}
+              character={
+                <>
+                  <AvatarPreviewSvg
+                    presetId={avatarPresetId}
+                    clothingColorId={
+                      getItemDefinition(avatarCosmetics.shirt ?? '', revisions)?.avatarStylePayload?.clothingColorId ??
+                      appearance
+                    }
+                    hasGlasses={Boolean(avatarCosmetics.glasses) || glasses}
+                    hasHeadphones={Boolean(avatarCosmetics.headphones) || headphones}
+                    size={72}
+                  />
+                  {equippedPet && <p className="text-xs font-medium text-slate-600">{equippedPet.nickname}</p>}
+                  {sessionUser?.accountType === 'employee' && hasPermission(sessionUser, 'inventory.manage') && (
+                    <AvatarLoadoutPanel itemName={(id) => getItemDefinition(id, revisions)?.nameVi ?? id} />
+                  )}
+                </>
+              }
+              openGifts={(itemId, asset) => {
+                setShopGift(undefined);
+                setInventoryGift({
+                  itemId,
+                  quantity: 1,
+                  instance: asset ? { assetId: asset.assetId, expectedLevel: asset.enhancement } : undefined,
+                });
+                setActiveShopTab('gifts');
+              }}
+              openMarket={(itemId, asset) => {
+                setMarketSelection(asset ? `instance:${asset.assetId}` : `stack:${itemId}`);
+                setActiveShopTab('market');
+              }}
+              ownedItems={ownedItems}
+              walletBalance={walletBalance}
+              usedQuantity={(itemId) =>
+                Number(equippedPet?.petId === itemId || equippedPet?.accessoryId === itemId) +
+                Object.values(deskLayouts)
+                  .filter((layout) => layout.ownerId === sessionUser?.id)
+                  .flatMap((layout) => Object.values(layout.slots))
+                  .filter((id) => id === itemId).length
+              }
+              dropItem={networkAdapter.mode === 'multiplayer' ? handleDrop : undefined}
+              droppingItemId={busyItemId}
+              equippedPet={equippedPet}
+              avatarCosmetics={avatarCosmetics}
+              openShop={() => setActiveShopTab('shop')}
+              openDeskEditor={() => setActiveModal('deskEditor')}
+              handleEquipAvatarStyle={handleEquipAvatarStyle}
+              handleSelectPetFromInventory={handleSelectPetFromInventory}
+              handleSelectPetAccessory={handleSelectPetAccessory}
+            />
           )}
 
           {activeShopTab === 'pets' && (

@@ -18,6 +18,7 @@ import {
 import { useWorldHoverStore } from '../engine/interaction/worldHoverStore';
 import { movementCoordinator } from '../engine/movement/MovementCoordinator';
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
+import { useBuildModeStore } from '../store/useBuildModeStore';
 import { useWorldStore } from '../store/useWorldStore';
 import {
   getSharedBasicMaterial,
@@ -256,6 +257,7 @@ export function WorldTargetingLayer() {
   if (screen !== 'playing') return null;
 
   const handleInstancedMove = (e: ThreeEvent<PointerEvent>) => {
+    if (useBuildModeStore.getState().active) return;
     if (!inputManager.contextManager.isWorldPointerAllowed()) return;
     if (sharedPointerGesture.isCameraRotating) return;
     if (e.instanceId === undefined) return;
@@ -266,6 +268,7 @@ export function WorldTargetingLayer() {
   };
 
   const handleInstancedClick = (e: ThreeEvent<MouseEvent>) => {
+    if (useBuildModeStore.getState().active) return;
     if (!inputManager.contextManager.isWorldPointerAllowed()) return;
     if (sharedPointerGesture.shouldIgnoreWorldClick()) return;
     if (e.instanceId === undefined) return;
@@ -276,6 +279,7 @@ export function WorldTargetingLayer() {
   };
 
   const handleFloorClick = (e: ThreeEvent<MouseEvent>) => {
+    if (useBuildModeStore.getState().active) return;
     if (!inputManager.contextManager.isWorldPointerAllowed()) return;
     if (sharedPointerGesture.shouldIgnoreWorldClick()) return;
     // Only primary click (button 0) without Shift

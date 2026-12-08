@@ -2,8 +2,8 @@ import { useOfficeOverlayStore } from '../../ui/overlay/useOfficeOverlayStore';
 import { useWorldProjection } from '../store/useWorldProjection';
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { officeMapWithDoor } from '../engine/officeDoors';
-import { OFFICE_MAP_DATA, OFFICE_MEETING_DOOR } from '../map/officeMapData';
+import { getActiveOfficeMap } from '../engine/dynamicCollision';
+import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { audioManager } from '../engine/audioManager';
 import { inputManager } from '../engine/input/InputManager';
 import { findNearestAvailableChair, isWorkstationChair } from '../engine/interaction';
@@ -236,11 +236,7 @@ export function PlayerController() {
         dispX,
         dispZ,
         PLAYER_RADIUS,
-        officeMapWithDoor(
-          useWorldProjection
-            .getState()
-            .replicatedWorld.entities.some((entity) => entity.id === OFFICE_MEETING_DOOR.id && entity.active === false),
-        ),
+        getActiveOfficeMap(),
       );
 
       const movedX = resolvedMove.x - prevX;

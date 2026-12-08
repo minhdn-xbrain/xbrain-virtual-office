@@ -1,4 +1,5 @@
 import { getEmotePose } from '../engine/avatarEmotePose';
+import { deriveToneRamp } from '../engine/voxelStyle';
 import { useWorldProjection } from '../store/useWorldProjection';
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
@@ -38,7 +39,7 @@ export interface VoxelCharacterMeshProps {
 
 /**
  * Reusable 1.75m composite voxel character mesh shared by local player and NPC/remote players.
- * Reuses cached MeshStandardMaterials across avatars to minimize GPU material & program churn.
+ * Crafted in the Refined Blocky – Corporate Cozy art direction while reusing cached MeshStandardMaterials.
  */
 export function VoxelCharacterRig({
   avatarPresetId,
@@ -59,334 +60,567 @@ export function VoxelCharacterRig({
   const clothing = useMemo(() => getClothingColorById(clothingColorId), [clothingColorId]);
   const showGlasses = hasGlasses ?? preset.hasGlasses;
 
-  const mats = useMemo(
-    () => ({
-      pants: getSharedStandardMaterial(preset.pantsColor, 0.82, 0.04),
-      shoe: getSharedStandardMaterial(preset.shoeColor, 0.55, 0.05),
-      shoeSole: getSharedStandardMaterial('#ebe8e0', 0.72, 0.04),
-      shirt: getSharedStandardMaterial(clothing.primary, 0.76, 0.04),
-      shirtTrim: getSharedStandardMaterial(clothing.accent, 0.65, 0.05),
-      tie: getSharedStandardMaterial(clothing.accent, 0.5, 0.05),
-      belt: getSharedStandardMaterial('#27272a', 0.5, 0.05),
-      beltBuckle: getSharedStandardMaterial(OFFICE_PALETTE.metalSilver, 0.3, 0.75),
-      collar: getSharedStandardMaterial('#f5f3ee', 0.7, 0.04),
-      skin: getSharedStandardMaterial(preset.skinColor, 0.72, 0.04),
-      eye: getSharedStandardMaterial('#1e2229', 0.3, 0.05),
-      eyeGlint: getSharedStandardMaterial('#ffffff', 0.2, 0.1),
-      mouth: getSharedStandardMaterial('#a66855', 0.8, 0.04),
-      glasses: getSharedStandardMaterial('#272c36', 0.35, 0.4),
-      hpBand: getSharedStandardMaterial('#222730', 0.4, 0.5),
-      hpCup: getSharedStandardMaterial(OFFICE_PALETTE.burntOrange, 0.38, 0.25),
-      hair: getSharedStandardMaterial(preset.hairColor, 0.82, 0.04),
-      hairCurly: getSharedStandardMaterial(preset.hairColor, 0.86, 0.04),
-      watch: getSharedStandardMaterial(OFFICE_PALETTE.metalDark, 0.35, 0.65),
+  const mats = useMemo(() => {
+    const shirtTone = deriveToneRamp(clothing.primary);
+    const pantsTone = deriveToneRamp(preset.pantsColor);
+    const hairTone = deriveToneRamp(preset.hairColor);
+    const skinTone = deriveToneRamp(preset.skinColor);
+    const shoeTone = deriveToneRamp(preset.shoeColor);
+
+    return {
+      pants: getSharedStandardMaterial(pantsTone.base, 0.84, 0.04),
+      pantsCuff: getSharedStandardMaterial(pantsTone.shadow, 0.86, 0.04),
+      shoe: getSharedStandardMaterial(shoeTone.base, 0.56, 0.06),
+      shoeAccent: getSharedStandardMaterial(shoeTone.light, 0.52, 0.06),
+      shoeSole: getSharedStandardMaterial('#efeae0', 0.72, 0.04),
+      shoeTread: getSharedStandardMaterial('#2c303a', 0.82, 0.04),
+      shirt: getSharedStandardMaterial(shirtTone.base, 0.78, 0.04),
+      shirtLight: getSharedStandardMaterial(shirtTone.light, 0.76, 0.04),
+      shirtShadow: getSharedStandardMaterial(shirtTone.shadow, 0.8, 0.04),
+      shirtTrim: getSharedStandardMaterial(clothing.accent, 0.66, 0.05),
+      tie: getSharedStandardMaterial(clothing.accent, 0.54, 0.05),
+      belt: getSharedStandardMaterial('#2c2725', 0.52, 0.06),
+      beltBuckle: getSharedStandardMaterial(OFFICE_PALETTE.metalSilver, 0.28, 0.74),
+      collar: getSharedStandardMaterial('#f6f2ea', 0.72, 0.04),
+      button: getSharedStandardMaterial('#e6dfd2', 0.45, 0.12),
+      skin: getSharedStandardMaterial(skinTone.base, 0.74, 0.04),
+      skinShadow: getSharedStandardMaterial(skinTone.mid, 0.76, 0.04),
+      eye: getSharedStandardMaterial('#1c2028', 0.26, 0.08),
+      eyeGlint: getSharedStandardMaterial('#ffffff', 0.18, 0.1),
+      mouth: getSharedStandardMaterial('#a96c5a', 0.8, 0.04),
+      glasses: getSharedStandardMaterial('#292f3a', 0.34, 0.42),
+      hpBand: getSharedStandardMaterial('#242933', 0.42, 0.48),
+      hpSlider: getSharedStandardMaterial('#aeb7c2', 0.28, 0.76),
+      hpCup: getSharedStandardMaterial(OFFICE_PALETTE.burntOrange, 0.4, 0.22),
+      hpPad: getSharedStandardMaterial('#343942', 0.84, 0.04),
+      hair: getSharedStandardMaterial(hairTone.base, 0.82, 0.04),
+      hairLight: getSharedStandardMaterial(hairTone.light, 0.8, 0.04),
+      hairShadow: getSharedStandardMaterial(hairTone.shadow, 0.86, 0.04),
+      watchStrap: getSharedStandardMaterial(OFFICE_PALETTE.metalDark, 0.46, 0.35),
+      watchDial: getSharedStandardMaterial('#f4efe6', 0.25, 0.15),
       laptopBody: getSharedStandardMaterial(OFFICE_PALETTE.laptopBody, 0.34, 0.6),
-      laptopLogo: getSharedStandardMaterial('#cfd7e0', 0.25, 0.75),
-      cup: getSharedStandardMaterial('#f7f3eb', 0.45, 0.05),
+      laptopLogo: getSharedStandardMaterial('#d2dae2', 0.25, 0.75),
+      cup: getSharedStandardMaterial('#f7f3eb', 0.44, 0.05),
+      cupLid: getSharedStandardMaterial('#e5dfd3', 0.48, 0.04),
       sleeve: getSharedStandardMaterial('#c87941', 0.78, 0.02),
       coffee: getSharedStandardMaterial('#4a2c18', 0.3, 0.05),
-    }),
-    [preset, clothing],
+    };
+  }, [preset, clothing]);
+
+  const renderLeg = (ref: React.RefObject<THREE.Group | null>, xPos: number, name?: string) => (
+    <group ref={ref} name={name} position={[xPos, 0.625, 0]}>
+      {/* Tailored trouser leg */}
+      <SoftVoxelMesh
+        primitive="bevel"
+        material={mats.pants}
+        position={[0, -0.23, 0]}
+        scale={[0.186, 0.455, 0.188]}
+        castShadow
+      />
+      {/* Rolled trouser hem cuff */}
+      <SoftVoxelMesh
+        primitive="chamfer"
+        material={mats.pantsCuff}
+        position={[0, -0.478, 0]}
+        scale={[0.196, 0.05, 0.198]}
+      />
+      {/* Layered two-tone sneaker: upper, toe cap, white midsole, dark rubber tread */}
+      <SoftVoxelMesh
+        primitive="chamfer"
+        material={mats.shoe}
+        position={[0, -0.545, 0.026]}
+        scale={[0.194, 0.088, 0.244]}
+        castShadow
+      />
+      <mesh
+        geometry={UNIT_BOX_GEO}
+        material={mats.shoeAccent}
+        position={[0, -0.556, 0.14]}
+        scale={[0.172, 0.046, 0.036]}
+      />
+      <mesh
+        geometry={UNIT_BOX_GEO}
+        material={mats.shoeSole}
+        position={[0, -0.598, 0.028]}
+        scale={[0.204, 0.024, 0.256]}
+      />
+      <mesh
+        geometry={UNIT_BOX_GEO}
+        material={mats.shoeTread}
+        position={[0, -0.616, 0.028]}
+        scale={[0.2, 0.014, 0.25]}
+      />
+    </group>
   );
 
   return (
     <group ref={bodyRigRef} visible={visible}>
       {hitbox}
-      {/* LEFT LEG (hip at y = 0.625m) + Two-Tone Sneaker/Shoe */}
-      <group ref={leftLegRef} name="avatar-left-leg" position={[-0.125, 0.625, 0]}>
-        <SoftVoxelMesh
-          primitive="bevel"
-          material={mats.pants}
-          position={[0, -0.25, 0]}
-          scale={[0.1875, 0.5, 0.1875]}
-          castShadow
-        />
-        <SoftVoxelMesh
-          primitive="bevel"
-          material={mats.shoe}
-          position={[0, -0.545, 0.03]}
-          scale={[0.195, 0.092, 0.25]}
-          castShadow
-        />
-        <mesh
-          geometry={UNIT_BOX_GEO}
-          material={mats.shoeSole}
-          position={[0, -0.608, 0.03]}
-          scale={[0.202, 0.034, 0.26]}
-        />
-      </group>
-
-      {/* RIGHT LEG (hip at y = 0.625m) + Two-Tone Sneaker/Shoe */}
-      <group ref={rightLegRef} position={[0.125, 0.625, 0]}>
-        <SoftVoxelMesh
-          primitive="bevel"
-          material={mats.pants}
-          position={[0, -0.25, 0]}
-          scale={[0.1875, 0.5, 0.1875]}
-          castShadow
-        />
-        <SoftVoxelMesh
-          primitive="bevel"
-          material={mats.shoe}
-          position={[0, -0.545, 0.03]}
-          scale={[0.195, 0.092, 0.25]}
-          castShadow
-        />
-        <mesh
-          geometry={UNIT_BOX_GEO}
-          material={mats.shoeSole}
-          position={[0, -0.608, 0.03]}
-          scale={[0.202, 0.034, 0.26]}
-        />
-      </group>
+      {/* LEFT & RIGHT LEGS (hip at y = 0.625m) */}
+      {renderLeg(leftLegRef, -0.125, 'avatar-left-leg')}
+      {renderLeg(rightLegRef, 0.125)}
 
       {/* TORSO (y = 0.625m to 1.1875m, height = 0.5625m) */}
       <SoftVoxelMesh
         primitive="bevel"
         material={mats.shirt}
         position={[0, 0.90625, 0]}
-        scale={[0.46, 0.5625, 0.26]}
+        scale={[0.456, 0.556, 0.256]}
         castShadow
       />
+      {/* Subtle shoulder yoke highlight & tailored lower shirt hem */}
+      <SoftVoxelMesh
+        primitive="chamfer"
+        material={mats.shirtLight}
+        position={[0, 1.158, 0]}
+        scale={[0.464, 0.06, 0.262]}
+      />
+      <mesh geometry={UNIT_BOX_GEO} material={mats.shirtShadow} position={[0, 0.692, 0]} scale={[0.462, 0.03, 0.262]} />
+      {/* Front button placket + micro buttons */}
       <mesh
         geometry={UNIT_BOX_GEO}
-        material={mats.shirtTrim}
-        position={[0, 0.8, 0.131]}
-        scale={[0.018, 0.215, 0.007]}
+        material={mats.shirtShadow}
+        position={[0, 0.905, 0.13]}
+        scale={[0.044, 0.44, 0.008]}
       />
-      {/* Belt + metallic buckle */}
-      <mesh geometry={UNIT_BOX_GEO} material={mats.belt} position={[0, 0.65, 0]} scale={[0.47, 0.0625, 0.27]} />
+      {!preset.hasTie &&
+        [1.04, 0.93, 0.82].map((by) => (
+          <mesh
+            key={by}
+            geometry={UNIT_BOX_GEO}
+            material={mats.button}
+            position={[0, by, 0.136]}
+            scale={[0.016, 0.016, 0.008]}
+          />
+        ))}
+
+      {/* Belt, belt loops & metallic buckle */}
+      <mesh geometry={UNIT_BOX_GEO} material={mats.belt} position={[0, 0.65, 0]} scale={[0.472, 0.058, 0.27]} />
+      {[-0.14, 0.14].map((lx) => (
+        <mesh
+          key={lx}
+          geometry={UNIT_BOX_GEO}
+          material={mats.pantsCuff}
+          position={[lx, 0.65, 0.136]}
+          scale={[0.028, 0.066, 0.014]}
+        />
+      ))}
       <mesh
         geometry={UNIT_BOX_GEO}
         material={mats.beltBuckle}
-        position={[0, 0.65, 0.138]}
-        scale={[0.075, 0.048, 0.015]}
+        position={[0, 0.65, 0.14]}
+        scale={[0.078, 0.048, 0.016]}
       />
-      {/* Crisp collar + subtle chest pocket & pen accent */}
-      <mesh geometry={UNIT_BOX_GEO} material={mats.collar} position={[0, 1.162, 0.05]} scale={[0.26, 0.0625, 0.2]} />
+
+      {/* Two-piece structured collar lapels + chest pocket with pen clip */}
+      <mesh geometry={UNIT_BOX_GEO} material={mats.collar} position={[0, 1.174, -0.02]} scale={[0.25, 0.046, 0.19]} />
       <mesh
         geometry={UNIT_BOX_GEO}
-        material={mats.shirtTrim}
-        position={[-0.125, 1.01, 0.132]}
-        scale={[0.095, 0.088, 0.014]}
+        material={mats.collar}
+        position={[-0.088, 1.158, 0.118]}
+        rotation={[0, 0, -0.22]}
+        scale={[0.102, 0.054, 0.046]}
       />
       <mesh
         geometry={UNIT_BOX_GEO}
         material={mats.collar}
-        position={[-0.105, 1.052, 0.136]}
-        scale={[0.016, 0.038, 0.014]}
+        position={[0.088, 1.158, 0.118]}
+        rotation={[0, 0, 0.22]}
+        scale={[0.102, 0.054, 0.046]}
       />
+      {/* Chest pocket + trim band + pen */}
+      <mesh
+        geometry={UNIT_BOX_GEO}
+        material={mats.shirtTrim}
+        position={[-0.125, 1.005, 0.133]}
+        scale={[0.098, 0.092, 0.014]}
+      />
+      <mesh
+        geometry={UNIT_BOX_GEO}
+        material={mats.shirtLight}
+        position={[-0.125, 1.044, 0.137]}
+        scale={[0.1, 0.016, 0.01]}
+      />
+      <mesh
+        geometry={UNIT_BOX_GEO}
+        material={mats.collar}
+        position={[-0.098, 1.06, 0.138]}
+        scale={[0.015, 0.042, 0.014]}
+      />
+      {/* Tie with knot & clip OR crisp open collar undershirt */}
       {preset.hasTie ? (
-        <mesh geometry={UNIT_BOX_GEO} material={mats.tie} position={[0, 0.96, 0.135]} scale={[0.075, 0.34, 0.03]} />
+        <>
+          <mesh
+            geometry={UNIT_BOX_GEO}
+            material={mats.tie}
+            position={[0, 1.132, 0.138]}
+            scale={[0.064, 0.054, 0.026]}
+          />
+          <mesh geometry={UNIT_BOX_GEO} material={mats.tie} position={[0, 0.945, 0.136]} scale={[0.068, 0.32, 0.022]} />
+          <mesh
+            geometry={UNIT_BOX_GEO}
+            material={mats.beltBuckle}
+            position={[0, 0.96, 0.149]}
+            scale={[0.072, 0.014, 0.008]}
+          />
+        </>
       ) : (
-        <mesh geometry={UNIT_BOX_GEO} material={mats.collar} position={[0, 0.95, 0.132]} scale={[0.042, 0.38, 0.012]} />
+        <mesh
+          geometry={UNIT_BOX_GEO}
+          material={mats.collar}
+          position={[0, 1.135, 0.131]}
+          scale={[0.092, 0.078, 0.012]}
+        />
       )}
 
-      {/* LEFT ARM (shoulder at y = 1.125m) + Cuffed Sleeve + Subtle Wristwatch */}
+      {/* LEFT ARM (shoulder at y = 1.125m) + Cuffed Sleeve + Detailed Wristwatch */}
       <group ref={leftArmRef} position={[-0.31, 1.125, 0]}>
+        <SoftVoxelMesh
+          primitive="chamfer"
+          material={mats.shirtLight}
+          position={[0, -0.04, 0]}
+          scale={[0.16, 0.095, 0.168]}
+        />
         <SoftVoxelMesh
           primitive="bevel"
           material={mats.shirt}
-          position={[0, -0.18, 0]}
-          scale={[0.15, 0.36, 0.16]}
+          position={[0, -0.2, 0]}
+          scale={[0.15, 0.3, 0.158]}
           castShadow
         />
-        <mesh geometry={UNIT_BOX_GEO} material={mats.collar} position={[0, -0.365, 0]} scale={[0.156, 0.035, 0.166]} />
         <SoftVoxelMesh
-          primitive="soft"
+          primitive="chamfer"
+          material={mats.collar}
+          position={[0, -0.362, 0]}
+          scale={[0.158, 0.042, 0.166]}
+        />
+        <SoftVoxelMesh
+          primitive="bevel"
           material={mats.skin}
-          position={[0, -0.44, 0]}
-          scale={[0.135, 0.14, 0.14]}
+          position={[0, -0.442, 0]}
+          scale={[0.132, 0.136, 0.136]}
           castShadow
         />
-        <mesh geometry={UNIT_BOX_GEO} material={mats.watch} position={[0, -0.395, 0]} scale={[0.146, 0.028, 0.15]} />
+        {/* Wristwatch strap + silver bezel + dial */}
+        <mesh
+          geometry={UNIT_BOX_GEO}
+          material={mats.watchStrap}
+          position={[0, -0.396, 0]}
+          scale={[0.144, 0.026, 0.148]}
+        />
+        <mesh
+          geometry={UNIT_BOX_GEO}
+          material={mats.beltBuckle}
+          position={[-0.074, -0.396, 0.006]}
+          scale={[0.014, 0.042, 0.044]}
+        />
+        <mesh
+          geometry={UNIT_BOX_GEO}
+          material={mats.watchDial}
+          position={[-0.08, -0.396, 0.006]}
+          scale={[0.006, 0.028, 0.03]}
+        />
       </group>
 
       {/* RIGHT ARM (shoulder at y = 1.125m) + Cuffed Sleeve + Attached Held Item */}
       <group ref={rightArmRef} position={[0.31, 1.125, 0]}>
         <SoftVoxelMesh
+          primitive="chamfer"
+          material={mats.shirtLight}
+          position={[0, -0.04, 0]}
+          scale={[0.16, 0.095, 0.168]}
+        />
+        <SoftVoxelMesh
           primitive="bevel"
           material={mats.shirt}
-          position={[0, -0.18, 0]}
-          scale={[0.15, 0.36, 0.16]}
+          position={[0, -0.2, 0]}
+          scale={[0.15, 0.3, 0.158]}
           castShadow
         />
-        <mesh geometry={UNIT_BOX_GEO} material={mats.collar} position={[0, -0.365, 0]} scale={[0.156, 0.035, 0.166]} />
         <SoftVoxelMesh
-          primitive="soft"
+          primitive="chamfer"
+          material={mats.collar}
+          position={[0, -0.362, 0]}
+          scale={[0.158, 0.042, 0.166]}
+        />
+        <SoftVoxelMesh
+          primitive="bevel"
           material={mats.skin}
-          position={[0, -0.44, 0]}
-          scale={[0.135, 0.14, 0.14]}
+          position={[0, -0.442, 0]}
+          scale={[0.132, 0.136, 0.136]}
           castShadow
         />
 
         {/* Multi-layer Folded Laptop attached to right hand */}
         {heldItem === 'laptop' && (
           <group position={[0.04, -0.46, 0.12]} rotation={[0.25, 0.15, 0.1]}>
-            <SoftVoxelMesh primitive="bevel" material={mats.laptopBody} scale={[0.052, 0.28, 0.36]} castShadow />
+            <SoftVoxelMesh primitive="chamfer" material={mats.laptopBody} scale={[0.052, 0.28, 0.36]} castShadow />
             <mesh
               geometry={UNIT_BOX_GEO}
-              material={mats.laptopLogo}
-              position={[0, 0.142, 0]}
-              scale={[0.056, 0.018, 0.28]}
+              material={mats.watchStrap}
+              position={[0, 0.144, 0]}
+              scale={[0.058, 0.018, 0.3]}
             />
             <mesh
               geometry={UNIT_BOX_GEO}
               material={mats.laptopLogo}
               position={[0.028, 0, 0]}
-              scale={[0.008, 0.06, 0.08]}
+              scale={[0.008, 0.058, 0.074]}
             />
           </group>
         )}
 
-        {/* Steaming Coffee Cup attached to right hand */}
+        {/* Steaming Artisan Coffee Cup attached to right hand */}
         {heldItem === 'coffee' && (
           <group position={[0, -0.47, 0.11]} rotation={[0.85, 0, 0]}>
-            <SoftVoxelMesh primitive="cylinder" material={mats.cup} scale={[0.095, 0.125, 0.095]} castShadow />
+            <SoftVoxelMesh primitive="bevel" material={mats.cup} scale={[0.092, 0.124, 0.092]} castShadow />
             <SoftVoxelMesh
-              primitive="cylinder"
+              primitive="chamfer"
               material={mats.sleeve}
-              position={[0, -0.005, 0]}
-              scale={[0.102, 0.046, 0.102]}
+              position={[0, -0.004, 0]}
+              scale={[0.1, 0.048, 0.1]}
             />
             <SoftVoxelMesh
-              primitive="cylinder"
-              material={mats.coffee}
-              position={[0, 0.064, 0]}
-              scale={[0.078, 0.01, 0.078]}
+              primitive="chamfer"
+              material={mats.cupLid}
+              position={[0, 0.068, 0]}
+              scale={[0.102, 0.018, 0.102]}
             />
-            <VoxelCoffeeSteam baseY={0.08} />
+            <mesh
+              geometry={UNIT_BOX_GEO}
+              material={mats.coffee}
+              position={[0, 0.078, 0.024]}
+              scale={[0.026, 0.006, 0.018]}
+            />
+            <VoxelCoffeeSteam baseY={0.088} />
           </group>
         )}
       </group>
 
       {/* NECK */}
-      <SoftVoxelMesh primitive="soft" material={mats.skin} position={[0, 1.21875, 0]} scale={[0.16, 0.0625, 0.16]} />
+      <SoftVoxelMesh
+        primitive="chamfer"
+        material={mats.skinShadow}
+        position={[0, 1.21875, 0]}
+        scale={[0.158, 0.064, 0.158]}
+      />
 
       {/* HEAD GROUP (y = 1.25m..1.75m -> total character height 1.75m) */}
       <group ref={headGroupRef} position={[0, 1.46875, 0]}>
-        <SoftVoxelMesh primitive="soft" material={mats.skin} scale={[0.4375, 0.4375, 0.4375]} castShadow />
+        {/* Crisp Refined Blocky Head + Subtle Side Ears */}
+        <SoftVoxelMesh primitive="bevel" material={mats.skin} scale={[0.436, 0.436, 0.436]} castShadow />
+        <SoftVoxelMesh
+          primitive="chamfer"
+          material={mats.skinShadow}
+          position={[-0.228, -0.012, 0.005]}
+          scale={[0.04, 0.088, 0.072]}
+        />
+        <SoftVoxelMesh
+          primitive="chamfer"
+          material={mats.skinShadow}
+          position={[0.228, -0.012, 0.005]}
+          scale={[0.04, 0.088, 0.072]}
+        />
 
-        {/* Expressive Eyes with subtle glint + Smile */}
+        {/* Hair-matched Eyebrows + Expressive Eyes with Glint + Nose + Smile */}
+        <mesh
+          geometry={UNIT_BOX_GEO}
+          material={mats.hairShadow}
+          position={[-0.095, 0.078, 0.222]}
+          scale={[0.074, 0.02, 0.016]}
+        />
+        <mesh
+          geometry={UNIT_BOX_GEO}
+          material={mats.hairShadow}
+          position={[0.095, 0.078, 0.222]}
+          scale={[0.074, 0.02, 0.016]}
+        />
         <mesh
           geometry={UNIT_BOX_GEO}
           material={mats.eye}
           position={[-0.095, 0.02, 0.222]}
-          scale={[0.055, 0.065, 0.02]}
+          scale={[0.056, 0.066, 0.018]}
         />
         <mesh
           geometry={UNIT_BOX_GEO}
           material={mats.eyeGlint}
           position={[-0.082, 0.036, 0.233]}
-          scale={[0.018, 0.018, 0.006]}
+          scale={[0.019, 0.019, 0.006]}
         />
         <mesh
           geometry={UNIT_BOX_GEO}
           material={mats.eye}
           position={[0.095, 0.02, 0.222]}
-          scale={[0.055, 0.065, 0.02]}
+          scale={[0.056, 0.066, 0.018]}
         />
         <mesh
           geometry={UNIT_BOX_GEO}
           material={mats.eyeGlint}
           position={[0.108, 0.036, 0.233]}
-          scale={[0.018, 0.018, 0.006]}
+          scale={[0.019, 0.019, 0.006]}
         />
-        <mesh geometry={UNIT_BOX_GEO} material={mats.mouth} position={[0, -0.09, 0.222]} scale={[0.11, 0.026, 0.015]} />
+        {/* Subtle blocky nose bridge + friendly smile */}
+        <mesh
+          geometry={UNIT_BOX_GEO}
+          material={mats.skinShadow}
+          position={[0, -0.032, 0.224]}
+          scale={[0.034, 0.038, 0.02]}
+        />
+        <mesh
+          geometry={UNIT_BOX_GEO}
+          material={mats.mouth}
+          position={[0, -0.094, 0.222]}
+          scale={[0.104, 0.024, 0.014]}
+        />
 
-        {/* Customizable Glasses */}
+        {/* Customizable 4-Rail Open-Frame Glasses (eyes remain clearly visible inside!) */}
         {showGlasses && (
-          <group position={[0, 0.025, 0.232]}>
+          <group position={[0, 0.022, 0.234]}>
+            {[-0.098, 0.098].map((gx) => (
+              <group key={gx} position={[gx, 0, 0]}>
+                <mesh
+                  geometry={UNIT_BOX_GEO}
+                  material={mats.glasses}
+                  position={[0, 0.044, 0]}
+                  scale={[0.132, 0.018, 0.02]}
+                />
+                <mesh
+                  geometry={UNIT_BOX_GEO}
+                  material={mats.glasses}
+                  position={[0, -0.044, 0]}
+                  scale={[0.132, 0.016, 0.02]}
+                />
+                <mesh
+                  geometry={UNIT_BOX_GEO}
+                  material={mats.glasses}
+                  position={[-0.058, 0, 0]}
+                  scale={[0.016, 0.09, 0.02]}
+                />
+                <mesh
+                  geometry={UNIT_BOX_GEO}
+                  material={mats.glasses}
+                  position={[0.058, 0, 0]}
+                  scale={[0.016, 0.09, 0.02]}
+                />
+              </group>
+            ))}
+            {/* Bridge + side temple arms */}
             <mesh
               geometry={UNIT_BOX_GEO}
               material={mats.glasses}
-              position={[-0.095, 0, 0]}
-              scale={[0.125, 0.09, 0.02]}
+              position={[0, 0.02, 0]}
+              scale={[0.066, 0.018, 0.018]}
             />
             <mesh
               geometry={UNIT_BOX_GEO}
               material={mats.glasses}
-              position={[0.095, 0, 0]}
-              scale={[0.125, 0.09, 0.02]}
+              position={[-0.222, 0.02, -0.115]}
+              scale={[0.014, 0.018, 0.23]}
             />
-            <mesh geometry={UNIT_BOX_GEO} material={mats.glasses} position={[0, 0.01, 0]} scale={[0.07, 0.025, 0.02]} />
+            <mesh
+              geometry={UNIT_BOX_GEO}
+              material={mats.glasses}
+              position={[0.222, 0.02, -0.115]}
+              scale={[0.014, 0.018, 0.23]}
+            />
           </group>
         )}
 
-        {/* Customizable Over-Ear Voxel Headphones */}
+        {/* Customizable Cushioned Over-Ear Voxel Headphones */}
         {hasHeadphones && (
           <group name="avatar-headphones">
-            <mesh geometry={UNIT_BOX_GEO} material={mats.hpBand} position={[0, 0.295, 0]} scale={[0.52, 0.05, 0.09]} />
-            <mesh
-              geometry={UNIT_BOX_GEO}
-              material={mats.hpBand}
-              position={[-0.255, 0.14, 0]}
-              scale={[0.045, 0.28, 0.07]}
-            />
-            <mesh
-              geometry={UNIT_BOX_GEO}
-              material={mats.hpBand}
-              position={[0.255, 0.14, 0]}
-              scale={[0.045, 0.28, 0.07]}
-            />
             <SoftVoxelMesh
-              primitive="bevel"
-              material={mats.hpCup}
-              position={[-0.265, 0.01, 0]}
-              scale={[0.075, 0.17, 0.17]}
+              primitive="chamfer"
+              material={mats.hpBand}
+              position={[0, 0.296, 0]}
+              scale={[0.52, 0.048, 0.092]}
             />
-            <SoftVoxelMesh
-              primitive="bevel"
-              material={mats.hpCup}
-              position={[0.265, 0.01, 0]}
-              scale={[0.075, 0.17, 0.17]}
-            />
+            <mesh geometry={UNIT_BOX_GEO} material={mats.hpPad} position={[0, 0.268, 0]} scale={[0.34, 0.022, 0.072]} />
+            {[-1, 1].map((side) => (
+              <group key={side}>
+                <mesh
+                  geometry={UNIT_BOX_GEO}
+                  material={mats.hpSlider}
+                  position={[side * 0.256, 0.15, 0]}
+                  scale={[0.036, 0.255, 0.056]}
+                />
+                <SoftVoxelMesh
+                  primitive="chamfer"
+                  material={mats.hpPad}
+                  position={[side * 0.238, 0.008, 0]}
+                  scale={[0.044, 0.178, 0.178]}
+                />
+                <SoftVoxelMesh
+                  primitive="bevel"
+                  material={mats.hpCup}
+                  position={[side * 0.278, 0.008, 0]}
+                  scale={[0.056, 0.162, 0.162]}
+                />
+                <mesh
+                  geometry={UNIT_BOX_GEO}
+                  material={mats.hpSlider}
+                  position={[side * 0.308, 0.008, 0]}
+                  scale={[0.012, 0.066, 0.066]}
+                />
+              </group>
+            ))}
           </group>
         )}
 
-        {/* Layered Hair Variations (crown volume + refined sideburn & bangs silhouette) */}
+        {/* Layered Refined Blocky Hair Base (stepped crown, subtle highlight ridge, back volume, sideburns) */}
         <SoftVoxelMesh
-          primitive="soft"
+          primitive="bevel"
           material={mats.hair}
-          position={[0, 0.23, -0.01]}
-          scale={[0.47, 0.105, 0.47]}
+          position={[0, 0.228, -0.012]}
+          scale={[0.472, 0.102, 0.472]}
           castShadow
         />
-        <SoftVoxelMesh primitive="soft" material={mats.hair} position={[0, 0.282, -0.02]} scale={[0.38, 0.038, 0.38]} />
         <SoftVoxelMesh
-          primitive="soft"
-          material={mats.hair}
-          position={[0, 0.06, -0.225]}
-          scale={[0.46, 0.36, 0.07]}
+          primitive="chamfer"
+          material={mats.hairLight}
+          position={[0.02, 0.284, -0.018]}
+          scale={[0.378, 0.042, 0.376]}
+        />
+        <SoftVoxelMesh
+          primitive="bevel"
+          material={mats.hairShadow}
+          position={[0, 0.056, -0.226]}
+          scale={[0.464, 0.364, 0.074]}
           castShadow
         />
-        {/* Subtle sideburns */}
+        {/* Layered sideburns */}
         <SoftVoxelMesh
-          primitive="soft"
+          primitive="chamfer"
           material={mats.hair}
-          position={[-0.225, 0.12, 0.04]}
-          scale={[0.036, 0.16, 0.18]}
+          position={[-0.228, 0.118, 0.044]}
+          scale={[0.038, 0.168, 0.174]}
         />
         <SoftVoxelMesh
-          primitive="soft"
+          primitive="chamfer"
           material={mats.hair}
-          position={[0.225, 0.12, 0.04]}
-          scale={[0.036, 0.16, 0.18]}
+          position={[0.228, 0.118, 0.044]}
+          scale={[0.038, 0.168, 0.174]}
         />
 
         {preset.hairStyle === 'short' && (
           <>
             <SoftVoxelMesh
-              primitive="soft"
+              primitive="chamfer"
               material={mats.hair}
-              position={[0, 0.165, 0.212]}
-              scale={[0.45, 0.09, 0.06]}
+              position={[0, 0.166, 0.214]}
+              scale={[0.454, 0.088, 0.064]}
             />
             <SoftVoxelMesh
-              primitive="soft"
+              primitive="chamfer"
+              material={mats.hairLight}
+              position={[-0.082, 0.132, 0.22]}
+              scale={[0.148, 0.048, 0.044]}
+            />
+            <SoftVoxelMesh
+              primitive="chamfer"
               material={mats.hair}
-              position={[-0.08, 0.135, 0.218]}
-              scale={[0.14, 0.045, 0.045]}
+              position={[0.112, 0.142, 0.218]}
+              scale={[0.112, 0.036, 0.04]}
             />
           </>
         )}
@@ -394,22 +628,28 @@ export function VoxelCharacterRig({
         {preset.hairStyle === 'parted' && (
           <>
             <SoftVoxelMesh
-              primitive="soft"
+              primitive="chamfer"
               material={mats.hair}
-              position={[-0.08, 0.17, 0.215]}
-              scale={[0.28, 0.115, 0.06]}
+              position={[-0.082, 0.17, 0.216]}
+              scale={[0.284, 0.112, 0.064]}
             />
             <SoftVoxelMesh
-              primitive="soft"
-              material={mats.hair}
-              position={[0.16, 0.18, 0.215]}
-              scale={[0.12, 0.085, 0.06]}
+              primitive="chamfer"
+              material={mats.hairLight}
+              position={[-0.14, 0.128, 0.222]}
+              scale={[0.124, 0.056, 0.044]}
             />
             <SoftVoxelMesh
-              primitive="soft"
+              primitive="chamfer"
               material={mats.hair}
-              position={[-0.14, 0.13, 0.22]}
-              scale={[0.11, 0.05, 0.04]}
+              position={[0.162, 0.18, 0.216]}
+              scale={[0.124, 0.084, 0.062]}
+            />
+            <SoftVoxelMesh
+              primitive="chamfer"
+              material={mats.hairLight}
+              position={[-0.04, 0.296, 0.052]}
+              scale={[0.22, 0.036, 0.22]}
             />
           </>
         )}
@@ -417,22 +657,34 @@ export function VoxelCharacterRig({
         {preset.hairStyle === 'bob' && (
           <>
             <SoftVoxelMesh
-              primitive="soft"
+              primitive="bevel"
               material={mats.hair}
-              position={[-0.235, -0.03, -0.02]}
-              scale={[0.068, 0.44, 0.42]}
+              position={[-0.238, -0.028, -0.018]}
+              scale={[0.07, 0.448, 0.422]}
             />
             <SoftVoxelMesh
-              primitive="soft"
+              primitive="bevel"
               material={mats.hair}
-              position={[0.235, -0.03, -0.02]}
-              scale={[0.068, 0.44, 0.42]}
+              position={[0.238, -0.028, -0.018]}
+              scale={[0.07, 0.448, 0.422]}
             />
             <SoftVoxelMesh
-              primitive="soft"
+              primitive="chamfer"
+              material={mats.hairShadow}
+              position={[0, -0.154, -0.228]}
+              scale={[0.486, 0.132, 0.084]}
+            />
+            <SoftVoxelMesh
+              primitive="chamfer"
               material={mats.hair}
-              position={[0, 0.16, 0.215]}
-              scale={[0.44, 0.095, 0.055]}
+              position={[0, 0.162, 0.216]}
+              scale={[0.448, 0.094, 0.058]}
+            />
+            <SoftVoxelMesh
+              primitive="chamfer"
+              material={mats.hairLight}
+              position={[0.05, 0.168, 0.224]}
+              scale={[0.18, 0.032, 0.03]}
             />
           </>
         )}
@@ -440,23 +692,29 @@ export function VoxelCharacterRig({
         {preset.hairStyle === 'bun' && (
           <>
             <SoftVoxelMesh
-              primitive="soft"
+              primitive="bevel"
               material={mats.hair}
-              position={[0, 0.25, -0.26]}
-              scale={[0.19, 0.19, 0.17]}
+              position={[0, 0.252, -0.264]}
+              scale={[0.194, 0.192, 0.172]}
               castShadow
+            />
+            <SoftVoxelMesh
+              primitive="chamfer"
+              material={mats.hairLight}
+              position={[0, 0.308, -0.278]}
+              scale={[0.132, 0.056, 0.12]}
             />
             <mesh
               geometry={UNIT_BOX_GEO}
               material={mats.shirtTrim}
-              position={[0, 0.25, -0.21]}
-              scale={[0.205, 0.045, 0.06]}
+              position={[0, 0.252, -0.208]}
+              scale={[0.214, 0.048, 0.056]}
             />
             <SoftVoxelMesh
-              primitive="soft"
+              primitive="chamfer"
               material={mats.hair}
-              position={[0, 0.17, 0.215]}
-              scale={[0.44, 0.085, 0.05]}
+              position={[0, 0.172, 0.216]}
+              scale={[0.448, 0.084, 0.054]}
             />
           </>
         )}
@@ -464,28 +722,34 @@ export function VoxelCharacterRig({
         {preset.hairStyle === 'curly' && (
           <>
             <SoftVoxelMesh
-              primitive="soft"
-              material={mats.hairCurly}
-              position={[-0.12, 0.275, 0.08]}
-              scale={[0.21, 0.12, 0.21]}
+              primitive="bevel"
+              material={mats.hair}
+              position={[-0.124, 0.278, 0.078]}
+              scale={[0.212, 0.118, 0.212]}
             />
             <SoftVoxelMesh
-              primitive="soft"
-              material={mats.hairCurly}
-              position={[0.11, 0.285, -0.04]}
-              scale={[0.22, 0.125, 0.22]}
+              primitive="bevel"
+              material={mats.hairLight}
+              position={[0.114, 0.292, -0.036]}
+              scale={[0.218, 0.124, 0.216]}
             />
             <SoftVoxelMesh
-              primitive="soft"
-              material={mats.hairCurly}
-              position={[-0.22, 0.12, 0]}
-              scale={[0.085, 0.21, 0.36]}
+              primitive="bevel"
+              material={mats.hair}
+              position={[0.02, 0.282, 0.168]}
+              scale={[0.184, 0.096, 0.124]}
             />
             <SoftVoxelMesh
-              primitive="soft"
-              material={mats.hairCurly}
-              position={[0.22, 0.12, 0]}
-              scale={[0.085, 0.21, 0.36]}
+              primitive="bevel"
+              material={mats.hairShadow}
+              position={[-0.228, 0.118, 0]}
+              scale={[0.09, 0.224, 0.364]}
+            />
+            <SoftVoxelMesh
+              primitive="bevel"
+              material={mats.hairShadow}
+              position={[0.228, 0.118, 0]}
+              scale={[0.09, 0.224, 0.364]}
             />
           </>
         )}

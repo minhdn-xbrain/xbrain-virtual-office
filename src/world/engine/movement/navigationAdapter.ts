@@ -1,4 +1,5 @@
 import type { OfficeMapData } from '../../types/worldTypes';
+import { findActiveOfficePath, isCachedActiveOfficeMap } from '../dynamicCollision';
 import { findSafeApproachPoint, findWalkablePath, isPointBlocked, type GridPoint } from '../navigation';
 import { PLAYER_RADIUS } from '../movement.ts';
 
@@ -29,9 +30,16 @@ export interface NavigationAdapter {
   ): NavigationPathResult;
 }
 
+function planPath(fromX: number, fromZ: number, destX: number, destZ: number, map: OfficeMapData): GridPoint[] {
+  if (isCachedActiveOfficeMap(map)) {
+    return findActiveOfficePath(fromX, fromZ, destX, destZ);
+  }
+  return findWalkablePath(fromX, fromZ, destX, destZ, map);
+}
+
 /**
- * Adapter wrapping the existing pure A* grid pathfinder (src/engine/navigation.ts)
- * for both Click-to-Walk and Object/NPC Auto-Approach without altering map collision rules.
+ * Adapter wrapping the pure A* grid pathfinder (src/world/engine/navigation.ts)
+ * and incremental dynamic navigation grid for Click-to-Walk and Auto-Approach.
  */
 export const officeNavigationAdapter: NavigationAdapter = {
   isPointWalkable(x, z, map) {
@@ -53,13 +61,12 @@ export const officeNavigationAdapter: NavigationAdapter = {
       usedFallback = true;
     }
 
-    const path = findWalkablePath(fromX, fromZ, destX, destZ, map);
+    const path = planPath(fromX, fromZ, destX, destZ, map);
     if (path.length === 0) {
-      // Try safe fallback even if direct A* cell was enclosed
       if (!usedFallback) {
         const safe = findSafeApproachPoint(targetX, targetZ, fromX, fromZ, map);
         if (safe) {
-          const fallbackPath = findWalkablePath(fromX, fromZ, safe.x, safe.z, map);
+          const fallbackPath = planPath(fromX, fromZ, safe.x, safe.z, map);
           if (fallbackPath.length > 0) {
             return {
               ok: true,
@@ -86,7 +93,7 @@ export const officeNavigationAdapter: NavigationAdapter = {
     if (!safe) {
       return { ok: false, path: [], destination: null, usedFallback: true };
     }
-    const path = findWalkablePath(fromX, fromZ, safe.x, safe.z, map);
+    const path = planPath(fromX, fromZ, safe.x, safe.z, map);
     if (path.length === 0) {
       return { ok: false, path: [], destination: null, usedFallback: true };
     }

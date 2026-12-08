@@ -14,6 +14,7 @@ import { OFFICE_MAP_DATA } from '../../map/officeMapData';
 import { useWorldStore } from '../../store/useWorldStore';
 import { useOverlayUiStore } from '../../../ui/overlay/OverlayManager';
 import { audioManager } from '../audioManager';
+import { getActiveOfficeMap } from '../dynamicCollision';
 import { inputManager } from '../input/InputManager';
 import { applySnapSlotPickup, applySnapSlotPlacement } from '../interaction.ts';
 import { movementCoordinator } from '../movement/MovementCoordinator';
@@ -194,14 +195,25 @@ export function ensureOfficeInteractionRuntimeInitialized(): void {
       const item = worldInteractionRegistry.getTarget(request.instanceId)?.metadata?.placedItem;
       const behavior = item?.behaviors.find((entry) => entry.id === request.behaviorId);
       const state = item?.instance.behaviors[request.behaviorId] ?? behavior?.initialState;
-      const result = await network.submitWorldAction?.({ type: 'item-behavior', ...request }, id);
+      const result = item?.worldObjectId
+        ? await network.submitWorldAction?.(
+            {
+              type: 'interact-object',
+              objectId: item.worldObjectId,
+              behaviorId: request.behaviorId,
+              expectedRevision: item.worldObjectRevision,
+              input: request.input,
+            },
+            id,
+          )
+        : await network.submitWorldAction?.({ type: 'item-behavior', ...request }, id);
       if (!result?.ok || actor !== network.localPlayerId)
         return {
           ok: false,
           reasonVi:
             result?.error === 'OUT_OF_REACH'
               ? 'Hãy đến gần vật phẩm hơn.'
-              : result?.error === 'ITEM_STATE_CHANGED'
+              : result?.error === 'ITEM_STATE_CHANGED' || result?.error === 'REVISION_CONFLICT'
                 ? 'Trạng thái đã thay đổi. Hãy thử lại.'
                 : 'Không thể tương tác với vật phẩm.',
         };
@@ -435,7 +447,7 @@ export function handleWorldTargetClick(
   const outcome = interactionCoordinator.interactWithTarget(
     targetId,
     snap,
-    OFFICE_MAP_DATA,
+    getActiveOfficeMap(),
     () => {
       if (useWorldStore.getState().sittingChairId) {
         useWorldStore.getState().toggleSitChair();
@@ -475,7 +487,7 @@ export function handleFloorWalkClick(worldX: number, worldZ: number): boolean {
 }
 
 export function startFloorWalk(worldX: number, worldZ: number): boolean {
-  const res = movementCoordinator.walkToFloorPoint(playerRuntime.x, playerRuntime.z, worldX, worldZ, OFFICE_MAP_DATA);
+  const res = movementCoordinator.walkToFloorPoint(playerRuntime.x, playerRuntime.z, worldX, worldZ, getActiveOfficeMap());
   if (res.ok) {
     playerRuntime.autoApproachActive = true;
     playerRuntime.autoApproachTargetId = null;

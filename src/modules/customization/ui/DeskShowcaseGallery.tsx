@@ -46,17 +46,34 @@ const moments: Record<OfficeMomentKind, string> = {
 const button = `min-h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 ${FOCUS_RING}`;
 type FindItem = (id: string, version?: number) => CatalogItem | undefined;
 const deskParts: Parameters<typeof VoxelInstancedGroup>[0]['boxes'] = [
-  { pos: [0, 0.72, 0], scale: [1.25, 0.06, 0.75], color: '#c5a078', material: 'oak' },
+  { pos: [0, 0.72, 0], scale: [1.25, 0.06, 0.75], color: '#c9a47b', primitive: 'bevel', material: 'oak' },
+  { pos: [0, 0.684, 0], scale: [1.14, 0.024, 0.64], color: '#46545c', primitive: 'chamfer', material: 'powderCoat' },
   ...[-0.54, 0.54].flatMap((x) =>
     [-0.28, 0.28].map((z) => ({
-      pos: [x, 0.35, z] as [number, number, number],
-      scale: [0.06, 0.7, 0.06] as [number, number, number],
+      pos: [x, 0.34, z] as [number, number, number],
+      scale: [0.056, 0.68, 0.056] as [number, number, number],
       color: '#46545c',
+      primitive: 'chamfer' as const,
+      material: 'powderCoat' as const,
     })),
   ),
-  { pos: [0, 0.94, -0.14], scale: [0.3, 0.19, 0.065], color: '#334752' },
-  { pos: [0, 0.8, -0.15], scale: [0.035, 0.12, 0.035], color: '#5b6971' },
-  { pos: [0, 0.765, 0.08], scale: [0.24, 0.028, 0.085], color: '#6a7478' },
+  { pos: [0, 0.94, -0.14], scale: [0.34, 0.21, 0.036], color: '#334752', primitive: 'bevel', material: 'mattePlastic' },
+  { pos: [0, 0.94, -0.119], scale: [0.3, 0.175, 0.008], color: '#7ea8be', primitive: 'box', material: 'screen' },
+  {
+    pos: [0, 0.8, -0.15],
+    scale: [0.038, 0.12, 0.038],
+    color: '#5b6971',
+    primitive: 'chamfer',
+    material: 'brushedMetal',
+  },
+  { pos: [0, 0.758, -0.14], scale: [0.14, 0.016, 0.1], color: '#46545c', primitive: 'chamfer', material: 'powderCoat' },
+  {
+    pos: [0, 0.764, 0.08],
+    scale: [0.25, 0.022, 0.088],
+    color: '#6a7478',
+    primitive: 'chamfer',
+    material: 'mattePlastic',
+  },
 ];
 
 function deskItems(layout: DeskLayout, findItem: FindItem) {
@@ -89,7 +106,7 @@ function DeskPlan({ layout, findItem }: { layout: DeskLayout; findItem: FindItem
             className="absolute h-8 w-8 -translate-x-1/2 -translate-y-1/2"
             style={{ left: `${slot.uiX}%`, top: `${slot.uiY}%` }}
           >
-            {boxes.slice(0, 20).map((box, index) => (
+            {boxes.slice(0, 64).map((box, index) => (
               <span
                 key={index}
                 aria-hidden
@@ -126,8 +143,10 @@ function DeskPreview({ layout, findItem }: { layout: DeskLayout; findItem: FindI
     <div className="h-64 overflow-hidden rounded-xl bg-[#ebe6df]" aria-label="Mô hình bàn làm việc">
       <PreviewBoundary fallback={fallback}>
         <Canvas fallback={fallback} orthographic dpr={[1, 1.5]} camera={{ position: [1.65, 1.9, 2.5], zoom: 148 }}>
-          <ambientLight intensity={1.8} />
-          <directionalLight position={[3, 5, 2]} intensity={2.0} />
+          <color attach="background" args={['#f0eae1']} />
+          <hemisphereLight args={['#fff6ea', '#d6c8b6', 1.15]} />
+          <directionalLight position={[3, 5, 3]} intensity={1.75} color="#fff7eb" />
+          <directionalLight position={[-2.5, 2.5, -2]} intensity={0.5} color="#dcebff" />
           <group position={[0, -0.56, 0]}>
             <VoxelInstancedGroup boxes={deskParts} />
             {deskItems(layout, findItem).map(({ item, instance, slot, level }) => {
@@ -136,8 +155,13 @@ function DeskPreview({ layout, findItem }: { layout: DeskLayout; findItem: FindI
               return (
                 <group key={slot.id}>
                   <group position={position}>
-                    <VoxelInstancedGroup boxes={body} />
-                    <VoxelInstancedGroup boxes={effects} emissive="#a58ed8" emissiveIntensity={0.24} />
+                    <VoxelInstancedGroup boxes={body} primitive="bevel" />
+                    <VoxelInstancedGroup
+                      boxes={effects}
+                      primitive="chamfer"
+                      emissive="#a58ed8"
+                      emissiveIntensity={0.24}
+                    />
                   </group>
                   {item.behaviors?.length ? (
                     <FunctionalDeskItem

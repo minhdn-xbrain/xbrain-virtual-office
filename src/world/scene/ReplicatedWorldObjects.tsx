@@ -76,20 +76,34 @@ function OfficeFixture({ entity }: { entity: import('../../../shared/multiplayer
   const item = entity.itemId && renderBindings.getItemAppearance(entity.itemId, entity.itemDefinitionVersion);
   if (!item) return null;
   const on = entity.instance?.behaviors.power === true;
-  const brass = getSharedStandardMaterial('#b58d52', 0.35, 0.68);
+  const brass = getSharedStandardMaterial('#b89154', 0.34, 0.68);
+  const brassDark = getSharedStandardMaterial('#8d6c3b', 0.4, 0.62);
   return (
     <group position={[entity.x, entity.y, entity.z]} rotation={[0, entity.rotationY, 0]}>
-      <SoftVoxelMesh primitive="bevel" material={brass} position={[0, 0.02, 0]} scale={[0.18, 0.04, 0.18]} />
-      <SoftVoxelMesh primitive="cylinder" material={brass} position={[0, 0.22, 0]} scale={[0.042, 0.38, 0.042]} />
-      <SoftVoxelMesh primitive="bevel" material={brass} position={[0.04, 0.41, 0.04]} scale={[0.14, 0.036, 0.04]} />
-      <SoftVoxelMesh primitive="bevel" position={[0.06, 0.39, 0.06]} scale={[0.2, 0.11, 0.2]}>
+      {/* Stepped brass pedestal */}
+      <SoftVoxelMesh primitive="chamfer" material={brassDark} position={[0, 0.012, 0]} scale={[0.19, 0.024, 0.19]} />
+      <SoftVoxelMesh primitive="chamfer" material={brass} position={[0, 0.032, 0]} scale={[0.15, 0.02, 0.15]} />
+      {/* Vertical stem + elbow collar + reach arm */}
+      <SoftVoxelMesh primitive="chamfer" material={brass} position={[0, 0.21, 0]} scale={[0.036, 0.36, 0.036]} />
+      <SoftVoxelMesh primitive="chamfer" material={brassDark} position={[0, 0.39, 0]} scale={[0.056, 0.044, 0.056]} />
+      <SoftVoxelMesh primitive="chamfer" material={brass} position={[0.04, 0.415, 0.04]} scale={[0.14, 0.028, 0.034]} />
+      {/* Layered blocky lamp shade with brass rim trim */}
+      <SoftVoxelMesh
+        primitive="chamfer"
+        material={brassDark}
+        position={[0.06, 0.445, 0.06]}
+        scale={[0.16, 0.022, 0.16]}
+      />
+      <SoftVoxelMesh primitive="bevel" position={[0.06, 0.388, 0.06]} scale={[0.205, 0.095, 0.205]}>
         <meshStandardMaterial
-          color={on ? '#fff2d0' : '#cfc9bc'}
-          roughness={0.35}
+          color={on ? '#fff2d0' : '#d5cfc2'}
+          roughness={0.55}
           emissive={on ? '#ffca6e' : '#000000'}
-          emissiveIntensity={on ? 0.9 : 0}
+          emissiveIntensity={on ? 0.92 : 0}
+          flatShading
         />
       </SoftVoxelMesh>
+      <SoftVoxelMesh primitive="chamfer" material={brass} position={[0.06, 0.34, 0.06]} scale={[0.212, 0.014, 0.212]} />
     </group>
   );
 }

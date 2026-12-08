@@ -37,17 +37,58 @@ function FloatingHiddenObject({ item, index }: { item: HiddenObjectSpawn; index:
         scale={[0.3, 0.3, 1]}
       />
 
-      {/* Spinning glowing voxel crystal / parcel */}
+      {/* Spinning multi-block glowing voxel collectible parcel & star crystal */}
       <group ref={groupRef} position={[0, 0.28, 0]}>
-        <SoftVoxelMesh primitive="bevel" scale={[0.22, 0.22, 0.22]}>
-          <meshStandardMaterial color={item.color} emissive={item.color} emissiveIntensity={0.54} roughness={0.28} />
+        <SoftVoxelMesh primitive="bevel" scale={[0.21, 0.19, 0.21]}>
+          <meshStandardMaterial
+            color={item.color}
+            emissive={item.color}
+            emissiveIntensity={0.48}
+            roughness={0.34}
+            flatShading
+          />
         </SoftVoxelMesh>
-        <SoftVoxelMesh primitive="bevel" position={[0, 0.14, 0]} scale={[0.1, 0.08, 0.1]}>
+        {/* Cross ribbon accent bands */}
+        <SoftVoxelMesh primitive="chamfer" scale={[0.232, 0.198, 0.048]}>
           <meshStandardMaterial
             color={item.accentColor}
             emissive={item.accentColor}
-            emissiveIntensity={0.78}
+            emissiveIntensity={0.62}
+            roughness={0.28}
+            flatShading
+          />
+        </SoftVoxelMesh>
+        <SoftVoxelMesh primitive="chamfer" scale={[0.048, 0.198, 0.232]}>
+          <meshStandardMaterial
+            color={item.accentColor}
+            emissive={item.accentColor}
+            emissiveIntensity={0.62}
+            roughness={0.28}
+            flatShading
+          />
+        </SoftVoxelMesh>
+        {/* Stepped crown lid + floating top star gem */}
+        <SoftVoxelMesh primitive="chamfer" position={[0, 0.112, 0]} scale={[0.236, 0.04, 0.236]}>
+          <meshStandardMaterial
+            color={item.color}
+            emissive={item.color}
+            emissiveIntensity={0.55}
+            roughness={0.3}
+            flatShading
+          />
+        </SoftVoxelMesh>
+        <SoftVoxelMesh
+          primitive="chamfer"
+          position={[0, 0.178, 0]}
+          rotation={[0, Math.PI / 4, 0]}
+          scale={[0.075, 0.075, 0.075]}
+        >
+          <meshStandardMaterial
+            color={item.accentColor}
+            emissive={item.accentColor}
+            emissiveIntensity={0.85}
             roughness={0.2}
+            flatShading
           />
         </SoftVoxelMesh>
       </group>
@@ -88,7 +129,9 @@ export function LivingOfficeWorldProps() {
 
   return (
     <group name="living-office-world-props">
-      {seasonalBoxes.length > 0 && <VoxelInstancedGroup boxes={seasonalBoxes} roughness={0.62} metalness={0.12} />}
+      {seasonalBoxes.length > 0 && (
+        <VoxelInstancedGroup boxes={seasonalBoxes} primitive="bevel" roughness={0.68} metalness={0.1} />
+      )}
 
       {remainingHiddenObjects.map((obj, idx) => (
         <FloatingHiddenObject key={obj.id} item={obj} index={idx} />

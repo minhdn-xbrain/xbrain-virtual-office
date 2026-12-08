@@ -70,6 +70,7 @@ function VoxelBatch({
       color: '#ffffff',
       roughness: preset ? preset.roughness : roughness,
       metalness: preset ? preset.metalness : metalness,
+      flatShading: preset ? preset.flatShading : !transparent,
       emissiveIntensity: 0,
       transparent,
       opacity,
@@ -104,7 +105,8 @@ function VoxelBatch({
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
-  }, [boxes, geometry]);
+    invalidate();
+  }, [boxes, geometry, invalidate]);
 
   useLayoutEffect(() => {
     const mesh = ref.current;
