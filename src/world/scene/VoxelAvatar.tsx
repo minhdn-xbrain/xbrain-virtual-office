@@ -9,7 +9,7 @@ import { playerRuntime } from '../engine/playerRuntime';
 import { useWorldStore } from '../store/useWorldStore';
 import type { HeldItemType } from '../../kernel/types/world';
 import { SoftVoxelMesh } from './SoftVoxelMesh';
-import { VoxelCoffeeSteam } from './InteractiveWorldObjects';
+import { VoxelCoffeeSteam } from './VoxelCoffeeSteam';
 import {
   getSharedContactShadowMaterial,
   getSharedStandardMaterial,

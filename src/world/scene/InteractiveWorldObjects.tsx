@@ -2,7 +2,6 @@ import { useWorldProjection } from '../store/useWorldProjection';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { getGraphicsPreset } from '../engine/graphicsSettings';
 import { computeChairAnimationOffset } from '../engine/interaction';
 import { getLightingPreset, isMonitorActivelyGlowing } from '../engine/lighting';
 import { getAmbientAnimationScale } from '../engine/visualLod';
@@ -10,6 +9,7 @@ import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { useWorldStore } from '../store/useWorldStore';
 import type { ChairData, SnapSlotData } from '../types/worldTypes';
 import { SoftVoxelMesh } from './SoftVoxelMesh';
+import { VoxelCoffeeSteam } from './VoxelCoffeeSteam';
 import { VoxelInstancedGroup, type VoxelBoxSpec } from './VoxelInstancedGroup';
 import {
   getSharedBasicMaterial,
@@ -122,57 +122,6 @@ function appendChairBoxes(chair: ChairData, metalBoxes: VoxelBoxSpec[], cushionB
   pushLocalChairBox(cushionBoxes, chair, 0, 0.64, -0.28, 0.72, 0.46, 0.16, chair.color);
   pushLocalChairBox(cushionBoxes, chair, -0.32, 0.52, 0.04, 0.12, 0.28, 0.58, chair.color);
   pushLocalChairBox(cushionBoxes, chair, 0.32, 0.52, 0.04, 0.12, 0.28, 0.58, chair.color);
-}
-
-/**
- * Lightweight voxel steam particles (3 reusable cubes, zero per-frame allocations)
- * used on placed and held hot coffee cups.
- */
-export function VoxelCoffeeSteam({ baseY = 0.13 }: { baseY?: number }) {
-  const graphicsQuality = useWorldProjection((s) => s.graphicsQuality);
-  const density = getGraphicsPreset(graphicsQuality).particleDensity;
-  const particlesRef = useRef<Array<THREE.Mesh | null>>([null, null, null]);
-
-  useFrame(({ clock }) => {
-    if (density <= 0) return;
-    const t = clock.getElapsedTime();
-    const refs = particlesRef.current;
-    const activeCount = density >= 0.9 ? 3 : 1;
-    for (let i = 0; i < 3; i++) {
-      const m = refs[i];
-      if (!m) continue;
-      if (i >= activeCount) {
-        m.visible = false;
-        continue;
-      }
-      m.visible = true;
-      const phase = (t * 0.75 + i * 0.333) % 1;
-      m.position.set(Math.sin(t * 2.2 + i * 2.1) * 0.022, baseY + phase * 0.19, Math.cos(t * 1.9 + i * 1.7) * 0.02);
-      const s = 0.028 * (1 - phase * 0.55);
-      m.scale.set(s, s, s);
-      const mat = m.material as THREE.MeshBasicMaterial;
-      mat.opacity = Math.sin(phase * Math.PI) * 0.65;
-    }
-  });
-
-  if (density <= 0) return null;
-
-  return (
-    <group>
-      {[0, 1, 2].map((idx) => (
-        <mesh
-          key={idx}
-          ref={(el) => {
-            particlesRef.current[idx] = el;
-          }}
-          geometry={UNIT_BOX_GEO}
-          position={[0, baseY + idx * 0.05, 0]}
-        >
-          <meshBasicMaterial color="#ffffff" transparent opacity={0.45} depthWrite={false} />
-        </mesh>
-      ))}
-    </group>
-  );
 }
 
 /**
