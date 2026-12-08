@@ -1,15 +1,12 @@
-import type { AssetAdminRequest, AssetInspection } from '../kernel/types/assetAdministration';
-import type { AssetGiftParty } from '../kernel/types/assetGift';
-import type { EconomyCommandEnvelope, OfficeWorldState, PlayerProfileState } from '../kernel/ports/officeSave';
-import { MAX_SHOP_PURCHASE_QUANTITY } from '../kernel/types/inventory';
-import {
-  createInventoryPort,
-  getItemDefinition,
-  inventoryFromAssets,
-  isInventoryAssetReserved,
-  migrateInventoryAssets,
-} from '../modules/inventory';
-import { ownedAvatarCosmetics } from '../modules/customization';
+import type { AssetAdminRequest, AssetInspection } from '../../src/kernel/types/assetAdministration';
+import type { AssetGiftParty } from '../../src/kernel/types/assetGift';
+import type { EconomyCommandEnvelope, OfficeWorldState, PlayerProfileState } from '../../src/kernel/ports/officeSave';
+import { MAX_SHOP_PURCHASE_QUANTITY } from '../../src/kernel/types/inventory';
+import { createInventoryPort } from '../../src/modules/inventory/services/inventoryPort';
+import { getItemDefinition } from '../../src/modules/inventory/domain/itemCatalog';
+import { inventoryFromAssets, migrateInventoryAssets } from '../../src/modules/inventory/domain/inventoryAssets';
+import { isInventoryAssetReserved } from '../../src/modules/inventory/domain/assetReservations';
+import { ownedAvatarCosmetics } from '../../src/modules/customization/domain/avatarCosmetics';
 
 export async function prepareAssetAdminOperation(options: {
   command: EconomyCommandEnvelope<'ADMIN_ASSET_ACTION'>;

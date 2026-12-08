@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyOfficeCommand } from '../app/officeCommands';
+import { applyOfficeCommand } from '../../shared/office/officeCommands';
 import { createDefaultOfficeWorldState, createDefaultPlayerProfile } from '../../shared/world/persistenceDefaults';
 import { applyPlacedItemMutation, interactWithPlacedItem } from '../../shared/world/worldItemAuthority';
 import type {

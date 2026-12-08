@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import type { SantaAction } from '../../../app/secretSantaOperation';
+import type { SantaAction } from '../../../../shared/office/secretSantaOperation';
 import { MAX_SANTA_BUDGET, type summarizeSanta } from '../domain/secretSanta';
 
 export type SantaView = ReturnType<typeof summarizeSanta> & {

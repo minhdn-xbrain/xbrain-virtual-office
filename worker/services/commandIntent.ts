@@ -26,8 +26,8 @@ import {
   GIFT_CAMPAIGN_MAX_QUANTITY,
   GIFT_RECOGNITION,
 } from '../../src/kernel/types/assetGift';
-import { canonicalFingerprint } from '../../src/app/commandEvidence';
-import { isOfficeCommand, runtimeCommandPolicies } from '../../src/app/runtimeCommandPolicy';
+import { canonicalFingerprint } from '../../shared/office/commandEvidence';
+import { isOfficeCommand, runtimeCommandPolicies } from '../../shared/office/runtimeCommandPolicy';
 import {
   MAX_INVENTORY_FAVORITES,
   MAX_SHOP_CART_LINES,

@@ -1,7 +1,7 @@
-import type { EconomyCommandType, OfficeWorldState, PlayerProfileState } from '../kernel/ports/officeSave';
-import type { ActivityKind, GameResultProof } from '../kernel/types/activity';
-import { getIsoWeekKey, getLocalDateKey } from '../kernel/types/dateKeys';
-import { getDailyHiddenObjects } from '../modules/activities/quests';
+import type { EconomyCommandType, OfficeWorldState, PlayerProfileState } from '../../src/kernel/ports/officeSave';
+import type { ActivityKind, GameResultProof } from '../../src/kernel/types/activity';
+import { getIsoWeekKey, getLocalDateKey } from '../../src/kernel/types/dateKeys';
+import { getDailyHiddenObjects } from '../../src/modules/activities/quests/domain/dailyQuests';
 import type { OfficeRuntime } from './runtimeCommandPolicy';
 
 export type EvidenceAction =

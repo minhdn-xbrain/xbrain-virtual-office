@@ -1,4 +1,4 @@
-import type { AssetGift } from '../kernel/types/assetGift';
+import type { AssetGift } from '../../src/kernel/types/assetGift';
 import {
   assignSanta,
   closeSanta,
@@ -8,7 +8,7 @@ import {
   summarizeSanta,
   type SantaOptions,
   type SantaState,
-} from '../modules/social';
+} from '../../src/modules/social/domain/secretSanta';
 
 export type SantaAction =
   | { type: 'create'; options: SantaOptions }

@@ -1,4 +1,4 @@
-import { canonicalFingerprint } from './commandEvidence';
+import { canonicalFingerprint } from '../../shared/office/commandEvidence';
 import { LocalPersistenceAdapter } from '../infrastructure/persistence/LocalPersistenceAdapter';
 import { CloudflarePersistenceAdapter } from '../infrastructure/cloudflare/persistence/CloudflarePersistenceAdapter';
 import { CloudflareApiError } from '../infrastructure/cloudflare/api';

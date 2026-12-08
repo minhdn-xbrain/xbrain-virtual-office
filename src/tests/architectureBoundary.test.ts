@@ -24,7 +24,7 @@ const files = readdirSync(src, { recursive: true, withFileTypes: true })
   .filter((entry) => entry.isFile() && /\.[cm]?[jt]sx?$/.test(entry.name))
   .map((entry) => join(entry.parentPath, entry.name));
 const knownPaths = new Set(files);
-const sharedRuntimeFiles = ['world', 'minigames']
+const sharedRuntimeFiles = ['world', 'minigames', 'office']
   .flatMap((domain) => readdirSync(join(root, 'shared', domain), { recursive: true, withFileTypes: true }))
   .filter((entry) => entry.isFile() && /\.[cm]?[jt]sx?$/.test(entry.name))
   .map((entry) => join(entry.parentPath, entry.name));
@@ -207,28 +207,11 @@ test('frontend import classification catches scene, feature UI, and feature barr
   for (const path of allowed) assert.ok(!isFrontendUiTarget(path), path);
 });
 
-test('shared world and minigame code do not import frontend composition, adapters, or rendering', () => {
+test('shared runtime code does not import frontend composition, adapters, or rendering', () => {
   assert.deepEqual(sharedRuntimeViolations, []);
 });
 
-// Existing cross-runtime command modules still under src/app are not frontend composition.
-const legacyWorkerAppImports = new Set([
-  'database/secretSantaRepository.ts:app/secretSantaOperation.ts',
-  'routes/minigames.ts:app/runtimeCommandPolicy.ts',
-  'services/commandIntent.ts:app/commandEvidence.ts',
-  'services/commandIntent.ts:app/runtimeCommandPolicy.ts',
-  'services/officeCommands.ts:app/assetAdminOperation.ts',
-  'services/officeCommands.ts:app/assetGiftOperation.ts',
-  'services/officeCommands.ts:app/commandEvidence.ts',
-  'services/officeCommands.ts:app/giftCampaignOperation.ts',
-  'services/officeCommands.ts:app/giftCampaignScheduleOperation.ts',
-  'services/officeCommands.ts:app/marketOperation.ts',
-  'services/officeCommands.ts:app/officeCommands.ts',
-  'services/officeCommands.ts:app/runtimeCommandPolicy.ts',
-  'services/officeCommands.ts:app/shopOfferOperation.ts',
-]);
-
-test('Worker production code does not add dependencies on frontend composition or UI', () => {
+test('Worker production code does not depend on frontend composition or UI', () => {
   const worker = join(root, 'worker');
   const workerConfig = join(root, 'tsconfig.worker.json');
   const workerApi = new API();
@@ -248,12 +231,9 @@ test('Worker production code does not add dependencies on frontend composition o
       function inspect(node: Node): void {
         const specifier = importSpecifier(node);
         const target = specifier && localTarget(file, specifier);
-        const edge = path + ':' + target;
         if (
           specifier &&
-          (packages.test(specifier) ||
-            (target &&
-              (isFrontendUiTarget(target) || (target.startsWith('app/') && !legacyWorkerAppImports.has(edge)))))
+          (packages.test(specifier) || (target && (isFrontendUiTarget(target) || target.startsWith('app/'))))
         ) {
           violations.add('worker/' + path + ' → ' + (target ? 'src/' + target : specifier));
         }

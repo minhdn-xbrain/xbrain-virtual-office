@@ -8,7 +8,7 @@ import { normalizeDailyQuestsAndHidden } from '../modules/activities/quests';
 import { buildDeskOwnerRegistry } from '../modules/inventory';
 import { normalizeDailyCaps } from '../modules/economy';
 import { DEFAULT_GRAPHICS_QUALITY, isValidGraphicsQuality } from '../world/engine/graphicsSettings';
-import { applyOfficeCommand } from './officeCommands';
+import { applyOfficeCommand } from '../../shared/office/officeCommands';
 import {
   createDefaultOfficeWorldState,
   createDefaultPlayerProfile,

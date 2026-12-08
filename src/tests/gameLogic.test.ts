@@ -100,7 +100,7 @@ import {
 import { SCHEMA_VERSION } from '../kernel/ports/officeSave';
 import { createLocalOfficePersistence } from '../app/localPersistence';
 import { createDefaultOfficeWorldState, createDefaultPlayerProfile } from '../../shared/world/persistenceDefaults';
-import { applyOfficeCommand } from '../app/officeCommands';
+import { applyOfficeCommand } from '../../shared/office/officeCommands';
 
 import {
   DESK_SLOT_DEFINITIONS,

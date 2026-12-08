@@ -1,30 +1,37 @@
-import type { OfficeCommandHandlers, OfficeTransaction, ProfileDraft } from '../kernel/contracts/OfficeTransaction';
-import { DEFAULT_COMMERCE_POLICY } from '../kernel/types/economy';
-import type { DomainEventMap } from '../kernel/events/DomainEventMap';
+import type {
+  OfficeCommandHandlers,
+  OfficeTransaction,
+  ProfileDraft,
+} from '../../src/kernel/contracts/OfficeTransaction';
+import { DEFAULT_COMMERCE_POLICY } from '../../src/kernel/types/economy';
+import type { DomainEventMap } from '../../src/kernel/events/DomainEventMap';
 import type {
   EconomyCommandEnvelope,
   EconomyCommandResult,
   EconomyCommandType,
   OfficeWorldState,
   PlayerProfileState,
-} from '../kernel/ports/officeSave';
-import { achievementsCommands } from '../modules/activities/achievements';
-import { minigamesCommands } from '../modules/activities/minigames';
-import {
-  normalizeCommunityGoal,
-  normalizeDailyQuestsAndHidden,
-  questsCommands,
-  seasonalCommands,
-} from '../modules/activities/quests';
-import { commerceCommands } from '../modules/commerce';
-import { customizationCommands } from '../modules/customization';
-import { createEconomyPort, evaluateGameReward, normalizeDailyCaps } from '../modules/economy';
-import { buildDeskOwnerRegistry, createInventoryPort, inventoryCommands } from '../modules/inventory';
-import { createRewardPort, hasIdempotencyKey, recordIdempotencyKey, rewardsCommands } from '../modules/rewards';
-import { socialCommands } from '../modules/social';
-import { OFFICE_MAP_DATA } from '../world/map/officeMapData';
+} from '../../src/kernel/ports/officeSave';
+import { achievementsCommands } from '../../src/modules/activities/achievements/services/commands';
+import { minigamesCommands } from '../../src/modules/activities/minigames/services/commands';
+import { normalizeCommunityGoal } from '../../src/modules/activities/quests/domain/communityGoal';
+import { normalizeDailyQuestsAndHidden } from '../../src/modules/activities/quests/domain/dailyQuests';
+import { questsCommands } from '../../src/modules/activities/quests/services/commands';
+import { seasonalCommands } from '../../src/modules/activities/quests/services/seasonalCommands';
+import { commerceCommands } from '../../src/modules/commerce/services/commands';
+import { customizationCommands } from '../../src/modules/customization/services/commands';
+import { createEconomyPort } from '../../src/modules/economy/services/walletPort';
+import { evaluateGameReward, normalizeDailyCaps } from '../../src/modules/economy/domain/gameCaps';
+import { buildDeskOwnerRegistry } from '../../src/modules/inventory/domain/deskOwnership';
+import { createInventoryPort } from '../../src/modules/inventory/services/inventoryPort';
+import { inventoryCommands } from '../../src/modules/inventory/services/commands';
+import { createRewardPort } from '../../src/modules/rewards/services/grantCoins';
+import { hasIdempotencyKey, recordIdempotencyKey } from '../../src/modules/rewards/domain/idempotency';
+import { rewardsCommands } from '../../src/modules/rewards/services/commands';
+import { socialCommands } from '../../src/modules/social/services/commands';
+import { OFFICE_MAP_DATA } from '../../src/world/map/officeMapData';
 import { publishCatalogItem, saveCatalogDraft } from './catalogOperation';
-import { itemBehaviorService } from '../modules/inventory';
+import { itemBehaviorService } from '../../src/modules/inventory/services/itemBehaviorService';
 import { createOfficeEventBus } from './eventWiring';
 
 const handlers: OfficeCommandHandlers<EconomyCommandType> = {

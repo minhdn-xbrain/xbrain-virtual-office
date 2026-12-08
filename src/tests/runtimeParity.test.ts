@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createLocalOfficePersistence } from '../app/localPersistence';
 import { LogicalOperations } from '../app/logicalOperations';
-import { runtimeCommandPolicies } from '../app/runtimeCommandPolicy';
+import { runtimeCommandPolicies } from '../../shared/office/runtimeCommandPolicy';
 import { getLocalDateKey, getIsoWeekKey } from '../kernel/types/dateKeys';
 import type { EconomyCommandEnvelope } from '../kernel/ports/officeSave';
 import { getDailyHiddenObjects } from '../modules/activities/quests/domain/dailyQuests';

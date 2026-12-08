@@ -1,6 +1,6 @@
-import type { EconomyCommandType } from '../kernel/ports/officeSave';
-import type { PermissionId, SessionUser } from '../kernel/types/identity';
-import { hasPermission } from '../modules/identity';
+import type { EconomyCommandType } from '../../src/kernel/ports/officeSave';
+import type { PermissionId, SessionUser } from '../../src/kernel/types/identity';
+import { hasPermission } from '../../src/modules/identity/domain/permissionPolicy';
 
 export type RuntimeCommandAccess = 'supported' | 'evidence-required' | 'internal-only' | 'unsupported';
 export type OfficeRuntime = 'local' | 'cloudflare';

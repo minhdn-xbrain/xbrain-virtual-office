@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { projectMarket } from '../../src/app/marketOperation';
+import { projectMarket } from '../../shared/office/marketOperation';
 import {
   MARKET_FEE_PERCENT,
   MARKET_LIFETIME_MS,

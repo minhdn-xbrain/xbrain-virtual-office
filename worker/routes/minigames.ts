@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { canRunOfficeCommand } from '../../src/app/runtimeCommandPolicy';
+import { canRunOfficeCommand } from '../../shared/office/runtimeCommandPolicy';
 import type { Env } from '../env';
 import { ApiError, json, readJson } from '../middleware/http';
 import { requireSession } from '../services/auth';

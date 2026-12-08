@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { prepareSantaAction, prepareSantaGift, projectSantaGift, type SantaRecord } from '../app/secretSantaOperation';
+import {
+  prepareSantaAction,
+  prepareSantaGift,
+  projectSantaGift,
+  type SantaRecord,
+} from '../../shared/office/secretSantaOperation';
 import type { AssetGift } from '../kernel/types/assetGift';
 
 test('Secret Santa transaction preparation requires live permissions, pinned price and private views', async () => {

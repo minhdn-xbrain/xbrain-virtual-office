@@ -12,6 +12,7 @@ Treat `README.md`, `package.json`, and `docs/` as the live source of truth for s
 - `src/ui/` — Shared interface and feature composition for the frontend. Keep rendering and interaction affordances separate from command authority.
 - `src/infrastructure/` — Local and Cloudflare adapters implement the frontend ports. Keep their I/O separate from shared command rules.
 - `shared/http/`, `shared/multiplayer/`, and `shared/world/` — Browser-free HTTP paths, wire protocol and sync schemas, and cross-runtime placement and world command rules, respectively.
+- `shared/office/` — Cross-runtime Office command policy, evidence, dispatch, and multi-feature operations. Import browser-free feature implementations, not UI-bearing feature barrels. Adapters own I/O and persistence.
 - `worker/` — Cloudflare request routing and authoritative Durable Object lifecycle; `worker/database/` and `migrations/` own D1 persistence and schema.
 - `shared/minigames/` owns cross-runtime minigame adapters; `shared/world/persistenceDefaults.ts` owns portable profile/world initial values. New Worker modules must not depend on frontend composition or UI.
 - `docs/` and `scripts/` — Canonical docs and tooling.

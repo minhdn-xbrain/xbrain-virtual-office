@@ -1,5 +1,5 @@
-import type { AssetGift, AssetGiftParty } from '../kernel/types/assetGift';
-import { GIFT_CAMPAIGN_ID } from '../kernel/types/assetGift';
+import type { AssetGift, AssetGiftParty } from '../../src/kernel/types/assetGift';
+import { GIFT_CAMPAIGN_ID } from '../../src/kernel/types/assetGift';
 import {
   campaignScheduleSummary,
   MAX_CAMPAIGN_DELAY_MS,
@@ -8,9 +8,9 @@ import {
   validCampaignRequest,
   type GiftCampaignSchedule,
   type GiftCampaignScheduleSummary,
-} from '../kernel/types/giftCampaignSchedule';
-import type { EconomyCommandEnvelope, OfficeWorldState, PlayerProfileState } from '../kernel/ports/officeSave';
-import { getItemDefinition } from '../modules/inventory';
+} from '../../src/kernel/types/giftCampaignSchedule';
+import type { EconomyCommandEnvelope, OfficeWorldState, PlayerProfileState } from '../../src/kernel/ports/officeSave';
+import { getItemDefinition } from '../../src/modules/inventory/domain/itemCatalog';
 import { prepareGiftCampaign } from './giftCampaignOperation';
 
 export async function prepareCampaignSchedule(options: {

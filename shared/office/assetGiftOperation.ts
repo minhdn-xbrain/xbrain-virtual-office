@@ -1,15 +1,15 @@
-import type { ProfileDraft } from '../kernel/contracts/OfficeTransaction';
-import type { EconomyCommandEnvelope, OfficeWorldState, PlayerProfileState } from '../kernel/ports/officeSave';
+import type { ProfileDraft } from '../../src/kernel/contracts/OfficeTransaction';
+import type { EconomyCommandEnvelope, OfficeWorldState, PlayerProfileState } from '../../src/kernel/ports/officeSave';
 import {
   ASSET_GIFT_MAX_PENDING_PER_SENDER,
   type AssetGift,
   type AssetGiftParty,
   type AssetGiftRequest,
   type AssetGiftDecision,
-} from '../kernel/types/assetGift';
-import { createEconomyPort } from '../modules/economy';
-import { createInventoryPort } from '../modules/inventory';
-import { createAssetGift, settleAssetGift } from '../modules/social';
+} from '../../src/kernel/types/assetGift';
+import { createEconomyPort } from '../../src/modules/economy/services/walletPort';
+import { createInventoryPort } from '../../src/modules/inventory/services/inventoryPort';
+import { createAssetGift, settleAssetGift } from '../../src/modules/social/services/assetGiftTransfer';
 
 export type AssetCommand =
   | { type: 'THANK_ASSET_GIFT'; payload: { giftId: string } }

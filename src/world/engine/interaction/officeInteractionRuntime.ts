@@ -2,7 +2,7 @@ import { formatOfficeClock } from '../officeClockDisplay';
 import { create } from 'zustand';
 import type { ItemBehaviorValue } from '../../../kernel/types/itemBehavior';
 import { getPlacedItemTargets } from './placedItemTargets';
-import { HIDDEN_INTERACTION_RADIUS } from '../../../app/commandEvidence';
+import { HIDDEN_INTERACTION_RADIUS } from '../../../../shared/office/commandEvidence';
 import type { OfficePropAction } from '../../../../shared/multiplayer/types/world';
 import { useOfficeOverlayStore } from '../../../ui/overlay/useOfficeOverlayStore';
 import { openAnnouncementBoardOverlay } from '../../../ui/overlay/announcementFocus';

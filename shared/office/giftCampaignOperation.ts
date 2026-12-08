@@ -1,4 +1,4 @@
-import type { EconomyCommandEnvelope, OfficeWorldState, PlayerProfileState } from '../kernel/ports/officeSave';
+import type { EconomyCommandEnvelope, OfficeWorldState, PlayerProfileState } from '../../src/kernel/ports/officeSave';
 import {
   giftLifetimeMs,
   ASSET_GIFT_MESSAGE_LIMIT,
@@ -8,8 +8,8 @@ import {
   GIFT_CAMPAIGN_MAX_RECIPIENTS,
   type AssetGift,
   type AssetGiftParty,
-} from '../kernel/types/assetGift';
-import { getItemDefinition } from '../modules/inventory';
+} from '../../src/kernel/types/assetGift';
+import { getItemDefinition } from '../../src/modules/inventory/domain/itemCatalog';
 import { projectGiftBox } from './assetGiftOperation';
 
 export async function prepareGiftCampaign(options: {

@@ -1,4 +1,4 @@
-import type { SantaRecord, SantaWrite } from '../../src/app/secretSantaOperation';
+import type { SantaRecord, SantaWrite } from '../../shared/office/secretSantaOperation';
 import { summarizeSanta, type SantaState } from '../../src/modules/social/domain/secretSanta';
 
 const select = 'SELECT campaign_id AS id, phase, revision, state_json AS stateJson FROM secret_santa_campaigns';

@@ -1,18 +1,18 @@
-import type { AssetGift, AssetGiftLine, AssetGiftParty } from '../kernel/types/assetGift';
+import type { AssetGift, AssetGiftLine, AssetGiftParty } from '../../src/kernel/types/assetGift';
 import {
   giftLifetimeMs,
   ASSET_GIFT_MAX_PENDING_PER_SENDER,
   ASSET_GIFT_MESSAGE_LIMIT,
   ASSET_GIFT_WRAPPINGS,
   GIFT_RECOGNITION,
-} from '../kernel/types/assetGift';
+} from '../../src/kernel/types/assetGift';
 import { projectGiftBox } from './assetGiftOperation';
 import type {
   EconomyCommandEnvelope,
   OfficeCommandPayloads,
   OfficeWorldState,
   PlayerProfileState,
-} from '../kernel/ports/officeSave';
+} from '../../src/kernel/ports/officeSave';
 import {
   SHOP_OFFER_SECTIONS,
   SHOP_OFFER_LIST_LIMIT,
@@ -25,11 +25,12 @@ import {
   SHOP_OFFER_MAX_BUNDLE_LINES,
   shopBundlePrice,
   type ShopOffer,
-} from '../kernel/types/shopOffer';
-import { MAX_SHOP_PURCHASE_QUANTITY } from '../kernel/types/inventory';
-import { purchaseItems } from '../modules/commerce';
-import { createInventoryPort, getItemDefinition } from '../modules/inventory';
-import { createEconomyPort } from '../modules/economy';
+} from '../../src/kernel/types/shopOffer';
+import { MAX_SHOP_PURCHASE_QUANTITY } from '../../src/kernel/types/inventory';
+import { purchaseItems } from '../../src/modules/commerce/services/purchase';
+import { createInventoryPort } from '../../src/modules/inventory/services/inventoryPort';
+import { getItemDefinition } from '../../src/modules/inventory/domain/itemCatalog';
+import { createEconomyPort } from '../../src/modules/economy/services/walletPort';
 
 type ShopOfferType = 'PUBLISH_SHOP_OFFER' | 'CLOSE_SHOP_OFFER' | 'REDEEM_SHOP_OFFER' | 'SEND_OFFER_GIFT';
 type ShopOfferCommand = { [K in ShopOfferType]: { type: K; payload: OfficeCommandPayloads[K] } }[ShopOfferType];

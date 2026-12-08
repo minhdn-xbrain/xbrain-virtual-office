@@ -45,7 +45,7 @@ import { configureWorldBindings } from '../world/store/worldBindings';
 import { recordLocalActivity, refreshOfficeSession, wireOfficeSession } from './officeSession';
 import { officeBusinessTime } from './officeBusinessClock';
 import { getLocalDateKey, getOfficeHour } from '../kernel/types/dateKeys';
-import { canRunOfficeCommand, runtimeCommandPolicies } from './runtimeCommandPolicy';
+import { canRunOfficeCommand, runtimeCommandPolicies } from '../../shared/office/runtimeCommandPolicy';
 import { runtimeMode } from './runtimeMode';
 
 let bootstrapped = false;

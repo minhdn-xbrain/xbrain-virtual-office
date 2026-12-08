@@ -16,24 +16,24 @@ import type {
 import type { InventoryAsset } from '../../kernel/types/inventoryAsset';
 import { isItemInstanceState, type ItemInstanceState } from '../../kernel/types/itemBehavior';
 import { OFFICE_MEETING_DOOR } from '../../world/map/officeMapData';
-import { prepareAssetAdminOperation } from '../../app/assetAdminOperation';
+import { prepareAssetAdminOperation } from '../../../shared/office/assetAdminOperation';
 import {
   isShopOfferCommand,
   offerGiftRelease,
   prepareShopOfferOperation,
   projectShopOffers,
-} from '../../app/shopOfferOperation';
+} from '../../../shared/office/shopOfferOperation';
 import type { ShopOffer } from '../../kernel/types/shopOffer';
-import { isMarketCommand, prepareMarketOperation, projectMarket } from '../../app/marketOperation';
+import { isMarketCommand, prepareMarketOperation, projectMarket } from '../../../shared/office/marketOperation';
 import { inventoryFromAssets, migrateInventoryAssets } from '../../modules/inventory';
 import type { MarketListing } from '../../kernel/types/marketplace';
 import { hasPermission } from '../../modules/identity';
 import { computeLocalCommerceMetrics, localShowcases } from '../../modules/commerce';
-import { prepareCampaignSchedule } from '../../app/giftCampaignScheduleOperation';
+import { prepareCampaignSchedule } from '../../../shared/office/giftCampaignScheduleOperation';
 import { campaignScheduleSummary, type GiftCampaignSchedule } from '../../kernel/types/giftCampaignSchedule';
 import { isGiftCampaignSchedule } from './officeSaveValidation';
-import { prepareGiftCampaign } from '../../app/giftCampaignOperation';
-import { isAssetCommand, prepareAssetGiftOperation, projectGiftBox } from '../../app/assetGiftOperation';
+import { prepareGiftCampaign } from '../../../shared/office/giftCampaignOperation';
+import { isAssetCommand, prepareAssetGiftOperation, projectGiftBox } from '../../../shared/office/assetGiftOperation';
 import type { AssetGift, AssetGiftParty } from '../../kernel/types/assetGift';
 import {
   canonicalFingerprint,
@@ -46,8 +46,12 @@ import {
   type CommandContext,
   type CommandEvidence,
   type InteractionPose,
-} from '../../app/commandEvidence';
-import { canRunOfficeCommand, isOfficeCommand, runtimeCommandPolicies } from '../../app/runtimeCommandPolicy';
+} from '../../../shared/office/commandEvidence';
+import {
+  canRunOfficeCommand,
+  isOfficeCommand,
+  runtimeCommandPolicies,
+} from '../../../shared/office/runtimeCommandPolicy';
 import { normalizeCommunityGoal } from '../../modules/activities/quests';
 import { getIsoWeekKey } from '../../kernel/types/dateKeys';
 import type { ActivityKind } from '../../kernel/types/activity';

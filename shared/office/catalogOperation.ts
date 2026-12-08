@@ -1,13 +1,13 @@
-import type { OfficeCommandHandlers } from '../kernel/contracts/OfficeTransaction';
+import type { OfficeCommandHandlers } from '../../src/kernel/contracts/OfficeTransaction';
 import {
   isCatalogPublishRequest,
   CATALOG_ID_PATTERN,
   MAX_CATALOG_DRAFTS,
   MAX_VERSIONED_CATALOG_CHANGES,
   type CatalogRevision,
-} from '../kernel/types/catalogManagement';
-import { OFFICE_COLLECTIONS } from '../modules/commerce';
-import { catalogTemplateCategories, getItemDefinition } from '../modules/inventory';
+} from '../../src/kernel/types/catalogManagement';
+import { OFFICE_COLLECTIONS } from '../../src/modules/commerce/domain/collectionBook';
+import { catalogTemplateCategories, getItemDefinition } from '../../src/modules/inventory/domain/itemCatalog';
 
 export const publishCatalogItem: OfficeCommandHandlers<'PUBLISH_CATALOG_ITEM'>['PUBLISH_CATALOG_ITEM'] = (
   tx,

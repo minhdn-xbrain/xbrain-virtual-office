@@ -1,8 +1,8 @@
-import type { OfficeTransaction } from '../kernel/contracts/OfficeTransaction';
-import { appendOfficeMoment } from '../../shared/world/officeMoments';
-import { DomainEventBus } from '../kernel/events/DomainEventBus';
-import { trackAchievements } from '../modules/activities/achievements';
-import { trackQuestProgress } from '../modules/activities/quests';
+import type { OfficeTransaction } from '../../src/kernel/contracts/OfficeTransaction';
+import { appendOfficeMoment } from '../world/officeMoments';
+import { DomainEventBus } from '../../src/kernel/events/DomainEventBus';
+import { trackAchievements } from '../../src/modules/activities/achievements/services/trackProgress';
+import { trackQuestProgress } from '../../src/modules/activities/quests/services/trackProgress';
 
 export function createOfficeEventBus(transaction: Pick<OfficeTransaction, 'profile' | 'world'>): DomainEventBus {
   const events = new DomainEventBus();

@@ -10,26 +10,26 @@ import {
   type CommandContext,
   type CommandEvidence,
   type EvidenceProvider,
-} from '../../src/app/commandEvidence';
+} from '../../shared/office/commandEvidence';
 import { privateProfileNoticeWrites } from './privateProfileOutbox';
-import { prepareAssetAdminOperation } from '../../src/app/assetAdminOperation';
+import { prepareAssetAdminOperation } from '../../shared/office/assetAdminOperation';
 import {
   isShopOfferCommand,
   offerGiftRelease,
   prepareShopOfferOperation,
   projectShopOffers,
-} from '../../src/app/shopOfferOperation';
+} from '../../shared/office/shopOfferOperation';
 import { findShopOffer, shopOfferRedeemed, shopOfferWrites } from '../database/shopOfferRepository';
-import { isMarketCommand, prepareMarketOperation } from '../../src/app/marketOperation';
+import { isMarketCommand, prepareMarketOperation } from '../../shared/office/marketOperation';
 import { activeMarketSeller, findMarketListing, marketWrites, openMarketCount } from '../database/marketRepository';
-import { prepareCampaignSchedule } from '../../src/app/giftCampaignScheduleOperation';
+import { prepareCampaignSchedule } from '../../shared/office/giftCampaignScheduleOperation';
 import {
   campaignScheduleWrite,
   findCampaignSchedule,
   listCampaignSchedules,
 } from '../database/giftCampaignScheduleRepository';
-import { prepareGiftCampaign } from '../../src/app/giftCampaignOperation';
-import { isAssetCommand, prepareAssetGiftOperation } from '../../src/app/assetGiftOperation';
+import { prepareGiftCampaign } from '../../shared/office/giftCampaignOperation';
+import { isAssetCommand, prepareAssetGiftOperation } from '../../shared/office/assetGiftOperation';
 import {
   giftCampaignExists,
   findGiftForViewer,
@@ -38,8 +38,8 @@ import {
   giftWrites,
   pendingSentGiftCount,
 } from '../database/assetGiftRepository';
-import { applyOfficeCommand } from '../../src/app/officeCommands';
-import { canRunOfficeCommand, runtimeCommandPolicies } from '../../src/app/runtimeCommandPolicy';
+import { applyOfficeCommand } from '../../shared/office/officeCommands';
+import { canRunOfficeCommand, runtimeCommandPolicies } from '../../shared/office/runtimeCommandPolicy';
 import type {
   EconomyCommandEnvelope,
   EconomyCommandResult,

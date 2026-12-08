@@ -1,7 +1,7 @@
-import { DEFAULT_COMMERCE_POLICY } from '../kernel/types/economy';
-import type { EconomyCommandEnvelope, OfficeWorldState, PlayerProfileState } from '../kernel/ports/officeSave';
-import type { ProfileDraft } from '../kernel/contracts/OfficeTransaction';
-import type { AssetGiftParty } from '../kernel/types/assetGift';
+import { DEFAULT_COMMERCE_POLICY } from '../../src/kernel/types/economy';
+import type { EconomyCommandEnvelope, OfficeWorldState, PlayerProfileState } from '../../src/kernel/ports/officeSave';
+import type { ProfileDraft } from '../../src/kernel/contracts/OfficeTransaction';
+import type { AssetGiftParty } from '../../src/kernel/types/assetGift';
 import {
   MARKET_FEE_PERCENT,
   MARKET_LIFETIME_MS,
@@ -12,10 +12,10 @@ import {
   type MarketListRequest,
   type MarketSettlementRequest,
   type MarketListing,
-} from '../kernel/types/marketplace';
-import { MAX_SHOP_PURCHASE_QUANTITY } from '../kernel/types/inventory';
-import { createInventoryPort } from '../modules/inventory';
-import { createEconomyPort } from '../modules/economy';
+} from '../../src/kernel/types/marketplace';
+import { MAX_SHOP_PURCHASE_QUANTITY } from '../../src/kernel/types/inventory';
+import { createInventoryPort } from '../../src/modules/inventory/services/inventoryPort';
+import { createEconomyPort } from '../../src/modules/economy/services/walletPort';
 
 export type MarketCommand =
   | { type: 'LIST_MARKET_ITEM'; payload: MarketListRequest }
