@@ -76,8 +76,18 @@ function VoxelModel({
   return (
     <group ref={model} rotation-y={angle} scale={fit}>
       <group position-y={-centerY}>
-        <VoxelInstancedGroup boxes={body} castShadow={false} receiveShadow={false} />
-        <VoxelInstancedGroup boxes={effects} emissive="#b9a6ff" emissiveIntensity={0.25} castShadow={false} />
+        <mesh position={[0, -0.006, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <circleGeometry args={[0.24, 16]} />
+          <meshBasicMaterial color="#ddd4c5" transparent opacity={0.55} depthWrite={false} />
+        </mesh>
+        <VoxelInstancedGroup boxes={body} primitive="bevel" castShadow={false} receiveShadow={false} />
+        <VoxelInstancedGroup
+          boxes={effects}
+          primitive="chamfer"
+          emissive="#b9a6ff"
+          emissiveIntensity={0.25}
+          castShadow={false}
+        />
       </group>
     </group>
   );
@@ -129,7 +139,7 @@ export default function ItemModelPreview({
       ) : (
         <>
           <div
-            className="h-52 overflow-hidden rounded-lg border border-slate-200 bg-white"
+            className="h-52 overflow-hidden rounded-lg border border-stone-200 bg-[#f6f2eb]"
             role="img"
             aria-label={`Mô hình 3D ${item.nameVi}`}
           >
@@ -141,9 +151,11 @@ export default function ItemModelPreview({
                 dpr={[1, 1.5]}
                 camera={{ position: [3, 2.2, 4], zoom: 90 }}
               >
+                <color attach="background" args={['#f6f2eb']} />
                 <CameraZoom zoom={90 * zoom} />
-                <ambientLight intensity={1.65} />
-                <directionalLight position={[4, 7, 3]} intensity={2} />
+                <hemisphereLight args={['#fff7ec', '#d8cab8', 1.15]} />
+                <directionalLight position={[4, 7, 4.5]} intensity={1.75} color="#fff7eb" />
+                <directionalLight position={[-3.5, 3, -3]} intensity={0.55} color="#dcebff" />
                 <VoxelModel item={item} angle={angle} level={level} spinning={spinning} />
               </Canvas>
             </ModelBoundary>

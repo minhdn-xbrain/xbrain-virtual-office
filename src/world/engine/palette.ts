@@ -1,7 +1,8 @@
 import { CORPORATE_COZY_PALETTE } from '../../kernel/types/voxelPalette';
 import { hashStringDeterministic } from '../../kernel/types/deterministicHash';
+import { deriveToneRamp, mixHex, shadeHex, type ToneRamp } from './voxelStyle';
 
-export { CORPORATE_COZY_PALETTE, hashStringDeterministic };
+export { CORPORATE_COZY_PALETTE, deriveToneRamp, hashStringDeterministic, mixHex, shadeHex, type ToneRamp };
 
 const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
 

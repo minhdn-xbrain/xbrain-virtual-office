@@ -71,11 +71,14 @@ function b(
   sy: number,
   sz: number,
   color: string,
-  rotY?: number,
+  finish?: number | Omit<VoxelBoxSpecData, 'pos' | 'scale' | 'color'>,
 ): VoxelBoxSpecData {
-  return rotY !== undefined
-    ? { pos: [x, y, z], scale: [sx, sy, sz], rotY, color }
-    : { pos: [x, y, z], scale: [sx, sy, sz], color };
+  return {
+    pos: [x, y, z],
+    scale: [sx, sy, sz],
+    color,
+    ...(typeof finish === 'number' ? { rotY: finish } : finish),
+  };
 }
 
 /**
@@ -91,11 +94,28 @@ const VARIANT_PIECES: Record<DeskVariantId, readonly DefaultDeskPropPiece[]> = {
       conflictSlots: ['slot_01', 'slot_02'],
       conflictsWithLamp: true,
       boxes: [
-        b(-0.46, 0.012, -0.22, 0.11, 0.024, 0.11, CORPORATE_COZY_PALETTE.wallsAndMetals.slateMetal),
-        b(-0.46, 0.135, -0.24, 0.022, 0.23, 0.022, CORPORATE_COZY_PALETTE.wallsAndMetals.brushedSilver),
-        b(-0.43, 0.255, -0.2, 0.1, 0.024, 0.06, CORPORATE_COZY_PALETTE.wallsAndMetals.offWhite),
+        b(-0.46, 0.008, -0.22, 0.116, 0.016, 0.116, CORPORATE_COZY_PALETTE.wallsAndMetals.slateMetal, {
+          primitive: 'chamfer',
+          material: 'powderCoat',
+        }),
+        b(-0.46, 0.022, -0.22, 0.094, 0.012, 0.094, CORPORATE_COZY_PALETTE.wallsAndMetals.secondaryMetal, {
+          primitive: 'chamfer',
+          material: 'powderCoat',
+        }),
+        b(-0.46, 0.138, -0.24, 0.02, 0.22, 0.02, CORPORATE_COZY_PALETTE.wallsAndMetals.brushedSilver, {
+          primitive: 'chamfer',
+          material: 'brushedMetal',
+        }),
+        b(-0.45, 0.252, -0.224, 0.028, 0.024, 0.028, CORPORATE_COZY_PALETTE.wallsAndMetals.slateMetal, {
+          primitive: 'chamfer',
+          material: 'brushedMetal',
+        }),
+        b(-0.43, 0.258, -0.2, 0.106, 0.024, 0.066, CORPORATE_COZY_PALETTE.wallsAndMetals.offWhite, {
+          primitive: 'bevel',
+          material: 'powderCoat',
+        }),
       ],
-      emissiveBoxes: [b(-0.43, 0.238, -0.2, 0.075, 0.012, 0.04, '#FFF2D6')],
+      emissiveBoxes: [b(-0.43, 0.242, -0.2, 0.078, 0.01, 0.042, '#FFF2D6')],
     },
     {
       pieceKey: 'single-notebook',
@@ -103,9 +123,26 @@ const VARIANT_PIECES: Record<DeskVariantId, readonly DefaultDeskPropPiece[]> = {
       conflictSlots: ['slot_06', 'slot_08'],
       conflictsWithSnapSlot: 'right',
       boxes: [
-        b(0.42, 0.014, 0.14, 0.15, 0.024, 0.2, CORPORATE_COZY_PALETTE.warmOak.darkTrim, 0.12),
-        b(0.42, 0.014, 0.14, 0.135, 0.018, 0.185, '#F5F2EB', 0.12),
-        b(0.49, 0.028, 0.12, 0.016, 0.016, 0.15, CORPORATE_COZY_PALETTE.brandOrange.base, 0.12),
+        b(0.42, 0.006, 0.14, 0.154, 0.008, 0.204, CORPORATE_COZY_PALETTE.warmOak.darkTrim, {
+          rotY: 0.12,
+          primitive: 'chamfer',
+          material: 'fabric',
+        }),
+        b(0.424, 0.014, 0.14, 0.14, 0.012, 0.19, '#F5F1E8', {
+          rotY: 0.12,
+          primitive: 'box',
+          material: 'paper',
+        }),
+        b(0.42, 0.023, 0.14, 0.154, 0.007, 0.204, CORPORATE_COZY_PALETTE.warmOak.base, {
+          rotY: 0.12,
+          primitive: 'chamfer',
+          material: 'fabric',
+        }),
+        b(0.49, 0.031, 0.12, 0.016, 0.014, 0.148, CORPORATE_COZY_PALETTE.brandOrange.base, {
+          rotY: 0.12,
+          primitive: 'chamfer',
+          material: 'mattePlastic',
+        }),
       ],
     },
   ],
@@ -117,9 +154,22 @@ const VARIANT_PIECES: Record<DeskVariantId, readonly DefaultDeskPropPiece[]> = {
       conflictSlots: ['slot_02', 'slot_03'],
       conflictsWithSnapSlot: 'center',
       boxes: [
-        b(-0.26, 0.016, -0.25, 0.15, 0.032, 0.07, CORPORATE_COZY_PALETTE.industrialCeiling.charcoal),
-        b(-0.22, 0.034, -0.25, 0.018, 0.01, 0.018, CORPORATE_COZY_PALETTE.screens.ledGreen),
-        b(-0.26, 0.034, -0.25, 0.018, 0.01, 0.018, CORPORATE_COZY_PALETTE.screens.codeAccentA),
+        b(-0.26, 0.016, -0.25, 0.154, 0.03, 0.072, CORPORATE_COZY_PALETTE.industrialCeiling.charcoal, {
+          primitive: 'chamfer',
+          material: 'powderCoat',
+        }),
+        b(-0.26, 0.033, -0.25, 0.144, 0.006, 0.062, CORPORATE_COZY_PALETTE.wallsAndMetals.slateMetal, {
+          primitive: 'box',
+          material: 'brushedMetal',
+        }),
+        b(-0.22, 0.038, -0.25, 0.016, 0.008, 0.016, CORPORATE_COZY_PALETTE.screens.ledGreen, {
+          primitive: 'box',
+          material: 'glossyPlastic',
+        }),
+        b(-0.26, 0.038, -0.25, 0.016, 0.008, 0.016, CORPORATE_COZY_PALETTE.screens.codeAccentA, {
+          primitive: 'box',
+          material: 'glossyPlastic',
+        }),
       ],
     },
     {
@@ -128,13 +178,31 @@ const VARIANT_PIECES: Record<DeskVariantId, readonly DefaultDeskPropPiece[]> = {
       conflictSlots: ['slot_04', 'slot_06'],
       conflictsWithSnapSlot: 'right',
       boxes: [
-        // Dark matte mug
-        b(0.45, 0.048, -0.02, 0.082, 0.095, 0.082, CORPORATE_COZY_PALETTE.wallsAndMetals.slateMetal),
-        b(0.45, 0.096, -0.02, 0.064, 0.01, 0.064, '#4A2C18'),
-        b(0.496, 0.048, -0.02, 0.024, 0.052, 0.02, CORPORATE_COZY_PALETTE.brandOrange.base),
-        // Mini USB audio DAC / gadget dock
-        b(0.44, 0.024, -0.22, 0.12, 0.048, 0.085, '#252A32'),
-        b(0.47, 0.052, -0.22, 0.032, 0.016, 0.032, CORPORATE_COZY_PALETTE.wallsAndMetals.brushedSilver),
+        // Stepped matte slate mug + cork coaster + orange D-handle
+        b(0.45, 0.006, -0.02, 0.104, 0.01, 0.104, CORPORATE_COZY_PALETTE.warmOak.grain, {
+          primitive: 'chamfer',
+          material: 'oak',
+        }),
+        b(0.45, 0.056, -0.02, 0.082, 0.088, 0.082, CORPORATE_COZY_PALETTE.wallsAndMetals.slateMetal, {
+          primitive: 'bevel',
+          material: 'ceramic',
+        }),
+        b(0.45, 0.102, -0.02, 0.066, 0.008, 0.066, '#4A2C18', { primitive: 'box', material: 'glossyPlastic' }),
+        b(0.498, 0.056, -0.02, 0.022, 0.05, 0.018, CORPORATE_COZY_PALETTE.brandOrange.base, {
+          primitive: 'chamfer',
+          material: 'ceramic',
+        }),
+        // Mini USB audio DAC / volume dial dock
+        b(0.44, 0.022, -0.22, 0.124, 0.044, 0.086, '#252A32', { primitive: 'chamfer', material: 'powderCoat' }),
+        b(0.47, 0.052, -0.22, 0.036, 0.022, 0.036, CORPORATE_COZY_PALETTE.wallsAndMetals.brushedSilver, {
+          primitive: 'chamfer',
+          material: 'brushedMetal',
+        }),
+        b(0.405, 0.046, -0.22, 0.018, 0.008, 0.04, CORPORATE_COZY_PALETTE.brandOrange.base, {
+          primitive: 'box',
+          material: 'glossyPlastic',
+          detail: true,
+        }),
       ],
     },
   ],
@@ -146,14 +214,34 @@ const VARIANT_PIECES: Record<DeskVariantId, readonly DefaultDeskPropPiece[]> = {
       conflictSlots: ['slot_01', 'slot_05'],
       conflictsWithLamp: true,
       boxes: [
-        // Ceramic pen cup + colorful markers
-        b(-0.46, 0.048, -0.18, 0.082, 0.096, 0.082, CORPORATE_COZY_PALETTE.botanical.ceramicPot),
-        b(-0.475, 0.11, -0.19, 0.018, 0.06, 0.018, CORPORATE_COZY_PALETTE.brandOrange.base),
-        b(-0.445, 0.115, -0.17, 0.018, 0.07, 0.018, '#3B82F6'),
-        b(-0.46, 0.105, -0.16, 0.018, 0.05, 0.018, '#F59E0B'),
-        // Pantone swatch fan
-        b(-0.46, 0.014, 0.06, 0.1, 0.016, 0.14, CORPORATE_COZY_PALETTE.brandOrange.highlight, 0.25),
-        b(-0.44, 0.026, 0.07, 0.1, 0.014, 0.13, '#FDE68A', 0.45),
+        // Stepped ceramic pen cup + accent band + colorful studio markers
+        b(-0.46, 0.046, -0.18, 0.082, 0.092, 0.082, CORPORATE_COZY_PALETTE.botanical.ceramicPot, {
+          primitive: 'bevel',
+          material: 'ceramic',
+        }),
+        b(-0.46, 0.088, -0.18, 0.088, 0.014, 0.088, '#F6F2EA', { primitive: 'chamfer', material: 'ceramic' }),
+        b(-0.476, 0.114, -0.19, 0.016, 0.062, 0.016, CORPORATE_COZY_PALETTE.brandOrange.base, {
+          primitive: 'box',
+          material: 'mattePlastic',
+        }),
+        b(-0.444, 0.118, -0.17, 0.016, 0.07, 0.016, '#4D7EA8', { primitive: 'box', material: 'mattePlastic' }),
+        b(-0.46, 0.108, -0.16, 0.016, 0.052, 0.016, '#E8B858', { primitive: 'box', material: 'mattePlastic' }),
+        // Fanned Pantone color swatch cards
+        b(-0.46, 0.01, 0.06, 0.098, 0.012, 0.136, CORPORATE_COZY_PALETTE.brandOrange.highlight, {
+          rotY: 0.24,
+          primitive: 'chamfer',
+          material: 'paper',
+        }),
+        b(-0.442, 0.022, 0.072, 0.096, 0.012, 0.132, '#F7DF9C', {
+          rotY: 0.48,
+          primitive: 'chamfer',
+          material: 'paper',
+        }),
+        b(-0.43, 0.032, 0.084, 0.092, 0.01, 0.124, '#B9D6C4', {
+          rotY: 0.68,
+          primitive: 'chamfer',
+          material: 'paper',
+        }),
       ],
     },
     {
@@ -162,8 +250,26 @@ const VARIANT_PIECES: Record<DeskVariantId, readonly DefaultDeskPropPiece[]> = {
       conflictSlots: ['slot_06', 'slot_08'],
       conflictsWithSnapSlot: 'right',
       boxes: [
-        b(0.43, 0.018, 0.13, 0.17, 0.034, 0.21, '#3B5B82', -0.08),
-        b(0.425, 0.048, 0.125, 0.155, 0.028, 0.195, CORPORATE_COZY_PALETTE.brandOrange.mid, 0.08),
+        b(0.43, 0.016, 0.13, 0.172, 0.032, 0.212, '#3D5B7E', {
+          rotY: -0.08,
+          primitive: 'chamfer',
+          material: 'fabric',
+        }),
+        b(0.436, 0.016, 0.13, 0.158, 0.02, 0.2, '#F4EFE4', {
+          rotY: -0.08,
+          primitive: 'box',
+          material: 'paper',
+        }),
+        b(0.425, 0.046, 0.125, 0.156, 0.028, 0.194, CORPORATE_COZY_PALETTE.brandOrange.mid, {
+          rotY: 0.08,
+          primitive: 'chamfer',
+          material: 'fabric',
+        }),
+        b(0.43, 0.046, 0.125, 0.144, 0.016, 0.184, '#FAF5EA', {
+          rotY: 0.08,
+          primitive: 'box',
+          material: 'paper',
+        }),
       ],
     },
   ],
@@ -175,13 +281,39 @@ const VARIANT_PIECES: Record<DeskVariantId, readonly DefaultDeskPropPiece[]> = {
       conflictSlots: ['slot_01', 'slot_05'],
       conflictsWithLamp: true,
       boxes: [
-        // Terracotta pot + soil
-        b(-0.46, 0.042, -0.2, 0.105, 0.084, 0.105, CORPORATE_COZY_PALETTE.botanical.terracottaPot),
-        b(-0.46, 0.086, -0.2, 0.088, 0.012, 0.088, CORPORATE_COZY_PALETTE.botanical.soil),
-        // Layered succulent rosette
-        b(-0.46, 0.118, -0.2, 0.095, 0.05, 0.095, CORPORATE_COZY_PALETTE.botanical.baseLeaf),
-        b(-0.46, 0.152, -0.2, 0.065, 0.042, 0.065, CORPORATE_COZY_PALETTE.botanical.midLeaf, 0.4),
-        b(-0.46, 0.18, -0.2, 0.036, 0.028, 0.036, CORPORATE_COZY_PALETTE.botanical.highlightLeaf),
+        // Stepped terracotta pot + overhanging rim + dark soil bed
+        b(-0.46, 0.034, -0.2, 0.094, 0.068, 0.094, CORPORATE_COZY_PALETTE.botanical.terracottaPot, {
+          primitive: 'bevel',
+          material: 'ceramic',
+        }),
+        b(-0.46, 0.076, -0.2, 0.108, 0.02, 0.108, '#D29274', {
+          primitive: 'chamfer',
+          material: 'ceramic',
+        }),
+        b(-0.46, 0.088, -0.2, 0.086, 0.012, 0.086, CORPORATE_COZY_PALETTE.botanical.soil, {
+          primitive: 'box',
+          material: 'soil',
+        }),
+        // Layered 4-shade blocky succulent rosette clusters
+        b(-0.46, 0.114, -0.2, 0.098, 0.042, 0.098, CORPORATE_COZY_PALETTE.botanical.deepLeaf, {
+          primitive: 'bevel',
+          material: 'foliage',
+        }),
+        b(-0.46, 0.132, -0.2, 0.086, 0.036, 0.086, CORPORATE_COZY_PALETTE.botanical.baseLeaf, {
+          rotY: Math.PI / 4,
+          primitive: 'bevel',
+          material: 'foliage',
+        }),
+        b(-0.46, 0.156, -0.2, 0.064, 0.034, 0.064, CORPORATE_COZY_PALETTE.botanical.midLeaf, {
+          rotY: 0.25,
+          primitive: 'bevel',
+          material: 'foliage',
+        }),
+        b(-0.46, 0.18, -0.2, 0.038, 0.024, 0.038, CORPORATE_COZY_PALETTE.botanical.highlightLeaf, {
+          rotY: 0.65,
+          primitive: 'bevel',
+          material: 'foliage',
+        }),
       ],
     },
     {
@@ -190,9 +322,15 @@ const VARIANT_PIECES: Record<DeskVariantId, readonly DefaultDeskPropPiece[]> = {
       conflictSlots: ['slot_04', 'slot_06'],
       conflictsWithSnapSlot: 'right',
       boxes: [
-        b(0.46, 0.009, 0.02, 0.1, 0.014, 0.1, CORPORATE_COZY_PALETTE.warmOak.grain),
-        b(0.46, 0.055, 0.02, 0.074, 0.082, 0.074, CORPORATE_COZY_PALETTE.botanical.ceramicPot),
-        b(0.46, 0.096, 0.02, 0.056, 0.01, 0.056, '#47824E'),
+        b(0.46, 0.008, 0.02, 0.104, 0.014, 0.104, CORPORATE_COZY_PALETTE.warmOak.grain, {
+          primitive: 'chamfer',
+          material: 'oak',
+        }),
+        b(0.46, 0.054, 0.02, 0.076, 0.08, 0.076, CORPORATE_COZY_PALETTE.botanical.ceramicPot, {
+          primitive: 'bevel',
+          material: 'ceramic',
+        }),
+        b(0.46, 0.095, 0.02, 0.058, 0.008, 0.058, '#4F8B56', { primitive: 'box', material: 'glossyPlastic' }),
       ],
     },
   ],
@@ -205,9 +343,22 @@ const VARIANT_PIECES: Record<DeskVariantId, readonly DefaultDeskPropPiece[]> = {
       conflictsWithLamp: true,
       conflictsWithSnapSlot: 'right',
       boxes: [
-        b(0.44, 0.02, -0.22, 0.1, 0.04, 0.1, CORPORATE_COZY_PALETTE.warmOak.darkTrim),
-        b(0.44, 0.09, -0.22, 0.035, 0.11, 0.035, CORPORATE_COZY_PALETTE.warmOak.grain),
-        b(0.44, 0.175, -0.22, 0.13, 0.095, 0.13, '#F6DFC0'),
+        b(0.44, 0.016, -0.22, 0.106, 0.032, 0.106, CORPORATE_COZY_PALETTE.warmOak.darkTrim, {
+          primitive: 'chamfer',
+          material: 'walnut',
+        }),
+        b(0.44, 0.084, -0.22, 0.036, 0.108, 0.036, CORPORATE_COZY_PALETTE.warmOak.grain, {
+          primitive: 'chamfer',
+          material: 'oak',
+        }),
+        b(0.44, 0.172, -0.22, 0.136, 0.088, 0.136, '#F6DFC0', {
+          primitive: 'bevel',
+          material: 'fabric',
+        }),
+        b(0.44, 0.22, -0.22, 0.122, 0.012, 0.122, CORPORATE_COZY_PALETTE.warmOak.darkTrim, {
+          primitive: 'chamfer',
+          material: 'walnut',
+        }),
       ],
       emissiveBoxes: [b(0.44, 0.132, -0.22, 0.105, 0.016, 0.105, '#FFD89B')],
     },
@@ -216,12 +367,37 @@ const VARIANT_PIECES: Record<DeskVariantId, readonly DefaultDeskPropPiece[]> = {
       detailTier: 'standard',
       conflictSlots: ['slot_01', 'slot_05', 'slot_07'],
       boxes: [
-        // Warm mug
-        b(-0.45, 0.046, 0.12, 0.082, 0.092, 0.082, CORPORATE_COZY_PALETTE.brandOrange.highlight),
-        b(-0.45, 0.092, 0.12, 0.064, 0.01, 0.064, '#59341D'),
-        // Small framed note/photo
-        b(-0.46, 0.072, -0.18, 0.11, 0.14, 0.024, CORPORATE_COZY_PALETTE.warmOak.darkTrim, 0.25),
-        b(-0.455, 0.072, -0.168, 0.082, 0.105, 0.01, '#FAF7F0', 0.25),
+        // Cozy terracotta mug on coaster + handle
+        b(-0.45, 0.006, 0.12, 0.102, 0.01, 0.102, CORPORATE_COZY_PALETTE.warmOak.grain, {
+          primitive: 'chamfer',
+          material: 'oak',
+        }),
+        b(-0.45, 0.054, 0.12, 0.082, 0.088, 0.082, CORPORATE_COZY_PALETTE.brandOrange.highlight, {
+          primitive: 'bevel',
+          material: 'ceramic',
+        }),
+        b(-0.404, 0.054, 0.12, 0.022, 0.048, 0.018, CORPORATE_COZY_PALETTE.brandOrange.base, {
+          primitive: 'chamfer',
+          material: 'ceramic',
+        }),
+        b(-0.45, 0.098, 0.12, 0.064, 0.008, 0.064, '#59341D', { primitive: 'box', material: 'glossyPlastic' }),
+        // Framed mini desk photo with cream mat & sunset accent
+        b(-0.46, 0.072, -0.18, 0.114, 0.144, 0.022, CORPORATE_COZY_PALETTE.warmOak.darkTrim, {
+          rotY: 0.25,
+          primitive: 'chamfer',
+          material: 'walnut',
+        }),
+        b(-0.454, 0.072, -0.168, 0.086, 0.112, 0.008, '#FAF7F0', {
+          rotY: 0.25,
+          primitive: 'box',
+          material: 'paper',
+        }),
+        b(-0.452, 0.072, -0.163, 0.062, 0.076, 0.006, '#E4A874', {
+          rotY: 0.25,
+          primitive: 'box',
+          material: 'paper',
+          detail: true,
+        }),
       ],
     },
   ],
@@ -233,9 +409,23 @@ const VARIANT_PIECES: Record<DeskVariantId, readonly DefaultDeskPropPiece[]> = {
       conflictSlots: ['slot_01', 'slot_02'],
       conflictsWithLamp: true,
       boxes: [
-        b(-0.44, 0.025, -0.2, 0.17, 0.05, 0.12, CORPORATE_COZY_PALETTE.industrialCeiling.base),
-        b(-0.44, 0.054, -0.2, 0.175, 0.01, 0.125, CORPORATE_COZY_PALETTE.wallsAndMetals.brushedSilver),
-        b(-0.44, 0.07, -0.21, 0.13, 0.024, 0.09, CORPORATE_COZY_PALETTE.wallsAndMetals.offWhite),
+        b(-0.44, 0.024, -0.2, 0.174, 0.048, 0.122, CORPORATE_COZY_PALETTE.industrialCeiling.base, {
+          primitive: 'chamfer',
+          material: 'powderCoat',
+        }),
+        b(-0.44, 0.053, -0.2, 0.178, 0.01, 0.126, CORPORATE_COZY_PALETTE.wallsAndMetals.brushedSilver, {
+          primitive: 'chamfer',
+          material: 'brushedMetal',
+        }),
+        b(-0.44, 0.07, -0.21, 0.132, 0.024, 0.092, CORPORATE_COZY_PALETTE.wallsAndMetals.offWhite, {
+          primitive: 'box',
+          material: 'paper',
+        }),
+        b(-0.495, 0.076, -0.175, 0.014, 0.056, 0.014, CORPORATE_COZY_PALETTE.wallsAndMetals.brushedSilver, {
+          primitive: 'box',
+          material: 'brushedMetal',
+          detail: true,
+        }),
       ],
     },
     {
@@ -244,8 +434,15 @@ const VARIANT_PIECES: Record<DeskVariantId, readonly DefaultDeskPropPiece[]> = {
       conflictSlots: ['slot_06', 'slot_08'],
       conflictsWithSnapSlot: 'right',
       boxes: [
-        b(0.45, 0.016, 0.08, 0.12, 0.032, 0.15, CORPORATE_COZY_PALETTE.wallsAndMetals.slateMetal),
-        b(0.45, 0.036, 0.08, 0.124, 0.008, 0.154, CORPORATE_COZY_PALETTE.wallsAndMetals.brushedSilver),
+        b(0.45, 0.016, 0.08, 0.122, 0.032, 0.152, CORPORATE_COZY_PALETTE.wallsAndMetals.slateMetal, {
+          primitive: 'chamfer',
+          material: 'powderCoat',
+        }),
+        b(0.45, 0.036, 0.08, 0.126, 0.008, 0.156, CORPORATE_COZY_PALETTE.wallsAndMetals.brushedSilver, {
+          primitive: 'chamfer',
+          material: 'brushedMetal',
+        }),
+        b(0.45, 0.044, 0.08, 0.094, 0.01, 0.118, '#F6F3EB', { primitive: 'box', material: 'paper' }),
       ],
     },
   ],

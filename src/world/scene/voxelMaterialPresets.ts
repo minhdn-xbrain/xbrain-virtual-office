@@ -3,25 +3,25 @@ import { isSoftBox, softenInstances } from './softVoxelGeometry';
 import type { VoxelMaterial, VoxelPrimitive } from '../../kernel/types/voxel';
 
 export const voxelMaterialPresets = {
-  oak: { roughness: 0.65, metalness: 0 },
-  walnut: { roughness: 0.53, metalness: 0 },
-  paintedWood: { roughness: 0.73, metalness: 0 },
-  powderCoat: { roughness: 0.56, metalness: 0.26 },
-  brushedMetal: { roughness: 0.36, metalness: 0.65 },
-  mattePlastic: { roughness: 0.79, metalness: 0.01 },
-  glossyPlastic: { roughness: 0.37, metalness: 0.02 },
-  fabric: { roughness: 0.96, metalness: 0 },
-  ceramic: { roughness: 0.36, metalness: 0 },
-  stone: { roughness: 0.8, metalness: 0 },
-  leather: { roughness: 0.65, metalness: 0 },
-  paper: { roughness: 0.99, metalness: 0 },
-  foliage: { roughness: 0.86, metalness: 0 },
-  soil: { roughness: 1, metalness: 0 },
-  screen: { roughness: 0.33, metalness: 0.04 },
-  glass: { roughness: 0.21, metalness: 0.1 },
-  frostedGlass: { roughness: 0.51, metalness: 0.02 },
-  fur: { roughness: 0.92, metalness: 0 },
-} satisfies Record<VoxelMaterial, { roughness: number; metalness: number }>;
+  oak: { roughness: 0.72, metalness: 0.0, flatShading: true },
+  walnut: { roughness: 0.6, metalness: 0.0, flatShading: true },
+  paintedWood: { roughness: 0.74, metalness: 0.0, flatShading: true },
+  powderCoat: { roughness: 0.54, metalness: 0.24, flatShading: true },
+  brushedMetal: { roughness: 0.34, metalness: 0.58, flatShading: true },
+  mattePlastic: { roughness: 0.74, metalness: 0.02, flatShading: true },
+  glossyPlastic: { roughness: 0.32, metalness: 0.04, flatShading: true },
+  fabric: { roughness: 0.95, metalness: 0.0, flatShading: true },
+  ceramic: { roughness: 0.38, metalness: 0.02, flatShading: true },
+  stone: { roughness: 0.84, metalness: 0.0, flatShading: true },
+  leather: { roughness: 0.64, metalness: 0.0, flatShading: true },
+  paper: { roughness: 0.97, metalness: 0.0, flatShading: true },
+  foliage: { roughness: 0.84, metalness: 0.0, flatShading: true },
+  soil: { roughness: 0.98, metalness: 0.0, flatShading: true },
+  screen: { roughness: 0.28, metalness: 0.06, flatShading: false },
+  glass: { roughness: 0.18, metalness: 0.1, flatShading: false },
+  frostedGlass: { roughness: 0.48, metalness: 0.02, flatShading: true },
+  fur: { roughness: 0.9, metalness: 0.0, flatShading: true },
+} satisfies Record<VoxelMaterial, { roughness: number; metalness: number; flatShading: boolean }>;
 
 const sharedMaterials = new Map<string, MeshStandardMaterial>();
 

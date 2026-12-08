@@ -36,25 +36,54 @@ export function ArcadeStations() {
         });
       };
 
-      // Base pedestal
-      pushLocal(0, 0.44, 0, 0.72, 0.88, 0.56, '#1e293b');
-      // Colored side accents
-      pushLocal(-0.37, 0.75, 0, 0.05, 1.48, 0.54, st.primaryColor);
-      pushLocal(0.37, 0.75, 0, 0.05, 1.48, 0.54, st.primaryColor);
-      // Control deck lip (facing front +Z in local space)
-      pushLocal(0, 0.88, 0.16, 0.7, 0.1, 0.36, '#334155');
-      // Joystick & arcade buttons
-      pushLocal(-0.18, 0.96, 0.22, 0.05, 0.09, 0.05, '#cd664b', { primitive: 'cylinder', material: 'glossyPlastic' });
-      pushLocal(0.08, 0.94, 0.22, 0.06, 0.04, 0.06, '#e8be58', { primitive: 'cylinder', material: 'glossyPlastic' });
-      pushLocal(0.2, 0.94, 0.22, 0.06, 0.04, 0.06, '#73b7c6', { primitive: 'cylinder', material: 'glossyPlastic' });
-      pushLocal(0, 0.31, 0.284, 0.26, 0.23, 0.022, '#283440', { primitive: 'panel' });
-      pushLocal(0.069, 0.34, 0.301, 0.032, 0.012, 0.008, '#c8a77c', { detail: true });
+      // Stepped toe-kick feet + main cabinet pedestal
       for (const z of [-0.2, 0.2]) {
-        pushLocal(0, 0.045, z, 0.72, 0.07, 0.095, '#141d27');
+        pushLocal(0, 0.04, z, 0.74, 0.08, 0.095, '#141d27', { primitive: 'chamfer' });
       }
-      // Upper CRT housing + top marquee hood
-      pushLocal(0, 1.24, -0.04, 0.72, 0.58, 0.46, '#0f172a');
-      pushLocal(0, 1.56, 0.02, 0.74, 0.16, 0.52, st.primaryColor);
+      pushLocal(0, 0.45, 0, 0.72, 0.84, 0.56, '#1f2937', { primitive: 'bevel' });
+      // Colored T-molding side panels with inner trim step
+      pushLocal(-0.37, 0.76, 0, 0.052, 1.5, 0.56, st.primaryColor, { primitive: 'chamfer' });
+      pushLocal(0.37, 0.76, 0, 0.052, 1.5, 0.56, st.primaryColor, { primitive: 'chamfer' });
+      // Recessed coin return door + twin illuminated coin slots
+      pushLocal(0, 0.34, 0.285, 0.28, 0.26, 0.024, '#2b3545', { primitive: 'chamfer', material: 'brushedMetal' });
+      pushLocal(-0.055, 0.38, 0.302, 0.044, 0.056, 0.01, '#df7138', {
+        primitive: 'box',
+        material: 'glossyPlastic',
+        detail: true,
+      });
+      pushLocal(0.055, 0.38, 0.302, 0.044, 0.056, 0.01, '#df7138', {
+        primitive: 'box',
+        material: 'glossyPlastic',
+        detail: true,
+      });
+      pushLocal(0, 0.27, 0.301, 0.14, 0.05, 0.012, '#141a24', { primitive: 'box', detail: true });
+      // Layered control deck lip + graphic deck plate
+      pushLocal(0, 0.88, 0.16, 0.71, 0.1, 0.36, '#334155', { primitive: 'chamfer' });
+      pushLocal(0, 0.935, 0.18, 0.64, 0.016, 0.28, '#1e2736', { primitive: 'box' });
+      // Arcade joystick base, metal shaft, glossy ball top & 4 action buttons
+      pushLocal(-0.18, 0.948, 0.21, 0.074, 0.014, 0.074, '#141a24', { primitive: 'chamfer' });
+      pushLocal(-0.18, 0.978, 0.21, 0.02, 0.052, 0.02, '#cbd5e1', { primitive: 'box', material: 'brushedMetal' });
+      pushLocal(-0.18, 1.012, 0.21, 0.052, 0.048, 0.052, '#df7138', { primitive: 'bevel', material: 'glossyPlastic' });
+      pushLocal(0.06, 0.952, 0.19, 0.048, 0.024, 0.048, '#e8be58', { primitive: 'chamfer', material: 'glossyPlastic' });
+      pushLocal(0.14, 0.952, 0.23, 0.048, 0.024, 0.048, '#73b7c6', { primitive: 'chamfer', material: 'glossyPlastic' });
+      pushLocal(0.22, 0.952, 0.19, 0.048, 0.024, 0.048, '#7eb88c', { primitive: 'chamfer', material: 'glossyPlastic' });
+      pushLocal(0.22, 0.952, 0.26, 0.036, 0.02, 0.036, '#f8fafc', {
+        primitive: 'box',
+        material: 'glossyPlastic',
+        detail: true,
+      });
+      // Upper CRT housing + recessed 4-rail screen bezel frame
+      pushLocal(0, 1.24, -0.04, 0.72, 0.58, 0.46, '#141c2b', { primitive: 'bevel' });
+      pushLocal(0, 1.43, 0.19, 0.62, 0.042, 0.038, '#283344', { primitive: 'chamfer' });
+      pushLocal(0, 1.01, 0.19, 0.62, 0.042, 0.038, '#283344', { primitive: 'chamfer' });
+      pushLocal(-0.29, 1.22, 0.19, 0.042, 0.42, 0.038, '#283344', { primitive: 'chamfer' });
+      pushLocal(0.29, 1.22, 0.19, 0.042, 0.42, 0.038, '#283344', { primitive: 'chamfer' });
+      // Top marquee canopy hood + speaker grille slats underneath
+      pushLocal(0, 1.56, 0.02, 0.76, 0.16, 0.54, st.primaryColor, { primitive: 'chamfer' });
+      pushLocal(0, 1.65, 0.02, 0.72, 0.022, 0.5, '#1e293b', { primitive: 'chamfer' });
+      for (const sx of [-0.18, 0, 0.18]) {
+        pushLocal(sx, 1.472, 0.22, 0.12, 0.016, 0.02, '#0f172a', { primitive: 'box', detail: true });
+      }
     }
     return boxes;
   }, []);

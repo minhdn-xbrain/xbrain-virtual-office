@@ -68,14 +68,13 @@ function appendChairBoxes(chair: ChairData, metalBoxes: VoxelBoxSpec[], cushionB
       const cz = Math.cos(ang) * 0.22;
       pushLocalChairBox(metalBoxes, chair, cx * 0.55, 0.068, cz * 0.55, 0.055, 0.038, 0.22, frameCol, {}, ang);
       pushLocalChairBox(metalBoxes, chair, cx, 0.028, cz, 0.052, 0.048, 0.052, wheelCol, {
-        primitive: 'cylinder',
-        rotX: Math.PI / 2,
+        primitive: 'chamfer',
       });
     }
     // Central swivel gas-lift shaft + brushed silver piston collar
-    pushLocalChairBox(metalBoxes, chair, 0, 0.23, 0, 0.072, 0.32, 0.072, frameCol, { primitive: 'cylinder' });
-    pushLocalChairBox(metalBoxes, chair, 0, 0.34, 0, 0.088, 0.045, 0.088, OFFICE_PALETTE.metalSilver, {
-      primitive: 'cylinder',
+    pushLocalChairBox(metalBoxes, chair, 0, 0.23, 0, 0.068, 0.32, 0.068, frameCol, { primitive: 'chamfer' });
+    pushLocalChairBox(metalBoxes, chair, 0, 0.34, 0, 0.086, 0.044, 0.086, OFFICE_PALETTE.metalSilver, {
+      primitive: 'chamfer',
       material: 'brushedMetal',
     });
     // Backrest spine bracket + armrest support brackets
@@ -218,7 +217,7 @@ function AnimatedChair({ chair, isOccupied, index }: { chair: ChairData; isOccup
   return (
     <group ref={groupRef} position={[chair.x, 0, chair.z]} rotation={[0, chair.facingYaw, 0]}>
       <VoxelInstancedGroup boxes={frame} primitive="chamfer" material="powderCoat" />
-      <VoxelInstancedGroup boxes={cushions} primitive="soft" material="fabric" />
+      <VoxelInstancedGroup boxes={cushions} primitive="bevel" material="fabric" />
     </group>
   );
 }
@@ -314,29 +313,24 @@ function SnapSlotItemMesh({ slot }: { slot: SnapSlotData }) {
       {currentItem === 'coffee' && (
         <group name={`placed-coffee-${slot.slotId}`}>
           <SoftVoxelMesh
-            primitive="cylinder"
+            primitive="bevel"
             material={cupMat}
-            position={[0, 0.065, 0]}
-            scale={[0.1, 0.13, 0.1]}
+            position={[0, 0.064, 0]}
+            scale={[0.098, 0.126, 0.098]}
             castShadow
           />
           <SoftVoxelMesh
-            primitive="cylinder"
+            primitive="chamfer"
             material={sleeveMat}
-            position={[0, 0.06, 0]}
+            position={[0, 0.058, 0]}
             scale={[0.106, 0.05, 0.106]}
           />
+          <SoftVoxelMesh primitive="box" material={coffeeMat} position={[0, 0.128, 0]} scale={[0.08, 0.01, 0.08]} />
           <SoftVoxelMesh
-            primitive="cylinder"
-            material={coffeeMat}
-            position={[0, 0.128, 0]}
-            scale={[0.082, 0.012, 0.082]}
-          />
-          <SoftVoxelMesh
-            primitive="bevel"
+            primitive="chamfer"
             material={cupMat}
             position={[0.062, 0.065, 0]}
-            scale={[0.03, 0.065, 0.025]}
+            scale={[0.028, 0.062, 0.022]}
           />
           <VoxelCoffeeSteam baseY={0.145} />
         </group>
@@ -520,12 +514,12 @@ function FirstPersonHeldItemViewmodel() {
       )}
       {heldItem === 'coffee' && (
         <group rotation={[0.06, -0.15, 0]}>
-          <SoftVoxelMesh primitive="cylinder" scale={[0.09, 0.125, 0.09]}>
-            <meshStandardMaterial color="#f7f3eb" roughness={0.45} />
+          <SoftVoxelMesh primitive="bevel" scale={[0.09, 0.124, 0.09]}>
+            <meshStandardMaterial color="#f7f3eb" roughness={0.44} flatShading />
           </SoftVoxelMesh>
-          <mesh geometry={UNIT_BOX_GEO} position={[0, -0.005, 0]} scale={[0.096, 0.046, 0.096]}>
-            <meshStandardMaterial color="#c87941" roughness={0.78} />
-          </mesh>
+          <SoftVoxelMesh primitive="chamfer" position={[0, -0.005, 0]} scale={[0.098, 0.048, 0.098]}>
+            <meshStandardMaterial color="#c87941" roughness={0.78} flatShading />
+          </SoftVoxelMesh>
           <mesh geometry={UNIT_BOX_GEO} position={[0, 0.065, 0]} scale={[0.074, 0.01, 0.074]}>
             <meshStandardMaterial color="#4a2c18" roughness={0.3} />
           </mesh>
@@ -760,7 +754,7 @@ export function InteractiveWorldObjects() {
   return (
     <group name="interactive-world-objects">
       <VoxelInstancedGroup boxes={staticChairMetal} primitive="chamfer" material="powderCoat" />
-      <VoxelInstancedGroup boxes={staticChairCushion} primitive="soft" material="fabric" />
+      <VoxelInstancedGroup boxes={staticChairCushion} primitive="bevel" material="fabric" />
 
       {/* Occupied / smoothly returning chairs only (bounded <=0.08m slide & <=±8° swivel) */}
       {activeChairs.map(({ chair, idx }) => (

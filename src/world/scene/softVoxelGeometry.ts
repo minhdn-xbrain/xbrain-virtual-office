@@ -4,7 +4,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { VoxelPrimitive } from '../../kernel/types/voxel';
 import { UNIT_BOX_GEO } from './voxelMaterials';
 
-const edgeRatios = { chamfer: 0.032, bevel: 0.065, panel: 0.09, soft: 0.16 } as const;
+const edgeRatios = { chamfer: 0.028, bevel: 0.052, panel: 0.072, soft: 0.105 } as const;
 type SoftBox = keyof typeof edgeRatios;
 
 export function isSoftBox(primitive: VoxelPrimitive): primitive is SoftBox {
@@ -15,7 +15,7 @@ type Dimensions = readonly [number, number, number];
 type Corner = [number, number, number];
 
 /** Six main faces, twelve bevel strips and eight corner facets. */
-function chamferBox(size: Dimensions = [1, 1, 1], radius = 0.16) {
+function chamferBox(size: Dimensions = [1, 1, 1], radius = 0.12) {
   const positions: number[] = [];
   const normals: number[] = [];
   const offsets: number[] = [];
@@ -105,9 +105,9 @@ function roundBox(segments: number, radius: number, size: readonly number[] = [1
 }
 
 const facetedBox = chamferBox();
-const smoothBox = roundBox(2, 0.16);
-const cylinder = new THREE.CylinderGeometry(0.5, 0.5, 1, 12);
-const cone = new THREE.CylinderGeometry(0.08, 0.5, 1, 8);
+const smoothBox = roundBox(1, 0.11);
+const cylinder = new THREE.CylinderGeometry(0.5, 0.5, 1, 8);
+const cone = new THREE.CylinderGeometry(0.12, 0.5, 1, 6);
 
 export function getBatchGeometry(primitive: VoxelPrimitive, smooth: boolean) {
   if (primitive === 'box') return UNIT_BOX_GEO;

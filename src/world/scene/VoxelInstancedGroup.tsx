@@ -70,6 +70,7 @@ function VoxelBatch({
       color: '#ffffff',
       roughness: preset ? preset.roughness : roughness,
       metalness: preset ? preset.metalness : metalness,
+      flatShading: preset ? preset.flatShading : !transparent,
       emissiveIntensity: 0,
       transparent,
       opacity,
