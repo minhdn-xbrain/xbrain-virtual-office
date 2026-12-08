@@ -6,11 +6,14 @@ Treat `README.md`, `package.json`, and `docs/` as the live source of truth for s
 
 ## Codebase Map
 
-- `src/` — Frontend app (UI, 3D scene, state, local & Cloudflare adapters)
-- `worker/` — Cloudflare Worker, API routes, Durable Objects, and D1 persistence
-- `shared/multiplayer/` — Shared protocol and sync contracts between client and server
-- `migrations/` — D1 SQL migrations
-- `docs/` & `scripts/` — Canonical docs and tooling
+- `src/app/` — Frontend composition: choose and wire the local or Cloudflare runtime through kernel ports.
+- `src/kernel/` and `src/modules/` — Pure types and ports, and feature rules behind each module's public interface.
+- `src/world/map/` and `src/world/scene/` — Authored map geometry, and Three.js presentation such as footprint meshes and visual effects. The scene renders state; it does not authorize commands.
+- `src/ui/` — Shared interface and feature composition for the frontend. Keep rendering and interaction affordances separate from command authority.
+- `src/infrastructure/` — Local and Cloudflare adapters implement the frontend ports. Keep their I/O separate from shared command rules.
+- `shared/http/`, `shared/multiplayer/`, and `shared/world/` — Browser-free HTTP paths, wire protocol and sync schemas, and cross-runtime placement and world command rules, respectively.
+- `worker/` — Cloudflare request routing and authoritative Durable Object lifecycle; `worker/database/` and `migrations/` own D1 persistence and schema.
+- `docs/` and `scripts/` — Canonical docs and tooling.
 
 ## Engineering Principles
 
