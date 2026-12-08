@@ -13,6 +13,7 @@ import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { useWorldStore } from '../store/useWorldStore';
 import type { CurvedCornerSpec, DeskUnit, PropItem, WallSegment } from '../types/worldTypes';
 import { buildFoliageCluster, buildSteppedPot, deriveToneRamp, voxelBox } from '../engine/voxelStyle';
+import { createOfficeFootprintShape } from './officeFootprintShape';
 import { VoxelInstancedGroup, type VoxelBoxSpec } from './VoxelInstancedGroup';
 import {
   createCarpetTileTexture,
@@ -39,38 +40,6 @@ interface VoxelBuckets {
 }
 
 const _shadowDummy = new THREE.Object3D();
-
-/**
- * Builds the exact 18m x 14m floorplan 2D shape with the quarter-circle curved NW corner.
- * In 2D shape space (u, v), rotating the mesh by [-Math.PI/2, 0, 0] maps (u, v) -> world (X = u, Z = -v).
- */
-export function createOfficeFootprintShape(inset = 0): THREE.Shape {
-  const hw = OFFICE_MAP_DATA.halfWidth - inset;
-  const hd = OFFICE_MAP_DATA.halfDepth - inset;
-  const cc = OFFICE_MAP_DATA.curvedCorner;
-  const shape = new THREE.Shape();
-
-  if (cc && cc.quadrant === 'NW') {
-    const r = Math.max(0.5, cc.radius - inset);
-    const cu = cc.centerX;
-    const cv = -cc.centerZ; // v = -Z
-    shape.moveTo(-hw, -hd); // SW: (-9, +7)
-    shape.lineTo(hw, -hd); // SE: (+9, +7)
-    shape.lineTo(hw, hd); // NE: (+9, -7)
-    shape.lineTo(cu, cv + r); // North curve end: (-3, -7)
-    shape.absarc(cu, cv, r, Math.PI / 2, Math.PI, false); // NW quarter-circle arc to (-9, -1)
-    shape.lineTo(-hw, -hd);
-    shape.closePath();
-  } else {
-    shape.moveTo(-hw, -hd);
-    shape.lineTo(hw, -hd);
-    shape.lineTo(hw, hd);
-    shape.lineTo(-hw, hd);
-    shape.closePath();
-  }
-
-  return shape;
-}
 
 function addLocalBox(
   target: VoxelBoxSpec[],

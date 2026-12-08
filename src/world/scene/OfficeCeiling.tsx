@@ -7,7 +7,7 @@ import { CORPORATE_COZY_PALETTE } from '../engine/palette';
 import { cameraRuntime } from '../engine/playerRuntime';
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { useWorldStore } from '../store/useWorldStore';
-import { createOfficeFootprintShape } from './OfficeEnvironment';
+import { createOfficeFootprintShape } from './officeFootprintShape';
 import { VoxelInstancedGroup, type VoxelBoxSpec } from './VoxelInstancedGroup';
 import { OFFICE_PALETTE } from './voxelMaterials';
 
