@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { beginLiveArtifacts } from './lib/live-artifacts.mjs';
+import { beginLiveArtifacts } from './live-artifacts.mjs';
 
 // One bounded arm per execution. Use the same fixture accounts, movement, rate,
 // playback buffer, browser flags and endpoint in each arm; counterbalance order.
@@ -19,7 +19,7 @@ const hostname = new URL(preview).hostname;
 const guestId = /^guest:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const cookieName = '__Host-xbrain_session';
 const roomPath = '/api/rooms/office/ws';
-const workspace = fileURLToPath(new URL('../', import.meta.url));
+const workspace = fileURLToPath(new URL('../../../', import.meta.url));
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const now = () => performance.timeOrigin + performance.now();
 const why = (message) => Object.assign(new Error(message), { safeReport: true });

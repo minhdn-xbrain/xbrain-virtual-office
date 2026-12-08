@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { beginLiveArtifacts } from './lib/live-artifacts.mjs';
+import { beginLiveArtifacts } from './live-artifacts.mjs';
 
 // Optional Preview smoke; install Playwright separately as described in README.md.
 // Set XBRAIN_LIVE_INPUT_ASSET to the confirmed deployed entry path, /assets/index-<hash>.js.
@@ -38,7 +38,7 @@ const summary = {
   cases: Object.fromEntries(cases.map((name) => [name, { status: 'NOT RUN' }])),
   excluded: { focusedNavigationEnter: 'NOT RUN', games: 'NOT RUN' },
 };
-const artifacts = await beginLiveArtifacts(fileURLToPath(new URL('../', import.meta.url)));
+const artifacts = await beginLiveArtifacts(fileURLToPath(new URL('../../../', import.meta.url)));
 let browser;
 let clients = [];
 let stage = 'launch';

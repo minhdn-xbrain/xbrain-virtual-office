@@ -28,6 +28,14 @@ bun run dev
 | `bun run check:ci`                  | Run the same checks as GitHub Actions, including both builds and Worker integration tests.                 |
 | `bun run clean`                     | Remove `dist/`, `dist-local/`, and the legacy `server.js` build output.                                    |
 
+### Repository scripts
+
+- `scripts/build/` contains build cleanup and asset validation.
+- `scripts/deploy/` contains the Cloudflare deployment entry point.
+- `scripts/qa/acceptance/` contains Preview setup and its loopback checks.
+- `scripts/qa/browser/` contains browser regressions for a locally running app.
+- `scripts/qa/live/` contains opt-in Preview checks and their artifact helper.
+
 ## Cloudflare runtime
 
 `bun run build:cloudflare` builds and validates the Cloudflare frontend in `dist/`. `bun run dev:cloudflare` also applies D1 migrations locally via `bun run db:migrate:local` and starts Wrangler. Use `bun run test:cloudflare` to build the frontend and run the Cloudflare adapter and Worker tests. Use `bun run test:worker` to rerun the Worker tests with an existing Cloudflare build. The Worker integration tests use disposable local state.
@@ -47,7 +55,7 @@ Install Playwright separately (for example, `npm install --prefix "$HOME/.xbrain
 ```sh
 RUN_LIVE=1 XBRAIN_LIVE_URL="https://develop-xbrain-virtual-office.dangnhatminh09032002.workers.dev/" \
   XBRAIN_PLAYWRIGHT_MODULE="$HOME/.xbrain-qa/node_modules/playwright/index.mjs" \
-  node scripts/test-live-preview.mjs
+  node scripts/qa/live/test-live-preview.mjs
 ```
 
 For the responsive HUD regression instead of chat, set `XBRAIN_LIVE_CASE=hud`. It checks the

@@ -14,7 +14,7 @@ import { PartySocketTransport } from '../multiplayer/transport/PartySocketTransp
 import { CloudflarePersistenceAdapter } from '../infrastructure/cloudflare/persistence/CloudflarePersistenceAdapter';
 import { LocalAuthAdapter } from '../infrastructure/persistence/LocalAuthAdapter';
 import { LocalPersistenceAdapter } from '../infrastructure/persistence/LocalPersistenceAdapter';
-import { hasAssetSignature, MAX_ASSET_BYTES, validateAssets } from '../../scripts/validate-assets';
+import { hasAssetSignature, MAX_ASSET_BYTES, validateAssets } from '../../scripts/build/validate-assets';
 
 test('Local is the default runtime and selects the existing local adapters', () => {
   assert.equal(runtimeMode, 'local');

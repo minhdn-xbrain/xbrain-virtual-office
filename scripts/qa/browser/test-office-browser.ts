@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createWorldReader, type WorldState } from '../shared/multiplayer/schema/WorldState';
-import type { RoomServerMessage } from '../shared/multiplayer/protocol/messages';
-import { OFFICE_MAP_DATA } from '../src/world/map/officeMapData';
+import { createWorldReader, type WorldState } from '../../../shared/multiplayer/schema/WorldState';
+import type { RoomServerMessage } from '../../../shared/multiplayer/protocol/messages';
+import { OFFICE_MAP_DATA } from '../../../src/world/map/officeMapData';
 
 const origin = new URL(process.env.XBRAIN_BROWSER_ORIGIN ?? 'http://127.0.0.1:4391').origin;
 const avatar = { avatarPresetId: 'minh', clothingColorId: 'sky' };

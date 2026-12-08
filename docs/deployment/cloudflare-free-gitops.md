@@ -1,6 +1,6 @@
 # Deploy XBrain Office on Cloudflare Free
 
-XBrain Office uses one Worker on `workers.dev`, Workers Static Assets, D1, and a SQLite-backed Durable Object. Select Workers Free and register a `workers.dev` subdomain. This setup uses Free allocations without payment details. [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) · [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/) · [Durable Object pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)
+XBrain Office uses one production Worker on `workers.dev` and a `develop` Preview for dev. Each has its own D1 database and Durable Object namespace. Select Workers Free and register a `workers.dev` subdomain. This setup uses Free allocations without payment details. [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) · [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/) · [Durable Object pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)
 
 ## Local development
 
@@ -28,14 +28,14 @@ bun run check:ci
 ## First production deployment
 
 1. Authenticate with `bunx wrangler login`. Select the intended Cloudflare account if you have more than one.
-2. Reuse the configured D1 database if it belongs to the intended account. To create a database, run `bunx wrangler d1 create xbrain-office-db` and copy the database name and returned ID into the `DB` binding in `wrangler.jsonc`.
+2. Reuse the configured D1 database if it belongs to the intended account. To create a database, run `bunx wrangler d1 create xbrain-office-db` and copy the database name and returned ID into the top-level `DB` binding in `wrangler.jsonc`.
 3. Build and deploy once using the commands below. The deploy script applies the D1 migrations through the `DB` binding before it deploys the Worker. The first deploy registers the SQLite class through `new_sqlite_classes`.
 4. Generate a fresh secret with `openssl rand -hex 32`. Run `bunx wrangler secret put FIRST_ADMIN_SECRET` and enter the value at the prompt.
 5. Provision the administrator and verify employee sign-in before enabling Git deployment.
 
 ```sh
 bun run build:cloudflare
-bun run deploy:cloudflare
+bun run deploy:cloudflare prod
 ```
 
 [Create a D1 database](https://developers.cloudflare.com/d1/get-started/) · [D1 migrations](https://developers.cloudflare.com/d1/reference/migrations/) · [Durable Object migrations](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/)
@@ -103,50 +103,22 @@ Connect the repository in the Worker dashboard under **Settings → Builds**. Ch
 | ---------------------------- | ----------------------------------------------------------- |
 | Build command                | `bun install --frozen-lockfile && bun run build:cloudflare` |
 | Deploy command               | `bun run deploy:cloudflare`                                 |
-| Non-production branch builds | Disabled until Preview bindings are configured              |
+| Non-production branch builds | Disabled for the production build trigger                   |
+
+The deploy command defaults to `prod` when called without an argument.
 
 GitHub Actions runs CI. In GitHub, set branch protection or a ruleset on `main` that requires pull requests and passing CI `checks` and dependency `audit`, and restricts direct pushes and bypasses. [Workers Builds configuration](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/) · [Build image controls](https://developers.cloudflare.com/workers/ci-cd/builds/build-image/)
 
-### Isolate Preview resources
+### Deploy the dev Preview
 
-Version URLs are unavailable for Workers that implement Durable Objects. The newer **Worker Previews** feature supports isolated Durable Object namespaces on Free. D1 isolation requires a separate binding. Enable automated Previews only after binding and migrating a separate test database. [Version URLs](https://developers.cloudflare.com/workers/versions-and-deployments/version-urls/) · [Worker Previews](https://developers.cloudflare.com/workers/previews/) · [Preview resource isolation](https://developers.cloudflare.com/workers/previews/resources/)
-
-1. Run `bunx wrangler d1 create xbrain-office-preview-db` and record the returned ID. Use a distinct test database for each branch that needs its own D1 state.
-2. Add this top-level block to the Preview branch's `wrangler.jsonc`. The absence of `script_name` gives the Preview its own `OFFICE_ROOM` namespace.
-
-```jsonc
-"previews": {
-  "d1_databases": [{
-    "binding": "DB",
-    "database_name": "xbrain-office-preview-db",
-    "database_id": "<PREVIEW_D1_ID>"
-  }],
-  "durable_objects": {
-    "bindings": [{ "name": "OFFICE_ROOM", "class_name": "OfficeRoomDurableObject" }]
-  }
-}
-```
-
-3. Create `wrangler.preview-migrations.jsonc` at the repository root with the same Preview database name and ID. Verify the target before applying migrations.
-
-```jsonc
-{
-  "d1_databases": [{
-    "binding": "PREVIEW_DB",
-    "database_name": "xbrain-office-preview-db",
-    "database_id": "<PREVIEW_D1_ID>",
-    "migrations_dir": "migrations"
-  }]
-}
-```
+`wrangler.jsonc` holds prod bindings at the top level and dev bindings under `previews`. From the `develop` branch, run the following commands to update the existing `develop` Preview. The deploy script reads the dev `DB` binding to apply migrations before deploying the Preview. The `OFFICE_ROOM` binding uses the Preview's own namespace. [Worker Previews configuration](https://developers.cloudflare.com/workers/previews/configuration/) · [Preview resource isolation](https://developers.cloudflare.com/workers/previews/resources/)
 
 ```sh
-bunx wrangler d1 migrations apply PREVIEW_DB --remote --config wrangler.preview-migrations.jsonc
 bun run build:cloudflare
-bunx wrangler preview --name xbrain-office-review
+bun run deploy:cloudflare dev
 ```
 
-Use synthetic accounts and data for Previews. Once they are configured, set the Workers Builds Preview command to `bunx wrangler preview` and apply migrations only to the separately bound Preview D1 database. Local simulation remains available for pull requests. [Preview setup](https://developers.cloudflare.com/workers/previews/get-started/) · [Preview D1 migrations](https://developers.cloudflare.com/workers/previews/resources/#d1-migrations)
+Use synthetic accounts and data for Previews. If another branch needs its own D1 state, bind it to a distinct test database and deploy it under a separate Preview name. Preview credentials belong in Preview secrets. [Preview setup](https://developers.cloudflare.com/workers/previews/get-started/) · [Preview D1 migrations](https://developers.cloudflare.com/workers/previews/resources/#d1-migrations)
 
 ## Rollback and schema changes
 

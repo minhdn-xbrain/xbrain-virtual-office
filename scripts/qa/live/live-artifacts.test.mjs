@@ -3,7 +3,7 @@ import { lstat, mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/p
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { beginLiveArtifacts } from '../lib/live-artifacts.mjs';
+import { beginLiveArtifacts } from './live-artifacts.mjs';
 
 test('keeps at most five recent completed runs and leaves unrelated or active output alone', async (t) => {
   const repo = await mkdtemp(join(tmpdir(), 'xbrain-artifacts-'));

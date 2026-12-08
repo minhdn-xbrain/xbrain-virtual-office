@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { INITIAL_WALLET_COINS } from '../src/modules/economy/domain/wallet';
+import { INITIAL_WALLET_COINS } from '../../../src/modules/economy/domain/wallet';
 
 const origin = new URL(process.env.XBRAIN_BROWSER_ORIGIN ?? 'http://127.0.0.1:4391').origin;
 const admin = {

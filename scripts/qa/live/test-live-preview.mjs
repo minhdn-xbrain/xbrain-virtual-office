@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { beginLiveArtifacts } from './lib/live-artifacts.mjs';
+import { beginLiveArtifacts } from './live-artifacts.mjs';
 
 const liveHost = 'develop-xbrain-virtual-office.dangnhatminh09032002.workers.dev';
 if (process.env.RUN_LIVE !== '1' || !process.env.XBRAIN_LIVE_URL) {
@@ -22,7 +22,7 @@ if (
 }
 const scenario = process.env.XBRAIN_LIVE_CASE ?? 'chat';
 assert.ok(['chat', 'hud', 'dialog'].includes(scenario), 'XBRAIN_LIVE_CASE must be chat, hud, or dialog.');
-const repo = fileURLToPath(new URL('../', import.meta.url));
+const repo = fileURLToPath(new URL('../../../', import.meta.url));
 const artifacts = await beginLiveArtifacts(repo);
 const origin = url.origin;
 const sessions = [];

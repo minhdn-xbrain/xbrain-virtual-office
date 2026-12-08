@@ -9,9 +9,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { ACCEPTANCE_PREVIEW_ORIGIN } from '../worker/acceptanceOrigin.ts';
+import { ACCEPTANCE_PREVIEW_ORIGIN } from '../../../worker/acceptanceOrigin.ts';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
+const root = fileURLToPath(new URL('../../../', import.meta.url));
 const named = new URL(ACCEPTANCE_PREVIEW_ORIGIN).hostname;
 const alias = '00000000-xbrain-virtual-office.dangnhatminh09032002.workers.dev';
 const temp = mkdtempSync(join(tmpdir(), 'xbrain-acceptance-guard-'));

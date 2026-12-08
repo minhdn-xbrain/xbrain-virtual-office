@@ -32,4 +32,23 @@
     "bindings": [{ "name": "OFFICE_ROOM", "class_name": "OfficeRoomDurableObject" }],
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["OfficeRoomDurableObject"] }],
+  "previews": {
+    "vars": {
+      "OFFICE_BUSINESS_TIME_ZONE": "Asia/Ho_Chi_Minh",
+      "REALTIME_SFU_ENABLED": "false",
+      "REALTIME_SFU_PILOT_ENABLED": "false",
+    },
+    "version_metadata": { "binding": "CF_VERSION_METADATA" },
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "xbrain-office-develop-preview-db",
+        "database_id": "692ad884-ed7e-4d5a-81e9-51b03be5b184",
+        "migrations_dir": "migrations",
+      },
+    ],
+    "durable_objects": {
+      "bindings": [{ "name": "OFFICE_ROOM", "class_name": "OfficeRoomDurableObject" }],
+    },
+  },
 }

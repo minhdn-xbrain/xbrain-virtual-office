@@ -16,7 +16,7 @@ selection and WebSocket limitation](https://developers.cloudflare.com/workers/co
 1. Run the Worker type check and focused tests:
    `bun run typecheck:worker`,
    `node --import tsx --test worker/tests/acceptanceOrigin.test.ts`,
-   `node --import tsx scripts/test-acceptance-preview-local.mjs`.
+   `node --import tsx scripts/qa/acceptance/test-acceptance-preview-local.mjs`.
    The last command only runs local Wrangler on 127.0.0.1 with throwaway HTTPS, assets, D1
    and Durable Object state. It verifies normal named assets/SPA/API and an actual local
    WebSocket 101. It also verifies different-host GET/HEAD/SPA/API requests and a signed-in
@@ -25,7 +25,9 @@ selection and WebSocket limitation](https://developers.cloudflare.com/workers/co
    isolated DB and per-Preview OFFICE_ROOM under `previews`. The tracked production
    Wrangler config alone is not a valid input. Prepare, do not deploy:
    ```sh
-   node scripts/prepare-acceptance-preview.mjs      <isolated-source-config> <sibling-.acceptance-preview-ID.jsonc>      develop-acceptance <confirmed-isolated-D1-UUID>
+   node scripts/qa/acceptance/prepare-acceptance-preview.mjs \
+     <isolated-source-config> <sibling-.acceptance-preview-ID.jsonc> \
+     develop-acceptance <confirmed-isolated-D1-UUID>
    ```
    The command writes only a new local scratch config, leaves its source untouched, and
    emits a digest plus a non-secret entrypoint/asset/scope checklist. Retain the config
