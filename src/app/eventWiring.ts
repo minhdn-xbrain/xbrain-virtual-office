@@ -1,5 +1,5 @@
 import type { OfficeTransaction } from '../kernel/contracts/OfficeTransaction';
-import { appendOfficeMoment } from './officeMoments';
+import { appendOfficeMoment } from '../../shared/world/officeMoments';
 import { DomainEventBus } from '../kernel/events/DomainEventBus';
 import { trackAchievements } from '../modules/activities/achievements';
 import { trackQuestProgress } from '../modules/activities/quests';

@@ -38,6 +38,13 @@ Use GitNexus for unfamiliar flows or cross-module changes. Start with `bun run g
 
 If the index is missing or stale, run `bun run gitnexus analyze --index-only`. Verify findings in source and tests; fall back to `git grep` when results are missing or ambiguous. An empty result is not proof that code is unused.
 
+## Architecture reviews
+
+- For local architecture maintenance, work directly on `develop` unless the maintainer requests isolation. Record the current owner, destination, callers, compatibility surface, and smallest useful validation; do not merge without approval.
+- Use the tracked tree and TypeScript AST boundary tests alongside GitNexus. Verify importers, test fixtures, and configuration-driven references before moving or deleting code. Treat the graph as supporting evidence, not proof of absence.
+- Use a small review toolkit: [GitNexus impact analysis](https://github.com/abhigyanpatwari/GitNexus/blob/main/gitnexus-claude-plugin/skills/gitnexus-impact-analysis/SKILL.md) via the existing CLI; [Matt Pocock's codebase-design](https://github.com/mattpocock/skills/blob/main/skills/engineering/README.md) for ownership and seams; [Addy Osmani's source-driven development](https://github.com/addyosmani/agent-skills/blob/main/skills/source-driven-development/SKILL.md) when a framework convention matters; and [Superpowers](https://github.com/obra/superpowers) for verification before completion. Do not load whole skill packs merely to duplicate these steps.
+- Keep progress-moment construction in `shared/world/officeMoments.ts`; the local and Worker command executors continue to own persistence and dispatch.
+
 ## Guardrails (Compatibility Contracts)
 
 - **Brand:** Use _XBrain Office_ / `xbrain-office` and import brand values from `BRAND` in `src/kernel/config/brand.ts`.

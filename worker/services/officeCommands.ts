@@ -1,4 +1,4 @@
-import { appendProgressMoments } from '../../src/app/officeMoments';
+import { appendProgressMoments } from '../../shared/world/officeMoments';
 import {
   businessKeyForClaim,
   canonicalFingerprint,

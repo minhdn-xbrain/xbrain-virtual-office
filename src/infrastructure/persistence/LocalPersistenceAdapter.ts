@@ -1,4 +1,4 @@
-import { appendProgressMoments } from '../../app/officeMoments';
+import { appendProgressMoments } from '../../../shared/world/officeMoments';
 import {
   applyPlacedItemMutation,
   interactWithPlacedItem,

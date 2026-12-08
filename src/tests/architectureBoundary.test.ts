@@ -33,6 +33,14 @@ function moduleRoot(path: string): string | undefined {
   return /^modules\/(?:activities\/[^/]+|[^/]+)/.exec(path)?.[0];
 }
 
+function isFrontendUiTarget(target: string): boolean {
+  if (/^(?:ui|world\/scene)(?:\/|\.[cm]?[jt]sx?$)/.test(target)) return true;
+  const feature = moduleRoot(target);
+  if (!feature) return false;
+  const featurePath = target.slice(feature.length);
+  return /\/ui(?:\/|\.[cm]?[jt]sx?$)/.test(featurePath) || /^\/index\.[cm]?[jt]sx?$/.test(featurePath);
+}
+
 function localTarget(file: string, specifier: string): string | undefined {
   let stem: string;
   if (specifier.startsWith('.')) stem = resolve(dirname(file), specifier);
@@ -132,7 +140,10 @@ try {
       const specifier = importSpecifier(node);
       if (specifier) {
         const target = localTarget(file, specifier);
-        if (packages.test(specifier) || (target && /^(app|infrastructure|ui)\//.test(target))) {
+        if (
+          packages.test(specifier) ||
+          (target && (/^(app|infrastructure)\//.test(target) || isFrontendUiTarget(target)))
+        ) {
           sharedRuntimeViolations.push(`${path} → ${target ? `src/${target}` : specifier}`);
         }
       }
@@ -183,6 +194,19 @@ test('the world reads projections and never imports business modules directly', 
   assert.deepEqual(worldViolations, []);
 });
 
+test('frontend import classification catches scene, feature UI, and feature barrels without banning domain leaves', () => {
+  const blocked = [
+    'ui/modals/WelcomeScreen.tsx',
+    'world/scene/OfficeScene.tsx',
+    'modules/inventory/ui/InventoryTab.tsx',
+    'modules/commerce/marketplace/ui/MarketPane.tsx',
+    'modules/activities/minigames/index.ts',
+  ];
+  const allowed = ['world/map/officeMapData.ts', 'modules/inventory/domain/itemCatalog.ts', 'kernel/types/activity.ts'];
+  for (const path of blocked) assert.ok(isFrontendUiTarget(path), path);
+  for (const path of allowed) assert.ok(!isFrontendUiTarget(path), path);
+});
+
 test('shared world and minigame code do not import frontend composition, adapters, or rendering', () => {
   assert.deepEqual(sharedRuntimeViolations, []);
 });
@@ -200,7 +224,6 @@ const legacyWorkerAppImports = new Set([
   'services/officeCommands.ts:app/giftCampaignScheduleOperation.ts',
   'services/officeCommands.ts:app/marketOperation.ts',
   'services/officeCommands.ts:app/officeCommands.ts',
-  'services/officeCommands.ts:app/officeMoments.ts',
   'services/officeCommands.ts:app/runtimeCommandPolicy.ts',
   'services/officeCommands.ts:app/shopOfferOperation.ts',
 ]);
@@ -226,13 +249,11 @@ test('Worker production code does not add dependencies on frontend composition o
         const specifier = importSpecifier(node);
         const target = specifier && localTarget(file, specifier);
         const edge = path + ':' + target;
-        const feature = target ? moduleRoot(target) : undefined;
-        const featureUi = feature && (target === feature + '/index.ts' || target?.startsWith(feature + '/ui/'));
         if (
           specifier &&
           (packages.test(specifier) ||
-            featureUi ||
-            (target && (/^ui\//.test(target) || (/^app\//.test(target) && !legacyWorkerAppImports.has(edge)))))
+            (target &&
+              (isFrontendUiTarget(target) || (target.startsWith('app/') && !legacyWorkerAppImports.has(edge)))))
         ) {
           violations.add('worker/' + path + ' → ' + (target ? 'src/' + target : specifier));
         }

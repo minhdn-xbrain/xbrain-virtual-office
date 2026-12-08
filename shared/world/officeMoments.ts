@@ -1,7 +1,7 @@
-import type { AchievementId } from '../kernel/types/activity';
-import type { AssetGift } from '../kernel/types/assetGift';
-import type { OfficeWorldState } from '../kernel/ports/officeSave';
-import { MAX_OFFICE_MOMENTS, type OfficeMomentKind } from '../kernel/types/officeMoment';
+import type { AchievementId } from '../../src/kernel/types/activity';
+import type { AssetGift } from '../../src/kernel/types/assetGift';
+import type { OfficeWorldState } from '../../src/kernel/ports/officeSave';
+import { MAX_OFFICE_MOMENTS, type OfficeMomentKind } from '../../src/kernel/types/officeMoment';
 
 export function appendOfficeMoment(
   world: OfficeWorldState,
