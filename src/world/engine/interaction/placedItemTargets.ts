@@ -11,6 +11,8 @@ export interface PlacedItemTargetData {
   ownerId?: string;
   rotationY: number;
   scale: number;
+  worldObjectId?: string;
+  worldObjectRevision?: number;
 }
 
 type Projection = ReturnType<typeof useWorldProjection.getState>;
@@ -18,6 +20,7 @@ let cache:
   | {
       desks: Projection['deskLayouts'];
       entities: Projection['replicatedWorld']['entities'];
+      objects: Projection['replicatedWorld']['objects'];
       catalog: number;
       targets: InteractionTarget[];
     }
@@ -26,10 +29,18 @@ let cache:
 export function getPlacedItemTargets(projection: Projection): InteractionTarget[] {
   const {
     deskLayouts: desks,
-    replicatedWorld: { entities },
+    replicatedWorld: { entities, objects },
     catalogVisualRevision: catalog,
   } = projection;
-  if (cache && cache.desks === desks && cache.entities === entities && cache.catalog === catalog) return cache.targets;
+  if (
+    cache &&
+    cache.desks === desks &&
+    cache.entities === entities &&
+    cache.objects === objects &&
+    cache.catalog === catalog
+  ) {
+    return cache.targets;
+  }
   const targets: InteractionTarget[] = [];
   const add = (
     itemId: string,
@@ -39,6 +50,7 @@ export function getPlacedItemTargets(projection: Projection): InteractionTarget[
     version: number | undefined,
     radius: number,
     ownerId?: string,
+    worldObject?: { id: string; revision: number },
   ) => {
     const item = renderBindings.getItemAppearance(itemId, instance?.definitionVersion ?? (version || undefined));
     if (!item?.behaviors?.length) return;
@@ -48,6 +60,8 @@ export function getPlacedItemTargets(projection: Projection): InteractionTarget[
       ownerId,
       rotationY: transform.rotationY,
       scale: item.scale,
+      worldObjectId: worldObject?.id,
+      worldObjectRevision: worldObject?.revision,
     };
     targets.push({
       id: data.instance.id,
@@ -66,6 +80,24 @@ export function getPlacedItemTargets(projection: Projection): InteractionTarget[
     const radius = OFFICE_MAP_DATA.deskLamps.find(({ id }) => id === fixture.id)?.interactRadius ?? 1.75;
     add(fixture.itemId, fixture.instance, fixture, fixture.id, fixture.itemDefinitionVersion, radius);
   }
+  for (const obj of objects) {
+    if (!obj.itemId) continue;
+    add(
+      obj.itemId,
+      {
+        id: obj.id,
+        definitionVersion: obj.itemDefinitionVersion ?? 1,
+        version: obj.revision,
+        behaviors: obj.behaviorState,
+      },
+      { x: obj.x, y: obj.y + 0.58, z: obj.z, rotationY: obj.rotationY },
+      obj.id,
+      obj.itemDefinitionVersion,
+      2.2,
+      obj.ownerId,
+      { id: obj.id, revision: obj.revision },
+    );
+  }
   for (const desk of OFFICE_MAP_DATA.desks) {
     const layout = desks[desk.id];
     if (!layout) continue;
@@ -83,6 +115,6 @@ export function getPlacedItemTargets(projection: Projection): InteractionTarget[
         );
     }
   }
-  cache = { desks, entities, catalog, targets };
+  cache = { desks, entities, objects, catalog, targets };
   return targets;
 }

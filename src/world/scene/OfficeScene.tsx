@@ -9,7 +9,9 @@ import { isSoftwareGl, remoteHeadAnchors, remoteScreenAnchors } from '../engine/
 import { OFFICE_MAP_DATA } from '../map/officeMapData';
 import { useWorldStore } from '../store/useWorldStore';
 import { ArcadeStations } from './ArcadeStations';
+import { BuildPlacementOverlay } from './BuildPlacementOverlay';
 import { InteractiveWorldObjects } from './InteractiveWorldObjects';
+import { PlacedWorldObjects } from './PlacedWorldObjects';
 import { ReplicatedWorldObjects } from './ReplicatedWorldObjects';
 import { IsometricCameraRig } from './IsometricCameraRig';
 import { LivingOfficeWorldProps } from './LivingOfficeWorldProps';
@@ -329,6 +331,8 @@ export function OfficeScene() {
           <WorldTargetingLayer />
           <InteractiveWorldObjects />
           <ReplicatedWorldObjects />
+          <PlacedWorldObjects />
+          <BuildPlacementOverlay />
           <ArcadeStations />
           <VoxelDeskDecorations />
           <LivingOfficeWorldProps />
