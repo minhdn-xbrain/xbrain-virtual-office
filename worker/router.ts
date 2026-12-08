@@ -1,5 +1,5 @@
 import { ZodError } from 'zod';
-import { CLOUDFLARE_REST_ENDPOINTS as api } from '../src/infrastructure/persistence/CloudflareAdapterContract';
+import { CLOUDFLARE_REST_ENDPOINTS as api } from '../shared/http/officeEndpoints';
 import type { Env } from './env';
 import { ApiError, errorResponse, json, requireOrigin } from './middleware/http';
 import { bootstrapAdmin, createGuest, login, logout, restoreSession, saveSessionAppearance } from './routes/auth';
