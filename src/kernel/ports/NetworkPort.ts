@@ -2,6 +2,7 @@ import type {
   OfficePropAction,
   RoomTransform,
   WorldAction,
+  WorldActionResult,
   WorldEntity,
   WorldProjectionSnapshot,
 } from '../../../shared/multiplayer/types/world';
@@ -90,7 +91,7 @@ export interface RoomOfficePort {
   requestTravel?(target: { zoneId: ZoneId } | { deskId: string }): boolean;
   setNpcEnabled?(enabled: boolean): Promise<{ ok: boolean; error?: string }>;
   interactWithProp?(action: OfficePropAction, key?: string): Promise<{ ok: boolean; error?: string }>;
-  submitWorldAction?(action: WorldAction, key?: string): Promise<{ ok: boolean; error?: string }>;
+  submitWorldAction?(action: WorldAction, key?: string): Promise<WorldActionResult>;
   setHeldItem?(item: HeldItemType, actorId?: EmployeeId): void;
   updateLocalProfile?(
     profile: Partial<AvatarCustomization> & { workingStatus?: WorkingStatus },

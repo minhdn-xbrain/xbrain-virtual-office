@@ -67,6 +67,7 @@ export function buildDynamicColliders(
   }
 
   for (const block of blocks) {
+    if (block.y < 1) continue;
     const box = computeBlockAABB(block);
     const key = `dyn-blk-${blockKey(block)}`;
     next.set(key, {

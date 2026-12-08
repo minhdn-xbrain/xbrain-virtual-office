@@ -186,6 +186,8 @@ export const serverMessage = z.discriminatedUnion('type', [
     ok: z.boolean(),
     error: z.string().optional(),
     inventoryChanged: z.boolean().optional(),
+    objectId: id.optional(),
+    objectRevision: z.number().int().positive().optional(),
   }),
   z.object({
     v: version,

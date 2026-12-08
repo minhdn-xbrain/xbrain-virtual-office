@@ -82,6 +82,7 @@ async function enterOffice(): Promise<boolean> {
         onRemotePlayersChange: (remotePlayers) => useSocialStore.setState({ remotePlayers }),
         onChatMessage: receiveChatMessage,
         onWorldChange: applyWorld,
+        onInventoryChange: refreshOffice,
         onDeskLayoutUpdated: applyLiveDeskLayout,
         onOfficeMomentsUpdated: applyLiveOfficeMoments,
         ...(networkAdapter.mode === 'multiplayer'
@@ -89,7 +90,6 @@ async function enterOffice(): Promise<boolean> {
               onRoomReconnected: refreshOffice,
               onMovementReadyChange: (roomMovementReady: boolean) => useWorldProjection.setState({ roomMovementReady }),
               onZoneTravelChange: (pendingTravelZone) => useWorldProjection.setState({ pendingTravelZone }),
-              onInventoryChange: refreshOffice,
               onOfficeAnnouncementUpdated: refreshOffice,
               onLocalHeldItemChange: (heldItem: HeldItemType) => useWorldStore.setState({ heldItem }),
               onPositionReset: (transform: RoomTransform) => {

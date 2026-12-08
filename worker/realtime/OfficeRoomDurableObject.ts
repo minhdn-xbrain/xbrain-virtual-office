@@ -691,7 +691,13 @@ export class OfficeRoomDurableObject extends Server<Env> {
           return;
         }
         const door = this.writer.state.entities.get(OFFICE_MEETING_DOOR.id);
-        const movement = acceptMovement(player, message.transform, now - state.lastMoveAt, door?.active === false);
+        const movement = acceptMovement(
+          player,
+          message.transform,
+          now - state.lastMoveAt,
+          door?.active === false,
+          this.authority.getDynamicColliders(),
+        );
         if (movement.invalid) this.fail(socket, 'INVALID_TRANSFORM', 'The position is outside the office bounds.');
         this.setPlayer(
           socket,
@@ -788,7 +794,10 @@ export class OfficeRoomDurableObject extends Server<Env> {
         const chair = chairs.get(message.chairId);
         if (chair && player.sittingChairId === chair.id) {
           const doorClosed = this.writer.state.entities.get(OFFICE_MEETING_DOOR.id)?.active === false;
-          const stand = computeSafeStandPosition(chair, officeMapWithDoor(doorClosed));
+          const stand = computeSafeStandPosition(
+            chair,
+            officeMapWithDoor(doorClosed, this.authority.getDynamicColliders()),
+          );
           this.setPlayer(socket, {
             ...player,
             ...stand,
@@ -848,7 +857,10 @@ export class OfficeRoomDurableObject extends Server<Env> {
           Math.hypot(player.x - x, player.z - z) > 3.5
         )
           break;
-        const map = petMapWithDoor(this.writer.state.entities.get(OFFICE_MEETING_DOOR.id)?.active === false);
+        const map = petMapWithDoor(
+          this.writer.state.entities.get(OFFICE_MEETING_DOOR.id)?.active === false,
+          this.authority.getDynamicColliders(),
+        );
         // Allow for checkpoint coordinate quantization at a collider edge.
         if (isPointBlocked(x, z, PET_RADIUS - 0.015, map)) break;
         const prior = current.position;
@@ -923,6 +935,13 @@ export class OfficeRoomDurableObject extends Server<Env> {
             });
           }
           if (result.committed && result.fixtureChanged) await this.overtimeActivity(socket, now);
+          if (result.ownerIdChanged && result.revision !== undefined) {
+            for (const other of this.members()) {
+              if (other.state?.player?.id === result.ownerIdChanged) {
+                this.send(other, { type: 'OFFICE_PROFILE_UPDATED', revision: result.revision });
+              }
+            }
+          }
           return result;
         });
         this.worldQueue = task.catch(() => {});
@@ -933,6 +952,8 @@ export class OfficeRoomDurableObject extends Server<Env> {
           ok: result.ok,
           error: result.error,
           inventoryChanged: 'inventoryChanged' in result ? result.inventoryChanged : undefined,
+          objectId: 'objectId' in result ? result.objectId : undefined,
+          objectRevision: 'objectRevision' in result ? result.objectRevision : undefined,
         });
         break;
       }

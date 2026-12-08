@@ -1,5 +1,6 @@
 import { isItemInstanceState } from '../../kernel/types/itemBehavior';
-import { createWorldReader, type PlayerState } from '../../../shared/multiplayer/schema/WorldState';
+import { createWorldReader, readWorldObject, type PlayerState } from '../../../shared/multiplayer/schema/WorldState';
+import { DEFAULT_OFFICE_ZONE_INSTANCE_ID } from '../../../shared/world/zone';
 import type {
   OfficePropSlot,
   RoomTransform,
@@ -120,7 +121,14 @@ export class EntityReplicationAdapter {
   private readonly petSamples = new Map<string, { x: number; z: number; itemId: string }>();
   private slotRevision = -1;
   private pilotGeneration = 0;
-  private snapshot: WorldProjectionSnapshot = { revision: -1, chunks: {}, entities: [], slots: {} };
+  private snapshot: WorldProjectionSnapshot = {
+    zoneInstanceId: DEFAULT_OFFICE_ZONE_INSTANCE_ID,
+    revision: -1,
+    chunks: {},
+    entities: [],
+    objects: [],
+    slots: {},
+  };
 
   constructor(
     interpolationMs: number,
@@ -259,6 +267,7 @@ export class EntityReplicationAdapter {
     this.slotRevision = state.slotRevision;
     if (worldChanged || slotsChanged)
       this.snapshot = {
+        zoneInstanceId: state.zoneInstanceId || DEFAULT_OFFICE_ZONE_INSTANCE_ID,
         revision: state.revision,
         chunks: !worldChanged
           ? this.snapshot.chunks
@@ -268,6 +277,7 @@ export class EntityReplicationAdapter {
                 {
                   revision: chunk.revision,
                   blocks: Array.from(chunk.blocks.values(), (block) => ({
+                    zoneInstanceId: state.zoneInstanceId || DEFAULT_OFFICE_ZONE_INSTANCE_ID,
                     x: block.x,
                     y: block.y,
                     z: block.z,
@@ -279,6 +289,7 @@ export class EntityReplicationAdapter {
               ]),
             ),
         entities: worldChanged ? this.world.entities() : this.snapshot.entities,
+        objects: worldChanged ? Array.from(state.objects.values(), readWorldObject) : this.snapshot.objects,
         slots: slotsChanged
           ? Object.fromEntries(
               Array.from(state.slots, ([slotId, slot]) => [
@@ -482,7 +493,14 @@ export class EntityReplicationAdapter {
     this.petMotion.clear();
     this.petSamples.clear();
     this.slotRevision = -1;
-    this.snapshot = { revision: -1, chunks: {}, entities: [], slots: {} };
+    this.snapshot = {
+      zoneInstanceId: DEFAULT_OFFICE_ZONE_INSTANCE_ID,
+      revision: -1,
+      chunks: {},
+      entities: [],
+      objects: [],
+      slots: {},
+    };
   }
 }
 

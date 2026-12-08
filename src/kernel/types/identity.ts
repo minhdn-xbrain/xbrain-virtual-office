@@ -7,6 +7,11 @@ export type PermissionId =
   | 'world.move'
   | 'world.sit'
   | 'world.interact.basic'
+  | 'world.object.place'
+  | 'world.object.edit.own'
+  | 'world.object.remove.own'
+  | 'world.object.manage.any'
+  | 'world.block.edit'
   | 'chat.public'
   | 'chat.meeting'
   | 'emote.use'
@@ -46,7 +51,7 @@ export interface SessionUser {
 }
 
 export interface OwnershipContext {
-  resourceType: 'desk' | 'item';
+  resourceType: 'desk' | 'item' | 'world-object';
   ownerId: string | null;
 }
 

@@ -1,5 +1,7 @@
 import { Decoder, Encoder, schema, t, type SchemaType } from '@colyseus/schema';
 import type { NetworkPlayerSnapshot } from '../../../src/kernel/types/world';
+import type { ObjectBehaviorState, QuarterTurns, WorldObject } from '../../world/objects';
+import { DEFAULT_OFFICE_ZONE_INSTANCE_ID } from '../../world/zone';
 import type { RoomTransform, WorldEntity } from '../types/world';
 
 // Group frequently changing fields in a component so both runtimes use the same patch layout.
@@ -79,6 +81,32 @@ export const EntityState = schema(
   'EntityState',
 );
 
+export const WorldObjectState = schema(
+  {
+    id: t.string().default(''),
+    definitionId: t.string().default(''),
+    zoneInstanceId: t.string().default(DEFAULT_OFFICE_ZONE_INSTANCE_ID),
+    itemId: t.string().default(''),
+    ownerId: t.string().default(''),
+    creatorId: t.string().default(''),
+    x: t.float32().default(0),
+    y: t.float32().default(0),
+    z: t.float32().default(0),
+    rotationY: t.float32().default(0),
+    rotationQuarterTurns: t.uint8().default(0),
+    scale: t.float32().default(1),
+    itemEnhancement: t.uint8().default(0),
+    itemDefinitionVersion: t.uint16().default(0),
+    behaviorStateJson: t.string().default('{}'),
+    revision: t.uint32().default(1),
+    createdAt: t.float64().default(0),
+    updatedAt: t.float64().default(0),
+    protectedObject: t.boolean().default(false),
+  },
+  'WorldObjectState',
+);
+export type WorldObjectState = SchemaType<typeof WorldObjectState>;
+
 export const BlockState = schema(
   {
     x: t.int16().default(0),
@@ -103,10 +131,12 @@ export const PropSlotState = schema(
 
 export const WorldState = schema(
   {
+    zoneInstanceId: t.string().default(DEFAULT_OFFICE_ZONE_INSTANCE_ID),
     revision: t.number().default(0),
     time: t.float64().default(0),
     players: t.map(PlayerState),
     entities: t.map(EntityState),
+    objects: t.map(WorldObjectState),
     chunks: t.map(ChunkState),
     slotRevision: t.number().default(0),
     slots: t.map(PropSlotState),
@@ -192,6 +222,70 @@ export function writeEntity(state: WorldState, entity: WorldEntity): void {
     behavior: entity.behavior ?? '',
   });
   if (!state.entities.has(entity.id)) state.entities.set(entity.id, entry);
+}
+
+export function writeWorldObject(state: WorldState, obj: WorldObject): void {
+  const entry = state.objects.get(obj.id) ?? new WorldObjectState();
+  Object.assign(entry, {
+    id: obj.id,
+    definitionId: obj.definitionId,
+    zoneInstanceId: obj.zoneInstanceId || DEFAULT_OFFICE_ZONE_INSTANCE_ID,
+    itemId: obj.itemId,
+    ownerId: obj.ownerId,
+    creatorId: obj.creatorId,
+    x: obj.x,
+    y: obj.y,
+    z: obj.z,
+    rotationY: obj.rotationY,
+    rotationQuarterTurns: obj.rotationQuarterTurns,
+    scale: obj.scale,
+    itemEnhancement: Number.isInteger(obj.itemEnhancement) ? Math.min(10, Math.max(0, obj.itemEnhancement!)) : 0,
+    itemDefinitionVersion: Number.isInteger(obj.itemDefinitionVersion)
+      ? Math.min(65535, Math.max(0, obj.itemDefinitionVersion!))
+      : 0,
+    behaviorStateJson: JSON.stringify(obj.behaviorState ?? {}),
+    revision: Math.max(1, obj.revision),
+    createdAt: obj.createdAt,
+    updatedAt: obj.updatedAt,
+    protectedObject: Boolean(obj.protected),
+  });
+  if (!state.objects.has(obj.id)) state.objects.set(obj.id, entry);
+}
+
+export function readWorldObject(entry: WorldObjectState): WorldObject {
+  let behaviorState: ObjectBehaviorState = {};
+  if (entry.behaviorStateJson && entry.behaviorStateJson.length <= 2048) {
+    try {
+      const parsed: unknown = JSON.parse(entry.behaviorStateJson);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        behaviorState = parsed as ObjectBehaviorState;
+      }
+    } catch {
+      behaviorState = {};
+    }
+  }
+  const turns = (((entry.rotationQuarterTurns % 4) + 4) % 4) as QuarterTurns;
+  return {
+    id: entry.id,
+    definitionId: entry.definitionId,
+    zoneInstanceId: entry.zoneInstanceId || DEFAULT_OFFICE_ZONE_INSTANCE_ID,
+    itemId: entry.itemId,
+    ownerId: entry.ownerId,
+    creatorId: entry.creatorId,
+    x: entry.x,
+    y: entry.y,
+    z: entry.z,
+    rotationY: entry.rotationY,
+    rotationQuarterTurns: turns,
+    scale: entry.scale || 1,
+    itemEnhancement: entry.itemEnhancement || undefined,
+    itemDefinitionVersion: entry.itemDefinitionVersion || undefined,
+    behaviorState,
+    revision: entry.revision || 1,
+    createdAt: entry.createdAt,
+    updatedAt: entry.updatedAt,
+    ...(entry.protectedObject ? { protected: true } : {}),
+  };
 }
 
 const FULL = 1;

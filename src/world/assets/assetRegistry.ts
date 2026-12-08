@@ -322,7 +322,9 @@ export class VoxelAssetRegistry {
     if (cached) return cached.boxes;
 
     const def = ASSET_DEFINITIONS[descriptor.baseModel];
-    const raw = this.buildBaseBoxesIfLoaded(descriptor.baseModel, descriptor.palette) ?? fallbackBuilder(descriptor.baseModel, descriptor.palette);
+    const raw =
+      this.buildBaseBoxesIfLoaded(descriptor.baseModel, descriptor.palette) ??
+      fallbackBuilder(descriptor.baseModel, descriptor.palette);
     return this.storeScaledVariant(key, def.packId, raw, descriptor.scale);
   }
 

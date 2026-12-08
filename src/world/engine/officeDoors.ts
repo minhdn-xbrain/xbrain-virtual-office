@@ -1,7 +1,8 @@
 import { OFFICE_MAP_DATA, OFFICE_MEETING_DOOR } from '../map/officeMapData';
+import type { AABB, OfficeMapData } from '../types/worldTypes';
 
 const door = OFFICE_MEETING_DOOR;
-const closedDoorMap = {
+const closedDoorMap: OfficeMapData = {
   ...OFFICE_MAP_DATA,
   colliders: [
     ...OFFICE_MAP_DATA.colliders,
@@ -16,8 +17,13 @@ const closedDoorMap = {
   ],
 };
 
-export function officeMapWithDoor(closed: boolean) {
-  return closed ? closedDoorMap : OFFICE_MAP_DATA;
+export function officeMapWithDoor(closed: boolean, dynamicColliders?: readonly AABB[]): OfficeMapData {
+  const base = closed ? closedDoorMap : OFFICE_MAP_DATA;
+  if (!dynamicColliders || dynamicColliders.length === 0) return base;
+  return {
+    ...base,
+    colliders: [...base.colliders, ...dynamicColliders],
+  };
 }
 
 // Players can approach their seat anchor. Pets need the furniture footprint
@@ -37,15 +43,20 @@ const petChairColliders = OFFICE_MAP_DATA.chairs
     };
   });
 
-const openPetMap = {
+const openPetMap: OfficeMapData = {
   ...OFFICE_MAP_DATA,
   colliders: [...OFFICE_MAP_DATA.colliders, ...petChairColliders],
 };
-const closedPetMap = {
+const closedPetMap: OfficeMapData = {
   ...closedDoorMap,
   colliders: [...closedDoorMap.colliders, ...petChairColliders],
 };
 
-export function petMapWithDoor(closed: boolean) {
-  return closed ? closedPetMap : openPetMap;
+export function petMapWithDoor(closed: boolean, dynamicColliders?: readonly AABB[]): OfficeMapData {
+  const base = closed ? closedPetMap : openPetMap;
+  if (!dynamicColliders || dynamicColliders.length === 0) return base;
+  return {
+    ...base,
+    colliders: [...base.colliders, ...dynamicColliders],
+  };
 }

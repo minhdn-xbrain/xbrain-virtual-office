@@ -1,4 +1,5 @@
 import type { WorldProjectionSnapshot } from '../../../shared/multiplayer/types/world';
+import { DEFAULT_OFFICE_ZONE_INSTANCE_ID } from '../../../shared/world/zone';
 import { create } from 'zustand';
 import type { DeskLayout } from '../../kernel/types/customization';
 import type { EquippedPetLoadout } from '../../kernel/types/inventory';
@@ -48,5 +49,12 @@ export const useWorldProjection = create<WorldProjection>(() => ({
   npcEnabled: null,
   roomMovementReady: true,
   pendingTravelZone: null,
-  replicatedWorld: { revision: -1, chunks: {}, entities: [], slots: {} },
+  replicatedWorld: {
+    zoneInstanceId: DEFAULT_OFFICE_ZONE_INSTANCE_ID,
+    revision: -1,
+    chunks: {},
+    entities: [],
+    objects: [],
+    slots: {},
+  },
 }));

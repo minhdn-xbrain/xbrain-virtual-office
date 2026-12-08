@@ -13,16 +13,19 @@ import { useWalletStore } from '../../modules/economy';
 import { useIdentityStore, canAccessChatChannel, hasPermission, ProfilePopover } from '../../modules/identity';
 import { useGiftsStore, useSocialStore, OfficeChatPanel, CharacterProfileCard } from '../../modules/social';
 import { useMemo } from 'react';
-import { Camera, ChevronDown, RotateCcw, RotateCw, Settings, ShieldCheck } from 'lucide-react';
+import { Camera, ChevronDown, Hammer, RotateCcw, RotateCw, Settings, ShieldCheck } from 'lucide-react';
+import { getObjectDefinitionByItemId } from '../../../shared/world/objects';
 import { getWorkingStatusDefinition } from '../../world/config/officeContent';
 
 import { CAMERA_MODE_LABELS_VI } from '../../world/engine/cameraMath';
 
 import { nudgeCameraYaw } from '../../world/scene/IsometricCameraRig';
+import { useBuildModeStore } from '../../world/store/useBuildModeStore';
 import { useWorldStore } from '../../world/store/useWorldStore';
 import { useWorldProjection } from '../../world/store/useWorldProjection';
 import { useOverlayUiStore } from '../overlay/OverlayManager';
 import { AvatarPreviewSvg } from '../shared/AvatarPreviewSvg';
+import { BuildModeBar } from './BuildModeBar';
 import { ContextActionPill } from './ContextActionPill';
 import { ControlsHelp } from './ControlsHelp';
 import { FOCUS_RING, getHudTheme } from './hudTheme';
@@ -245,6 +248,9 @@ export function GameHud() {
               </button>
             </div>
 
+            {/* Build Mode Toggle Pill (Employees) */}
+            {hasPermission(sessionUser, 'world.object.place') && <BuildModeTogglePill theme={theme} />}
+
             {/* Settings Popover Trigger (Lighting + Graphics Quality + Audio + Camera Reset) */}
             <button
               type="button"
@@ -337,6 +343,7 @@ export function GameHud() {
           {/* Keep the dock itself in view when its contextual stack needs to scroll on a short screen. */}
           <div className="flex min-h-0 flex-col-reverse overflow-y-auto md:contents">
             <div className="flex shrink-0 flex-col items-center gap-1.5 md:fixed md:bottom-3.5 md:left-1/2 md:z-20 md:-translate-x-1/2">
+              <BuildModeBar />
               <ItemActionMenu />
               <WorkspaceDock />
             </div>
@@ -350,5 +357,38 @@ export function GameHud() {
         </div>
       </div>
     </>
+  );
+}
+
+function BuildModeTogglePill({ theme }: { theme: ReturnType<typeof getHudTheme> }) {
+  const active = useBuildModeStore((s) => s.active);
+  const toggleBuildMode = useBuildModeStore((s) => s.toggleBuildMode);
+
+  return (
+    <button
+      type="button"
+      data-testid="hud-build-mode-btn"
+      aria-pressed={active}
+      title="Bật/tắt Chế độ Xây dựng (Phím B)"
+      onClick={(e) => {
+        const inv = useInventoryStore.getState();
+        const preferred =
+          inv.selectedItemId && getObjectDefinitionByItemId(inv.selectedItemId, inv.catalogRevisions)
+            ? inv.selectedItemId
+            : (inv.inventory.find(
+                (entry) =>
+                  entry.quantity > 0 && Boolean(getObjectDefinitionByItemId(entry.itemId, inv.catalogRevisions)),
+              )?.itemId ?? null);
+        toggleBuildMode(preferred);
+        e.currentTarget.blur();
+      }}
+      className={`flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${FOCUS_RING} ${
+        active ? `border-transparent ${theme.accentActive}` : `${theme.panel} ${theme.buttonIdle}`
+      }`}
+    >
+      <Hammer className="h-3.5 w-3.5 shrink-0" />
+      <span className="hidden sm:inline">Xây dựng</span>
+      <kbd className={`font-mono-num hidden rounded px-1 py-0.5 text-[10px] font-bold xl:inline ${theme.kbd}`}>B</kbd>
+    </button>
   );
 }

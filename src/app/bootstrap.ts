@@ -38,6 +38,7 @@ import { configureInteractionPolicy } from '../world/engine/interaction/interact
 import { configureRenderBindings } from '../world/store/renderBindings';
 import { movementCoordinator } from '../world/engine/movement/MovementCoordinator';
 import { clearAutoApproachRuntime, playerRuntime } from '../world/engine/playerRuntime';
+import { useBuildModeStore } from '../world/store/useBuildModeStore';
 import { useWorldProjection } from '../world/store/useWorldProjection';
 import { useWorldStore } from '../world/store/useWorldStore';
 import { configureWorldBindings } from '../world/store/worldBindings';
@@ -92,6 +93,7 @@ export function bootstrapOffice(network: NetworkPort = createOfficeNetwork()): v
       return false;
     },
     onModalOpened() {
+      useBuildModeStore.getState().exitBuildMode();
       useSelectedWorldItem.setState({ id: null });
       clearAutoApproachRuntime();
       movementCoordinator.cancel('modal-open');

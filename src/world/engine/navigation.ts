@@ -122,17 +122,14 @@ export function hasWalkableLine(a: GridPoint, b: GridPoint, map: NavigationMap, 
   return true;
 }
 
-/**
- * Deterministic A* pathfinder on a 0.5m office grid derived directly from OFFICE_MAP_DATA.colliders.
- * Prevents NPCs and click-to-approach routes from walking through walls, desks, or furniture.
- */
-export function findWalkablePath(
+function runAStarOnGrid(
   startX: number,
   startZ: number,
   goalX: number,
   goalZ: number,
   map: NavigationMap,
-  clearance = PLAYER_RADIUS,
+  meta: GridMeta,
+  clearance: number,
 ): GridPoint[] {
   const startPt: GridPoint = { x: startX, z: startZ };
   const goalPt: GridPoint = { x: goalX, z: goalZ };
@@ -142,7 +139,6 @@ export function findWalkablePath(
     return [goalPt];
   }
 
-  const meta = buildNavGrid(map, clearance);
   const rawStart = worldToCell(startX, startZ, meta);
   const rawGoal = worldToCell(goalX, goalZ, meta);
 
@@ -187,7 +183,6 @@ export function findWalkablePath(
   let found = false;
 
   while (openList.length > 0) {
-    // Pick lowest fScore node
     let bestPos = 0;
     let current = openList[0];
     let bestF = fScore[current];
@@ -219,7 +214,6 @@ export function findWalkablePath(
       const nIdx = nr * meta.cols + nc;
       if (closed[nIdx] === 1 || meta.walkable[nIdx] === 0) continue;
 
-      // Prevent diagonal corner-cutting across blocked orthogonal cells
       if (dc !== 0 && dr !== 0) {
         if (meta.walkable[cr * meta.cols + nc] === 0 || meta.walkable[nr * meta.cols + cc] === 0) {
           continue;
@@ -241,7 +235,6 @@ export function findWalkablePath(
 
   if (!found) return [];
 
-  // Reconstruct cell path
   const rawPoints: GridPoint[] = [];
   let cursor = goalIdx;
   while (cursor !== -1 && cursor !== startIdx) {
@@ -252,12 +245,10 @@ export function findWalkablePath(
   }
   rawPoints.reverse();
 
-  // Replace final waypoint with exact goal if walkable
   if (rawPoints.length > 0 && !isPointBlocked(goalX, goalZ, clearance, map)) {
     rawPoints[rawPoints.length - 1] = goalPt;
   }
 
-  // Greedy line-of-sight path smoothing for natural straight diagonals
   const smoothed: GridPoint[] = [];
   let anchor: GridPoint = startPt;
   let i = 0;
@@ -275,6 +266,129 @@ export function findWalkablePath(
   }
 
   return smoothed;
+}
+
+/**
+ * Deterministic A* pathfinder on a 0.5m office grid derived directly from OFFICE_MAP_DATA.colliders.
+ * Prevents NPCs and click-to-approach routes from walking through walls, desks, or furniture.
+ */
+export function findWalkablePath(
+  startX: number,
+  startZ: number,
+  goalX: number,
+  goalZ: number,
+  map: NavigationMap,
+  clearance = PLAYER_RADIUS,
+): GridPoint[] {
+  const startPt: GridPoint = { x: startX, z: startZ };
+  const goalPt: GridPoint = { x: goalX, z: goalZ };
+  if (!isPointBlocked(goalX, goalZ, clearance, map) && hasWalkableLine(startPt, goalPt, map, clearance)) {
+    return [goalPt];
+  }
+  const meta = buildNavGrid(map, clearance);
+  return runAStarOnGrid(startX, startZ, goalX, goalZ, map, meta, clearance);
+}
+
+export interface NavDirtyRect {
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+}
+
+/**
+ * Incrementally maintained navigation grid that updates only cells intersecting dirty
+ * spatial rectangles whenever dynamic world objects or blocks are placed, moved, or removed.
+ */
+export class IncrementalNavGrid {
+  private readonly staticWalkable: Uint8Array;
+  private readonly meta: GridMeta;
+  private dynamicColliders: readonly AABB[] = [];
+  private combinedMap: NavigationMap;
+  public lastUpdatedCellCount = 0;
+
+  constructor(
+    private readonly baseMap: NavigationMap,
+    private readonly clearance = PLAYER_RADIUS,
+  ) {
+    const baseMeta = buildNavGrid(baseMap, clearance);
+    this.staticWalkable = new Uint8Array(baseMeta.walkable);
+    this.meta = {
+      cols: baseMeta.cols,
+      rows: baseMeta.rows,
+      originX: baseMeta.originX,
+      originZ: baseMeta.originZ,
+      walkable: new Uint8Array(baseMeta.walkable),
+    };
+    this.combinedMap = baseMap;
+  }
+
+  applyDirtyRegions(dirtyRects: readonly NavDirtyRect[], dynamicColliders: readonly AABB[]): number {
+    this.dynamicColliders = dynamicColliders;
+    this.combinedMap =
+      dynamicColliders.length === 0
+        ? this.baseMap
+        : {
+            ...this.baseMap,
+            colliders: [...this.baseMap.colliders, ...dynamicColliders],
+          };
+
+    if (dirtyRects.length === 0) {
+      this.lastUpdatedCellCount = 0;
+      return 0;
+    }
+
+    const pad = this.clearance + NAV_CELL_SIZE;
+    const touched = new Set<number>();
+    const { cols, rows, originX, originZ, walkable } = this.meta;
+
+    for (const rect of dirtyRects) {
+      const minC = Math.max(0, Math.floor((rect.minX - pad - originX) / NAV_CELL_SIZE));
+      const maxC = Math.min(cols - 1, Math.floor((rect.maxX + pad - originX) / NAV_CELL_SIZE));
+      const minR = Math.max(0, Math.floor((rect.minZ - pad - originZ) / NAV_CELL_SIZE));
+      const maxR = Math.min(rows - 1, Math.floor((rect.maxZ + pad - originZ) / NAV_CELL_SIZE));
+
+      for (let r = minR; r <= maxR; r += 1) {
+        const wz = originZ + (r + 0.5) * NAV_CELL_SIZE;
+        for (let c = minC; c <= maxC; c += 1) {
+          const idx = r * cols + c;
+          if (touched.has(idx)) continue;
+          touched.add(idx);
+
+          if (this.staticWalkable[idx] === 0) {
+            walkable[idx] = 0;
+            continue;
+          }
+
+          const wx = originX + (c + 0.5) * NAV_CELL_SIZE;
+          let blocked = false;
+          for (let i = 0; i < dynamicColliders.length; i += 1) {
+            if (circleIntersectsAABB(wx, wz, this.clearance, dynamicColliders[i])) {
+              blocked = true;
+              break;
+            }
+          }
+          walkable[idx] = blocked ? 0 : 1;
+        }
+      }
+    }
+
+    this.lastUpdatedCellCount = touched.size;
+    return touched.size;
+  }
+
+  isCellWalkableAt(x: number, z: number): boolean {
+    const { c, r } = worldToCell(x, z, this.meta);
+    return this.meta.walkable[r * this.meta.cols + c] === 1;
+  }
+
+  getTotalCellCount(): number {
+    return this.meta.cols * this.meta.rows;
+  }
+
+  findPath(startX: number, startZ: number, goalX: number, goalZ: number): GridPoint[] {
+    return runAStarOnGrid(startX, startZ, goalX, goalZ, this.combinedMap, this.meta, this.clearance);
+  }
 }
 
 /**

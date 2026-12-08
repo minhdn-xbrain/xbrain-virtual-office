@@ -1,7 +1,17 @@
 import { appendProgressMoments } from '../../app/officeMoments';
 import { applyPlacedItemMutation, interactWithPlacedItem, officeItemFixtures } from '../../app/worldItemAuthority';
-import type { LocalWorldItemsPort } from '../../kernel/contracts/LocalWorldItemsPort';
+import { blockKey, type WorldBlock, type WorldEntity } from '../../../shared/multiplayer/types/world';
+import { isWorldObject, type WorldObject } from '../../../shared/world/objects';
+import { executeWorldCommand } from '../../../shared/world/worldCommandService';
+import { DEFAULT_OFFICE_ZONE_DEFINITION, DEFAULT_OFFICE_ZONE_INSTANCE_ID } from '../../../shared/world/zone';
+import type {
+  LocalWorldActionOutcome,
+  LocalWorldItemsPort,
+  LocalZoneWorldSnapshot,
+} from '../../kernel/contracts/LocalWorldItemsPort';
+import type { InventoryAsset } from '../../kernel/types/inventoryAsset';
 import { isItemInstanceState, type ItemInstanceState } from '../../kernel/types/itemBehavior';
+import { OFFICE_MEETING_DOOR } from '../../world/map/officeMapData';
 import { prepareAssetAdminOperation } from '../../app/assetAdminOperation';
 import {
   isShopOfferCommand,
@@ -69,11 +79,25 @@ import {
 
 const COMMIT_KEY = `${WORLD_STORAGE_KEY}.commit`;
 type Receipt = Pick<EconomyCommandResult, 'coinsDelta' | 'meta'> & { fingerprint: string };
+type LocalHeldAsset = { ownerId: string; assetId: string; asset: InventoryAsset };
+type LocalWorldActionReceipt = {
+  fingerprint: string;
+  inventoryChanged?: boolean;
+  objectId?: string;
+  objectRevision?: number;
+};
 interface LocalCommit {
   schemaVersion: typeof SCHEMA_VERSION;
   revision: number;
   world?: OfficeWorldState;
   fixtureStates?: Record<string, ItemInstanceState>;
+  worldObjects?: Record<string, WorldObject>;
+  worldObjectHolds?: Record<string, LocalHeldAsset>;
+  worldEntities?: Record<string, WorldEntity>;
+  worldEntityHolds?: Record<string, LocalHeldAsset>;
+  worldBlocks?: Record<string, WorldBlock>;
+  worldChunks?: Record<string, number>;
+  worldActionReceipts?: Record<string, Record<string, LocalWorldActionReceipt>>;
   players: Record<string, PlayerProfileState>;
   assetGifts?: Record<string, AssetGift>;
   giftCampaignSchedules?: Record<string, GiftCampaignSchedule>;
@@ -505,6 +529,221 @@ export class LocalPersistenceAdapter implements PersistencePort, GameSessionPort
         receipts: { ...commit.receipts, [actorId]: { ...receipts, [receiptKey]: { fingerprint } } },
       });
       return { ...result, revision };
+    });
+  }
+
+  async loadZoneWorldState(zoneInstanceId = DEFAULT_OFFICE_ZONE_INSTANCE_ID): Promise<LocalZoneWorldSnapshot> {
+    const commit = this.readCommit();
+    const fixtures = (await this.loadWorldFixtures()).map((fixture) => ({
+      ...fixture,
+      zoneInstanceId,
+    }));
+    const defaultDoor: WorldEntity = {
+      ...OFFICE_MEETING_DOOR,
+      zoneInstanceId,
+      rotationY: -Math.PI / 2,
+      kind: 'door',
+      active: true,
+    };
+    const storedEntities = Object.values(commit.worldEntities ?? {}).filter(
+      (entity) => (entity.zoneInstanceId ?? DEFAULT_OFFICE_ZONE_INSTANCE_ID) === zoneInstanceId,
+    );
+    const hasDoor = storedEntities.some((entity) => entity.id === defaultDoor.id);
+    const entities = hasDoor ? storedEntities : [defaultDoor, ...storedEntities];
+    const objects = Object.values(commit.worldObjects ?? {}).filter(
+      (obj): obj is WorldObject => isWorldObject(obj) && obj.zoneInstanceId === zoneInstanceId,
+    );
+    const blocks = Object.values(commit.worldBlocks ?? {}).filter(
+      (block) => (block.zoneInstanceId ?? DEFAULT_OFFICE_ZONE_INSTANCE_ID) === zoneInstanceId,
+    );
+    const chunks = { ...(commit.worldChunks ?? {}) };
+
+    return {
+      zoneInstanceId,
+      revision: commit.revision,
+      fixtures,
+      entities,
+      objects,
+      chunks,
+      blocks,
+    };
+  }
+
+  applyWorldAction(
+    ...[user, player, players, key, action]: Parameters<NonNullable<LocalWorldItemsPort['applyWorldAction']>>
+  ): Promise<LocalWorldActionOutcome> {
+    return this.enqueue(async () => {
+      const configuredUser = this.options?.currentSession?.();
+      const effectiveUser = configuredUser ?? user;
+      if (this.options?.currentSession && configuredUser?.id !== player.id) {
+        return { ok: false, error: 'WORLD_FORBIDDEN' };
+      }
+
+      const commit = this.readCommit();
+      const actorReceipts = commit.worldActionReceipts?.[effectiveUser.id] ?? {};
+      const fingerprint = JSON.stringify(action);
+      const prior = actorReceipts[key];
+      if (prior) {
+        return prior.fingerprint === fingerprint
+          ? {
+              ok: true,
+              inventoryChanged: prior.inventoryChanged,
+              objectId: prior.objectId,
+              objectRevision: prior.objectRevision,
+            }
+          : { ok: false, error: 'IDEMPOTENCY_CONFLICT' };
+      }
+
+      const zoneInstanceId = DEFAULT_OFFICE_ZONE_INSTANCE_ID;
+      const now = this.rules.clock.now(effectiveUser.id);
+      const zoneSnapshot = await this.loadZoneWorldState(zoneInstanceId);
+      const world = await this.loadOfficeWorldState(effectiveUser.id);
+      const actorProfile =
+        effectiveUser.accountType === 'employee' && !effectiveUser.id.startsWith('guest:')
+          ? await this.loadPlayerProfile(effectiveUser.id)
+          : undefined;
+
+      const fixturesMap = new Map(zoneSnapshot.fixtures.map((f) => [f.id, f]));
+      const entitiesMap = new Map<string, WorldEntity>();
+      for (const e of zoneSnapshot.entities) entitiesMap.set(e.id, e);
+      for (const f of zoneSnapshot.fixtures) entitiesMap.set(f.id, f);
+      const objectsMap = new Map(zoneSnapshot.objects.map((o) => [o.id, o]));
+      const blocksMap = new Map(zoneSnapshot.blocks.map((b) => [blockKey(b), b]));
+
+      const outcome = await executeWorldCommand({
+        user: effectiveUser,
+        player,
+        action,
+        now,
+        world,
+        actorProfile,
+        state: {
+          zoneInstanceId,
+          zone: DEFAULT_OFFICE_ZONE_DEFINITION,
+          players,
+          entities: entitiesMap,
+          fixtures: fixturesMap,
+          objects: objectsMap,
+          blocks: blocksMap,
+        },
+        loadOwnerProfile: async (ownerId) => {
+          if (ownerId.startsWith('guest:')) return undefined;
+          return this.loadPlayerProfile(ownerId);
+        },
+        readHeldEntityAsset: async (entityId) => commit.worldEntityHolds?.[entityId] ?? null,
+        readHeldObjectAsset: async (objectId) => commit.worldObjectHolds?.[objectId] ?? null,
+      });
+
+      if (!outcome.ok) return outcome;
+
+      const { mutation } = outcome;
+      const nextRevision = commit.revision + 1;
+
+      const nextFixtureStates = { ...(commit.fixtureStates ?? {}) };
+      const nextWorldEntities = { ...(commit.worldEntities ?? {}) };
+      const nextEntityHolds = { ...(commit.worldEntityHolds ?? {}) };
+      const nextWorldObjects = { ...(commit.worldObjects ?? {}) };
+      const nextObjectHolds = { ...(commit.worldObjectHolds ?? {}) };
+      const nextWorldBlocks = { ...(commit.worldBlocks ?? {}) };
+      const nextWorldChunks = { ...(commit.worldChunks ?? {}) };
+      const nextPlayers = { ...commit.players };
+
+      const stripProfile = (p: PlayerProfileState): PlayerProfileState => ({
+        ...p,
+        assetGifts: undefined,
+        marketListings: undefined,
+        shopOffers: undefined,
+        campaignSchedules: undefined,
+      });
+
+      if (mutation.nextActorProfile) {
+        nextPlayers[mutation.nextActorProfile.playerId] = stripProfile(mutation.nextActorProfile);
+      }
+      if (mutation.nextOwnerProfile) {
+        nextPlayers[mutation.nextOwnerProfile.playerId] = stripProfile(mutation.nextOwnerProfile);
+      }
+      if (mutation.entity) {
+        if (mutation.entity.kind === 'fixture' && mutation.entity.instance) {
+          nextFixtureStates[mutation.entity.id] = mutation.entity.instance;
+        } else {
+          nextWorldEntities[mutation.entity.id] = mutation.entity;
+          if (mutation.entity.kind === 'item' && mutation.heldEntityAsset && mutation.entity.ownerId) {
+            nextEntityHolds[mutation.entity.id] = {
+              ownerId: mutation.entity.ownerId,
+              assetId: mutation.heldEntityAsset.assetId,
+              asset: mutation.heldEntityAsset,
+            };
+          }
+        }
+      }
+      if (mutation.removeEntityId) {
+        delete nextWorldEntities[mutation.removeEntityId];
+        delete nextEntityHolds[mutation.removeEntityId];
+      }
+      if (mutation.object) {
+        nextWorldObjects[mutation.object.id] = mutation.object;
+        if (mutation.heldObjectAsset) {
+          nextObjectHolds[mutation.object.id] = {
+            ownerId: mutation.object.ownerId,
+            assetId: mutation.heldObjectAsset.assetId,
+            asset: mutation.heldObjectAsset,
+          };
+        }
+      }
+      if (mutation.removeObjectId) {
+        delete nextWorldObjects[mutation.removeObjectId];
+        delete nextObjectHolds[mutation.removeObjectId];
+      }
+      if (mutation.chunkId) {
+        nextWorldChunks[mutation.chunkId] = nextRevision;
+        if (mutation.block) nextWorldBlocks[blockKey(mutation.block)] = mutation.block;
+        if (mutation.removeBlockKey) delete nextWorldBlocks[mutation.removeBlockKey];
+      }
+
+      const nextWorld = mutation.nextWorld ?? world;
+
+      this.writeCommit({
+        ...commit,
+        revision: nextRevision,
+        world: nextWorld,
+        fixtureStates: nextFixtureStates,
+        worldEntities: nextWorldEntities,
+        worldEntityHolds: nextEntityHolds,
+        worldObjects: nextWorldObjects,
+        worldObjectHolds: nextObjectHolds,
+        worldBlocks: nextWorldBlocks,
+        worldChunks: nextWorldChunks,
+        players: nextPlayers,
+        worldActionReceipts: {
+          ...(commit.worldActionReceipts ?? {}),
+          [effectiveUser.id]: {
+            ...actorReceipts,
+            [key]: {
+              fingerprint,
+              inventoryChanged: outcome.inventoryChanged,
+              objectId: outcome.objectId,
+              objectRevision: outcome.objectRevision,
+            },
+          },
+        },
+      });
+
+      return {
+        ok: true,
+        inventoryChanged: outcome.inventoryChanged,
+        layout: mutation.layout,
+        fixture: mutation.entity?.kind === 'fixture' ? mutation.entity : undefined,
+        entity: mutation.entity?.kind !== 'fixture' ? mutation.entity : undefined,
+        removeEntityId: mutation.removeEntityId,
+        object: mutation.object,
+        removeObjectId: mutation.removeObjectId,
+        chunkId: mutation.chunkId,
+        block: mutation.block,
+        removeBlockKey: mutation.removeBlockKey,
+        objectId: outcome.objectId,
+        objectRevision: outcome.objectRevision,
+        revision: nextRevision,
+      };
     });
   }
 

@@ -201,7 +201,7 @@ export function ensureOfficeInteractionRuntimeInitialized(): void {
               type: 'interact-object',
               objectId: item.worldObjectId,
               behaviorId: request.behaviorId,
-              expectedRevision: item.worldObjectRevision,
+              expectedRevision: item.worldObjectRevision ?? Math.max(1, request.expectedVersion),
               input: request.input,
             },
             id,
@@ -487,7 +487,13 @@ export function handleFloorWalkClick(worldX: number, worldZ: number): boolean {
 }
 
 export function startFloorWalk(worldX: number, worldZ: number): boolean {
-  const res = movementCoordinator.walkToFloorPoint(playerRuntime.x, playerRuntime.z, worldX, worldZ, getActiveOfficeMap());
+  const res = movementCoordinator.walkToFloorPoint(
+    playerRuntime.x,
+    playerRuntime.z,
+    worldX,
+    worldZ,
+    getActiveOfficeMap(),
+  );
   if (res.ok) {
     playerRuntime.autoApproachActive = true;
     playerRuntime.autoApproachTargetId = null;

@@ -15,6 +15,8 @@ export type InputCommand =
   | 'hotbar-4'
   | 'open-chat'
   | 'open-inventory'
+  | 'toggle-build-mode'
+  | 'build-rotate'
   | 'open-controls-help'
   | 'escape';
 

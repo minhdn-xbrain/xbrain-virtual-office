@@ -460,14 +460,14 @@ test('Security & RBAC boundaries: guest and non-admin blocked from privileged co
   assert.equal(selfGift.ok, false);
 });
 
-test('D1 SQL migrations 0001..0030 pass fresh install and 0016->0030 legacy upgrade with foreign-key and integrity checks', () => {
+test('D1 SQL migrations 0001..0031 pass fresh install and 0016->0031 legacy upgrade with foreign-key and integrity checks', () => {
   const migrationsDir = resolve('migrations');
   const files = readdirSync(migrationsDir)
     .filter((name) => /^\d{4}_.+\.sql$/.test(name))
     .sort();
-  assert.equal(files.length, 30, `Expected 30 SQL migrations, found ${files.length}`);
+  assert.equal(files.length, 31, `Expected 31 SQL migrations, found ${files.length}`);
 
-  // 1. Fresh database: apply 0001..0030
+  // 1. Fresh database: apply 0001..0031
   const freshDb = new DatabaseSync(':memory:');
   try {
     freshDb.exec('PRAGMA foreign_keys = ON;');
@@ -479,11 +479,16 @@ test('D1 SQL migrations 0001..0030 pass fresh install and 0016->0030 legacy upgr
     assert.equal(integrity.integrity_check, 'ok');
     const fkViolations = freshDb.prepare('PRAGMA foreign_key_check;').all();
     assert.deepEqual(fkViolations, []);
+    const seededZone = freshDb
+      .prepare('SELECT zone_instance_id, definition_id FROM world_zones WHERE zone_instance_id = ?')
+      .get('zone:office-main') as { zone_instance_id: string; definition_id: string } | undefined;
+    assert.equal(seededZone?.zone_instance_id, 'zone:office-main');
+    assert.equal(seededZone?.definition_id, 'office-hq-template');
   } finally {
     freshDb.close();
   }
 
-  // 2. Upgrade database: apply 0001..0016, seed legacy rows, then apply 0017..0030
+  // 2. Upgrade database: apply 0001..0016, seed legacy rows, then apply 0017..0031
   const upgradeDb = new DatabaseSync(':memory:');
   try {
     upgradeDb.exec('PRAGMA foreign_keys = ON;');
@@ -518,6 +523,12 @@ test('D1 SQL migrations 0001..0030 pass fresh install and 0016->0030 legacy upgr
       )
       .run(NOW + 60000);
 
+    upgradeDb
+      .prepare(
+        `INSERT INTO multiplayer_entities (entity_id, payload) VALUES ('legacy-entity', '{"id":"legacy-entity"}')`,
+      )
+      .run();
+
     for (const file of post) {
       upgradeDb.exec(readFileSync(resolve(migrationsDir, file), 'utf8'));
     }
@@ -543,6 +554,10 @@ test('D1 SQL migrations 0001..0030 pass fresh install and 0016->0030 legacy upgr
         has_headphones: null,
       },
     );
+    const backfilled = upgradeDb
+      .prepare(`SELECT zone_instance_id FROM multiplayer_entities WHERE entity_id = 'legacy-entity'`)
+      .get() as { zone_instance_id: string } | undefined;
+    assert.equal(backfilled?.zone_instance_id, 'zone:office-main');
 
     const integrity = upgradeDb.prepare('PRAGMA integrity_check;').get() as { integrity_check: string };
     assert.equal(integrity.integrity_check, 'ok');

@@ -38,6 +38,7 @@ export class RoomVisibility {
     for (const id of target.players.keys()) if (!source.players.has(id)) target.players.delete(id);
 
     if (source.revision !== this.worldRevision) {
+      target.zoneInstanceId = source.zoneInstanceId;
       for (const [id, chunk] of source.chunks) {
         if (target.chunks.get(id)?.revision !== chunk.revision) target.chunks.set(id, chunk.clone());
       }
@@ -45,6 +46,11 @@ export class RoomVisibility {
       for (const [id, entry] of source.entities) {
         if (entry.kind !== 'pet') target.entities.set(id, entry.clone());
       }
+      for (const [id, obj] of source.objects) {
+        const existing = target.objects.get(id);
+        if (!existing || existing.revision !== obj.revision) target.objects.set(id, obj.clone());
+      }
+      for (const id of target.objects.keys()) if (!source.objects.has(id)) target.objects.delete(id);
       this.worldRevision = target.revision = source.revision;
     }
     for (const { id, entry, data } of frame.pets) {

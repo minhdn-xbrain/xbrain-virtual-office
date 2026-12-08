@@ -14,6 +14,8 @@ import { isEditableEventTarget } from '../../world/engine/input/InputContextMana
 import { inputManager } from '../../world/engine/input/InputManager';
 import { movementCoordinator } from '../../world/engine/movement/MovementCoordinator';
 import { clearAutoApproachRuntime } from '../../world/engine/playerRuntime';
+import { getObjectDefinitionByItemId } from '../../../shared/world/objects';
+import { useBuildModeStore } from '../../world/store/useBuildModeStore';
 import { useWorldStore } from '../../world/store/useWorldStore';
 import type { ActiveModalType } from '../../kernel/types/world';
 import { overlayManager, useOverlayUiStore } from './OverlayManager';
@@ -118,6 +120,7 @@ export function UiInputBridge() {
   // 1. Sync store-driven overlay flags into OverlayManager stack
   useEffect(() => {
     if (screen !== 'playing') {
+      useBuildModeStore.getState().exitBuildMode();
       overlayManager.clearAll({ silent: true });
       useOverlayUiStore.getState().closeAllUiPopovers();
       useHotbarStore.getState().clearSlot();
@@ -323,6 +326,13 @@ export function UiInputBridge() {
           syncInputAndOverlayContext();
           return true;
         }
+        const build = useBuildModeStore.getState();
+        if (build.active) {
+          if (build.tool === 'move') build.cancelMove();
+          else if (build.selectedObjectId) build.selectPlacedObject(null);
+          else build.exitBuildMode();
+          return true;
+        }
         // Fallback: if an editable element is focused outside tracked overlays, blur it
         if (
           typeof document !== 'undefined' &&
@@ -368,6 +378,7 @@ export function UiInputBridge() {
     unsubs.push(
       inputManager.onCommand('open-chat', () => {
         inputManager.clearHeldKeys();
+        useBuildModeStore.getState().exitBuildMode();
         useSocialStore.getState().setChatOpen(true);
         return true;
       }),
@@ -384,6 +395,37 @@ export function UiInputBridge() {
         }
         useCommerceStore.getState().setActiveShopTab('inventory');
         useOfficeOverlayStore.getState().setActiveModal('shop');
+        return true;
+      }),
+    );
+
+    // B toggles Build Mode for employees
+    unsubs.push(
+      inputManager.onCommand('toggle-build-mode', () => {
+        const build = useBuildModeStore.getState();
+        if (build.active) {
+          build.exitBuildMode();
+          return true;
+        }
+        const inv = useInventoryStore.getState();
+        const preferred =
+          inv.selectedItemId && getObjectDefinitionByItemId(inv.selectedItemId, inv.catalogRevisions)
+            ? inv.selectedItemId
+            : (inv.inventory.find(
+                (entry) =>
+                  entry.quantity > 0 && Boolean(getObjectDefinitionByItemId(entry.itemId, inv.catalogRevisions)),
+              )?.itemId ?? null);
+        build.enterBuildMode(preferred);
+        return true;
+      }),
+    );
+
+    // T rotates placement preview or selected object while Build Mode is active
+    unsubs.push(
+      inputManager.onCommand('build-rotate', () => {
+        const build = useBuildModeStore.getState();
+        if (!build.active) return false;
+        build.rotatePreview(1);
         return true;
       }),
     );

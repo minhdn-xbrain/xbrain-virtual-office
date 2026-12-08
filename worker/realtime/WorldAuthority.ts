@@ -1,66 +1,120 @@
-import { applyPlacedItemMutation, interactWithPlacedItem, officeItemFixtures } from '../../src/app/worldItemAuthority';
+import { officeItemFixtures } from '../../src/app/worldItemAuthority';
+import type { PlayerProfileState } from '../../src/kernel/ports/officeSave';
 import type { DeskLayout } from '../../src/kernel/types/customization';
-import { isInventoryAsset } from '../../src/infrastructure/persistence/officeSaveValidation';
-import type { InventoryAsset } from '../../src/kernel/types/inventoryAsset';
-import type { NetworkPlayerSnapshot } from '../../src/kernel/types/world';
 import type { SessionUser } from '../../src/kernel/types/identity';
-import type { WorldAction, WorldBlock, WorldEntity } from '../../shared/multiplayer/types/world';
-import { blockKey, chunkKey } from '../../shared/multiplayer/types/world';
-import { BlockState, ChunkState, writeEntity, type WorldState } from '../../shared/multiplayer/schema/WorldState';
-import { createInventoryPort, getItemDefinition } from '../../src/modules/inventory';
-import { hasPermission } from '../../src/modules/identity';
-import { OFFICE_MAP_DATA, OFFICE_MEETING_DOOR, VOXEL_SIZE } from '../../src/world/map/officeMapData';
+import type { NetworkPlayerSnapshot } from '../../src/kernel/types/world';
+import type { AABB } from '../../src/world/types/worldTypes';
+import {
+  blockKey,
+  chunkKey,
+  type WorldAction,
+  type WorldBlock,
+  type WorldEntity,
+} from '../../shared/multiplayer/types/world';
+import {
+  BlockState,
+  ChunkState,
+  writeEntity,
+  writeWorldObject,
+  type WorldState,
+} from '../../shared/multiplayer/schema/WorldState';
+import {
+  computeBlockAABB,
+  computeObjectAABB,
+  getObjectDefinitionById,
+  isWorldObject,
+  type WorldObject,
+} from '../../shared/world/objects';
+import { executeWorldCommand, type WorldCommandMutation } from '../../shared/world/worldCommandService';
+import { DEFAULT_OFFICE_ZONE_DEFINITION, DEFAULT_OFFICE_ZONE_INSTANCE_ID } from '../../shared/world/zone';
+import { OFFICE_MEETING_DOOR } from '../../src/world/map/officeMapData';
 import {
   isRevisionConflict,
   loadCommandSnapshot,
+  loadProfile,
   loadWorld,
   profileWrites,
   worldWrites,
 } from '../database/officeRepository';
 
-const MAX_BLOCKS = 256;
-const MAX_ITEMS = 100;
-const INTERACT_DISTANCE = 2.5;
-
-type Mutation = {
-  layout?: DeskLayout;
-  entity?: WorldEntity;
-  heldAsset?: InventoryAsset;
-  removeEntity?: string;
-  block?: WorldBlock;
-  removeBlock?: string;
-  chunk?: string;
-};
-type Result = {
+export type WorldAuthorityResult = {
   ok: boolean;
   error?: string;
   inventoryChanged?: boolean;
   committed?: boolean;
   deskLayout?: DeskLayout;
   fixtureChanged?: boolean;
+  objectId?: string;
+  objectRevision?: number;
+  ownerIdChanged?: string;
   revision?: number;
 };
 
+interface CachedActionReceipt {
+  inventoryChanged?: boolean;
+  objectId?: string;
+  objectRevision?: number;
+}
+
+/**
+ * Thin Cloudflare server-side command & persistence adapter for a single finite ZoneInstance.
+ * Delegates all world validation, permissions, placement, and inventory/world transitions
+ * to the shared `executeWorldCommand` domain service.
+ */
 export class WorldAuthority {
+  readonly zoneInstanceId = DEFAULT_OFFICE_ZONE_INSTANCE_ID;
+  readonly zone = DEFAULT_OFFICE_ZONE_DEFINITION;
+
+  private fixtures = new Map<string, WorldEntity>();
+  private entities = new Map<string, WorldEntity>();
+  private objects = new Map<string, WorldObject>();
+  private blocks = new Map<string, WorldBlock>();
+  private dynamicColliders: AABB[] = [];
+
   constructor(
     private readonly db: D1Database,
     private readonly state: WorldState,
     private readonly timeZone?: string,
   ) {}
 
-  private fixtures = new Map<string, WorldEntity>();
+  getDynamicColliders(): readonly AABB[] {
+    return this.dynamicColliders;
+  }
 
   async load(): Promise<void> {
-    const [entities, chunks, blocks] = await this.db.batch<{ payload: string; chunk_id: string; revision: number }>([
-      this.db.prepare('SELECT payload FROM multiplayer_entities'),
-      this.db.prepare('SELECT chunk_id, revision FROM multiplayer_chunks'),
-      this.db.prepare('SELECT payload FROM multiplayer_blocks'),
+    this.state.zoneInstanceId = this.zoneInstanceId;
+    const [entitiesRes, chunksRes, blocksRes, objectsRes] = await this.db.batch<{
+      payload: string;
+      chunk_id: string;
+      revision: number;
+    }>([
+      this.db.prepare('SELECT payload FROM multiplayer_entities WHERE zone_instance_id = ?').bind(this.zoneInstanceId),
+      this.db
+        .prepare('SELECT chunk_id, revision FROM multiplayer_chunks WHERE zone_instance_id = ?')
+        .bind(this.zoneInstanceId),
+      this.db.prepare('SELECT payload FROM multiplayer_blocks WHERE zone_instance_id = ?').bind(this.zoneInstanceId),
+      this.db.prepare('SELECT payload FROM world_objects WHERE zone_instance_id = ?').bind(this.zoneInstanceId),
     ]);
-    const door = OFFICE_MEETING_DOOR;
-    writeEntity(this.state, { ...door, rotationY: -Math.PI / 2, kind: 'door', active: true });
-    this.fixtures = new Map(officeItemFixtures().map((fixture) => [fixture.id, fixture]));
+
+    this.entities.clear();
+    this.objects.clear();
+    this.blocks.clear();
+
+    const door: WorldEntity = {
+      ...OFFICE_MEETING_DOOR,
+      zoneInstanceId: this.zoneInstanceId,
+      rotationY: -Math.PI / 2,
+      kind: 'door',
+      active: true,
+    };
+    this.entities.set(door.id, door);
+    writeEntity(this.state, door);
+
+    this.fixtures = new Map(
+      officeItemFixtures().map((fixture) => [fixture.id, { ...fixture, zoneInstanceId: this.zoneInstanceId }]),
+    );
     const persistedFixtures = new Set<string>();
-    for (const { payload } of entities.results) {
+    for (const { payload } of entitiesRes.results) {
       const entity: WorldEntity = JSON.parse(String(payload));
       const fixture = this.fixtures.get(entity.id);
       if (fixture) {
@@ -77,296 +131,367 @@ export class WorldAuthority {
             },
           });
         }
-      } else writeEntity(this.state, entity);
+      } else {
+        const scoped = { ...entity, zoneInstanceId: entity.zoneInstanceId ?? this.zoneInstanceId };
+        this.entities.set(scoped.id, scoped);
+        writeEntity(this.state, scoped);
+      }
     }
+
     const missing = [...this.fixtures.values()].filter((fixture) => !persistedFixtures.has(fixture.id));
-    if (missing.length) await this.db.batch(missing.flatMap((fixture) => this.writes({ entity: fixture }, 0)));
-    for (const fixture of this.fixtures.values()) writeEntity(this.state, fixture);
-    for (const { chunk_id, revision } of chunks.results) {
+    if (missing.length) {
+      await this.db.batch(missing.flatMap((fixture) => this.writes({ entity: fixture }, 0)));
+    }
+    for (const fixture of this.fixtures.values()) {
+      this.entities.set(fixture.id, fixture);
+      writeEntity(this.state, fixture);
+    }
+
+    for (const { payload } of objectsRes.results) {
+      const parsed: unknown = JSON.parse(String(payload));
+      if (!isWorldObject(parsed)) continue;
+      this.objects.set(parsed.id, parsed);
+      writeWorldObject(this.state, parsed);
+    }
+
+    for (const { chunk_id, revision } of chunksRes.results) {
       const chunk = new ChunkState({ revision: Number(revision) });
       this.state.chunks.set(String(chunk_id), chunk);
       this.state.revision = Math.max(this.state.revision, chunk.revision);
     }
-    for (const { payload } of blocks.results) {
+    for (const { payload } of blocksRes.results) {
       const block: WorldBlock = JSON.parse(String(payload));
-      this.state.chunks.get(chunkKey(block))?.blocks.set(blockKey(block), new BlockState(block));
+      const scoped: WorldBlock = { ...block, zoneInstanceId: block.zoneInstanceId ?? this.zoneInstanceId };
+      this.blocks.set(blockKey(scoped), scoped);
+      this.state.chunks.get(chunkKey(scoped))?.blocks.set(blockKey(scoped), new BlockState(scoped));
     }
+
+    this.rebuildDynamicColliders();
     // Use the same monotonic revision as inventory transactions, including after a DO wake.
     this.state.revision = (await loadWorld(this.db, this.timeZone)).revision;
   }
 
-  async apply(user: SessionUser, player: NetworkPlayerSnapshot, key: string, action: WorldAction): Promise<Result> {
-    if (player.id !== user.id) return { ok: false, error: 'WORLD_FORBIDDEN' };
-    const inventoryChanged = action.type === 'drop' || action.type === 'pickup';
-    const permission = inventoryChanged
-      ? 'inventory.manage'
-      : action.type === 'interact' || action.type === 'item-behavior'
-        ? 'world.interact.basic'
-        : 'admin.office.configure';
-    if ((inventoryChanged && user.accountType !== 'employee') || !hasPermission(user, permission)) {
-      return { ok: false, error: 'WORLD_FORBIDDEN' };
-    }
+  async apply(
+    user: SessionUser,
+    player: NetworkPlayerSnapshot,
+    key: string,
+    action: WorldAction,
+  ): Promise<WorldAuthorityResult> {
     const fingerprint = JSON.stringify(action);
     const now = Date.now();
+    const needsActorProfile =
+      action.type === 'drop' ||
+      action.type === 'pickup' ||
+      action.type === 'place-object' ||
+      action.type === 'remove-object' ||
+      (action.type === 'item-behavior' && !this.fixtures.has(action.instanceId));
+
     for (let attempt = 0; attempt < 4; attempt++) {
       const previous = await this.db
-        .prepare('SELECT fingerprint FROM multiplayer_actions WHERE player_id = ? AND action_key = ?')
+        .prepare('SELECT fingerprint, result_json FROM multiplayer_actions WHERE player_id = ? AND action_key = ?')
         .bind(user.id, key)
-        .first<string>('fingerprint');
-      if (previous !== null)
-        return previous === fingerprint ? { ok: true, inventoryChanged } : { ok: false, error: 'IDEMPOTENCY_CONFLICT' };
+        .first<{ fingerprint: string; result_json: string | null }>();
+      if (previous !== null) {
+        if (previous.fingerprint !== fingerprint) return { ok: false, error: 'IDEMPOTENCY_CONFLICT' };
+        const cached = parseCachedReceipt(previous.result_json);
+        return {
+          ok: true,
+          inventoryChanged:
+            cached?.inventoryChanged ??
+            (action.type === 'drop' || action.type === 'pickup' || action.type === 'place-object'),
+          objectId: cached?.objectId,
+          objectRevision: cached?.objectRevision,
+        };
+      }
 
-      const fixture = action.type === 'item-behavior' ? this.fixtures.get(action.instanceId) : undefined;
-      const deskInteraction = action.type === 'item-behavior' && !fixture;
-      if (deskInteraction && user.accountType !== 'employee') return { ok: false, error: 'WORLD_FORBIDDEN' };
       const snapshot =
-        inventoryChanged || deskInteraction
+        needsActorProfile && user.accountType === 'employee'
           ? await loadCommandSnapshot(this.db, user.id, 'world:' + key, now, this.timeZone)
           : null;
       const { world, revision } = snapshot ?? (await loadWorld(this.db, this.timeZone));
-      const before = snapshot?.profile;
-      let profile = before;
-      const inventory =
-        before &&
-        createInventoryPort(
-          {
-            read: () => profile!,
-            write: (_, next) => {
-              profile = next;
-            },
-          },
-          world.catalogRevisions,
-          world,
-        );
-      let mutation: Mutation;
-      switch (action.type) {
-        case 'drop': {
-          const equipped = before?.equippedPet;
-          const reserved =
-            Number(equipped?.petId === action.itemId || equipped?.accessoryId === action.itemId) +
-            Object.values(world.deskLayouts)
-              .filter((layout) => layout.ownerId === user.id)
-              .flatMap((layout) => Object.values(layout.slots))
-              .filter((id) => id === action.itemId).length;
-          if ([...this.state.entities.values()].filter((entity) => entity.kind === 'item').length >= MAX_ITEMS) {
-            return { ok: false, error: 'WORLD_ITEM_LIMIT' };
-          }
-          const heldAsset = inventory?.takeWorldItem(user.id, action.itemId, reserved, action.instance);
-          if (!heldAsset) return { ok: false, error: 'ITEM_NOT_OWNED' };
-          mutation = {
-            heldAsset,
-            entity: {
-              id: `item:${crypto.randomUUID()}`,
-              kind: 'item',
-              itemId: action.itemId,
-              ownerId: user.id,
-              quantity: 1,
-              itemEnhancement: Math.min(10, heldAsset.enhancement),
-              itemDefinitionVersion: heldAsset.definitionVersion,
-              x: player.x,
-              y: 0.12,
-              z: player.z,
-              rotationY: player.rotationY,
-            },
-          };
-          break;
-        }
-        case 'pickup': {
-          const entity = this.state.entities.get(action.entityId);
-          if (!entity || entity.kind !== 'item' || !getItemDefinition(entity.itemId, world.catalogRevisions))
-            return { ok: false, error: 'ITEM_UNAVAILABLE' };
-          if (entity.ownerId && entity.ownerId !== user.id) return { ok: false, error: 'ITEM_NOT_OWNED' };
-          if (!this.near(player, entity.transform.x, entity.transform.z)) return { ok: false, error: 'OUT_OF_REACH' };
+      const beforeActor = snapshot?.profile;
+      let beforeOwner: PlayerProfileState | undefined;
+
+      const players = Array.from(this.state.players, ([id, entry]) => ({
+        id,
+        x: entry.transform.x,
+        z: entry.transform.z,
+      }));
+
+      const outcome = await executeWorldCommand({
+        user,
+        player,
+        action,
+        now,
+        world,
+        actorProfile: beforeActor,
+        state: {
+          zoneInstanceId: this.zoneInstanceId,
+          zone: this.zone,
+          players,
+          entities: this.entities,
+          fixtures: this.fixtures,
+          objects: this.objects,
+          blocks: this.blocks,
+        },
+        loadOwnerProfile: async (ownerId) => {
+          beforeOwner = await loadProfile(this.db, ownerId, now, this.timeZone);
+          return beforeOwner;
+        },
+        readHeldEntityAsset: async (entityId) => {
           const hold = await this.db
             .prepare('SELECT owner_id, asset_id, payload FROM multiplayer_asset_holds WHERE entity_id = ?')
-            .bind(action.entityId)
+            .bind(entityId)
             .first<{ owner_id: string; asset_id: string; payload: string }>();
-          if (hold) {
-            const asset: unknown = JSON.parse(hold.payload);
-            if (
-              hold.owner_id !== user.id ||
-              !isInventoryAsset(asset) ||
-              hold.asset_id !== asset.assetId ||
-              asset.itemId !== entity.itemId ||
-              asset.quantity !== entity.quantity
-            )
-              return { ok: false, error: 'ITEM_UNAVAILABLE' };
-            inventory!.restoreWorldItem(user.id, asset);
-          } else {
-            const item = getItemDefinition(entity.itemId, world.catalogRevisions);
-            if (
-              item?.category === 'avatar_style' &&
-              (entity.quantity !== 1 || inventory!.quantity(user.id, entity.itemId) > 0)
-            )
-              return { ok: false, error: 'ITEM_UNAVAILABLE' };
-            inventory!.addItem(user.id, entity.itemId, now, entity.quantity, 'pickup');
-          }
-          mutation = { removeEntity: action.entityId };
-          break;
-        }
-        case 'item-behavior': {
-          const result = interactWithPlacedItem(user.id, player, action, world, before, fixture, now);
-          if (!result.ok) return result;
-          if (result.layout && result.profile) profile = result.profile;
-          mutation = result.fixture ? { entity: result.fixture } : { layout: result.layout };
-          break;
-        }
-        case 'interact': {
-          const target = this.state.entities.get(action.entityId);
-          if (target?.kind !== 'door' && target?.kind !== 'furniture')
-            return { ok: false, error: 'OBJECT_UNAVAILABLE' };
-          if (
-            target?.kind === 'door' &&
-            !action.active &&
-            [...this.state.players.values()].some(
-              (other) =>
-                Math.abs(other.transform.x - target.transform.x) < 0.45 &&
-                Math.abs(other.transform.z - target.transform.z) < 1.3,
-            )
-          ) {
-            return { ok: false, error: 'DOOR_OCCUPIED' };
-          }
-          const position = target.transform;
-          if (!this.near(player, position.x, position.z)) return { ok: false, error: 'OUT_OF_REACH' };
-          mutation = {
-            entity: {
-              id: action.entityId,
-              kind: target?.kind === 'door' ? 'door' : 'furniture',
-              x: position.x,
-              y: position.y,
-              z: position.z,
-              rotationY: target?.kind === 'door' ? (action.active ? -Math.PI / 2 : 0) : position.rotationY,
-              active: action.active,
-            },
-          };
-          break;
-        }
-        default: {
-          const { position } = action;
-          const x = position.x * VOXEL_SIZE;
-          const z = position.z * VOXEL_SIZE;
-          if (
-            Math.abs(x) >= OFFICE_MAP_DATA.halfWidth ||
-            Math.abs(z) >= OFFICE_MAP_DATA.halfDepth ||
-            !this.near(player, x, z) ||
-            position.y * VOXEL_SIZE > 1.5
-          ) {
-            return { ok: false, error: 'OUT_OF_REACH' };
-          }
-          const chunk = chunkKey(position);
-          const id = blockKey(position);
-          const existing = this.state.chunks.get(chunk)?.blocks.get(id);
-          if (action.type === 'place-block') {
-            const count = [...this.state.chunks.values()].reduce((total, entry) => total + entry.blocks.size, 0);
-            if (existing || count >= MAX_BLOCKS) return { ok: false, error: 'BLOCK_UNAVAILABLE' };
-            mutation = {
-              chunk,
-              block: { ...position, material: action.material, rotation: action.rotation, active: action.active },
-            };
-          } else {
-            if (!existing) return { ok: false, error: 'BLOCK_UNAVAILABLE' };
-            mutation =
-              action.type === 'remove-block'
-                ? { chunk, removeBlock: id }
-                : {
-                    chunk,
-                    block: {
-                      ...position,
-                      material: existing.material as WorldBlock['material'],
-                      rotation: action.rotation,
-                      active: action.active,
-                    },
-                  };
-          }
-        }
-      }
+          if (!hold) return null;
+          return { ownerId: hold.owner_id, assetId: hold.asset_id, asset: JSON.parse(hold.payload) };
+        },
+        readHeldObjectAsset: async (objectId) => {
+          const hold = await this.db
+            .prepare('SELECT owner_id, asset_id, payload FROM world_object_asset_holds WHERE object_id = ?')
+            .bind(objectId)
+            .first<{ owner_id: string; asset_id: string; payload: string }>();
+          if (!hold) return null;
+          return { ownerId: hold.owner_id, assetId: hold.asset_id, asset: JSON.parse(hold.payload) };
+        },
+      });
+
+      if (!outcome.ok) return outcome;
+
+      const { mutation } = outcome;
+      const nextRevision = revision + 1;
+      const receiptJson = JSON.stringify({
+        inventoryChanged: outcome.inventoryChanged,
+        objectId: outcome.objectId,
+        objectRevision: outcome.objectRevision,
+      } satisfies CachedActionReceipt);
 
       try {
         await this.db.batch([
-          ...worldWrites(
-            this.db,
-            revision,
-            world,
-            mutation.layout ? applyPlacedItemMutation(world, mutation.layout) : world,
-            now,
-          ),
-          ...(before && profile ? profileWrites(this.db, before, profile, now) : []),
-          ...this.writes(mutation, revision + 1),
-          this.db.prepare('INSERT INTO multiplayer_actions VALUES (?, ?, ?, ?)').bind(user.id, key, fingerprint, now),
+          ...worldWrites(this.db, revision, world, mutation.nextWorld ?? world, now),
+          ...(beforeActor && mutation.nextActorProfile
+            ? profileWrites(this.db, beforeActor, mutation.nextActorProfile, now)
+            : []),
+          ...(beforeOwner && mutation.nextOwnerProfile
+            ? profileWrites(this.db, beforeOwner, mutation.nextOwnerProfile, now)
+            : []),
+          ...this.writes(mutation, nextRevision, now),
+          this.db
+            .prepare('UPDATE world_zones SET revision = ?, updated_at = ? WHERE zone_instance_id = ?')
+            .bind(nextRevision, now, this.zoneInstanceId),
+          this.db
+            .prepare(
+              'INSERT INTO multiplayer_actions (player_id, action_key, fingerprint, created_at, zone_instance_id, result_json) VALUES (?, ?, ?, ?, ?, ?)',
+            )
+            .bind(user.id, key, fingerprint, now, this.zoneInstanceId, receiptJson),
         ]);
       } catch (error) {
         if (isRevisionConflict(error)) continue;
         throw error;
       }
-      this.commit(mutation, revision + 1);
+
+      this.commit(mutation, nextRevision);
       return {
         ok: true,
-        inventoryChanged,
+        inventoryChanged: outcome.inventoryChanged,
         committed: true,
         deskLayout: mutation.layout,
-        fixtureChanged: mutation.entity?.kind === 'fixture',
-        revision: revision + 1,
+        fixtureChanged: outcome.fixtureChanged,
+        objectId: outcome.objectId,
+        objectRevision: outcome.objectRevision,
+        ownerIdChanged: mutation.nextOwnerProfile?.playerId,
+        revision: nextRevision,
       };
     }
+
     return { ok: false, error: 'WORLD_RETRY' };
   }
 
-  private near(player: NetworkPlayerSnapshot, x: number, z: number, radius = INTERACT_DISTANCE): boolean {
-    return Math.hypot(x - player.x, z - player.z) <= radius + 0.2;
-  }
-
-  private writes(mutation: Mutation, revision: number): D1PreparedStatement[] {
+  private writes(mutation: WorldCommandMutation, revision: number, now = Date.now()): D1PreparedStatement[] {
     const db = this.db;
     const statements: D1PreparedStatement[] = [];
-    if (mutation.entity)
+
+    if (mutation.entity) {
       statements.push(
         db
-          .prepare('INSERT OR REPLACE INTO multiplayer_entities VALUES (?, ?)')
-          .bind(mutation.entity.id, JSON.stringify(mutation.entity)),
+          .prepare(
+            'INSERT OR REPLACE INTO multiplayer_entities (entity_id, payload, zone_instance_id) VALUES (?, ?, ?)',
+          )
+          .bind(mutation.entity.id, JSON.stringify(mutation.entity), this.zoneInstanceId),
       );
-    if (mutation.entity?.kind === 'item' && mutation.heldAsset && mutation.entity.ownerId) {
+    }
+    if (mutation.entity?.kind === 'item' && mutation.heldEntityAsset && mutation.entity.ownerId) {
       statements.push(
         db
           .prepare('INSERT INTO multiplayer_asset_holds (entity_id, owner_id, asset_id, payload) VALUES (?, ?, ?, ?)')
           .bind(
             mutation.entity.id,
             mutation.entity.ownerId,
-            mutation.heldAsset.assetId,
-            JSON.stringify(mutation.heldAsset),
+            mutation.heldEntityAsset.assetId,
+            JSON.stringify(mutation.heldEntityAsset),
           ),
       );
     }
-    if (mutation.removeEntity)
-      statements.push(db.prepare('DELETE FROM multiplayer_entities WHERE entity_id = ?').bind(mutation.removeEntity));
-    if (mutation.chunk) {
+    if (mutation.removeEntityId) {
+      statements.push(db.prepare('DELETE FROM multiplayer_entities WHERE entity_id = ?').bind(mutation.removeEntityId));
+    }
+
+    if (mutation.object) {
+      const obj = mutation.object;
       statements.push(
-        db.prepare('INSERT OR REPLACE INTO multiplayer_chunks VALUES (?, ?)').bind(mutation.chunk, revision),
+        db
+          .prepare(
+            `INSERT INTO world_objects
+              (object_id, zone_instance_id, definition_id, owner_id, revision, payload, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(object_id) DO UPDATE SET
+              revision = excluded.revision,
+              payload = excluded.payload,
+              updated_at = excluded.updated_at`,
+          )
+          .bind(
+            obj.id,
+            obj.zoneInstanceId,
+            obj.definitionId,
+            obj.ownerId,
+            obj.revision,
+            JSON.stringify(obj),
+            obj.createdAt,
+            obj.updatedAt || now,
+          ),
       );
-      if (mutation.block)
+      if (mutation.heldObjectAsset) {
         statements.push(
           db
-            .prepare('INSERT OR REPLACE INTO multiplayer_blocks VALUES (?, ?, ?)')
-            .bind(blockKey(mutation.block), mutation.chunk, JSON.stringify(mutation.block)),
+            .prepare(
+              'INSERT OR REPLACE INTO world_object_asset_holds (object_id, owner_id, asset_id, payload) VALUES (?, ?, ?, ?)',
+            )
+            .bind(obj.id, obj.ownerId, mutation.heldObjectAsset.assetId, JSON.stringify(mutation.heldObjectAsset)),
         );
-      if (mutation.removeBlock)
-        statements.push(db.prepare('DELETE FROM multiplayer_blocks WHERE block_id = ?').bind(mutation.removeBlock));
+      }
+    }
+    if (mutation.removeObjectId) {
+      statements.push(
+        db.prepare('DELETE FROM world_object_asset_holds WHERE object_id = ?').bind(mutation.removeObjectId),
+      );
+      statements.push(db.prepare('DELETE FROM world_objects WHERE object_id = ?').bind(mutation.removeObjectId));
+    }
+
+    if (mutation.chunkId) {
+      statements.push(
+        db
+          .prepare('INSERT OR REPLACE INTO multiplayer_chunks (chunk_id, revision, zone_instance_id) VALUES (?, ?, ?)')
+          .bind(mutation.chunkId, revision, this.zoneInstanceId),
+      );
+      if (mutation.block) {
+        statements.push(
+          db
+            .prepare(
+              'INSERT OR REPLACE INTO multiplayer_blocks (block_id, chunk_id, payload, zone_instance_id) VALUES (?, ?, ?, ?)',
+            )
+            .bind(blockKey(mutation.block), mutation.chunkId, JSON.stringify(mutation.block), this.zoneInstanceId),
+        );
+      }
+      if (mutation.removeBlockKey) {
+        statements.push(db.prepare('DELETE FROM multiplayer_blocks WHERE block_id = ?').bind(mutation.removeBlockKey));
+      }
     }
     return statements;
   }
 
-  private commit(mutation: Mutation, revision: number): void {
+  private commit(mutation: WorldCommandMutation, revision: number): void {
     this.state.revision = revision;
+    let colliderChanged = false;
+
     if (mutation.entity) {
       if (mutation.entity.kind === 'fixture') this.fixtures.set(mutation.entity.id, mutation.entity);
+      this.entities.set(mutation.entity.id, mutation.entity);
       writeEntity(this.state, mutation.entity);
     }
-    if (mutation.removeEntity) this.state.entities.delete(mutation.removeEntity);
-    if (mutation.chunk) {
-      const chunk = this.state.chunks.get(mutation.chunk) ?? new ChunkState();
-      chunk.revision = revision;
-      if (mutation.block) chunk.blocks.set(blockKey(mutation.block), new BlockState(mutation.block));
-      if (mutation.removeBlock) chunk.blocks.delete(mutation.removeBlock);
-      if (!this.state.chunks.has(mutation.chunk)) this.state.chunks.set(mutation.chunk, chunk);
+    if (mutation.removeEntityId) {
+      this.entities.delete(mutation.removeEntityId);
+      this.state.entities.delete(mutation.removeEntityId);
     }
+
+    if (mutation.object) {
+      this.objects.set(mutation.object.id, mutation.object);
+      writeWorldObject(this.state, mutation.object);
+      colliderChanged = true;
+    }
+    if (mutation.removeObjectId) {
+      this.objects.delete(mutation.removeObjectId);
+      this.state.objects.delete(mutation.removeObjectId);
+      colliderChanged = true;
+    }
+
+    if (mutation.chunkId) {
+      const chunk = this.state.chunks.get(mutation.chunkId) ?? new ChunkState();
+      chunk.revision = revision;
+      if (mutation.block) {
+        const key = blockKey(mutation.block);
+        this.blocks.set(key, mutation.block);
+        chunk.blocks.set(key, new BlockState(mutation.block));
+        colliderChanged = true;
+      }
+      if (mutation.removeBlockKey) {
+        this.blocks.delete(mutation.removeBlockKey);
+        chunk.blocks.delete(mutation.removeBlockKey);
+        colliderChanged = true;
+      }
+      if (!this.state.chunks.has(mutation.chunkId)) this.state.chunks.set(mutation.chunkId, chunk);
+    }
+
+    if (colliderChanged) this.rebuildDynamicColliders();
   }
+
+  private rebuildDynamicColliders(): void {
+    const next: AABB[] = [];
+    for (const obj of this.objects.values()) {
+      const def = getObjectDefinitionById(obj.definitionId, undefined, obj.itemDefinitionVersion);
+      if (def && !def.collision.blocksMovement) continue;
+      const box = def
+        ? computeObjectAABB(obj.id, def, obj, obj.rotationQuarterTurns, obj.scale)
+        : {
+            id: obj.id,
+            minX: obj.x - 0.24,
+            maxX: obj.x + 0.24,
+            minY: obj.y,
+            maxY: obj.y + 0.85,
+            minZ: obj.z - 0.24,
+            maxZ: obj.z + 0.24,
+          };
+      next.push({
+        id: `dyn-obj-${obj.id}`,
+        minX: box.minX,
+        maxX: box.maxX,
+        minZ: box.minZ,
+        maxZ: box.maxZ,
+        label: obj.definitionId,
+      });
+    }
+    for (const block of this.blocks.values()) {
+      if (block.y < 1) continue;
+      const box = computeBlockAABB(block);
+      next.push({
+        id: `dyn-blk-${blockKey(block)}`,
+        minX: box.minX,
+        maxX: box.maxX,
+        minZ: box.minZ,
+        maxZ: box.maxZ,
+        label: 'voxel-block',
+      });
+    }
+    this.dynamicColliders = next;
+  }
+}
+
+function parseCachedReceipt(raw: string | null): CachedActionReceipt | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') return parsed as CachedActionReceipt;
+  } catch {
+    return null;
+  }
+  return null;
 }

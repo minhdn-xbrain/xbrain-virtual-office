@@ -281,10 +281,7 @@ export const useBuildModeStore = create<BuildModeState>((set, get) => ({
   nudgePreview: (dx, dz) => {
     const step = DEFAULT_OFFICE_ZONE_DEFINITION.rules.buildGridSize;
     const cur = get().previewPosition;
-    const snapped = snapPositionToGrid(
-      { x: cur.x + dx * step, y: cur.y, z: cur.z + dz * step },
-      step,
-    );
+    const snapped = snapPositionToGrid({ x: cur.x + dx * step, y: cur.y, z: cur.z + dz * step }, step);
     set({ previewPosition: snapped, lastErrorVi: null });
   },
 
@@ -342,6 +339,7 @@ export const useBuildModeStore = create<BuildModeState>((set, get) => ({
       set({
         busy: false,
         selectedObjectId: result.objectId ?? null,
+        tool: result.objectId ? 'select' : state.tool,
         lastErrorVi: null,
       });
       return true;

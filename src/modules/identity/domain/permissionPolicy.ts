@@ -18,6 +18,9 @@ const GUEST_PERMISSIONS: readonly PermissionId[] = [
 ];
 
 const EMPLOYEE_PERMISSIONS: readonly PermissionId[] = [
+  'world.object.place',
+  'world.object.edit.own',
+  'world.object.remove.own',
   'chat.meeting',
   'economy.earn',
   'shop.purchase',
@@ -30,6 +33,8 @@ const EMPLOYEE_PERMISSIONS: readonly PermissionId[] = [
 ];
 
 const ADMIN_PERMISSIONS: readonly PermissionId[] = [
+  'world.object.manage.any',
+  'world.block.edit',
   'admin.console.access',
   'admin.office.configure',
   'admin.catalog.manage',
@@ -119,6 +124,11 @@ const DENIED_REASONS: Readonly<Record<string, string>> = {
   'world.move': 'Bạn chưa được cấp quyền di chuyển trong văn phòng.',
   'world.sit': 'Bạn chưa được cấp quyền sử dụng chỗ ngồi này.',
   'world.interact.basic': 'Bạn chưa được cấp quyền tương tác với chức năng này.',
+  'world.object.place': 'Chế độ xây dựng và đặt vật thể chỉ dành cho tài khoản Nhân viên.',
+  'world.object.edit.own': 'Bạn chỉ có thể di chuyển hoặc xoay vật thể do mình đặt.',
+  'world.object.remove.own': 'Bạn chỉ có thể gỡ vật thể do mình đặt.',
+  'world.object.manage.any': 'Chỉ quản trị viên mới có thể quản lý vật thể của người khác.',
+  'world.block.edit': 'Chỉ quản trị viên mới có thể chỉnh sửa khối voxel kiến trúc.',
   'chat.public': 'Bạn chưa được cấp quyền trò chuyện khu vực.',
   'chat.meeting': 'Kênh họp A03 chỉ dành cho tài khoản Nhân viên.',
   'emote.use': 'Bạn chưa được cấp quyền sử dụng biểu cảm.',

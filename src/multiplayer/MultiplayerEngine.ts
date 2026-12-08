@@ -12,7 +12,14 @@ import {
   ROOM_HEARTBEAT_MS,
   ROOM_TRAVEL_COOLDOWN_MS,
 } from '../../shared/multiplayer/protocol/version';
-import type { OfficePropAction, RoomTransform, VisualPacket, WorldAction } from '../../shared/multiplayer/types/world';
+import type {
+  OfficePropAction,
+  RoomTransform,
+  VisualPacket,
+  WorldAction,
+  WorldActionResult,
+} from '../../shared/multiplayer/types/world';
+import { DEFAULT_OFFICE_ZONE_INSTANCE_ID } from '../../shared/world/zone';
 import type { NetworkEvents, NetworkJoinPayload, NetworkPort, RoomOfficePort } from '../kernel/ports/NetworkPort';
 import type { ReliableRoomTransport } from '../kernel/ports/MultiplayerTransportPort';
 import type { ZoneId } from '../kernel/types/zone';
@@ -115,7 +122,7 @@ export class MultiplayerEngine implements NetworkPort {
   private readonly deskRevisions = new Map<string, number>();
   private communityRevision = -1;
   private readonly signals = new Map<string, Pending<SfuResult>>();
-  private readonly worldActions = new Map<string, Pending<{ ok: boolean; error?: string }>>();
+  private readonly worldActions = new Map<string, Pending<WorldActionResult>>();
   private diagnostics = new NetworkDiagnostics();
   private readonly replication: EntityReplicationAdapter;
   private readonly pilot?: HybridPilotDiagnostics;
@@ -219,7 +226,14 @@ export class MultiplayerEngine implements NetworkPort {
     this.initial = undefined;
     clearTimeout(this.handshake);
     this.replication.clear();
-    this.events.onWorldChange?.({ revision: -1, chunks: {}, entities: [], slots: {} });
+    this.events.onWorldChange?.({
+      zoneInstanceId: DEFAULT_OFFICE_ZONE_INSTANCE_ID,
+      revision: -1,
+      chunks: {},
+      entities: [],
+      objects: [],
+      slots: {},
+    });
     this.events = {};
     this.chairs = {};
     this.count = 0;
@@ -538,7 +552,7 @@ export class MultiplayerEngine implements NetworkPort {
     if (this.local) this.events.onCommunityGoalUpdated?.(goal);
   }
 
-  async submitWorldAction(action: WorldAction, key = crypto.randomUUID()): Promise<{ ok: boolean; error?: string }> {
+  async submitWorldAction(action: WorldAction, key = crypto.randomUUID()): Promise<WorldActionResult> {
     if (this.worldActions.has(key)) return { ok: false, error: 'WORLD_PENDING' };
     try {
       return await this.request(this.worldActions, key, { type: 'WORLD_ACTION', key, action });

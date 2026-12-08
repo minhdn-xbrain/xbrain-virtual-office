@@ -1,4 +1,4 @@
-export const ROOM_PROTOCOL_VERSION = 4;
+export const ROOM_PROTOCOL_VERSION = 5;
 export const PRIMARY_OFFICE_ROOM_ID = 'office' as const;
 export type SupportedRoomId = typeof PRIMARY_OFFICE_ROOM_ID;
 

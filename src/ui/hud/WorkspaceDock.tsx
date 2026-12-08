@@ -3,6 +3,7 @@ import {
   Building2,
   Gamepad2,
   Grid3X3,
+  Hammer,
   LayoutGrid,
   PawPrint,
   ShoppingBag,
@@ -11,6 +12,7 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
+import { getObjectDefinitionByItemId } from '../../../shared/world/objects';
 import { getItemDefinition, InventoryHotbar, useInventoryStore } from '../../modules/inventory';
 import { useOfficeOverlayStore } from '../overlay/useOfficeOverlayStore';
 import { useOverlayUiStore } from '../overlay/OverlayManager';
@@ -20,6 +22,7 @@ import { useQuestsStore, DAILY_QUEST_DEFINITIONS } from '../../modules/activitie
 import { useCommerceStore } from '../../modules/commerce';
 import { useIdentityStore, getPermissionDeniedReason, hasPermission } from '../../modules/identity';
 import { useGiftsStore } from '../../modules/social';
+import { useBuildModeStore } from '../../world/store/useBuildModeStore';
 import { useWorldStore } from '../../world/store/useWorldStore';
 import { ContextActionPill } from './ContextActionPill';
 import { FOCUS_RING, getHudTheme } from './hudTheme';
@@ -409,12 +412,34 @@ export function WorkspaceDock() {
               openDeskShowcase();
               e.currentTarget.blur();
             }}
-            className={`col-span-2 flex min-h-[36px] items-center justify-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${
+            className={`flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${
               isShowcaseActive ? theme.accentActive : theme.buttonIdle
             }`}
           >
             <Store className="h-3.5 w-3.5 shrink-0" />
             <span>Bàn trưng bày</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="hud-toggle-build-btn"
+            onClick={(e) => {
+              setOfficeMenuOpen(false);
+              const inv = useInventoryStore.getState();
+              const preferred =
+                inv.selectedItemId && getObjectDefinitionByItemId(inv.selectedItemId, inv.catalogRevisions)
+                  ? inv.selectedItemId
+                  : (inv.inventory.find(
+                      (entry) =>
+                        entry.quantity > 0 && Boolean(getObjectDefinitionByItemId(entry.itemId, inv.catalogRevisions)),
+                    )?.itemId ?? null);
+              useBuildModeStore.getState().toggleBuildMode(preferred);
+              e.currentTarget.blur();
+            }}
+            className={`flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${theme.buttonIdle}`}
+          >
+            <Hammer className="h-3.5 w-3.5 shrink-0" />
+            <span>Xây dựng (B)</span>
           </button>
         </nav>
       )}

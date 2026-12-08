@@ -1,5 +1,6 @@
 import type { NetworkPlayerSnapshot } from '../../src/kernel/types/world';
 import type { RoomTransform } from '../../shared/multiplayer/types/world';
+import type { AABB } from '../../src/world/types/worldTypes';
 import {
   findZoneAtPosition,
   PLAYER_MOVE_SPEED,
@@ -18,6 +19,7 @@ export function acceptMovement(
   requested: RoomTransform,
   elapsedMs: number,
   doorClosed = false,
+  dynamicColliders?: readonly AABB[],
 ) {
   const { x, y, z } = requested;
   if (
@@ -60,7 +62,7 @@ export function acceptMovement(
           dx * scale,
           dz * scale,
           PLAYER_RADIUS,
-          officeMapWithDoor(doorClosed),
+          officeMapWithDoor(doorClosed, dynamicColliders),
         )
       : { x: player.x, z: player.z };
   const vx = (position.x - player.x) / elapsed;
