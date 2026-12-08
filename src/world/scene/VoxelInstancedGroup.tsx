@@ -105,7 +105,8 @@ function VoxelBatch({
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
-  }, [boxes, geometry]);
+    invalidate();
+  }, [boxes, geometry, invalidate]);
 
   useLayoutEffect(() => {
     const mesh = ref.current;
