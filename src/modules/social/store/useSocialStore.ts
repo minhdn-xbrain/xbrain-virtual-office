@@ -16,7 +16,12 @@ import type {
 } from '../../../kernel/types/social';
 import type { NetworkPlayerSnapshot } from '../../../kernel/types/world';
 import type { ZoneId } from '../../../kernel/types/zone';
-import { appendUniqueChatMessage, getChannelForZone, sanitizeChatMessage } from '../domain/chatFilter';
+import {
+  appendUniqueChatMessage,
+  getChannelForZone,
+  PROXIMITY_CHAT_RADIUS_M,
+  sanitizeChatMessage,
+} from '../domain/chatFilter';
 
 interface SocialBindings {
   network: RoomSocialPort & Pick<RoomSessionPort, 'localPlayerId' | 'mode'>;
@@ -56,6 +61,18 @@ interface SocialState {
   triggerEmote: (emote: EmoteType) => void;
 }
 
+function welcomeMessage(): ChatMessage {
+  return {
+    id: 'welcome-sys-1',
+    senderId: 'system',
+    senderName: 'Hệ thống',
+    text: `Chào mừng đến ${BRAND.name}! Bạn có thể trò chuyện với người ở cách tối đa ${PROXIMITY_CHAT_RADIUS_M} m.`,
+    timestamp: Date.now(),
+    isSystem: true,
+    channel: 'proximity',
+  };
+}
+
 export const useSocialStore = create<SocialState>((set, get) => ({
   onlineCount: 0,
 
@@ -65,17 +82,7 @@ export const useSocialStore = create<SocialState>((set, get) => ({
 
   activeChatChannel: 'proximity',
 
-  chatMessages: [
-    {
-      id: 'welcome-sys-1',
-      senderId: 'system',
-      senderName: 'Hệ thống',
-      text: `Chào mừng đến ${BRAND.name}! (Chế độ Demo nội bộ — chat khu mở trong phạm vi ~7m)`,
-      timestamp: Date.now(),
-      isSystem: true,
-      channel: 'proximity',
-    },
-  ],
+  chatMessages: [welcomeMessage()],
 
   speechBubble: null,
 
@@ -192,17 +199,7 @@ export function resetSocialSession(): void {
   useSocialStore.setState({
     remotePlayers: [],
     chatOpen: false,
-    chatMessages: [
-      {
-        id: `welcome-sys-${Date.now()}`,
-        senderId: 'system',
-        senderName: 'Hệ thống',
-        text: 'Đã đăng xuất. Chọn tài khoản để tiếp tục.',
-        timestamp: Date.now(),
-        isSystem: true,
-        channel: 'proximity',
-      },
-    ],
+    chatMessages: [welcomeMessage()],
     speechBubble: null,
     activeEmote: null,
     activeChatChannel: 'proximity',

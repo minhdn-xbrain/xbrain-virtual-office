@@ -307,9 +307,9 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
         </div>
 
         {/* Body */}
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 lg:grid-cols-[1.25fr_1fr] lg:p-5">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:p-5">
           {/* LEFT COLUMN: Prominent 3D Preview + Slot Bar + Secondary Controls */}
-          <div className="space-y-3.5">
+          <div className="min-w-0 space-y-3.5">
             {/* Unclaimed Primary Onboarding CTA */}
             {!claimedDeskId && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e3c7a7] bg-[#fff7ef] p-4">
@@ -468,7 +468,7 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
                       }
                     }}
                   >
-                    <div className="grid gap-2 sm:grid-cols-[1fr_140px]">
+                    <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_140px]">
                       <label className="flex flex-col gap-1 text-[11px] font-semibold text-slate-700">
                         Tiêu đề trưng bày
                         <input
@@ -655,9 +655,9 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
           </div>
 
           {/* RIGHT COLUMN: Visual Desk-Placeable Inventory */}
-          <div className="flex min-h-0 flex-col rounded-xl border border-[#e5ddd0] bg-white p-4 shadow-xs">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div>
+          <div className="flex min-w-0 flex-col rounded-xl border border-[#e5ddd0] bg-white p-4 shadow-xs lg:min-h-0">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0 wrap-anywhere">
                 <h3 className="text-xs font-bold text-slate-900">Đồ đặt bàn trong kho ({ownedDecorItems.length})</h3>
                 <p className="text-[11px] text-slate-500">
                   {claimedDeskId
@@ -668,7 +668,7 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
               <button
                 type="button"
                 onClick={openShop}
-                className={`inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-[#dfd7ca] bg-[#faf6ef] px-2.5 text-[11px] font-semibold text-[#b44e1d] transition-colors hover:bg-[#f2e9db] ${FOCUS_RING}`}
+                className={`inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-lg border border-[#dfd7ca] bg-[#faf6ef] px-2.5 text-[11px] font-semibold text-[#b44e1d] transition-colors hover:bg-[#f2e9db] ${FOCUS_RING}`}
               >
                 <ShoppingBag className="h-3 w-3" aria-hidden="true" />
                 Mua đồ bàn
@@ -687,7 +687,7 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
                 </button>
               </div>
             ) : (
-              <div className="flex-1 space-y-2 overflow-y-auto pr-1">
+              <div className="space-y-2 lg:flex-1 lg:overflow-y-auto lg:pr-1">
                 <button
                   type="button"
                   disabled={saving}
@@ -744,13 +744,15 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
                               />
                             )}
                             <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span className="truncate text-xs font-bold text-slate-900">{item.nameVi}</span>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="min-w-0 text-xs font-bold wrap-anywhere text-slate-900">
+                                  {item.nameVi}
+                                </span>
                                 <span className="font-mono-num shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
                                   ×{quantity}
                                 </span>
                               </div>
-                              <div className="truncate text-[11px] text-slate-500">{item.descriptionVi}</div>
+                              <div className="text-[11px] wrap-anywhere text-slate-500">{item.descriptionVi}</div>
                             </div>
                           </div>
                           <div className="shrink-0 text-right">
@@ -769,7 +771,7 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
                           </div>
                         </button>
                         {instances.length > 0 && (
-                          <label className="block px-2 py-1 text-xs text-slate-600">
+                          <label className="block px-2 py-1 text-xs wrap-anywhere text-slate-600">
                             Chọn bản thể {item.nameVi}
                             <select
                               className={`mt-1 w-full rounded border border-slate-300 bg-white p-1 text-xs ${FOCUS_RING}`}
