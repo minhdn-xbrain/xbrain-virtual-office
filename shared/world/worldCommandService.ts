@@ -16,12 +16,19 @@ import {
   initialObjectBehaviorState,
   normalizeQuarterTurns,
   quarterTurnsToRadians,
-  snapPositionToGrid,
+  snapPositionForSurface,
+  wallNormalToQuarterTurns,
+  type PlacementSurfaceKind,
   type WorldObject,
 } from './objects';
 import { evaluateObjectPermission } from './permissions';
 import { validateWorldBlockOperation, validateWorldObjectPlacement } from './placement';
-import { DEFAULT_OFFICE_ZONE_DEFINITION, isSupportedZoneInstanceId, resolveZoneInstanceId } from './zone';
+import {
+  DEFAULT_OFFICE_ZONE_DEFINITION,
+  findWallSurfaceById,
+  isSupportedZoneInstanceId,
+  resolveZoneInstanceId,
+} from './zone';
 
 export interface HeldAssetRecord {
   readonly ownerId: string;
@@ -140,8 +147,13 @@ export async function executeWorldCommand(input: WorldCommandInput): Promise<Wor
       if (!def) return { ok: false, error: 'OBJECT_UNAVAILABLE' };
       if (action.itemId && action.itemId !== def.itemId) return { ok: false, error: 'OBJECT_UNAVAILABLE' };
 
-      const snapped = snapPositionToGrid(action.position, state.zone.rules.buildGridSize);
-      const turns = normalizeQuarterTurns(action.rotationQuarterTurns);
+      const surface: PlacementSurfaceKind = action.placementSurface ?? 'floor';
+      const wallSurface = surface === 'wall' ? findWallSurfaceById(action.wallSurfaceId, state.zone) : null;
+      const snapped = snapPositionForSurface(action.position, surface, wallSurface, state.zone.rules.buildGridSize);
+      const turns =
+        surface === 'wall' && wallSurface
+          ? wallNormalToQuarterTurns(wallSurface.normal)
+          : normalizeQuarterTurns(action.rotationQuarterTurns);
       const scale = action.scale ?? 1;
 
       const validation = validateWorldObjectPlacement({
@@ -153,6 +165,9 @@ export async function executeWorldCommand(input: WorldCommandInput): Promise<Wor
         position: snapped,
         rotationQuarterTurns: turns,
         scale,
+        placementSurface: surface,
+        wallSurfaceId: action.wallSurfaceId,
+        surfaceNormal: action.surfaceNormal,
         existingObjects: [...state.objects.values()],
         existingBlocks: [...state.blocks.values()],
         staticColliders: OFFICE_MAP_DATA.colliders,
@@ -184,6 +199,13 @@ export async function executeWorldCommand(input: WorldCommandInput): Promise<Wor
         rotationY: quarterTurnsToRadians(turns),
         rotationQuarterTurns: turns,
         scale,
+        ...(validation.surface === 'wall'
+          ? {
+              placementSurface: 'wall' as const,
+              wallSurfaceId: validation.wallSurfaceId,
+              surfaceNormal: validation.surfaceNormal,
+            }
+          : {}),
         behaviorState: initialObjectBehaviorState(def.itemId, world.catalogRevisions, heldAsset.definitionVersion),
         revision: 1,
         createdAt: now,
@@ -219,11 +241,17 @@ export async function executeWorldCommand(input: WorldCommandInput): Promise<Wor
       );
       if (!def) return { ok: false, error: 'OBJECT_UNAVAILABLE' };
 
-      const snapped = snapPositionToGrid(action.position, state.zone.rules.buildGridSize);
+      const surface: PlacementSurfaceKind = action.placementSurface ?? existing.placementSurface ?? 'floor';
+      const requestedWallId = surface === 'wall' ? (action.wallSurfaceId ?? existing.wallSurfaceId) : undefined;
+      const requestedNormal = surface === 'wall' ? (action.surfaceNormal ?? existing.surfaceNormal) : undefined;
+      const wallSurface = surface === 'wall' ? findWallSurfaceById(requestedWallId, state.zone) : null;
+      const snapped = snapPositionForSurface(action.position, surface, wallSurface, state.zone.rules.buildGridSize);
       const turns =
-        action.rotationQuarterTurns !== undefined
-          ? normalizeQuarterTurns(action.rotationQuarterTurns)
-          : existing.rotationQuarterTurns;
+        surface === 'wall' && wallSurface
+          ? wallNormalToQuarterTurns(wallSurface.normal)
+          : action.rotationQuarterTurns !== undefined
+            ? normalizeQuarterTurns(action.rotationQuarterTurns)
+            : existing.rotationQuarterTurns;
 
       const validation = validateWorldObjectPlacement({
         mode: 'move',
@@ -234,6 +262,9 @@ export async function executeWorldCommand(input: WorldCommandInput): Promise<Wor
         position: snapped,
         rotationQuarterTurns: turns,
         scale: existing.scale,
+        placementSurface: surface,
+        wallSurfaceId: requestedWallId,
+        surfaceNormal: requestedNormal,
         existingObjects: [...state.objects.values()],
         existingBlocks: [...state.blocks.values()],
         staticColliders: OFFICE_MAP_DATA.colliders,
@@ -245,13 +276,26 @@ export async function executeWorldCommand(input: WorldCommandInput): Promise<Wor
       });
       if (!validation.ok) return { ok: false, error: validation.code };
 
+      const {
+        placementSurface: _prevSurface,
+        wallSurfaceId: _prevWallId,
+        surfaceNormal: _prevNormal,
+        ...base
+      } = existing;
       const updated: WorldObject = {
-        ...existing,
+        ...base,
         x: snapped.x,
         y: snapped.y,
         z: snapped.z,
         rotationQuarterTurns: turns,
         rotationY: quarterTurnsToRadians(turns),
+        ...(validation.surface === 'wall'
+          ? {
+              placementSurface: 'wall' as const,
+              wallSurfaceId: validation.wallSurfaceId,
+              surfaceNormal: validation.surfaceNormal,
+            }
+          : {}),
         revision: existing.revision + 1,
         updatedAt: now,
       };
@@ -291,6 +335,9 @@ export async function executeWorldCommand(input: WorldCommandInput): Promise<Wor
         position: { x: existing.x, y: existing.y, z: existing.z },
         rotationQuarterTurns: turns,
         scale: existing.scale,
+        placementSurface: existing.placementSurface,
+        wallSurfaceId: existing.wallSurfaceId,
+        surfaceNormal: existing.surfaceNormal,
         existingObjects: [...state.objects.values()],
         existingBlocks: [...state.blocks.values()],
         staticColliders: OFFICE_MAP_DATA.colliders,

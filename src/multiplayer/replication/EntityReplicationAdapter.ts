@@ -78,7 +78,8 @@ function readPlayer(id: string, player: PlayerState): NetworkPlayerSnapshot {
           petId: pet.petId,
           accessoryId: pet.accessoryId || null,
           nickname: pet.nickname,
-          behavior: pet.behavior === 'rest' ? 'rest' : 'follow',
+          behavior:
+            pet.behavior === 'rest' || pet.behavior === 'play' || pet.behavior === 'happy' ? pet.behavior : 'follow',
         }
       : null,
     speechBubble: player.speechId

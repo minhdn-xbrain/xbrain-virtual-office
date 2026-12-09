@@ -456,8 +456,8 @@ const client: OfficeClientPort = {
     return nextWorld;
   },
   makeCommandKey: (prefix) => `${prefix}:${crypto.randomUUID()}`,
-  notify(actorId, message, tone) {
-    if (actorId === profile.playerId) useNotificationStore.getState().pushToast(message, tone);
+  notify(actorId, message, tone, meta) {
+    if (actorId === profile.playerId) useNotificationStore.getState().pushToast(message, tone, meta);
   },
   play(actorId, sound) {
     if (actorId === profile.playerId) audioManager[sound]();

@@ -19,6 +19,7 @@ export type OverlayId =
   | 'popover:settings'
   | 'popover:emote'
   | 'popover:officeMenu'
+  | 'popover:itemAction'
   | 'dropdown:zone'
   | 'card:character'
   | (string & {});

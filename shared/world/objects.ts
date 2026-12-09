@@ -2,11 +2,14 @@ import type { CatalogRevision } from '../../src/kernel/types/catalogManagement';
 import type { ItemDefinition } from '../../src/kernel/types/inventoryAsset';
 import type { ItemBehaviorValue } from '../../src/kernel/types/itemBehavior';
 import type { VoxelBaseModelId } from '../../src/kernel/types/voxel';
-import type { ZoneInstanceId } from '../../src/kernel/types/zone';
+import type { ZoneInstanceId, ZoneWallSurface } from '../../src/kernel/types/zone';
 import { ITEM_CATALOG, getItemDefinition } from '../../src/modules/inventory/domain/itemCatalog';
 import type { BlockPosition } from '../multiplayer/types/world';
 
 export type QuarterTurns = 0 | 1 | 2 | 3;
+
+export type PlacementSurfaceKind = 'floor' | 'wall';
+export type SurfaceNormal = readonly [number, number, number];
 
 export type ObjectCategory = 'furniture' | 'decor' | 'plant' | 'lighting' | 'electronics' | 'seasonal' | 'interactive';
 
@@ -23,6 +26,7 @@ export interface ObjectPlacementConfig {
   readonly removable: boolean;
   readonly snapToGrid: boolean;
   readonly gridSize: number;
+  readonly allowedSurfaces: readonly PlacementSurfaceKind[];
   readonly allowedQuarterTurns: readonly QuarterTurns[];
   readonly minScale: number;
   readonly maxScale: number;
@@ -72,6 +76,8 @@ export type ObjectBehaviorState = Record<string, ItemBehaviorValue>;
 
 /**
  * Concrete placed runtime world instance scoped to a single ZoneInstance.
+ * Existing floor-placed objects omit `placementSurface`, `wallSurfaceId`, and `surfaceNormal`
+ * and default to floor placement for full backward compatibility.
  */
 export interface WorldObject {
   readonly id: string;
@@ -89,6 +95,9 @@ export interface WorldObject {
   readonly rotationY: number;
   readonly rotationQuarterTurns: QuarterTurns;
   readonly scale: number;
+  readonly placementSurface?: PlacementSurfaceKind;
+  readonly wallSurfaceId?: string;
+  readonly surfaceNormal?: SurfaceNormal;
   readonly behaviorState: ObjectBehaviorState;
   readonly revision: number;
   readonly createdAt: number;
@@ -117,6 +126,17 @@ export function quarterTurnsToRadians(turns: QuarterTurns): number {
   return (turns * Math.PI) / 2;
 }
 
+export function wallNormalToQuarterTurns(normal: SurfaceNormal): QuarterTurns {
+  if (Math.abs(normal[2]) >= Math.abs(normal[0])) {
+    return normal[2] >= 0 ? 0 : 2;
+  }
+  return normal[0] >= 0 ? 1 : 3;
+}
+
+export function supportsWallPlacement(def: ObjectDefinition | undefined): boolean {
+  return Boolean(def?.placement.allowedSurfaces.includes('wall'));
+}
+
 export function snapPositionToGrid(
   pos: { x: number; y: number; z: number },
   gridSize = 0.5,
@@ -130,13 +150,94 @@ export function snapPositionToGrid(
   };
 }
 
+export function snapPositionForSurface(
+  pos: { readonly x: number; readonly y: number; readonly z: number },
+  surface: PlacementSurfaceKind = 'floor',
+  wallSurface: ZoneWallSurface | null = null,
+  gridSize = 0.5,
+): { x: number; y: number; z: number } {
+  if (surface !== 'wall') {
+    return snapPositionToGrid(pos, gridSize);
+  }
+  const wallStep = Math.max(0.25, gridSize / 2);
+  const quantizeWall = (value: number) => Math.round(Math.round(value / wallStep) * wallStep * 1000) / 1000;
+  const snappedY = Math.max(0, quantizeWall(pos.y));
+  if (!wallSurface) {
+    return {
+      x: Math.round(pos.x * 1000) / 1000,
+      y: snappedY,
+      z: Math.round(pos.z * 1000) / 1000,
+    };
+  }
+  if (wallSurface.plane === 'z') {
+    return {
+      x: quantizeWall(pos.x),
+      y: snappedY,
+      z: wallSurface.planeCoord,
+    };
+  }
+  return {
+    x: wallSurface.planeCoord,
+    y: snappedY,
+    z: quantizeWall(pos.z),
+  };
+}
+
+export function getWallMountDimensions(def: ObjectDefinition, scale = 1): ObjectDimensions {
+  const bodyHeight = Math.max(0.28, def.dimensions.height - def.pedestalHeight);
+  return {
+    width: def.dimensions.width * scale,
+    height: bodyHeight * scale,
+    depth: Math.min(0.26, Math.max(0.14, def.dimensions.depth * 0.55)) * scale,
+  };
+}
+
 export function computeObjectAABB(
   id: string,
   def: ObjectDefinition,
   pos: { x: number; y: number; z: number },
   rotationQuarterTurns: QuarterTurns,
   scale = 1,
+  placementSurface: PlacementSurfaceKind = 'floor',
+  surfaceNormal?: SurfaceNormal,
 ): ObjectAABB {
+  if (placementSurface === 'wall' && surfaceNormal) {
+    const dims = getWallMountDimensions(def, scale);
+    const alongX = Math.abs(surfaceNormal[0]) > Math.abs(surfaceNormal[2]);
+    const halfSpan = dims.width / 2 + def.collision.margin;
+    const halfH = dims.height / 2 + def.collision.margin;
+    const standoff = 0.008;
+    const depthSpan = dims.depth + def.collision.margin;
+
+    if (alongX) {
+      const sign = surfaceNormal[0] >= 0 ? 1 : -1;
+      const nearX = pos.x + sign * standoff;
+      const farX = nearX + sign * depthSpan;
+      return {
+        id,
+        minX: Math.min(nearX, farX),
+        maxX: Math.max(nearX, farX),
+        minY: pos.y - halfH,
+        maxY: pos.y + halfH,
+        minZ: pos.z - halfSpan,
+        maxZ: pos.z + halfSpan,
+      };
+    }
+
+    const sign = surfaceNormal[2] >= 0 ? 1 : -1;
+    const nearZ = pos.z + sign * standoff;
+    const farZ = nearZ + sign * depthSpan;
+    return {
+      id,
+      minX: pos.x - halfSpan,
+      maxX: pos.x + halfSpan,
+      minY: pos.y - halfH,
+      maxY: pos.y + halfH,
+      minZ: Math.min(nearZ, farZ),
+      maxZ: Math.max(nearZ, farZ),
+    };
+  }
+
   const rotated = rotationQuarterTurns === 1 || rotationQuarterTurns === 3;
   const rawW = (rotated ? def.dimensions.depth : def.dimensions.width) * scale;
   const rawD = (rotated ? def.dimensions.width : def.dimensions.depth) * scale;
@@ -173,6 +274,7 @@ interface ModelSpatialProfile {
   category: ObjectCategory;
   dimensions: ObjectDimensions;
   pedestalHeight: number;
+  allowedSurfaces?: readonly PlacementSurfaceKind[];
 }
 
 const MODEL_SPATIAL_PROFILE: Partial<Record<VoxelBaseModelId, ModelSpatialProfile>> = {
@@ -187,6 +289,7 @@ const MODEL_SPATIAL_PROFILE: Partial<Record<VoxelBaseModelId, ModelSpatialProfil
     category: 'electronics',
     dimensions: { width: 0.44, height: 0.78, depth: 0.42 },
     pedestalHeight: 0.56,
+    allowedSurfaces: ['floor', 'wall'],
   },
   aquarium: { category: 'electronics', dimensions: { width: 0.48, height: 0.88, depth: 0.44 }, pedestalHeight: 0.56 },
   desk_radio: { category: 'electronics', dimensions: { width: 0.44, height: 0.86, depth: 0.42 }, pedestalHeight: 0.56 },
@@ -199,19 +302,26 @@ const MODEL_SPATIAL_PROFILE: Partial<Record<VoxelBaseModelId, ModelSpatialProfil
   figure_cat: { category: 'decor', dimensions: { width: 0.44, height: 0.88, depth: 0.44 }, pedestalHeight: 0.56 },
   mug_artisan: { category: 'decor', dimensions: { width: 0.42, height: 0.76, depth: 0.42 }, pedestalHeight: 0.56 },
   book_stack: { category: 'decor', dimensions: { width: 0.44, height: 0.74, depth: 0.42 }, pedestalHeight: 0.56 },
-  photo_frame: { category: 'decor', dimensions: { width: 0.44, height: 0.82, depth: 0.42 }, pedestalHeight: 0.56 },
+  photo_frame: {
+    category: 'decor',
+    dimensions: { width: 0.44, height: 0.82, depth: 0.42 },
+    pedestalHeight: 0.56,
+    allowedSurfaces: ['floor', 'wall'],
+  },
   globe: { category: 'decor', dimensions: { width: 0.44, height: 0.86, depth: 0.44 }, pedestalHeight: 0.56 },
   gift_box: { category: 'decor', dimensions: { width: 0.44, height: 0.82, depth: 0.44 }, pedestalHeight: 0.56 },
   seasonal_lantern: {
     category: 'seasonal',
     dimensions: { width: 0.44, height: 0.9, depth: 0.44 },
     pedestalHeight: 0.5,
+    allowedSurfaces: ['floor', 'wall'],
   },
   seasonal_tree: { category: 'seasonal', dimensions: { width: 0.48, height: 0.96, depth: 0.48 }, pedestalHeight: 0.32 },
   seasonal_banner: {
     category: 'seasonal',
     dimensions: { width: 0.46, height: 0.88, depth: 0.42 },
     pedestalHeight: 0.45,
+    allowedSurfaces: ['floor', 'wall'],
   },
 };
 
@@ -251,6 +361,7 @@ function buildObjectDefinitionFromItem(item: ItemDefinition | undefined): Object
       removable: true,
       snapToGrid: true,
       gridSize: 0.5,
+      allowedSurfaces: profile.allowedSurfaces ?? ['floor'],
       allowedQuarterTurns: [0, 1, 2, 3],
       minScale: 0.75,
       maxScale: 1.5,
@@ -340,7 +451,18 @@ export function initialObjectBehaviorState(
 export function isWorldObject(value: unknown): value is WorldObject {
   if (!value || typeof value !== 'object') return false;
   const obj = value as Record<string, unknown>;
+  const surfaceValid =
+    obj.placementSurface === undefined || obj.placementSurface === 'floor' || obj.placementSurface === 'wall';
+  const wallIdValid = obj.wallSurfaceId === undefined || typeof obj.wallSurfaceId === 'string';
+  const normalValid =
+    obj.surfaceNormal === undefined ||
+    (Array.isArray(obj.surfaceNormal) &&
+      obj.surfaceNormal.length === 3 &&
+      obj.surfaceNormal.every((n) => typeof n === 'number' && Number.isFinite(n)));
   return (
+    surfaceValid &&
+    wallIdValid &&
+    normalValid &&
     typeof obj.id === 'string' &&
     obj.id.length > 0 &&
     typeof obj.definitionId === 'string' &&

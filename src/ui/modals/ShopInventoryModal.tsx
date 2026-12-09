@@ -37,12 +37,56 @@ import { hasPermission, useIdentityStore } from '../../modules/identity';
 
 import { useNotificationStore } from '../hud/useNotificationStore';
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { BookOpen, ChevronDown, Gift, Hammer, History, Package, PawPrint, ShoppingBag, Store, X } from 'lucide-react';
 
 import type { CatalogCategory, CatalogItem } from '../../kernel/types/inventory';
 import { FOCUS_RING } from '../hud/hudTheme';
 import { overlayManager } from '../overlay/OverlayManager';
+import { PortalMenu, type PortalMenuItem } from '../shared/PortalMenu';
 import { networkAdapter } from '../../world/store/worldBindings';
+
+const SHOP_DESTINATION_META = {
+  inventory: {
+    title: 'Kho đồ cá nhân',
+    subtitle: 'Quản lý vật phẩm sở hữu, thanh nhanh 1–4, trang phục và đồ trang trí bàn',
+  },
+  shop: {
+    title: 'Cửa hàng Văn phòng',
+    subtitle: 'Xem trước 3D trực tiếp và mua sắm đồ trang trí, thú cưng, phụ kiện bằng Office Coins (OC)',
+  },
+  pets: {
+    title: 'Quản lý Thú cưng',
+    subtitle: 'Chọn bạn đồng hành, đổi biệt danh và gắn phụ kiện voxel đồng bộ 3D',
+  },
+  collections: {
+    title: 'Sổ sưu tầm & Trưng bày',
+    subtitle: 'Theo dõi tiến độ bộ sưu tập, nhận thưởng mốc và chọn tủ trưng bày cá nhân',
+  },
+  crafting: {
+    title: 'Xưởng Chế tạo',
+    subtitle: 'Kết hợp vật phẩm sở hữu để tạo các vật phẩm sưu tầm đặc biệt',
+  },
+  gifts: {
+    title: 'Hộp quà đồng nghiệp',
+    subtitle: 'Gửi quà, trao đổi vật phẩm hai chiều và nhận quà từ đồng nghiệp',
+  },
+  market: {
+    title: 'Chợ giao dịch',
+    subtitle: 'Đăng bán và tìm mua vật phẩm từ đồng nghiệp trong văn phòng',
+  },
+  history: {
+    title: 'Lịch sử đơn hàng & Office Coins',
+    subtitle: 'Tra cứu các giao dịch cửa hàng và biến động số dư OC của bạn',
+  },
+} as const;
+
+const SECONDARY_TOOL_LABELS = {
+  collections: 'Sổ sưu tầm',
+  crafting: 'Chế tạo',
+  gifts: 'Hộp quà',
+  market: 'Chợ',
+  history: 'Lịch sử giao dịch',
+} as const;
 
 const giftDirectory = async () =>
   authAdapter.listGiftRecipients
@@ -145,6 +189,63 @@ export const ShopInventoryModal: React.FC = () => {
     () => ownedItems.filter((x) => x.item.category === 'pet_accessory'),
     [ownedItems],
   );
+
+  const selectDestination = (tab: typeof activeShopTab) => {
+    setShopGift(undefined);
+    setInventoryGift(undefined);
+    setMarketSelection(undefined);
+    if (tab !== 'shop') setCollectionShopQuery('');
+    setActiveShopTab(tab);
+  };
+
+  const destinationMeta = SHOP_DESTINATION_META[activeShopTab];
+  const isPrimaryTab = activeShopTab === 'inventory' || activeShopTab === 'shop' || activeShopTab === 'pets';
+  const activeSecondaryLabel = !isPrimaryTab
+    ? SECONDARY_TOOL_LABELS[activeShopTab as keyof typeof SECONDARY_TOOL_LABELS]
+    : null;
+
+  const secondaryToolItems: PortalMenuItem[] = [
+    {
+      id: 'collections',
+      label: 'Sổ sưu tầm',
+      icon: <BookOpen className="h-3.5 w-3.5" />,
+      active: activeShopTab === 'collections',
+      testId: 'shop-tool-collections',
+      onSelect: () => selectDestination('collections'),
+    },
+    {
+      id: 'crafting',
+      label: 'Chế tạo',
+      icon: <Hammer className="h-3.5 w-3.5" />,
+      active: activeShopTab === 'crafting',
+      testId: 'shop-tool-crafting',
+      onSelect: () => selectDestination('crafting'),
+    },
+    {
+      id: 'gifts',
+      label: 'Hộp quà',
+      icon: <Gift className="h-3.5 w-3.5" />,
+      active: activeShopTab === 'gifts',
+      testId: 'shop-tool-gifts',
+      onSelect: () => selectDestination('gifts'),
+    },
+    {
+      id: 'market',
+      label: 'Chợ giao dịch',
+      icon: <Store className="h-3.5 w-3.5" />,
+      active: activeShopTab === 'market',
+      testId: 'shop-tool-market',
+      onSelect: () => selectDestination('market'),
+    },
+    {
+      id: 'history',
+      label: 'Lịch sử giao dịch',
+      icon: <History className="h-3.5 w-3.5" />,
+      active: activeShopTab === 'history',
+      testId: 'shop-tool-history',
+      onSelect: () => selectDestination('history'),
+    },
+  ];
 
   const handleBuy = async (item: CatalogItem, quantity = 1) => {
     setBusyItemId(item.id);
@@ -252,15 +353,13 @@ export const ShopInventoryModal: React.FC = () => {
             : 'max-h-[86vh] max-w-4xl'
         }`}
       >
-        {/* Header */}
+        {/* Dynamic Header reflecting active destination */}
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#e8e1d5] bg-white px-5 py-3">
-          <div>
+          <div className="min-w-0">
             <h2 id="shop-modal-title" className="text-base font-bold text-slate-900">
-              Cửa hàng &amp; Kho đồ Văn phòng
+              {destinationMeta.title}
             </h2>
-            <p className="text-xs text-slate-600">
-              Xem trước 3D trực tiếp, mua sắm đồ trang trí bàn, thú cưng, trang phục và quà tặng bằng Office Coins (OC)
-            </p>
+            <p className="text-xs text-slate-600">{destinationMeta.subtitle}</p>
           </div>
           <div className="flex items-center gap-2">
             <div
@@ -275,7 +374,7 @@ export const ShopInventoryModal: React.FC = () => {
               type="button"
               onClick={closeActiveModal}
               data-testid="close-shop-modal-btn"
-              aria-label="Đóng Cửa hàng và Kho đồ"
+              aria-label={`Đóng ${destinationMeta.title}`}
               className={`flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 ${FOCUS_RING}`}
             >
               <X className="h-4 w-4" aria-hidden="true" />
@@ -283,73 +382,83 @@ export const ShopInventoryModal: React.FC = () => {
           </div>
         </div>
 
-        {/* Main Tabs */}
-        <div
-          role="tablist"
-          aria-label="Các mục cửa hàng và kho đồ"
-          className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-[#e8e1d5] bg-white px-5 py-2"
-        >
-          {(
-            [
-              { id: 'inventory', label: `Kho đồ (${ownedItems.length})` },
-              { id: 'shop', label: `Cửa hàng (${shopCatalog.length})` },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              id={`shop-tab-trigger-${tab.id}`}
-              type="button"
-              role="tab"
-              aria-selected={activeShopTab === tab.id}
-              aria-controls="shop-modal-tabpanel"
-              onClick={() => {
-                setShopGift(undefined);
-                setInventoryGift(undefined);
-                setMarketSelection(undefined);
-                setCollectionShopQuery('');
-                setActiveShopTab(tab.id);
-              }}
-              data-testid={`shop-tab-${tab.id}`}
-              className={`min-h-[34px] whitespace-nowrap rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${FOCUS_RING} ${
-                activeShopTab === tab.id ? 'bg-[#223042] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-          <select
-            aria-label="Công cụ kho đồ"
-            value={activeShopTab === 'inventory' || activeShopTab === 'shop' ? '' : activeShopTab}
-            onChange={(event) => {
-              const tab = event.target.value as typeof activeShopTab | '';
-              if (tab) {
-                setShopGift(undefined);
-                setInventoryGift(undefined);
-                setMarketSelection(undefined);
-                setActiveShopTab(tab);
-              }
-            }}
-            className="min-h-[34px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700"
+        {/* Consolidated Navigation: 3 Primary Tabs (Kho đồ, Cửa hàng, Thú cưng) + Accessible PortalMenu for Secondary Tools */}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#e8e1d5] bg-white px-5 py-2">
+          <div
+            role="tablist"
+            aria-label="Các mục chính cửa hàng và kho đồ"
+            className="flex flex-wrap items-center gap-1.5"
           >
-            <option value="">Công cụ khác</option>
-            <option value="pets">Thú cưng</option>
-            <option value="collections">Sổ sưu tầm</option>
-            <option value="crafting">Chế tạo</option>
-            <option value="gifts">Hộp quà</option>
-            <option value="market">Chợ</option>
-            <option value="history">Lịch sử giao dịch</option>
-          </select>
+            {(
+              [
+                { id: 'inventory', label: `Kho đồ (${ownedItems.length})`, icon: Package },
+                { id: 'shop', label: `Cửa hàng (${shopCatalog.length})`, icon: ShoppingBag },
+                { id: 'pets', label: `Thú cưng (${ownedPets.length})`, icon: PawPrint },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const selected = activeShopTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  id={`shop-tab-trigger-${tab.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-controls="shop-modal-tabpanel"
+                  onClick={() => selectDestination(tab.id)}
+                  data-testid={`shop-tab-${tab.id}`}
+                  className={`inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${FOCUS_RING} ${
+                    selected ? 'bg-[#223042] text-white shadow-xs' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+
+            <PortalMenu
+              align="left"
+              triggerLabel="Tiện ích mở rộng"
+              triggerTestId="shop-secondary-tools-trigger"
+              menuLabel="Tiện ích kho đồ và giao dịch"
+              menuTestId="shop-secondary-tools-menu"
+              items={secondaryToolItems}
+              triggerClassName={`inline-flex min-h-[34px] items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1 text-xs font-semibold transition-colors ${
+                activeSecondaryLabel
+                  ? 'border-[#223042] bg-[#223042] text-white shadow-xs'
+                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+              }`}
+              triggerContent={
+                <>
+                  <span>{activeSecondaryLabel ?? 'Tiện ích khác'}</span>
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-80" aria-hidden="true" />
+                </>
+              }
+            />
+          </div>
+
+          {activeShopTab === 'pets' && (
+            <button
+              type="button"
+              onClick={() => {
+                setCategoryFilter('pets');
+                selectDestination('shop');
+              }}
+              className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-[#d8cfc2] bg-[#faf6ef] px-2.5 text-xs font-semibold text-slate-800 transition-colors hover:bg-[#f0e8db] ${FOCUS_RING}`}
+            >
+              <ShoppingBag className="h-3.5 w-3.5 text-[#DF7138]" aria-hidden="true" />
+              <span>Mua thêm thú cưng</span>
+            </button>
+          )}
         </div>
 
         {/* Tab Body */}
         <div
           id="shop-modal-tabpanel"
           role="tabpanel"
-          aria-labelledby={
-            activeShopTab === 'shop' || activeShopTab === 'inventory'
-              ? `shop-tab-trigger-${activeShopTab}`
-              : 'shop-modal-title'
-          }
+          aria-labelledby={isPrimaryTab ? `shop-tab-trigger-${activeShopTab}` : 'shop-modal-title'}
           className={
             activeShopTab === 'shop' || activeShopTab === 'inventory'
               ? 'flex min-h-0 flex-1 flex-col overflow-hidden'
@@ -402,6 +511,13 @@ export const ShopInventoryModal: React.FC = () => {
               handleBuy={handleBuy}
               wishlistItemIds={wishlistItemIds}
               setWishlistItem={setWishlistItem}
+              equippedItemIds={
+                new Set(
+                  [equippedPet?.petId, equippedPet?.accessoryId, ...Object.values(avatarCosmetics)].filter(
+                    (id): id is string => Boolean(id),
+                  ),
+                )
+              }
               ItemVoxelBadge={ItemVoxelBadge}
               categoryLabels={CATALOG_CATEGORY_LABELS_VI}
             />

@@ -27,6 +27,7 @@ import {
   AdminAssetPanel,
   CatalogManagerPanel,
   getItemDefinition,
+  ItemVoxelBadge,
   officeCatalog,
   useInventoryStore,
 } from '../../modules/inventory';
@@ -60,12 +61,14 @@ function GameCenterRoute() {
 }
 
 function DeskEditorRoute() {
-  const playerId = useIdentityStore((s) => s.sessionUser?.id ?? '');
+  const sessionUser = useIdentityStore((s) => s.sessionUser);
+  const playerId = sessionUser?.id ?? '';
   const nickname = useIdentityStore((s) => s.nickname);
   const inventory = useInventoryStore((s) => s.inventory);
   const assets = useInventoryStore((s) => s.inventoryAssets);
   const revisions = useInventoryStore((s) => s.catalogRevisions);
   const setActiveModal = useOfficeOverlayStore((s) => s.setActiveModal);
+  const openDeskShowcase = useOfficeOverlayStore((s) => s.openDeskShowcase);
   const setActiveShopTab = useCommerceStore((s) => s.setActiveShopTab);
   return (
     <LazyDeskEditorModal
@@ -73,11 +76,14 @@ function DeskEditorRoute() {
       nickname={nickname}
       inventory={inventory}
       assets={assets}
+      canPublish={hasPermission(sessionUser, 'desk.edit.own')}
+      ItemVoxelBadge={ItemVoxelBadge}
       getCatalogItemById={(id) => getItemDefinition(id, revisions)}
       openShop={() => {
         setActiveShopTab('shop');
         setActiveModal('shop');
       }}
+      openDeskShowcase={() => openDeskShowcase()}
     />
   );
 }
@@ -86,6 +92,7 @@ function DeskShowcaseRoute() {
   const player = useIdentityStore((state) => state.sessionUser);
   const visitedDeskId = useOfficeOverlayStore((state) => state.visitedDeskId);
   const select = useOfficeOverlayStore((state) => state.openDeskShowcase);
+  const setActiveModal = useOfficeOverlayStore((state) => state.setActiveModal);
   const close = useOfficeOverlayStore((state) => state.closeActiveModal);
   const publicCollections = useCommerceStore((state) => state.publicShowcases);
   const revisions = useInventoryStore((state) => state.catalogRevisions);
@@ -102,6 +109,7 @@ function DeskShowcaseRoute() {
       badgeName={(id) => getAchievementDefinition(id as AchievementId)?.badgeLabelVi ?? id}
       close={close}
       select={select}
+      openMyDesk={hasPermission(player, 'desk.claim') ? () => setActiveModal('deskEditor') : undefined}
       approach={(deskId) => {
         const desk = OFFICE_MAP_DATA.desks.find(({ id }) => id === deskId);
         if (!desk) return false;

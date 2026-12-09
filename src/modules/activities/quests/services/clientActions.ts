@@ -42,14 +42,30 @@ export function createQuestsActions(resolveClient: () => OfficeClientPort) {
       operations.terminal(`${logicalKey}:committed`, () => {
         if (action.type === 'COLLECT_HIDDEN_OBJECT') {
           const object = result.meta?.hiddenObject as HiddenObjectSpawn | undefined;
+          const objectName = object?.nameVi ?? 'vật phẩm ẩn';
+          const isBadge = /^Huy hiệu\s+/i.test(objectName);
+          const badgeShortName = objectName.replace(/^Huy hiệu\s+/i, '');
+          const titleVi = isBadge ? `Huy hiệu mới: ${badgeShortName}` : `Khám phá: ${objectName}`;
           client.play(actorId, 'playHiddenCollect');
-          client.notify(actorId, `Tìm thấy ${object?.nameVi ?? 'vật phẩm ẩn'} (+${amount} OC)!`, 'success');
+          client.notify(actorId, `Tìm thấy ${objectName}`, 'success', {
+            kind: isBadge ? 'achievement' : 'reward',
+            titleVi,
+            rewardOc: amount,
+          });
         } else if (action.type === 'CLAIM_COMMUNITY_GOAL') {
           client.play(actorId, 'playAchievementUnlock');
-          client.notify(actorId, `Nhận thưởng Mục tiêu Cộng đồng (+${amount} OC)!`, 'success');
+          client.notify(actorId, 'Hoàn thành Mục tiêu Cộng đồng', 'success', {
+            kind: 'achievement',
+            titleVi: 'Thưởng Mục tiêu Cộng đồng',
+            rewardOc: amount,
+          });
         } else {
           client.play(actorId, 'playCoinEarned');
-          client.notify(actorId, `Đã nhận thưởng nhiệm vụ (+${amount} OC)!`, 'success');
+          client.notify(actorId, 'Hoàn thành nhiệm vụ hàng ngày', 'success', {
+            kind: 'reward',
+            titleVi: 'Nhận thưởng nhiệm vụ',
+            rewardOc: amount,
+          });
         }
       });
       return result;

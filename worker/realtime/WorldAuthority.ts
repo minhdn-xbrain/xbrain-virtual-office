@@ -449,8 +449,17 @@ export class WorldAuthority {
     for (const obj of this.objects.values()) {
       const def = getObjectDefinitionById(obj.definitionId, undefined, obj.itemDefinitionVersion);
       if (def && !def.collision.blocksMovement) continue;
+      if (obj.placementSurface === 'wall' && obj.y >= 1.0) continue;
       const box = def
-        ? computeObjectAABB(obj.id, def, obj, obj.rotationQuarterTurns, obj.scale)
+        ? computeObjectAABB(
+            obj.id,
+            def,
+            obj,
+            obj.rotationQuarterTurns,
+            obj.scale,
+            obj.placementSurface ?? 'floor',
+            obj.surfaceNormal,
+          )
         : {
             id: obj.id,
             minX: obj.x - 0.24,

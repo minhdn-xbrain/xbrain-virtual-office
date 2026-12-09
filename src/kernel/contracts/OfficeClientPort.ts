@@ -13,6 +13,13 @@ import type { PermissionId, SessionUser } from '../types/identity';
 import type { IdentityPort } from './IdentityPort';
 
 export type ToastTone = 'success' | 'info' | 'warning';
+export type ToastKind = 'default' | 'achievement' | 'reward';
+export interface ToastMeta {
+  kind?: ToastKind;
+  titleVi?: string;
+  rewardOc?: number;
+  durationMs?: number;
+}
 export type OfficeSound =
   | 'playItemPickup'
   | 'playCoinEarned'
@@ -35,7 +42,7 @@ export interface OfficeClientPort {
   submit(command: OfficeCommandRequest, actorId: EmployeeId): Promise<EconomyCommandResult>;
   updateWorld(actorId: EmployeeId, patch: OfficeWorldPatch): Promise<OfficeWorldState>;
   makeCommandKey(prefix: string, actorId: EmployeeId): string;
-  notify(actorId: EmployeeId, textVi: string, tone?: ToastTone): void;
+  notify(actorId: EmployeeId, textVi: string, tone?: ToastTone, meta?: ToastMeta): void;
   play(actorId: EmployeeId, sound: OfficeSound): void;
   getItemName(actorId: EmployeeId, itemId: string): string | undefined;
 }

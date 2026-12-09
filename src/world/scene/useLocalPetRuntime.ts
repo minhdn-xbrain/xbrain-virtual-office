@@ -9,6 +9,7 @@ import {
   computeNextPetState,
   createInitialPetSimState,
   readPetPresentation,
+  type PetCommandAction,
   type PetOwnerContext,
   type PetPresentation,
 } from '../engine/petBehavior';
@@ -85,6 +86,8 @@ export function useLocalPetRuntime(
       interestBudget: 0,
       reactionRequest: 0,
       interactionCooldown: 0,
+      pendingCommand: null as PetCommandAction | null,
+      lastPublishedBehavior: initial.behavior,
     };
   });
   const animation = useRef(createPetPresentation());
@@ -117,7 +120,9 @@ export function useLocalPetRuntime(
     let didRelocate = false;
     const previous = runtime.sim;
     while (runtime.stepBudget >= step) {
-      const next = computeNextPetState(runtime.sim, owner, map, step, p, runtime.reactionRequest > 0, travelled);
+      const cmd = runtime.pendingCommand;
+      runtime.pendingCommand = null;
+      const next = computeNextPetState(runtime.sim, owner, map, step, p, runtime.reactionRequest > 0, travelled, cmd);
       const relocated =
         travelled || !runtime.sim.placed || Math.hypot(next.x - runtime.sim.x, next.z - runtime.sim.z) > 0.4;
       didRelocate ||= relocated;
@@ -144,6 +149,31 @@ export function useLocalPetRuntime(
     const stride = next.walkPhase - from.walkPhase;
     animation.current.walkPhase = from.walkPhase + Math.atan2(Math.sin(stride), Math.cos(stride)) * blend;
 
+    const executePetCommand = (action: PetCommandAction) => {
+      const state = runtime.sim;
+      if (!state.placed || !isSafePetPoint(state, map)) {
+        return { ok: false, reasonVi: 'Thú cưng đang tìm vị trí an toàn.' };
+      }
+      const dist = Math.hypot(state.x - playerRuntime.x, state.z - playerRuntime.z);
+      if ((action === 'pet' || action === 'play') && dist > LOCAL_PET_INTERACT_RADIUS + 0.6) {
+        return { ok: false, reasonVi: 'Hãy tới gần thú cưng hơn.' };
+      }
+      if ((action === 'pet' || action === 'play') && runtime.interactionCooldown > 0) {
+        return { ok: false, reasonVi: 'Thú cưng đang phản ứng. Hãy đợi một chút.' };
+      }
+      if (action === 'pet') {
+        runtime.reactionRequest = 0.75;
+        runtime.interactionCooldown = p.reactionCooldown + (state.intent === 'sleep' ? 0.54 : 0);
+      } else if (action === 'play') {
+        runtime.pendingCommand = 'play';
+        runtime.interactionCooldown = Math.max(1.2, p.reactionCooldown);
+      } else {
+        runtime.pendingCommand = action;
+        runtime.interactionCooldown = 0.25;
+      }
+      return { ok: true };
+    };
+
     runtime.anchorBudget -= dt;
     if (runtime.anchorBudget <= 0 || didRelocate || previous.placed !== next.placed) {
       runtime.anchorBudget = 0.1;
@@ -155,29 +185,18 @@ export function useLocalPetRuntime(
               x: renderX,
               y: 0,
               z: renderZ,
-              react: () => {
-                const state = runtime.sim;
-                if (
-                  !state.placed ||
-                  !isSafePetPoint(state, map) ||
-                  Math.hypot(state.x - playerRuntime.x, state.z - playerRuntime.z) > LOCAL_PET_INTERACT_RADIUS
-                ) {
-                  return { ok: false, reasonVi: 'Hãy tới gần thú cưng hơn.' };
-                }
-                if (runtime.interactionCooldown > 0) {
-                  return { ok: false, reasonVi: 'Thú cưng đang phản ứng. Hãy đợi một chút.' };
-                }
-                runtime.reactionRequest = 0.75;
-                runtime.interactionCooldown = p.reactionCooldown + (state.intent === 'sleep' ? 0.54 : 0);
-                return { ok: true };
-              },
+              getIntent: () => runtime.sim.intent,
+              react: () => executePetCommand('pet'),
+              command: executePetCommand,
             }
           : null,
       );
     }
     runtime.networkBudget += dt;
-    if (next.placed && (runtime.networkBudget >= 0.25 || didRelocate)) {
+    const behaviorChanged = runtime.lastPublishedBehavior !== next.behavior;
+    if (next.placed && (runtime.networkBudget >= 0.25 || didRelocate || behaviorChanged)) {
       runtime.networkBudget = 0;
+      runtime.lastPublishedBehavior = next.behavior;
       networkAdapter.updateLocalOfficeMetadata?.({
         equippedPet: { ...loadout, behavior: next.behavior, position: [next.x, 0, next.z], yaw: next.yaw },
       });

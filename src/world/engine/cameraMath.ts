@@ -10,6 +10,18 @@ export const CAMERA_MODE_LABELS_VI: Record<CameraMode, string> = {
   firstPerson: 'Góc nhìn: Thứ nhất',
 };
 
+export const CAMERA_MODE_SHORT_LABELS_VI: Record<CameraMode, string> = {
+  isometric: 'Toàn cảnh',
+  thirdPerson: 'Thứ ba',
+  firstPerson: 'Thứ nhất',
+};
+
+export const CAMERA_MODE_DESCRIPTIONS_VI: Record<CameraMode, string> = {
+  isometric: 'Góc nhìn Isometric bao quát văn phòng',
+  thirdPerson: 'Góc nhìn thứ ba theo sau nhân vật',
+  firstPerson: 'Góc nhìn thứ nhất trực diện',
+};
+
 export const ISO_ELEVATION_RAD = Math.atan2(25.1, Math.hypot(18, 18)); // ~44.6 deg (within 35-45 deg)
 export const ISO_ORBIT_RADIUS = Math.hypot(22, 30, 22); // ~43.22m for clean 32m x 24m clearance
 

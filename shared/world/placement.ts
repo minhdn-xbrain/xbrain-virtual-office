@@ -5,14 +5,19 @@ import type { BlockPosition, WorldBlock } from '../multiplayer/types/world';
 import {
   computeBlockAABB,
   computeObjectAABB,
+  getWallMountDimensions,
+  wallNormalToQuarterTurns,
   type ObjectAABB,
   type ObjectDefinition,
+  type PlacementSurfaceKind,
   type QuarterTurns,
+  type SurfaceNormal,
   type WorldObject,
 } from './objects';
 import { evaluateBlockPermission, evaluateObjectPermission } from './permissions';
 import {
   findBuildableRegionForFootprint,
+  findWallSurfaceForMount,
   isFootprintInProtectedRegion,
   isFootprintWithinZoneBounds,
   isWithinZoneBounds,
@@ -22,6 +27,8 @@ export type PlacementErrorCode =
   | 'WORLD_FORBIDDEN'
   | 'OBJECT_PROTECTED'
   | 'INVALID_TRANSFORM'
+  | 'UNSUPPORTED_SURFACE'
+  | 'INVALID_WALL_SURFACE'
   | 'OUT_OF_BOUNDS'
   | 'PROTECTED_REGION'
   | 'OUTSIDE_BUILDABLE_REGION'
@@ -34,7 +41,14 @@ export type PlacementErrorCode =
   | 'PLAYER_OBJECT_LIMIT';
 
 export type PlacementValidationResult =
-  | { readonly ok: true; readonly aabb: ObjectAABB; readonly regionId: string }
+  | {
+      readonly ok: true;
+      readonly aabb: ObjectAABB;
+      readonly regionId: string;
+      readonly surface: PlacementSurfaceKind;
+      readonly wallSurfaceId?: string;
+      readonly surfaceNormal?: SurfaceNormal;
+    }
   | { readonly ok: false; readonly code: PlacementErrorCode; readonly reasonVi: string };
 
 export interface ChairClearancePoint {
@@ -52,12 +66,18 @@ export interface PlacementValidationInput {
   readonly position: { readonly x: number; readonly y: number; readonly z: number };
   readonly rotationQuarterTurns: QuarterTurns;
   readonly scale: number;
+  readonly placementSurface?: PlacementSurfaceKind;
+  readonly wallSurfaceId?: string;
+  readonly surfaceNormal?: SurfaceNormal;
   readonly existingObjects: readonly WorldObject[];
   readonly existingBlocks: readonly WorldBlock[];
   readonly staticColliders: readonly AABB[];
   readonly chairs?: readonly ChairClearancePoint[];
   readonly ignoreObjectId?: string;
-  readonly targetObject?: Pick<WorldObject, 'ownerId' | 'protected'>;
+  readonly targetObject?: Pick<
+    WorldObject,
+    'ownerId' | 'protected' | 'placementSurface' | 'wallSurfaceId' | 'surfaceNormal'
+  >;
   readonly reachSlack?: number;
   readonly resolveDefinition: (definitionId: string, version?: number) => ObjectDefinition | undefined;
 }
@@ -105,6 +125,10 @@ export function validateWorldObjectPlacement(input: PlacementValidationInput): P
     resolveDefinition,
   } = input;
 
+  const surface: PlacementSurfaceKind = input.placementSurface ?? targetObject?.placementSurface ?? 'floor';
+  const requestedWallSurfaceId = input.wallSurfaceId ?? (surface === 'wall' ? targetObject?.wallSurfaceId : undefined);
+  const requestedNormal = input.surfaceNormal ?? (surface === 'wall' ? targetObject?.surfaceNormal : undefined);
+
   // 1. Permission check
   const perm = evaluateObjectPermission(actor, mode, {
     zone,
@@ -119,14 +143,32 @@ export function validateWorldObjectPlacement(input: PlacementValidationInput): P
     };
   }
 
+  // 1b. Surface & rotation capability checks
+  if (!definition.placement.allowedSurfaces.includes(surface)) {
+    return {
+      ok: false,
+      code: 'UNSUPPORTED_SURFACE',
+      reasonVi:
+        surface === 'wall'
+          ? 'Vật thể này chỉ đặt được trên sàn, không hỗ trợ gắn tường.'
+          : 'Vật thể này không hỗ trợ bề mặt đặt đã chọn.',
+    };
+  }
+
+  if (mode === 'rotate' && !definition.placement.rotatable) {
+    return {
+      ok: false,
+      code: 'INVALID_TRANSFORM',
+      reasonVi: 'Vật thể này không hỗ trợ xoay.',
+    };
+  }
+
   // 2. Transform & scale validation
   if (
     !Number.isFinite(position.x) ||
     !Number.isFinite(position.y) ||
     !Number.isFinite(position.z) ||
     !Number.isFinite(scale) ||
-    position.y < 0 ||
-    position.y > 0.05 ||
     scale < definition.placement.minScale ||
     scale > definition.placement.maxScale ||
     !definition.placement.allowedQuarterTurns.includes(rotationQuarterTurns)
@@ -138,7 +180,58 @@ export function validateWorldObjectPlacement(input: PlacementValidationInput): P
     };
   }
 
-  const aabb = computeObjectAABB(ignoreObjectId ?? 'candidate', definition, position, rotationQuarterTurns, scale);
+  if (surface === 'floor' && (position.y < 0 || position.y > 0.05)) {
+    return {
+      ok: false,
+      code: 'INVALID_TRANSFORM',
+      reasonVi: 'Vật thể đặt sàn phải nằm sát mặt sàn.',
+    };
+  }
+
+  // 2b. Wall surface lookup & orientation alignment
+  let matchedWallSurfaceId: string | undefined;
+  let matchedWallNormal: SurfaceNormal | undefined;
+  let regionId = '';
+
+  if (surface === 'wall') {
+    const wallDims = getWallMountDimensions(definition, scale);
+    const wallSurface = findWallSurfaceForMount(
+      position,
+      wallDims.width / 2,
+      wallDims.height / 2,
+      zone,
+      requestedWallSurfaceId,
+      requestedNormal,
+    );
+    if (!wallSurface) {
+      return {
+        ok: false,
+        code: 'INVALID_WALL_SURFACE',
+        reasonVi: 'Hãy gắn vật thể lên mảng tường đặc cho phép (tránh cửa sổ, vách kính và cửa ra vào).',
+      };
+    }
+    const expectedTurns = wallNormalToQuarterTurns(wallSurface.normal);
+    if (rotationQuarterTurns !== expectedTurns) {
+      return {
+        ok: false,
+        code: 'INVALID_TRANSFORM',
+        reasonVi: 'Vật thể gắn tường phải hướng mặt ra ngoài theo pháp tuyến của tường.',
+      };
+    }
+    matchedWallSurfaceId = wallSurface.id;
+    matchedWallNormal = wallSurface.normal;
+    regionId = wallSurface.id;
+  }
+
+  const aabb = computeObjectAABB(
+    ignoreObjectId ?? 'candidate',
+    definition,
+    position,
+    rotationQuarterTurns,
+    scale,
+    surface,
+    matchedWallNormal,
+  );
 
   // 3. Finite zone bounds
   if (!isFootprintWithinZoneBounds(aabb, aabb.minY, aabb.maxY, zone.bounds)) {
@@ -158,14 +251,17 @@ export function validateWorldObjectPlacement(input: PlacementValidationInput): P
     };
   }
 
-  // 5. Explicitly bounded buildable regions
-  const region = findBuildableRegionForFootprint(aabb, zone, 'object');
-  if (!region) {
-    return {
-      ok: false,
-      code: 'OUTSIDE_BUILDABLE_REGION',
-      reasonVi: 'Hãy đặt vật thể bên trong các khu vực xây dựng được đánh dấu.',
-    };
+  // 5. Explicitly bounded buildable regions (floor placement only; wall placement is bounded by zone.wallSurfaces)
+  if (surface === 'floor') {
+    const region = findBuildableRegionForFootprint(aabb, zone, 'object');
+    if (!region) {
+      return {
+        ok: false,
+        code: 'OUTSIDE_BUILDABLE_REGION',
+        reasonVi: 'Hãy đặt vật thể bên trong các khu vực xây dựng được đánh dấu.',
+      };
+    }
+    regionId = region.id;
   }
 
   // 6. Reach distance from actor
@@ -179,18 +275,22 @@ export function validateWorldObjectPlacement(input: PlacementValidationInput): P
   }
 
   // 7. Static map colliders (walls, desks, office furniture)
-  for (const col of staticColliders) {
-    if (rectsOverlap(aabb, col)) {
-      return {
-        ok: false,
-        code: 'COLLISION_STATIC',
-        reasonVi: 'Vị trí bị vướng tường, bàn làm việc hoặc nội thất cố định.',
-      };
+  // Wall-mounted items hung above counter/furniture height (>= 1.15m bottom) clear low counters beneath them.
+  const wallAboveLowFurniture = surface === 'wall' && aabb.minY >= 1.1;
+  if (!wallAboveLowFurniture) {
+    for (const col of staticColliders) {
+      if (rectsOverlap(aabb, col)) {
+        return {
+          ok: false,
+          code: 'COLLISION_STATIC',
+          reasonVi: 'Vị trí bị vướng tường, bàn làm việc hoặc nội thất cố định.',
+        };
+      }
     }
   }
 
-  // 8. Chair clearance
-  if (chairs) {
+  // 8. Chair clearance (floor and low wall placements only)
+  if (chairs && !wallAboveLowFurniture) {
     const chairHalf = 0.42;
     for (const chair of chairs) {
       if (
@@ -216,7 +316,15 @@ export function validateWorldObjectPlacement(input: PlacementValidationInput): P
     const otherDef = resolveDefinition(existing.definitionId, existing.itemDefinitionVersion);
     if (otherDef && !otherDef.collision.blocksPlacement) continue;
     const otherBox = otherDef
-      ? computeObjectAABB(existing.id, otherDef, existing, existing.rotationQuarterTurns, existing.scale)
+      ? computeObjectAABB(
+          existing.id,
+          otherDef,
+          existing,
+          existing.rotationQuarterTurns,
+          existing.scale,
+          existing.placementSurface ?? 'floor',
+          existing.surfaceNormal,
+        )
       : {
           id: existing.id,
           minX: existing.x - 0.24,
@@ -286,7 +394,14 @@ export function validateWorldObjectPlacement(input: PlacementValidationInput): P
     }
   }
 
-  return { ok: true, aabb, regionId: region.id };
+  return {
+    ok: true,
+    aabb,
+    regionId,
+    surface,
+    ...(matchedWallSurfaceId ? { wallSurfaceId: matchedWallSurfaceId } : {}),
+    ...(matchedWallNormal ? { surfaceNormal: matchedWallNormal } : {}),
+  };
 }
 
 export function validateWorldBlockOperation(input: {
@@ -325,7 +440,20 @@ export function validateWorldBlockOperation(input: {
       for (const obj of input.existingObjects) {
         const def = input.resolveDefinition(obj.definitionId, obj.itemDefinitionVersion);
         if (!def) continue;
-        if (aabb3DOverlap(blockBox, computeObjectAABB(obj.id, def, obj, obj.rotationQuarterTurns, obj.scale))) {
+        if (
+          aabb3DOverlap(
+            blockBox,
+            computeObjectAABB(
+              obj.id,
+              def,
+              obj,
+              obj.rotationQuarterTurns,
+              obj.scale,
+              obj.placementSurface ?? 'floor',
+              obj.surfaceNormal,
+            ),
+          )
+        ) {
           return { ok: false, error: 'COLLISION_OBJECT' };
         }
       }

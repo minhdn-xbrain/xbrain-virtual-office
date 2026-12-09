@@ -1,6 +1,12 @@
 import { useEffect, useMemo } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
-import { getObjectDefinitionById, type WorldObject } from '../../../shared/world/objects';
+import {
+  getObjectDefinitionById,
+  getWallMountDimensions,
+  type ObjectDefinition,
+  type PlacementSurfaceKind,
+  type WorldObject,
+} from '../../../shared/world/objects';
 import { DEFAULT_OFFICE_ZONE_DEFINITION } from '../../../shared/world/zone';
 import type { VoxelBoxSpecData } from '../../kernel/types/voxel';
 import { voxelAssetRegistry } from '../assets/assetRegistry';
@@ -45,6 +51,109 @@ function buildDisplayPlinthBoxes(width: number, depth: number, height: number): 
   return boxes;
 }
 
+export interface WorldObjectVoxelModel {
+  readonly body: readonly VoxelBoxSpecData[];
+  readonly effects: readonly VoxelBoxSpecData[];
+  readonly pedestalHeight: number;
+}
+
+/**
+ * Shared voxel assembly builder for both placed WorldObjects and BuildPlacementOverlay ghost previews.
+ * Ensures floor plinths and flush wall-mount transforms remain visually identical.
+ */
+export function buildWorldObjectVoxelModel(params: {
+  readonly itemId: string;
+  readonly definition: ObjectDefinition | undefined;
+  readonly itemDefinitionVersion?: number;
+  readonly itemEnhancement?: number;
+  readonly scale?: number;
+  readonly placementSurface?: PlacementSurfaceKind;
+}): WorldObjectVoxelModel | null {
+  const appearance = renderBindings.getItemAppearance(params.itemId, params.itemDefinitionVersion);
+  if (!appearance) return null;
+  const parts = enhancedVoxelParts(appearance, params.itemEnhancement);
+  const scale = params.scale ?? 1;
+  const surface = params.placementSurface ?? 'floor';
+
+  if (surface === 'wall') {
+    const visualScale = Math.max(0.5, scale * 1.12);
+    let minY = Infinity;
+    let maxY = -Infinity;
+    let minZ = Infinity;
+    for (const b of parts.body) {
+      const y0 = (b.pos[1] - b.scale[1] / 2) * visualScale;
+      const y1 = (b.pos[1] + b.scale[1] / 2) * visualScale;
+      const z0 = (b.pos[2] - b.scale[2] / 2) * visualScale;
+      if (y0 < minY) minY = y0;
+      if (y1 > maxY) maxY = y1;
+      if (z0 < minZ) minZ = z0;
+    }
+    const yShift = Number.isFinite(minY) && Number.isFinite(maxY) ? -(minY + maxY) / 2 : 0;
+    const zShift = Number.isFinite(minZ) ? -minZ + 0.024 : 0.06;
+
+    const wallDims = params.definition
+      ? getWallMountDimensions(params.definition, scale)
+      : { width: 0.36, height: 0.28, depth: 0.16 };
+    const mountPlate = voxelBox(
+      0,
+      0,
+      0.012,
+      Math.max(0.16, wallDims.width * 0.62),
+      Math.max(0.14, wallDims.height * 0.52),
+      0.024,
+      '#6f5239',
+      { primitive: 'chamfer', material: 'walnut' },
+    );
+
+    const mountedBody: VoxelBoxSpecData[] = parts.body.map((b) => ({
+      ...b,
+      pos: [b.pos[0] * visualScale, yShift + b.pos[1] * visualScale, zShift + b.pos[2] * visualScale],
+      scale: [b.scale[0] * visualScale, b.scale[1] * visualScale, b.scale[2] * visualScale],
+    }));
+    const mountedEffects: VoxelBoxSpecData[] = parts.effects.map((b) => ({
+      ...b,
+      pos: [b.pos[0] * visualScale, yShift + b.pos[1] * visualScale, zShift + b.pos[2] * visualScale],
+      scale: [b.scale[0] * visualScale, b.scale[1] * visualScale, b.scale[2] * visualScale],
+    }));
+
+    return {
+      body: [mountPlate, ...mountedBody],
+      effects: mountedEffects,
+      pedestalHeight: 0,
+    };
+  }
+
+  const pedestalHeight = params.definition?.pedestalHeight ?? 0;
+  const visualScale = Math.max(0.5, scale * (pedestalHeight > 0 ? 1.18 : 1.12));
+
+  const liftedBody: VoxelBoxSpecData[] = parts.body.map((b) => ({
+    ...b,
+    pos: [b.pos[0] * visualScale, pedestalHeight + b.pos[1] * visualScale, b.pos[2] * visualScale],
+    scale: [b.scale[0] * visualScale, b.scale[1] * visualScale, b.scale[2] * visualScale],
+  }));
+
+  const plinth =
+    pedestalHeight > 0
+      ? buildDisplayPlinthBoxes(
+          params.definition?.dimensions.width ?? 0.5,
+          params.definition?.dimensions.depth ?? 0.5,
+          pedestalHeight,
+        )
+      : [];
+
+  const liftedEffects: VoxelBoxSpecData[] = parts.effects.map((b) => ({
+    ...b,
+    pos: [b.pos[0] * visualScale, pedestalHeight + b.pos[1] * visualScale, b.pos[2] * visualScale],
+    scale: [b.scale[0] * visualScale, b.scale[1] * visualScale, b.scale[2] * visualScale],
+  }));
+
+  return {
+    body: [...plinth, ...liftedBody],
+    effects: liftedEffects,
+    pedestalHeight,
+  };
+}
+
 function PlacedWorldObjectItem({ object }: { object: WorldObject }) {
   const catalogVisualRevision = useWorldProjection((s) => s.catalogVisualRevision);
   const buildActive = useBuildModeStore((s) => s.active);
@@ -58,33 +167,17 @@ function PlacedWorldObjectItem({ object }: { object: WorldObject }) {
   const modelData = useMemo(() => {
     const itemId = object.itemId ?? def?.itemId;
     if (!itemId) return null;
-    const appearance = renderBindings.getItemAppearance(itemId, object.itemDefinitionVersion);
-    if (!appearance) return null;
-    const parts = enhancedVoxelParts(appearance, object.itemEnhancement);
-    const pedestalHeight = def?.pedestalHeight ?? 0;
-    const visualScale = Math.max(0.5, object.scale * (pedestalHeight > 0 ? 1.18 : 1.12));
-
-    const liftedBody: VoxelBoxSpecData[] = parts.body.map((b) => ({
-      ...b,
-      pos: [b.pos[0] * visualScale, pedestalHeight + b.pos[1] * visualScale, b.pos[2] * visualScale],
-      scale: [b.scale[0] * visualScale, b.scale[1] * visualScale, b.scale[2] * visualScale],
-    }));
-
-    const plinth =
-      pedestalHeight > 0
-        ? buildDisplayPlinthBoxes(def?.dimensions.width ?? 0.5, def?.dimensions.depth ?? 0.5, pedestalHeight)
-        : [];
-
-    const liftedEffects: VoxelBoxSpecData[] = parts.effects.map((b) => ({
-      ...b,
-      pos: [b.pos[0] * visualScale, pedestalHeight + b.pos[1] * visualScale, b.pos[2] * visualScale],
-      scale: [b.scale[0] * visualScale, b.scale[1] * visualScale, b.scale[2] * visualScale],
-    }));
-
+    const assembled = buildWorldObjectVoxelModel({
+      itemId,
+      definition: def,
+      itemDefinitionVersion: object.itemDefinitionVersion,
+      itemEnhancement: object.itemEnhancement,
+      scale: object.scale,
+      placementSurface: object.placementSurface ?? 'floor',
+    });
+    if (!assembled) return null;
     return {
-      body: [...plinth, ...liftedBody],
-      effects: liftedEffects,
-      pedestalHeight,
+      ...assembled,
       isPowered: object.behaviorState.power === true || object.behaviorState.playing === true,
     };
   }, [
@@ -92,6 +185,7 @@ function PlacedWorldObjectItem({ object }: { object: WorldObject }) {
     object.itemDefinitionVersion,
     object.itemEnhancement,
     object.scale,
+    object.placementSurface,
     object.behaviorState,
     def,
     catalogVisualRevision,

@@ -14,6 +14,7 @@ import { OFFICE_MAP_DATA } from '../../map/officeMapData';
 import { useWorldStore } from '../../store/useWorldStore';
 import { useOverlayUiStore } from '../../../ui/overlay/OverlayManager';
 import { audioManager } from '../audioManager';
+import type { PetCommandAction, PetIntent } from '../petBehavior';
 import { getActiveOfficeMap } from '../dynamicCollision';
 import { inputManager } from '../input/InputManager';
 import { applySnapSlotPickup, applySnapSlotPlacement } from '../interaction.ts';
@@ -41,6 +42,7 @@ let initialized = false;
 let lastDynamicSig = '';
 let registeredItems: ReturnType<typeof getPlacedItemTargets> | undefined;
 export const useSelectedWorldItem = create<{ id: string | null }>(() => ({ id: null }));
+
 interface LocalPetTarget {
   id: string;
   nameVi: string;
@@ -48,10 +50,39 @@ interface LocalPetTarget {
   y: number;
   z: number;
   react: () => InteractionActionResult;
+  command?: (action: PetCommandAction) => InteractionActionResult;
+  getIntent?: () => PetIntent;
 }
 
 let localPetPos: LocalPetTarget | null = null;
 export const LOCAL_PET_INTERACT_RADIUS = 2.2;
+
+export function getLocalPetTargetInfo(petId: string): { id: string; nameVi: string; intent: PetIntent } | null {
+  if (!localPetPos || localPetPos.id !== petId) return null;
+  return {
+    id: localPetPos.id,
+    nameVi: localPetPos.nameVi,
+    intent: localPetPos.getIntent?.() ?? 'idle',
+  };
+}
+
+export function executeLocalPetAction(petId: string, action: PetCommandAction): InteractionActionResult {
+  if (localPetPos?.id !== petId || useWorldProjection.getState().equippedPet?.petId !== petId) {
+    return { ok: false, reasonVi: 'Thú cưng này hiện không có mặt.' };
+  }
+  const result = localPetPos.command ? localPetPos.command(action) : localPetPos.react();
+  if (!result.ok) return result;
+  if (action === 'pet') {
+    audioManager.playWave();
+    worldBindings.triggerEmote('happy');
+  } else if (action === 'play') {
+    audioManager.playWave();
+    worldBindings.triggerEmote('wave');
+  } else if (action === 'follow') {
+    audioManager.playItemPickup();
+  }
+  return { ok: true };
+}
 
 export function updateLocalPetTargetAnchor(pet: LocalPetTarget | null): void {
   localPetPos = pet;
@@ -59,6 +90,9 @@ export function updateLocalPetTargetAnchor(pet: LocalPetTarget | null): void {
     // Remove any existing pet:* targets
     for (const t of worldInteractionRegistry.getTargetsByType('pet')) {
       worldInteractionRegistry.unregisterTarget(t.id);
+    }
+    if (useSelectedWorldItem.getState().id?.startsWith('pet:')) {
+      useSelectedWorldItem.setState({ id: null });
     }
     return;
   }
@@ -275,15 +309,16 @@ export function ensureOfficeInteractionRuntimeInitialized(): void {
     approachCharacter: (npcId) => {
       return useWorldStore.getState().approachCharacter(npcId);
     },
-    interactWithPet: (petId, petNameVi) => {
+    interactWithPet: (petId, _petNameVi) => {
       if (localPetPos?.id !== petId || useWorldProjection.getState().equippedPet?.petId !== petId) {
         return { ok: false, reasonVi: 'Thú cưng này hiện không có mặt.' };
       }
-      const result = localPetPos.react();
-      if (!result.ok) return result;
-      audioManager.playWave();
-      worldBindings.triggerEmote('happy');
-      worldBindings.notify(`Bạn đã vuốt ve ${petNameVi}!`, 'success');
+      useSelectedWorldItem.setState({ id: `pet:${petId}` });
+      const result = executeLocalPetAction(petId, 'pet');
+      if (!result.ok) {
+        // Still allow opening the contextual pet action panel even during brief cooldown so player can choose Follow/Rest
+        return { ok: true };
+      }
       return { ok: true };
     },
   });

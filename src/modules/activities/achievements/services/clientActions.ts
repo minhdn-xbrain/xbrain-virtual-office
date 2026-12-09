@@ -2,6 +2,7 @@ import type { EmployeeId } from '../../../../kernel/types/actor';
 import type { AchievementId } from '../../../../kernel/types/activity';
 import type { EconomyCommandEnvelope } from '../../../../kernel/ports/officeSave';
 import type { OfficeClientPort } from '../../../../kernel/contracts/OfficeClientPort';
+import { getAchievementDefinition } from '../domain/achievements';
 
 export function createAchievementsActions(resolveClient: () => OfficeClientPort) {
   return {
@@ -23,8 +24,15 @@ export function createAchievementsActions(resolveClient: () => OfficeClientPort)
       const res = await client.submit(cmd, actorId);
       if (res.ok && !res.deduplicated) {
         client.play(actorId, 'playAchievementUnlock');
-        if (typeof res.coinsDelta === 'number')
-          client.notify(actorId, `Mở khóa thưởng thành tích (+${res.coinsDelta} OC)!`, 'success');
+        if (typeof res.coinsDelta === 'number') {
+          const def = getAchievementDefinition(achievementId);
+          const badgeTitle = def?.badgeLabelVi ?? def?.titleVi ?? 'Thành tích';
+          client.notify(actorId, def?.titleVi ?? 'Đã mở khóa phần thưởng thành tích', 'success', {
+            kind: 'achievement',
+            titleVi: `Huy hiệu mới: ${badgeTitle}`,
+            rewardOc: res.coinsDelta,
+          });
+        }
       } else if (res.errorVi) {
         client.notify(actorId, res.errorVi, 'warning');
       }

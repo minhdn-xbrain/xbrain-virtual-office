@@ -67,3 +67,28 @@ test('Blocked pets wait on their side of a solid barrier and recover on confirme
   assert.ok(pet.x > 0 && isSafePetPoint(pet, closed));
   assert.equal(pet.speed, 0);
 });
+
+test('Direct pet commands (pet, play, rest, follow) trigger visible intents and replicated behavior modes', () => {
+  const personality = Object.values(PET_PERSONALITIES)[0];
+  let pet = createInitialPetSimState(0, 0, 0, open, personality);
+
+  // Play command triggers playful intent and replicated 'play' behavior
+  pet = computeNextPetState(pet, owner, open, 0.1, personality, false, false, 'play');
+  assert.equal(pet.intent, 'play');
+  assert.equal(pet.behavior, 'play');
+
+  // Pet command triggers interact intent and replicated 'happy' behavior
+  pet = computeNextPetState(pet, owner, open, 0.1, personality, false, false, 'pet');
+  assert.equal(pet.intent, 'interact');
+  assert.equal(pet.behavior, 'happy');
+
+  // Rest command triggers rest intent and replicated 'rest' behavior
+  pet = computeNextPetState(pet, owner, open, 0.1, personality, false, false, 'rest');
+  assert.equal(pet.intent, 'rest');
+  assert.equal(pet.behavior, 'rest');
+
+  // Follow command wakes pet and returns toward owner in follow mode
+  pet = computeNextPetState(pet, { ...owner, x: 2.5 }, open, 0.1, personality, false, false, 'follow');
+  assert.ok(pet.intent === 'follow' || pet.intent === 'catch-up');
+  assert.equal(pet.behavior, 'follow');
+});

@@ -20,6 +20,7 @@ export const PET_TELEPORT_SNAP_DIST = 7.5;
 export type PetIntent =
   'follow' | 'idle' | 'rest' | 'sleep' | 'wake' | 'explore' | 'play' | 'greet' | 'interact' | 'catch-up' | 'recover';
 export type PetExpression = 'neutral' | 'curious' | 'relaxed' | 'sleepy' | 'happy' | 'excited';
+export type PetCommandAction = 'pet' | 'play' | 'follow' | 'rest';
 
 export interface PetPresentation {
   speed: number;
@@ -148,6 +149,7 @@ export function computeNextPetState(
   p: PetPersonality = defaultPersonality,
   interaction = false,
   travelled = false,
+  command: PetCommandAction | null = null,
 ): PetSimState {
   const dt = Number.isFinite(rawDt) ? Math.min(Math.max(rawDt, 0), 0.1) : 0;
   if (dt === 0 || !Number.isFinite(owner.x) || !Number.isFinite(owner.z) || !Number.isFinite(owner.yaw)) return current;
@@ -215,18 +217,39 @@ export function computeNextPetState(
     return state;
   }
 
+  const effectiveInteract = interaction || command === 'pet';
   const waking = current.intent === 'sleep' || (current.intent === 'wake' && state.intentAge < 0.54);
-  if (current.blockedFor > 0.8 && current.intent !== 'explore' && current.intent !== 'recover') {
+  if (command === 'rest') {
+    state.idleTimerSec = Math.max(state.idleTimerSec, restAfter + 0.5);
+    state.moodIn = Math.max(state.moodIn, AMBIENT_WAIT);
+    enter('rest');
+  } else if (command === 'follow') {
+    state.idleTimerSec = 0;
+    state.moodIn = Math.max(state.moodIn, AMBIENT_WAIT);
+    enter(ownerGap > 2.4 ? 'catch-up' : 'follow');
+  } else if (command === 'play') {
+    state.idleTimerSec = 0;
+    state.moodIn = Math.max(state.moodIn, 3.2);
+    if (waking) {
+      enter('wake');
+    } else {
+      state.intent = 'play';
+      state.intentAge = 0;
+      state.target = null;
+      state.targetIn = 0;
+      state.route = null;
+    }
+  } else if (current.blockedFor > 0.8 && current.intent !== 'explore' && current.intent !== 'recover') {
     enter('recover');
   } else if (current.intent === 'recover' && state.intentAge < 0.9 && (needsFollow || owner.sitting)) {
     // Take a route away from the obstacle before resuming the usual follow offset.
   } else if (ownerGap > 2.9 || (moving && needsFollow && ownerGap > p.followDistance + 1.05)) {
     enter('catch-up');
-  } else if ((moving || interaction) && waking) {
+  } else if ((moving || effectiveInteract) && waking) {
     enter('wake');
   } else if (moving && needsFollow) {
     enter('follow');
-  } else if (interaction && state.interactIn === 0) {
+  } else if (effectiveInteract && state.interactIn === 0) {
     enter('interact');
     state.interactIn = p.reactionCooldown;
   } else if (current.intent === 'wake' && state.intentAge < 0.54) {
@@ -241,6 +264,8 @@ export function computeNextPetState(
     enter('greet');
   } else if (!moving && current.intent === 'sleep') {
     // Keep sleeping until owner movement or an interaction interrupts the pose.
+  } else if (!moving && current.intent === 'play' && state.intentAge < 1.8) {
+    // Keep the playful pose bounded.
   } else if (
     !moving &&
     (owner.sitting ||
@@ -261,8 +286,6 @@ export function computeNextPetState(
     current.blockedFor < 0.4
   ) {
     // Keep the chosen point stable until the excursion ends.
-  } else if (!moving && current.intent === 'play' && state.intentAge < 1.05) {
-    // Keep the playful pose bounded.
   } else if (!moving && needsFollow) {
     enter('follow');
   } else if (!moving && idle > 1.6 && !working && state.moodIn === 0 && current.intent !== 'sleep') {
@@ -312,11 +335,18 @@ export function computeNextPetState(
     : state.intent === 'sleep'
       ? current.yaw
       : Math.atan2(interest.x - current.x, interest.z - current.z);
+  const behavior: PetBehaviorMode = resting
+    ? 'rest'
+    : state.intent === 'play'
+      ? 'play'
+      : state.intent === 'interact'
+        ? 'happy'
+        : 'follow';
   return {
     ...state,
     ...travel,
     isMoving,
-    behavior: resting ? 'rest' : 'follow',
+    behavior,
     yaw: dampAngle(current.yaw, yaw, isMoving ? p.turnRate : p.turnRate * 0.48, dt),
     walkPhase: (current.walkPhase + Math.hypot(travel.x - current.x, travel.z - current.z) * p.stride) % (Math.PI * 2),
   };
@@ -339,7 +369,7 @@ export function readPetPresentation(
   p: PetPersonality,
   output: PetPresentation,
 ) {
-  const duration = state.intent === 'interact' ? p.reactionDuration : 1.08;
+  const duration = state.intent === 'play' ? 1.8 : state.intent === 'interact' ? p.reactionDuration : 1.08;
   output.speed = state.speed;
   output.walkPhase = state.walkPhase;
   output.rest = state.behavior === 'rest' && !state.isMoving ? 1 : 0;
@@ -347,7 +377,8 @@ export function readPetPresentation(
   output.wake = state.intent === 'wake' ? Math.sin(Math.PI * Math.min(1, state.intentAge / 0.54)) : 0;
   output.reaction =
     state.intent === 'greet' || state.intent === 'play' || state.intent === 'interact'
-      ? Math.sin(Math.PI * Math.min(1, state.intentAge / duration)) * (state.intent === 'interact' ? 1 : p.greeting)
+      ? Math.sin(Math.PI * Math.min(1, state.intentAge / duration)) *
+        (state.intent === 'interact' || state.intent === 'play' ? 1 : p.greeting)
       : 0;
   const point = EXPRESSIONS[state.intent] === 'curious' ? (owner.interest ?? owner) : owner;
   const angle = Math.atan2(point.x - state.x, point.z - state.z) - state.yaw;

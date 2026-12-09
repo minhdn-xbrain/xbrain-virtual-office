@@ -7,6 +7,7 @@ import {
   type ZoneInstance,
   type ZoneInstanceId,
   type ZoneProtectedRegion,
+  type ZoneWallSurface,
 } from '../../src/kernel/types/zone';
 
 export const DEFAULT_OFFICE_ZONE_DEFINITION_ID: ZoneDefinitionId = 'office-hq-template';
@@ -100,6 +101,92 @@ export const DEFAULT_OFFICE_PROTECTED_REGIONS: readonly ZoneProtectedRegion[] = 
   },
 ] as const;
 
+/**
+ * Explicitly vetted interior solid wall faces eligible for wall-mounted objects.
+ * Excludes perimeter windows, glass partitions, doorways, protected corridors,
+ * and existing wall-mounted fixtures (projector, kanban boards, paintings).
+ */
+export const DEFAULT_OFFICE_WALL_SURFACES: readonly ZoneWallSurface[] = [
+  {
+    id: 'wall-a02-divider-north',
+    labelVi: 'Vách ngăn Khu làm việc (A02)',
+    areaId: 'A02',
+    plane: 'z',
+    planeCoord: 4.875,
+    normal: [0, 0, -1],
+    minSpan: 8.0,
+    maxSpan: 13.0,
+    minY: 0.75,
+    maxY: 1.5,
+    allowObjects: true,
+  },
+  {
+    id: 'wall-a01-divider-south',
+    labelVi: 'Vách trưng bày Lễ tân (A01)',
+    areaId: 'A01',
+    plane: 'z',
+    planeCoord: 5.125,
+    normal: [0, 0, 1],
+    minSpan: 8.0,
+    maxSpan: 13.0,
+    minY: 0.75,
+    maxY: 1.5,
+    allowObjects: true,
+  },
+  {
+    id: 'wall-a04-pantry-north',
+    labelVi: 'Tường quầy cà phê (A04)',
+    areaId: 'A04',
+    plane: 'z',
+    planeCoord: -4.875,
+    normal: [0, 0, 1],
+    minSpan: -14.0,
+    maxSpan: -8.75,
+    minY: 1.25,
+    maxY: 2.15,
+    allowObjects: true,
+  },
+  {
+    id: 'wall-a04-gallery-south',
+    labelVi: 'Tường góc cà phê (A04)',
+    areaId: 'A04',
+    plane: 'z',
+    planeCoord: 2.875,
+    normal: [0, 0, -1],
+    minSpan: -14.25,
+    maxSpan: -6.75,
+    minY: 0.9,
+    maxY: 2.15,
+    allowObjects: true,
+  },
+  {
+    id: 'wall-a05-accent-south',
+    labelVi: 'Tường nhấn Phòng quản lý (A05)',
+    areaId: 'A05',
+    plane: 'z',
+    planeCoord: -5.125,
+    normal: [0, 0, -1],
+    minSpan: -12.25,
+    maxSpan: -7.0,
+    minY: 1.1,
+    maxY: 2.15,
+    allowObjects: true,
+  },
+  {
+    id: 'wall-a03-gallery-north',
+    labelVi: 'Tường Phòng họp (A03)',
+    areaId: 'A03',
+    plane: 'z',
+    planeCoord: 3.125,
+    normal: [0, 0, 1],
+    minSpan: -9.25,
+    maxSpan: -6.75,
+    minY: 1.0,
+    maxY: 2.15,
+    allowObjects: true,
+  },
+] as const;
+
 export const DEFAULT_OFFICE_ZONE_DEFINITION: ZoneDefinition = {
   id: DEFAULT_OFFICE_ZONE_DEFINITION_ID,
   kind: 'office',
@@ -109,6 +196,7 @@ export const DEFAULT_OFFICE_ZONE_DEFINITION: ZoneDefinition = {
   areaIds: OFFICE_AREA_IDS,
   buildableRegions: DEFAULT_OFFICE_BUILDABLE_REGIONS,
   protectedRegions: DEFAULT_OFFICE_PROTECTED_REGIONS,
+  wallSurfaces: DEFAULT_OFFICE_WALL_SURFACES,
   rules: {
     buildGridSize: 0.5,
     maxObjects: 120,
@@ -236,6 +324,61 @@ export function isFootprintInProtectedRegion(
     ) {
       return region;
     }
+  }
+  return null;
+}
+
+export function findWallSurfaceById(
+  wallSurfaceId: string | undefined,
+  zone: ZoneDefinition = DEFAULT_OFFICE_ZONE_DEFINITION,
+): ZoneWallSurface | null {
+  if (!wallSurfaceId || !zone.wallSurfaces?.length) return null;
+  return zone.wallSurfaces.find((surface) => surface.id === wallSurfaceId) ?? null;
+}
+
+export function findWallSurfaceForMount(
+  pos: { readonly x: number; readonly y: number; readonly z: number },
+  halfWidth: number,
+  halfHeight: number,
+  zone: ZoneDefinition = DEFAULT_OFFICE_ZONE_DEFINITION,
+  preferredId?: string,
+  preferredNormal?: readonly [number, number, number],
+): ZoneWallSurface | null {
+  const surfaces = zone.wallSurfaces;
+  if (!surfaces?.length) return null;
+
+  const epsPlane = 0.06;
+  const epsSpan = 0.02;
+
+  const matches = (surface: ZoneWallSurface): boolean => {
+    if (!surface.allowObjects) return false;
+    const planeVal = surface.plane === 'z' ? pos.z : pos.x;
+    if (Math.abs(planeVal - surface.planeCoord) > epsPlane) return false;
+    if (preferredNormal) {
+      const dot =
+        preferredNormal[0] * surface.normal[0] +
+        preferredNormal[1] * surface.normal[1] +
+        preferredNormal[2] * surface.normal[2];
+      if (dot < 0.9) return false;
+    }
+    const spanVal = surface.plane === 'z' ? pos.x : pos.z;
+    if (spanVal - halfWidth < surface.minSpan - epsSpan || spanVal + halfWidth > surface.maxSpan + epsSpan) {
+      return false;
+    }
+    if (pos.y - halfHeight < surface.minY - epsSpan || pos.y + halfHeight > surface.maxY + epsSpan) {
+      return false;
+    }
+    return true;
+  };
+
+  if (preferredId) {
+    const exact = surfaces.find((s) => s.id === preferredId);
+    if (exact && matches(exact)) return exact;
+    return null;
+  }
+
+  for (const surface of surfaces) {
+    if (matches(surface)) return surface;
   }
   return null;
 }

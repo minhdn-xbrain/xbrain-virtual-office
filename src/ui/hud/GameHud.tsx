@@ -13,13 +13,29 @@ import { useWalletStore } from '../../modules/economy';
 import { useIdentityStore, canAccessChatChannel, hasPermission, ProfilePopover } from '../../modules/identity';
 import { useGiftsStore, useSocialStore, OfficeChatPanel, CharacterProfileCard } from '../../modules/social';
 import { useMemo } from 'react';
-import { Camera, ChevronDown, Hammer, RotateCcw, RotateCw, Settings, ShieldCheck } from 'lucide-react';
+import {
+  Camera,
+  ChevronDown,
+  Compass,
+  Eye,
+  Hammer,
+  LocateFixed,
+  RotateCcw,
+  RotateCw,
+  Settings,
+  ShieldCheck,
+  User,
+} from 'lucide-react';
 import { getObjectDefinitionByItemId } from '../../../shared/world/objects';
 import { getWorkingStatusDefinition } from '../../world/config/officeContent';
 
-import { CAMERA_MODE_LABELS_VI } from '../../world/engine/cameraMath';
+import {
+  CAMERA_MODE_DESCRIPTIONS_VI,
+  CAMERA_MODE_LABELS_VI,
+  CAMERA_MODE_SHORT_LABELS_VI,
+} from '../../world/engine/cameraMath';
 
-import { nudgeCameraYaw } from '../../world/scene/IsometricCameraRig';
+import { nudgeCameraYaw, resetCameraView } from '../../world/scene/IsometricCameraRig';
 import { useBuildModeStore } from '../../world/store/useBuildModeStore';
 import { useWorldStore } from '../../world/store/useWorldStore';
 import { useWorldProjection } from '../../world/store/useWorldProjection';
@@ -192,25 +208,28 @@ export function GameHud() {
               </button>
             )}
 
-            {/* Camera Control Cluster: Rotate Left | Mode [V] | Rotate Right */}
+            {/* Camera Control Cluster: Rotate Left | Mode [V] | Rotate Right | Reset */}
             <div
               role="group"
               aria-label="Điều khiển góc nhìn"
-              className={`flex min-h-[36px] shrink-0 items-center rounded-xl border p-0.5 ${theme.panel}`}
+              data-testid="camera-control-group"
+              className={`flex min-h-[36px] shrink-0 items-center gap-0.5 rounded-xl border p-0.5 ${theme.panel}`}
             >
               <button
                 type="button"
                 data-testid="camera-rotate-left-btn"
                 aria-label="Xoay camera sang trái (Phím Q)"
-                title="Xoay trái (Q)"
+                title="Xoay camera sang trái (Phím Q)"
                 onClick={(e) => {
                   nudgeCameraYaw(HUD_CAMERA_ROTATE_STEP);
                   e.currentTarget.blur();
                 }}
-                className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${FOCUS_RING} ${theme.buttonIdle}`}
+                className={`flex h-8 w-7 items-center justify-center rounded-lg transition-colors sm:w-8 ${FOCUS_RING} ${theme.buttonIdle}`}
               >
-                <RotateCcw className="h-3.5 w-3.5" />
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
+
+              <span aria-hidden="true" className={`h-4 w-px ${theme.dividerBar}`} />
 
               <button
                 type="button"
@@ -220,11 +239,19 @@ export function GameHud() {
                   e.currentTarget.blur();
                 }}
                 aria-label={`${CAMERA_MODE_LABELS_VI[cameraMode]} — Nhấn để đổi góc nhìn (Phím V)`}
-                title="Đổi góc nhìn (Phím V)"
+                title={`${CAMERA_MODE_DESCRIPTIONS_VI[cameraMode]} · Nhấn hoặc bấm phím V để đổi góc nhìn`}
                 className={`flex h-8 items-center gap-1.5 rounded-lg px-2 text-[11px] font-semibold transition-colors whitespace-nowrap xl:px-2.5 xl:text-xs ${FOCUS_RING} ${theme.buttonIdle}`}
               >
-                <Camera className={`h-3.5 w-3.5 shrink-0 ${theme.iconMuted}`} />
-                <span className="sr-only sm:not-sr-only">{CAMERA_MODE_LABELS_VI[cameraMode]}</span>
+                {cameraMode === 'isometric' ? (
+                  <Compass className="h-3.5 w-3.5 shrink-0 text-[#DF7138]" aria-hidden="true" />
+                ) : cameraMode === 'thirdPerson' ? (
+                  <Eye className="h-3.5 w-3.5 shrink-0 text-[#DF7138]" aria-hidden="true" />
+                ) : cameraMode === 'firstPerson' ? (
+                  <User className="h-3.5 w-3.5 shrink-0 text-[#DF7138]" aria-hidden="true" />
+                ) : (
+                  <Camera className={`h-3.5 w-3.5 shrink-0 ${theme.iconMuted}`} aria-hidden="true" />
+                )}
+                <span className="sr-only sm:not-sr-only">{CAMERA_MODE_SHORT_LABELS_VI[cameraMode]}</span>
                 <kbd
                   className={`font-mono-num hidden rounded px-1 py-0.5 text-[10px] font-bold sm:inline ${theme.kbd}`}
                 >
@@ -232,23 +259,39 @@ export function GameHud() {
                 </kbd>
               </button>
 
+              <span aria-hidden="true" className={`h-4 w-px ${theme.dividerBar}`} />
+
               <button
                 type="button"
                 data-testid="camera-rotate-right-btn"
                 aria-label="Xoay camera sang phải (Phím R)"
-                title="Xoay phải (R)"
+                title="Xoay camera sang phải (Phím R)"
                 onClick={(e) => {
                   nudgeCameraYaw(-HUD_CAMERA_ROTATE_STEP);
                   e.currentTarget.blur();
                 }}
-                className={`flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${FOCUS_RING} ${theme.buttonIdle}`}
+                className={`flex h-8 w-7 items-center justify-center rounded-lg transition-colors sm:w-8 ${FOCUS_RING} ${theme.buttonIdle}`}
               >
-                <RotateCw className="h-3.5 w-3.5" />
+                <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                data-testid="camera-reset-btn"
+                aria-label="Đặt lại góc nhìn và thu phóng mặc định"
+                title="Đặt lại góc nhìn & thu phóng"
+                onClick={(e) => {
+                  resetCameraView();
+                  e.currentTarget.blur();
+                }}
+                className={`hidden h-8 w-7 items-center justify-center rounded-lg transition-colors md:flex ${FOCUS_RING} ${theme.buttonIdle}`}
+              >
+                <LocateFixed className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
 
-            {/* Build Mode Toggle Pill (Employees) */}
-            {hasPermission(sessionUser, 'world.object.place') && <BuildModeTogglePill theme={theme} />}
+            {/* Full Construction Build Mode Toggle Pill (Administrators) */}
+            {hasPermission(sessionUser, 'admin.office.configure') && <BuildModeTogglePill theme={theme} />}
 
             {/* Settings Popover Trigger (Lighting + Graphics Quality + Audio + Camera Reset) */}
             <button
@@ -378,7 +421,7 @@ function BuildModeTogglePill({ theme }: { theme: ReturnType<typeof getHudTheme> 
                 (entry) =>
                   entry.quantity > 0 && Boolean(getObjectDefinitionByItemId(entry.itemId, inv.catalogRevisions)),
               )?.itemId ?? null);
-        toggleBuildMode(preferred);
+        toggleBuildMode(preferred, { quickPlacement: false });
         e.currentTarget.blur();
       }}
       className={`flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${FOCUS_RING} ${

@@ -44,8 +44,18 @@ export function buildDynamicColliders(
   for (const obj of objects) {
     const def = getObjectDefinitionById(obj.definitionId, undefined, obj.itemDefinitionVersion);
     if (def && !def.collision.solid) continue;
+    // Elevated wall-mounted decor sits above walkway clearance and should not block floor navigation.
+    if (obj.placementSurface === 'wall' && obj.y >= 1.0) continue;
     const box = def
-      ? computeObjectAABB(obj.id, def, obj, obj.rotationQuarterTurns, obj.scale)
+      ? computeObjectAABB(
+          obj.id,
+          def,
+          obj,
+          obj.rotationQuarterTurns,
+          obj.scale,
+          obj.placementSurface ?? 'floor',
+          obj.surfaceNormal,
+        )
       : {
           id: obj.id,
           minX: obj.x - 0.25,

@@ -1,17 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readWorldObject, WorldState, writeWorldObject } from '../../shared/multiplayer/schema/WorldState';
 import {
   computeObjectAABB,
   getObjectDefinitionById,
   getObjectDefinitionByItemId,
   listPlaceableObjectDefinitions,
   snapPositionToGrid,
+  supportsWallPlacement,
+  wallNormalToQuarterTurns,
   type WorldObject,
 } from '../../shared/world/objects';
 import { evaluateBlockPermission, evaluateObjectPermission } from '../../shared/world/permissions';
 import { validateWorldObjectPlacement } from '../../shared/world/placement';
 import {
   createDefaultOfficeZoneInstance,
+  DEFAULT_OFFICE_WALL_SURFACES,
   DEFAULT_OFFICE_ZONE_DEFINITION,
   DEFAULT_OFFICE_ZONE_INSTANCE_ID,
   findBuildableRegionForFootprint,
@@ -486,4 +490,155 @@ test('VoxelAssetRegistry supports zone-oriented lazy pack loading, caching, disp
   registry.disposeAssetPack('plants');
   assert.equal(registry.isPackLoaded('plants'), false);
   assert.equal(registry.getStats().cachedVariants, 0);
+});
+
+test('Wall placement validates supported objects, explicit solid walls, orientation, and Colyseus replication', async () => {
+  const clockDef = getObjectDefinitionByItemId('decor-digital-clock')!;
+  const cactusDef = getObjectDefinitionByItemId('decor-cactus-mini')!;
+  assert.equal(supportsWallPlacement(clockDef), true);
+  assert.equal(supportsWallPlacement(cactusDef), false);
+
+  const wall = DEFAULT_OFFICE_WALL_SURFACES[0]; // wall-a02-divider-north: z=4.875, normal=[0,0,-1], x=[8.0, 13.0], y=[0.75, 1.5]
+  const wallTurns = wallNormalToQuarterTurns(wall.normal);
+  assert.equal(wallTurns, 2);
+
+  // 1. Floor-only object rejected on wall surface
+  const floorOnlyOnWall = validateWorldObjectPlacement({
+    mode: 'place',
+    actor: ALICE,
+    actorPosition: { x: 10.5, z: 3.5 },
+    zone: DEFAULT_OFFICE_ZONE_DEFINITION,
+    definition: cactusDef,
+    position: { x: 10.5, y: 1.25, z: wall.planeCoord },
+    rotationQuarterTurns: wallTurns,
+    scale: 1,
+    placementSurface: 'wall',
+    wallSurfaceId: wall.id,
+    surfaceNormal: wall.normal,
+    existingObjects: [],
+    existingBlocks: [],
+    staticColliders: OFFICE_MAP_DATA.colliders,
+    chairs: OFFICE_MAP_DATA.chairs,
+    resolveDefinition: (id) => getObjectDefinitionById(id),
+  });
+  assert.equal(floorOnlyOnWall.ok, false);
+  if (!floorOnlyOnWall.ok) assert.equal(floorOnlyOnWall.code, 'UNSUPPORTED_SURFACE');
+
+  // 2. Wall-supported object accepted on vetted solid wall with matching outward normal
+  const validWall = validateWorldObjectPlacement({
+    mode: 'place',
+    actor: ALICE,
+    actorPosition: { x: 10.5, z: 3.5 },
+    zone: DEFAULT_OFFICE_ZONE_DEFINITION,
+    definition: clockDef,
+    position: { x: 10.5, y: 1.25, z: wall.planeCoord },
+    rotationQuarterTurns: wallTurns,
+    scale: 1,
+    placementSurface: 'wall',
+    wallSurfaceId: wall.id,
+    surfaceNormal: wall.normal,
+    existingObjects: [],
+    existingBlocks: [],
+    staticColliders: OFFICE_MAP_DATA.colliders,
+    chairs: OFFICE_MAP_DATA.chairs,
+    resolveDefinition: (id) => getObjectDefinitionById(id),
+  });
+  assert.equal(validWall.ok, true);
+  if (validWall.ok) {
+    assert.equal(validWall.surface, 'wall');
+    assert.equal(validWall.wallSurfaceId, wall.id);
+  }
+
+  // 3. Window/glass/non-mountable perimeter wall rejected
+  const invalidWall = validateWorldObjectPlacement({
+    mode: 'place',
+    actor: ALICE,
+    actorPosition: { x: 0, z: -10.5 },
+    zone: DEFAULT_OFFICE_ZONE_DEFINITION,
+    definition: clockDef,
+    position: { x: 0, y: 1.25, z: -11.75 },
+    rotationQuarterTurns: 0,
+    scale: 1,
+    placementSurface: 'wall',
+    existingObjects: [],
+    existingBlocks: [],
+    staticColliders: OFFICE_MAP_DATA.colliders,
+    chairs: OFFICE_MAP_DATA.chairs,
+    resolveDefinition: (id) => getObjectDefinitionById(id),
+  });
+  assert.equal(invalidWall.ok, false);
+  if (!invalidWall.ok) assert.equal(invalidWall.code, 'INVALID_WALL_SURFACE');
+
+  // 4. Local authoritative command + persistence + Colyseus WorldObjectState roundtrip
+  const storage = memoryStorage();
+  let currentUser: SessionUser = ALICE;
+  const persistence = createLocalOfficePersistence({
+    storage,
+    supportsDemoNPCs: false,
+    currentSession: () => currentUser,
+  });
+  await persistence.loadPlayerProfile(ALICE.id);
+  const bought = await persistence.submitCommand({
+    idempotencyKey: 'wall-test-buy-clock',
+    playerId: ALICE.id,
+    clientTimestamp: Date.now(),
+    type: 'PURCHASE_ITEM',
+    payload: { itemId: 'decor-digital-clock' },
+  });
+  assert.equal(bought.ok, true);
+  const network = createLocalOfficeNetwork(
+    { supportsDemoNPCs: false },
+    () => persistence,
+    () => currentUser,
+  );
+  let latestObjects: WorldObject[] = [];
+  await network.connect(
+    {
+      playerId: ALICE.id,
+      nickname: 'Alice',
+      avatarPresetId: 'minh',
+      clothingColorId: 'sky',
+      spawnX: 10.5,
+      spawnZ: 3.5,
+      spawnYaw: 0,
+    },
+    {
+      onWorldChange: (snapshot) => {
+        latestObjects = snapshot.objects;
+      },
+    },
+  );
+
+  const placedWall = await network.submitWorldAction({
+    type: 'place-object',
+    zoneInstanceId: DEFAULT_OFFICE_ZONE_INSTANCE_ID,
+    definitionId: clockDef.id,
+    itemId: clockDef.itemId,
+    position: { x: 10.5, y: 1.25, z: wall.planeCoord },
+    rotationQuarterTurns: wallTurns,
+    scale: 1,
+    placementSurface: 'wall',
+    wallSurfaceId: wall.id,
+    surfaceNormal: [wall.normal[0], wall.normal[1], wall.normal[2]],
+  });
+  assert.equal(placedWall.ok, true);
+  assert.equal(latestObjects.length, 1);
+  assert.equal(latestObjects[0].placementSurface, 'wall');
+  assert.equal(latestObjects[0].wallSurfaceId, wall.id);
+  assert.deepEqual(latestObjects[0].surfaceNormal, wall.normal);
+
+  // Colyseus WorldState roundtrip preserves wall metadata cleanly
+  const wireState = new WorldState();
+  writeWorldObject(wireState, latestObjects[0]);
+  const decoded = readWorldObject(wireState.objects.get(latestObjects[0].id)!);
+  assert.equal(decoded.placementSurface, 'wall');
+  assert.equal(decoded.wallSurfaceId, wall.id);
+  assert.deepEqual(decoded.surfaceNormal, wall.normal);
+
+  // Elevated wall-mounted object does not block floor navigation colliders
+  const colliderIndex = new DynamicColliderIndex();
+  const syncRes = colliderIndex.sync(latestObjects, []);
+  assert.equal(syncRes.colliders.length, 0);
+
+  network.disconnect();
 });

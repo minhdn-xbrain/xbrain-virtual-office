@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  Award,
   Building2,
+  CheckCircle2,
+  Compass,
   Gamepad2,
   Grid3X3,
   Hammer,
+  Info,
   LayoutGrid,
   PawPrint,
   ShoppingBag,
   Sparkles,
-  Store,
   UserRound,
   X,
 } from 'lucide-react';
@@ -37,10 +41,11 @@ import { useNotificationStore } from './useNotificationStore';
 
 /**
  * Unified Bottom-Center HUD cluster:
- * - Top: Ephemeral notifications (gift burst, dismissible toasts) & "Văn phòng" popover menu (when open)
+ * - Top: Ephemeral notifications (gift burst, structured achievement/reward & dismissible toasts)
  * - Contextual: Interaction prompt (ContextActionPill, e.g., "Ngồi xuống [E]")
  * - Ephemeral: Auto-fading short held/hovered item name directly above the dock
  * - Bottom: Single 6-slot Minecraft-style Bottom Dock ([1][2][3][4] | [Văn phòng][Tất cả])
+ *   with the "Văn phòng" popover anchored directly above its Slot 5 launcher.
  */
 export function WorkspaceDock() {
   const openDeskShowcase = useOfficeOverlayStore((state) => state.openDeskShowcase);
@@ -89,10 +94,14 @@ export function WorkspaceDock() {
   const canOpenDesk = hasPermission(sessionUser, 'desk.claim');
   const canManagePets = hasPermission(sessionUser, 'pet.manage');
   const canOpenQuests = hasPermission(sessionUser, 'quest.claim');
+  const canPlaceObjects = hasPermission(sessionUser, 'world.object.place');
+  const canOpenAdminBuild = hasPermission(sessionUser, 'admin.office.configure');
+  const buildModeActive = useBuildModeStore((s) => s.active);
 
   const theme = getHudTheme(lightingMode);
 
   // Keep inventory selectedItemId synchronized with the active hotbar slot (click, 1-4, wheel)
+  // and live-switch the placement preview item when an employee is placing via the quickbar.
   useEffect(() => {
     const slotItemId = resolveSlotItemId(quickbarItemIds, activeSlot);
     const hasQuantity = slotItemId
@@ -102,7 +111,15 @@ export function WorkspaceDock() {
     if (useInventoryStore.getState().selectedItemId !== nextSelected) {
       useInventoryStore.setState({ selectedItemId: nextSelected });
     }
-  }, [activeSlot, quickbarItemIds, inventory]);
+    const build = useBuildModeStore.getState();
+    if (build.active && build.quickPlacement && build.tool !== 'move') {
+      if (nextSelected && getObjectDefinitionByItemId(nextSelected, catalogRevisions)) {
+        if (build.selectedItemId !== nextSelected) {
+          build.selectPlaceItem(nextSelected);
+        }
+      }
+    }
+  }, [activeSlot, quickbarItemIds, inventory, catalogRevisions]);
 
   // Trigger auto-fade label pulse whenever world-held prop (coffee/laptop) is picked up
   useEffect(() => {
@@ -130,13 +147,22 @@ export function WorkspaceDock() {
     return () => window.clearTimeout(timer);
   }, [labelPulseSeq]);
 
-  const activeSlotItemName = useMemo(() => {
+  const activeSlotItemId = useMemo(() => {
     const slotItemId = resolveSlotItemId(quickbarItemIds, activeSlot);
     if (!slotItemId) return null;
     const quantity = inventory.find((entry) => entry.itemId === slotItemId)?.quantity ?? 0;
-    if (quantity <= 0) return null;
-    return getItemDefinition(slotItemId, catalogRevisions)?.nameVi ?? null;
-  }, [activeSlot, quickbarItemIds, inventory, catalogRevisions]);
+    return quantity > 0 ? slotItemId : null;
+  }, [activeSlot, quickbarItemIds, inventory]);
+
+  const activeSlotItemName = useMemo(() => {
+    if (!activeSlotItemId) return null;
+    return getItemDefinition(activeSlotItemId, catalogRevisions)?.nameVi ?? null;
+  }, [activeSlotItemId, catalogRevisions]);
+
+  const activeSlotPlaceableDef = useMemo(() => {
+    if (!activeSlotItemId) return undefined;
+    return getObjectDefinitionByItemId(activeSlotItemId, catalogRevisions);
+  }, [activeSlotItemId, catalogRevisions]);
 
   const resolvedLabel = useMemo(
     () =>
@@ -215,237 +241,132 @@ export function WorkspaceDock() {
       {recentGiftBurst && (
         <div
           role="status"
-          className="pointer-events-none rounded-xl border border-pink-300 bg-pink-50 px-3.5 py-1 text-xs font-bold text-pink-900 shadow-md whitespace-nowrap"
+          className="office-toast-enter pointer-events-none rounded-xl border border-pink-300 bg-pink-50 px-3.5 py-1 text-xs font-bold text-pink-900 shadow-md whitespace-nowrap"
           data-testid="gift-burst-banner"
         >
           ♥ Bạn vừa tặng {recentGiftBurst.itemNameVi} cho {recentGiftBurst.toPlayerName}!
         </div>
       )}
 
-      {/* Dismissible Toast Stack */}
+      {/* Dismissible Toast Stack (structured achievement/reward banners + compact standard toasts) */}
       {toasts.length > 0 && (
         <div
           role="status"
           aria-live="polite"
-          className="pointer-events-none flex flex-col items-center gap-1"
+          className="pointer-events-none flex max-w-[min(92vw,380px)] flex-col items-center gap-1.5"
           data-testid="toast-container"
         >
-          {toasts.slice(-2).map((toast) => (
-            <div
-              key={toast.id}
-              className={`pointer-events-auto flex items-center gap-2 rounded-xl border px-3 py-1 text-xs font-semibold shadow-md whitespace-nowrap ${
-                toast.tone === 'success'
-                  ? 'border-emerald-300 bg-emerald-50 text-emerald-950'
-                  : toast.tone === 'warning'
-                    ? 'border-amber-300 bg-amber-50 text-amber-950'
-                    : theme.isDark
-                      ? 'border-slate-600 bg-slate-900 text-slate-50'
-                      : 'border-slate-300 bg-white text-slate-900'
-              }`}
-            >
-              <span>{toast.textVi}</span>
-              <button
-                type="button"
-                aria-label="Đóng thông báo"
-                onClick={() => dismissToast(toast.id)}
-                className="rounded p-0.5 opacity-70 transition-opacity hover:opacity-100"
+          {toasts.slice(-3).map((toast) => {
+            const animClass = toast.closing ? 'office-toast-exit' : 'office-toast-enter';
+            const isCelebration = toast.kind === 'achievement' || toast.kind === 'reward';
+
+            if (isCelebration) {
+              const isAchievement = toast.kind === 'achievement';
+              return (
+                <div
+                  key={toast.id}
+                  data-testid={`toast-${toast.kind}`}
+                  className={`pointer-events-auto flex w-full max-w-[360px] items-center gap-2.5 rounded-xl border px-3 py-2 shadow-lg backdrop-blur-md ${animClass} ${
+                    isAchievement
+                      ? 'border-emerald-300/90 bg-gradient-to-r from-emerald-50/98 via-white/98 to-amber-50/98 text-slate-900'
+                      : 'border-emerald-300/80 bg-emerald-50/95 text-emerald-950'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg shadow-xs ${
+                      isAchievement ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-white'
+                    }`}
+                  >
+                    {isAchievement ? <Award className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
+                  </span>
+                  <div className="min-w-0 flex-1 leading-tight">
+                    <div className="truncate text-xs font-extrabold tracking-tight text-slate-900">
+                      {toast.titleVi ?? toast.textVi}
+                    </div>
+                    {toast.titleVi && toast.textVi && toast.textVi !== toast.titleVi && (
+                      <div className="truncate text-[11px] font-medium text-slate-600">{toast.textVi}</div>
+                    )}
+                  </div>
+                  {typeof toast.rewardOc === 'number' && toast.rewardOc > 0 && (
+                    <span
+                      data-testid="toast-reward-oc"
+                      className="font-mono-num shrink-0 rounded-lg border border-amber-300 bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-900"
+                    >
+                      +{toast.rewardOc.toLocaleString('vi-VN')} OC
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    aria-label="Đóng thông báo"
+                    onClick={() => dismissToast(toast.id)}
+                    className={`shrink-0 rounded-md p-1 text-slate-500 transition-colors hover:bg-slate-900/10 hover:text-slate-900 ${FOCUS_RING}`}
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              );
+            }
+
+            return (
+              <div
+                key={toast.id}
+                data-testid="toast-default"
+                className={`pointer-events-auto flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-semibold shadow-md backdrop-blur-md ${animClass} ${
+                  toast.tone === 'success'
+                    ? 'border-emerald-300 bg-emerald-50/95 text-emerald-950'
+                    : toast.tone === 'warning'
+                      ? 'border-amber-300 bg-amber-50/95 text-amber-950'
+                      : theme.isDark
+                        ? 'border-slate-600 bg-slate-900/95 text-slate-50'
+                        : 'border-slate-300 bg-white/95 text-slate-900'
+                }`}
               >
-                <X className="h-3 w-3" />
-              </button>
-            </div>
-          ))}
+                {toast.tone === 'success' ? (
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+                ) : toast.tone === 'warning' ? (
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
+                ) : (
+                  <Info className={`h-3.5 w-3.5 shrink-0 ${theme.iconMuted}`} aria-hidden="true" />
+                )}
+                <span className="max-w-[290px] truncate">{toast.textVi}</span>
+                <button
+                  type="button"
+                  aria-label="Đóng thông báo"
+                  onClick={() => dismissToast(toast.id)}
+                  className={`rounded p-0.5 opacity-70 transition-opacity hover:opacity-100 ${FOCUS_RING}`}
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                </button>
+              </div>
+            );
+          })}
         </div>
-      )}
-
-      {/* "Văn phòng" Floating Navigation Menu — opens cleanly above the dock, never overlapping it */}
-      {officeMenuOpen && (
-        <nav
-          aria-label="Thanh công cụ không gian làm việc"
-          data-overlay-id="popover:officeMenu"
-          data-testid="workspace-dock"
-          className={`pointer-events-auto grid w-[276px] grid-cols-2 gap-1 rounded-2xl border p-1.5 shadow-xl sm:w-[296px] ${theme.panelStrong}`}
-        >
-          <button
-            type="button"
-            data-testid="hud-open-shop-btn"
-            aria-pressed={isShopActive}
-            aria-disabled={!canOpenShop}
-            title={canOpenShop ? 'Mở Cửa hàng' : getPermissionDeniedReason('shop.purchase')}
-            onClick={(e) => {
-              setOfficeMenuOpen(false);
-              if (!canOpenShop) {
-                pushToast(getPermissionDeniedReason('shop.purchase'), 'info');
-                return;
-              }
-              setActiveShopTab('shop');
-              setActiveModal('shop');
-              e.currentTarget.blur();
-            }}
-            className={`flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${
-              isShopActive ? theme.accentActive : theme.buttonIdle
-            }`}
-          >
-            <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
-            <span>Cửa hàng</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="hud-open-gamecenter-btn"
-            aria-pressed={isGameActive}
-            aria-haspopup="dialog"
-            onClick={() => {
-              setOfficeMenuOpen(false);
-              setActiveGameTab('gomoku');
-              // The transient Game Center item unmounts; keep its persistent parent as the return target.
-              setActiveModal('gameCenter', officeMenuTriggerRef.current ?? undefined);
-            }}
-            className={`flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${
-              isGameActive ? theme.accentActive : theme.buttonIdle
-            }`}
-          >
-            <Gamepad2 className="h-3.5 w-3.5 shrink-0" />
-            <span>Game Center</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="hud-open-mydesk-btn"
-            aria-pressed={isDeskActive}
-            aria-disabled={!canOpenDesk}
-            title={canOpenDesk ? 'Mở Bàn của tôi' : getPermissionDeniedReason('desk.claim')}
-            onClick={(e) => {
-              setOfficeMenuOpen(false);
-              if (!canOpenDesk) {
-                pushToast(getPermissionDeniedReason('desk.claim'), 'info');
-                return;
-              }
-              setActiveModal('deskEditor');
-              e.currentTarget.blur();
-            }}
-            className={`flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${
-              isDeskActive ? theme.accentActive : theme.buttonIdle
-            }`}
-          >
-            <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
-            <span>Bàn của tôi</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="hud-open-pets-btn"
-            aria-pressed={isPetsActive}
-            aria-disabled={!canManagePets}
-            title={canManagePets ? 'Quản lý thú cưng' : getPermissionDeniedReason('pet.manage')}
-            onClick={(e) => {
-              setOfficeMenuOpen(false);
-              if (!canManagePets) {
-                pushToast(getPermissionDeniedReason('pet.manage'), 'info');
-                return;
-              }
-              setActiveShopTab('pets');
-              setActiveModal('shop');
-              e.currentTarget.blur();
-            }}
-            className={`flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${
-              isPetsActive ? theme.accentActive : theme.buttonIdle
-            }`}
-          >
-            <PawPrint className="h-3.5 w-3.5 shrink-0" />
-            <span>Thú cưng</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="hud-open-living-btn"
-            aria-pressed={isLivingActive}
-            aria-disabled={!canOpenQuests}
-            title={canOpenQuests ? 'Mở Nhiệm vụ' : getPermissionDeniedReason('quest.claim')}
-            onClick={(e) => {
-              setOfficeMenuOpen(false);
-              if (!canOpenQuests) {
-                pushToast(getPermissionDeniedReason('quest.claim'), 'info');
-                return;
-              }
-              setActiveLivingTab('quests');
-              setActiveModal('livingOffice');
-              e.currentTarget.blur();
-            }}
-            className={`relative flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${
-              isLivingActive ? theme.accentActive : theme.buttonIdle
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5 shrink-0" />
-            <span>Nhiệm vụ</span>
-            {totalLivingBadge > 0 && (
-              <span
-                aria-label={`${totalLivingBadge} phần thưởng sẵn sàng nhận`}
-                className="ml-auto inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white"
-              >
-                {totalLivingBadge}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            data-testid="hud-open-profile-btn"
-            onClick={(e) => {
-              // The menu item unmounts; keyboard dismissal must return to its surviving launcher.
-              if (e.detail === 0) officeMenuTriggerRef.current?.focus();
-              setOfficeMenuOpen(false);
-              setProfilePopoverOpen(true);
-              if (e.detail !== 0) e.currentTarget.blur();
-            }}
-            className={`flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${theme.buttonIdle}`}
-          >
-            <UserRound className="h-3.5 w-3.5 shrink-0" />
-            <span>Hồ sơ</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="hud-open-showcase-btn"
-            aria-pressed={isShowcaseActive}
-            onClick={(e) => {
-              setOfficeMenuOpen(false);
-              openDeskShowcase();
-              e.currentTarget.blur();
-            }}
-            className={`flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${
-              isShowcaseActive ? theme.accentActive : theme.buttonIdle
-            }`}
-          >
-            <Store className="h-3.5 w-3.5 shrink-0" />
-            <span>Bàn trưng bày</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="hud-toggle-build-btn"
-            onClick={(e) => {
-              setOfficeMenuOpen(false);
-              const inv = useInventoryStore.getState();
-              const preferred =
-                inv.selectedItemId && getObjectDefinitionByItemId(inv.selectedItemId, inv.catalogRevisions)
-                  ? inv.selectedItemId
-                  : (inv.inventory.find(
-                      (entry) =>
-                        entry.quantity > 0 && Boolean(getObjectDefinitionByItemId(entry.itemId, inv.catalogRevisions)),
-                    )?.itemId ?? null);
-              useBuildModeStore.getState().toggleBuildMode(preferred);
-              e.currentTarget.blur();
-            }}
-            className={`flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${theme.buttonIdle}`}
-          >
-            <Hammer className="h-3.5 w-3.5 shrink-0" />
-            <span>Xây dựng (B)</span>
-          </button>
-        </nav>
       )}
 
       {/* Contextual Interaction Prompt (e.g., "Ngồi xuống [E]" / "Đứng dậy [E]") */}
       {!officeMenuOpen && <ContextActionPill />}
+
+      {/* Quickbar-driven placement trigger when an eligible owned placeable item is selected */}
+      {canPlaceObjects && activeSlotPlaceableDef && activeSlotItemId && !buildModeActive && !officeMenuOpen && (
+        <button
+          type="button"
+          data-testid="quickbar-place-item-btn"
+          onClick={(e) => {
+            useBuildModeStore.getState().enterBuildMode(activeSlotItemId, { quickPlacement: !canOpenAdminBuild });
+            e.currentTarget.blur();
+          }}
+          className={`pointer-events-auto flex items-center gap-1.5 rounded-xl border px-3 py-1 text-xs font-bold shadow-md transition-colors ${FOCUS_RING} ${
+            theme.isDark
+              ? 'border-[#DF7138]/70 bg-[#DF7138] text-white hover:bg-[#c85e2a]'
+              : 'border-[#DF7138] bg-[#DF7138] text-white hover:bg-[#c85e2a]'
+          }`}
+        >
+          <Hammer className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>Đặt {activeSlotPlaceableDef.nameVi}</span>
+          <kbd className="rounded bg-black/20 px-1 py-0.5 font-mono text-[10px]">B</kbd>
+        </button>
+      )}
 
       {/* Ephemeral Auto-Fade Held/Hovered Item Label directly above the 6-slot dock */}
       <div
@@ -473,7 +394,7 @@ export function WorkspaceDock() {
       <nav
         aria-label="Thanh công cụ nhanh"
         data-testid="bottom-dock"
-        className={`pointer-events-auto flex items-center gap-1 rounded-2xl border p-1.5 shadow-lg lg:gap-1.5 lg:px-2 lg:py-1.5 ${theme.panel}`}
+        className={`pointer-events-auto relative flex items-center gap-1 rounded-2xl border p-1.5 shadow-lg lg:gap-1.5 lg:px-2 lg:py-1.5 ${theme.panel}`}
       >
         {/* Slots 1–4: Quick Item Hotbar */}
         <InventoryHotbar
@@ -491,8 +412,196 @@ export function WorkspaceDock() {
           className={`mx-0.5 h-6 w-px shrink-0 lg:h-[26px] ${theme.isDark ? 'bg-slate-500/40' : 'bg-slate-400/35'}`}
         />
 
-        {/* Slot 5: "Văn phòng" icon-only toggle matching hotbar slot dimensions */}
+        {/* Slot 5: "Văn phòng" launcher + anchored popover menu (never obscures bottom quickbar) */}
         <div className="group relative flex items-center">
+          {officeMenuOpen && (
+            <nav
+              aria-label="Thanh công cụ không gian làm việc"
+              data-overlay-id="popover:officeMenu"
+              data-testid="workspace-dock"
+              className={`pointer-events-auto absolute right-0 bottom-[calc(100%+12px)] z-30 grid w-[min(90vw,296px)] grid-cols-2 gap-1 rounded-2xl border p-1.5 shadow-xl ${theme.panelStrong}`}
+            >
+              <button
+                type="button"
+                data-testid="hud-open-shop-btn"
+                aria-pressed={isShopActive}
+                aria-disabled={!canOpenShop}
+                title={canOpenShop ? 'Mở Cửa hàng' : getPermissionDeniedReason('shop.purchase')}
+                onClick={(e) => {
+                  setOfficeMenuOpen(false);
+                  if (!canOpenShop) {
+                    pushToast(getPermissionDeniedReason('shop.purchase'), 'info');
+                    return;
+                  }
+                  setActiveShopTab('shop');
+                  setActiveModal('shop');
+                  e.currentTarget.blur();
+                }}
+                className={`flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${
+                  isShopActive ? theme.accentActive : theme.buttonIdle
+                }`}
+              >
+                <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
+                <span>Cửa hàng</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="hud-open-gamecenter-btn"
+                aria-pressed={isGameActive}
+                aria-haspopup="dialog"
+                onClick={() => {
+                  setOfficeMenuOpen(false);
+                  setActiveGameTab('gomoku');
+                  // The transient Game Center item unmounts; keep its persistent parent as the return target.
+                  setActiveModal('gameCenter', officeMenuTriggerRef.current ?? undefined);
+                }}
+                className={`flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${
+                  isGameActive ? theme.accentActive : theme.buttonIdle
+                }`}
+              >
+                <Gamepad2 className="h-3.5 w-3.5 shrink-0" />
+                <span>Game Center</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="hud-open-mydesk-btn"
+                aria-pressed={isDeskActive}
+                aria-disabled={!canOpenDesk}
+                title={canOpenDesk ? 'Mở Bàn của tôi' : getPermissionDeniedReason('desk.claim')}
+                onClick={(e) => {
+                  setOfficeMenuOpen(false);
+                  if (!canOpenDesk) {
+                    pushToast(getPermissionDeniedReason('desk.claim'), 'info');
+                    return;
+                  }
+                  setActiveModal('deskEditor');
+                  e.currentTarget.blur();
+                }}
+                className={`flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${
+                  isDeskActive ? theme.accentActive : theme.buttonIdle
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5 shrink-0" />
+                <span>Bàn của tôi</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="hud-open-pets-btn"
+                aria-pressed={isPetsActive}
+                aria-disabled={!canManagePets}
+                title={canManagePets ? 'Quản lý thú cưng' : getPermissionDeniedReason('pet.manage')}
+                onClick={(e) => {
+                  setOfficeMenuOpen(false);
+                  if (!canManagePets) {
+                    pushToast(getPermissionDeniedReason('pet.manage'), 'info');
+                    return;
+                  }
+                  setActiveShopTab('pets');
+                  setActiveModal('shop');
+                  e.currentTarget.blur();
+                }}
+                className={`flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${
+                  isPetsActive ? theme.accentActive : theme.buttonIdle
+                }`}
+              >
+                <PawPrint className="h-3.5 w-3.5 shrink-0" />
+                <span>Thú cưng</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="hud-open-living-btn"
+                aria-pressed={isLivingActive}
+                aria-disabled={!canOpenQuests}
+                title={canOpenQuests ? 'Mở Nhiệm vụ' : getPermissionDeniedReason('quest.claim')}
+                onClick={(e) => {
+                  setOfficeMenuOpen(false);
+                  if (!canOpenQuests) {
+                    pushToast(getPermissionDeniedReason('quest.claim'), 'info');
+                    return;
+                  }
+                  setActiveLivingTab('quests');
+                  setActiveModal('livingOffice');
+                  e.currentTarget.blur();
+                }}
+                className={`relative flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${
+                  isLivingActive ? theme.accentActive : theme.buttonIdle
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                <span>Nhiệm vụ</span>
+                {totalLivingBadge > 0 && (
+                  <span
+                    aria-label={`${totalLivingBadge} phần thưởng sẵn sàng nhận`}
+                    className="ml-auto inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white"
+                  >
+                    {totalLivingBadge}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                data-testid="hud-open-profile-btn"
+                onClick={(e) => {
+                  // The menu item unmounts; keyboard dismissal must return to its surviving launcher.
+                  if (e.detail === 0) officeMenuTriggerRef.current?.focus();
+                  setOfficeMenuOpen(false);
+                  setProfilePopoverOpen(true);
+                  if (e.detail !== 0) e.currentTarget.blur();
+                }}
+                className={`flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${theme.buttonIdle}`}
+              >
+                <UserRound className="h-3.5 w-3.5 shrink-0" />
+                <span>Hồ sơ</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="hud-open-showcase-btn"
+                aria-pressed={isShowcaseActive}
+                onClick={(e) => {
+                  setOfficeMenuOpen(false);
+                  openDeskShowcase();
+                  e.currentTarget.blur();
+                }}
+                className={`flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${
+                  isShowcaseActive ? theme.accentActive : theme.buttonIdle
+                }`}
+              >
+                <Compass className="h-3.5 w-3.5 shrink-0" />
+                <span>Khám phá bàn</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="hud-toggle-build-btn"
+                title={canOpenAdminBuild ? 'Mở chế độ Xây dựng quản trị (B)' : 'Bật đặt đồ trang trí nhanh (B)'}
+                onClick={(e) => {
+                  setOfficeMenuOpen(false);
+                  const inv = useInventoryStore.getState();
+                  const preferred =
+                    inv.selectedItemId && getObjectDefinitionByItemId(inv.selectedItemId, inv.catalogRevisions)
+                      ? inv.selectedItemId
+                      : (inv.inventory.find(
+                          (entry) =>
+                            entry.quantity > 0 &&
+                            Boolean(getObjectDefinitionByItemId(entry.itemId, inv.catalogRevisions)),
+                        )?.itemId ?? null);
+                  useBuildModeStore.getState().toggleBuildMode(preferred);
+                  e.currentTarget.blur();
+                }}
+                className={`flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${theme.buttonIdle}`}
+              >
+                <Hammer className="h-3.5 w-3.5 shrink-0" />
+                <span>{canOpenAdminBuild ? 'Xây dựng (B)' : 'Đặt đồ (B)'}</span>
+              </button>
+            </nav>
+          )}
+
           <button
             type="button"
             ref={officeMenuTriggerRef}

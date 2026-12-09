@@ -104,6 +104,7 @@ interface ShopTabProps {
   ) => Promise<'paid' | 'pending' | 'rejected'>;
   wishlistItemIds: readonly string[];
   setWishlistItem: (itemId: string, saved: boolean) => Promise<void>;
+  equippedItemIds?: ReadonlySet<string>;
   ItemVoxelBadge: ComponentType<{ item: CatalogItem; compact?: boolean }>;
   categoryLabels: Record<CatalogCategory, string>;
 }
@@ -128,6 +129,7 @@ export function ShopTab({
   categoryLabels,
   wishlistItemIds,
   setWishlistItem,
+  equippedItemIds,
   avatarPresetId,
   buyAsGift,
 }: ShopTabProps) {
@@ -299,13 +301,20 @@ export function ShopTab({
     }
   };
 
-  const categories = [
-    { id: 'all', labelVi: 'Tất cả' },
-    ...CATALOG_CATEGORIES.filter((id) => filteredCatalog.some((item) => item.category === id)).map((id) => ({
-      id,
-      labelVi: categoryLabels[id],
-    })),
-  ] satisfies Array<{ id: 'all' | CatalogCategory; labelVi: string }>;
+  const categories = useMemo(() => {
+    const counts = new Map<CatalogCategory, number>();
+    for (const item of filteredCatalog) {
+      counts.set(item.category, (counts.get(item.category) ?? 0) + 1);
+    }
+    return [
+      { id: 'all' as const, labelVi: 'Tất cả', count: filteredCatalog.length },
+      ...CATALOG_CATEGORIES.filter((id) => (counts.get(id) ?? 0) > 0).map((id) => ({
+        id,
+        labelVi: categoryLabels[id],
+        count: counts.get(id) ?? 0,
+      })),
+    ];
+  }, [filteredCatalog, categoryLabels]);
 
   // Selected item detail metrics
   const selectedQty = selectedItem ? quantityOf(selectedItem.id) : 0;
@@ -354,13 +363,21 @@ export function ShopTab({
                 type="button"
                 onClick={() => setCategoryFilter(cat.id)}
                 data-testid={`shop-filter-${cat.id}`}
-                className={`min-h-8 shrink-0 whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors ${FOCUS_RING} ${
+                aria-pressed={categoryFilter === cat.id}
+                className={`inline-flex min-h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors ${FOCUS_RING} ${
                   categoryFilter === cat.id
                     ? 'border-[#223042] bg-[#223042] text-white'
                     : 'border-[#dfd7ca] bg-white text-slate-700 hover:bg-[#f2ece2]'
                 }`}
               >
-                {cat.labelVi}
+                <span>{cat.labelVi}</span>
+                <span
+                  className={`font-mono-num rounded px-1 text-[10px] ${
+                    categoryFilter === cat.id ? 'bg-white/20 text-white' : 'bg-[#f3ede3] text-slate-500'
+                  }`}
+                >
+                  {cat.count}
+                </span>
               </button>
             ))}
             {offersPanel && (
@@ -666,7 +683,9 @@ export function ShopTab({
               {visibleCatalog.map((item) => {
                 const qty = quantityOf(item.id);
                 const owned = !item.consumable && qty > 0;
+                const equipped = Boolean(equippedItemIds?.has(item.id));
                 const inCart = cart[item.id]?.quantity ?? 0;
+                const affordable = walletBalance >= item.price;
                 const isSelected = selectedItem?.id === item.id;
                 const isSeasonal = activeSeasonalEvent !== 'normal' && item.seasonalEventId === activeSeasonalEvent;
                 const rankMeta = ITEM_RANK_METADATA[item.rank];
@@ -699,7 +718,11 @@ export function ShopTab({
                         {rankMeta.icon} {item.rank}
                       </span>
                       {/* Top-Right: Status Indicator (max 1) */}
-                      {owned ? (
+                      {equipped ? (
+                        <span className="absolute top-1.5 right-1.5 rounded bg-[#223042] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                          Đang dùng
+                        </span>
+                      ) : owned ? (
                         <span className="absolute top-1.5 right-1.5 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
                           Đã có
                         </span>
@@ -722,7 +745,11 @@ export function ShopTab({
                         {item.nameVi}
                       </p>
                       <div className="mt-0.5 flex items-baseline justify-between gap-1 text-[11px]">
-                        <span className="font-mono-num font-bold text-amber-800">
+                        <span
+                          className={`font-mono-num font-bold ${
+                            !owned && canPurchase && !affordable ? 'text-slate-400' : 'text-amber-800'
+                          }`}
+                        >
                           {item.price.toLocaleString('vi-VN')} OC
                         </span>
                         {inCart > 0 ? (

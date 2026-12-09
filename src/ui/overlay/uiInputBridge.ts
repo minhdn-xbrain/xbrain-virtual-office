@@ -12,6 +12,7 @@ import { audioManager } from '../../world/engine/audioManager';
 
 import { isEditableEventTarget } from '../../world/engine/input/InputContextManager';
 import { inputManager } from '../../world/engine/input/InputManager';
+import { useSelectedWorldItem } from '../../world/engine/interaction/officeInteractionRuntime';
 import { movementCoordinator } from '../../world/engine/movement/MovementCoordinator';
 import { clearAutoApproachRuntime } from '../../world/engine/playerRuntime';
 import { getObjectDefinitionByItemId } from '../../../shared/world/objects';
@@ -66,6 +67,7 @@ export function syncInputAndOverlayContext(): void {
     useOfficeOverlayStore.getState().profilePopoverOpen ||
     useOfficeOverlayStore.getState().zoneDropdownOpen ||
     useOfficeOverlayStore.getState().selectedCharacterId !== null ||
+    useSelectedWorldItem.getState().id !== null ||
     ui.settingsPopoverOpen ||
     ui.emotePickerOpen ||
     ui.officeMenuOpen ||
@@ -110,6 +112,8 @@ export function UiInputBridge() {
   const profilePopoverOpen = useOfficeOverlayStore((s) => s.profilePopoverOpen);
   const zoneDropdownOpen = useOfficeOverlayStore((s) => s.zoneDropdownOpen);
   const selectedCharacterId = useOfficeOverlayStore((s) => s.selectedCharacterId);
+  const selectedWorldItemId = useSelectedWorldItem((s) => s.id);
+  const buildModeActive = useBuildModeStore((s) => s.active);
   const activeGameTab = useMinigamesStore((s) => s.activeGameTab);
 
   const settingsPopoverOpen = useOverlayUiStore((s) => s.settingsPopoverOpen);
@@ -117,10 +121,22 @@ export function UiInputBridge() {
   const officeMenuOpen = useOverlayUiStore((s) => s.officeMenuOpen);
   const controlsHelpOpen = useOverlayUiStore((s) => s.controlsHelpOpen);
 
+  // Close transient popovers cleanly whenever Build Mode becomes active so menus never overlap the build bar.
+  useEffect(() => {
+    if (!buildModeActive) return;
+    useOverlayUiStore.getState().closeAllUiPopovers();
+    const overlayState = useOfficeOverlayStore.getState();
+    if (overlayState.profilePopoverOpen) overlayState.setProfilePopoverOpen(false);
+    if (overlayState.zoneDropdownOpen) overlayState.setZoneDropdownOpen(false);
+    if (overlayState.selectedCharacterId) overlayState.selectCharacter(null);
+    if (useSelectedWorldItem.getState().id !== null) useSelectedWorldItem.setState({ id: null });
+  }, [buildModeActive]);
+
   // 1. Sync store-driven overlay flags into OverlayManager stack
   useEffect(() => {
     if (screen !== 'playing') {
       useBuildModeStore.getState().exitBuildMode();
+      useSelectedWorldItem.setState({ id: null });
       overlayManager.clearAll({ silent: true });
       useOverlayUiStore.getState().closeAllUiPopovers();
       useHotbarStore.getState().clearSlot();
@@ -277,6 +293,24 @@ export function UiInputBridge() {
       overlayManager.close('popover:officeMenu', { silent: true, restoreFocus: false });
     }
 
+    // World Item Action Menu Popover
+    if (selectedWorldItemId) {
+      if (!overlayManager.isOpen('popover:itemAction')) {
+        overlayManager.open({
+          id: 'popover:itemAction',
+          kind: 'popover',
+          dismissPolicy: 'escape-and-outside-click',
+          onClose: () => {
+            if (useSelectedWorldItem.getState().id !== null) {
+              useSelectedWorldItem.setState({ id: null });
+            }
+          },
+        });
+      }
+    } else if (overlayManager.isOpen('popover:itemAction')) {
+      overlayManager.close('popover:itemAction', { silent: true, restoreFocus: false });
+    }
+
     // Chat layer (pushed on top when opened so Escape closes Chat FIRST)
     if (chatOpen) {
       if (!overlayManager.isOpen('chat')) {
@@ -307,6 +341,7 @@ export function UiInputBridge() {
     profilePopoverOpen,
     zoneDropdownOpen,
     selectedCharacterId,
+    selectedWorldItemId,
     settingsPopoverOpen,
     emotePickerOpen,
     officeMenuOpen,
@@ -420,9 +455,17 @@ export function UiInputBridge() {
       }),
     );
 
-    // T rotates placement preview or selected object while Build Mode is active
+    // R and T rotate placement preview or selected object while Build Mode is active
     unsubs.push(
       inputManager.onCommand('build-rotate', () => {
+        const build = useBuildModeStore.getState();
+        if (!build.active) return false;
+        build.rotatePreview(1);
+        return true;
+      }),
+    );
+    unsubs.push(
+      inputManager.onCommand('camera-rotate-right', () => {
         const build = useBuildModeStore.getState();
         if (!build.active) return false;
         build.rotatePreview(1);

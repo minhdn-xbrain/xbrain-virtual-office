@@ -102,6 +102,11 @@ export const WorldObjectState = schema(
     createdAt: t.float64().default(0),
     updatedAt: t.float64().default(0),
     protectedObject: t.boolean().default(false),
+    placementSurface: t.string().default('floor'),
+    wallSurfaceId: t.string().default(''),
+    surfaceNormalX: t.float32().default(0),
+    surfaceNormalY: t.float32().default(1),
+    surfaceNormalZ: t.float32().default(0),
   },
   'WorldObjectState',
 );
@@ -226,6 +231,8 @@ export function writeEntity(state: WorldState, entity: WorldEntity): void {
 
 export function writeWorldObject(state: WorldState, obj: WorldObject): void {
   const entry = state.objects.get(obj.id) ?? new WorldObjectState();
+  const isWall = obj.placementSurface === 'wall';
+  const normal = isWall && obj.surfaceNormal ? obj.surfaceNormal : ([0, 1, 0] as const);
   Object.assign(entry, {
     id: obj.id,
     definitionId: obj.definitionId,
@@ -248,6 +255,11 @@ export function writeWorldObject(state: WorldState, obj: WorldObject): void {
     createdAt: obj.createdAt,
     updatedAt: obj.updatedAt,
     protectedObject: Boolean(obj.protected),
+    placementSurface: isWall ? 'wall' : 'floor',
+    wallSurfaceId: isWall ? (obj.wallSurfaceId ?? '') : '',
+    surfaceNormalX: normal[0],
+    surfaceNormalY: normal[1],
+    surfaceNormalZ: normal[2],
   });
   if (!state.objects.has(obj.id)) state.objects.set(obj.id, entry);
 }
@@ -265,6 +277,7 @@ export function readWorldObject(entry: WorldObjectState): WorldObject {
     }
   }
   const turns = (((entry.rotationQuarterTurns % 4) + 4) % 4) as QuarterTurns;
+  const isWall = entry.placementSurface === 'wall';
   return {
     id: entry.id,
     definitionId: entry.definitionId,
@@ -278,6 +291,13 @@ export function readWorldObject(entry: WorldObjectState): WorldObject {
     rotationY: entry.rotationY,
     rotationQuarterTurns: turns,
     scale: entry.scale || 1,
+    ...(isWall
+      ? {
+          placementSurface: 'wall' as const,
+          ...(entry.wallSurfaceId ? { wallSurfaceId: entry.wallSurfaceId } : {}),
+          surfaceNormal: [entry.surfaceNormalX, entry.surfaceNormalY, entry.surfaceNormalZ] as const,
+        }
+      : {}),
     itemEnhancement: entry.itemEnhancement || undefined,
     itemDefinitionVersion: entry.itemDefinitionVersion || undefined,
     behaviorState,

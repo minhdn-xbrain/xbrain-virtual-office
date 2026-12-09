@@ -124,7 +124,23 @@ function RemoteOfficePet({ ownerId, loadout }: { ownerId: string; loadout: Equip
     pose.rest = pet.behavior === 'rest' && pose.speed < 0.13 ? 1 : 0;
     settledFor.current = pose.rest ? settledFor.current + dt : 0;
     pose.sleep = settledFor.current > personality.sleepAfter ? 1 : 0;
-    pose.expression = pose.sleep ? 'sleepy' : pose.rest ? 'relaxed' : 'neutral';
+    const isReacting = pet.behavior === 'happy' || pet.behavior === 'play';
+    if (isReacting) {
+      const pulse = Math.abs(Math.sin(performance.now() * (pet.behavior === 'play' ? 0.0085 : 0.006)));
+      pose.reaction = THREE.MathUtils.damp(pose.reaction, 0.45 + pulse * 0.55, 14, dt);
+    } else {
+      pose.reaction = THREE.MathUtils.damp(pose.reaction, 0, 12, dt);
+    }
+    pose.expression =
+      pet.behavior === 'play'
+        ? 'excited'
+        : pet.behavior === 'happy'
+          ? 'happy'
+          : pose.sleep
+            ? 'sleepy'
+            : pose.rest
+              ? 'relaxed'
+              : 'neutral';
     const direction = Math.atan2(owner.x - x, owner.z - z) - group.rotation.y;
     pose.lookYaw = THREE.MathUtils.clamp(Math.atan2(Math.sin(direction), Math.cos(direction)), -0.55, 0.55);
   });

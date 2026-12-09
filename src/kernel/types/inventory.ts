@@ -94,7 +94,7 @@ export interface InventoryEntry {
 
 export type PetAccessoryStyle = 'bow' | 'sunglasses' | 'party_hat' | 'scarf' | 'bell';
 
-export type PetBehaviorMode = 'follow' | 'rest';
+export type PetBehaviorMode = 'follow' | 'rest' | 'play' | 'happy';
 
 export interface EquippedPetLoadout {
   petId: string;

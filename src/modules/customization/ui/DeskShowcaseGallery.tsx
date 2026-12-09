@@ -1,189 +1,32 @@
-import { Component, useEffect, useState, type ReactNode } from 'react';
-import { Canvas } from '@react-three/fiber';
-import { Heart, X } from 'lucide-react';
-import type { CatalogItem } from '../../../kernel/types/inventory';
-import {
-  DESK_SHOWCASE_THEMES,
-  MAX_SHOWCASE_TITLE,
-  type DeskLayout,
-  type DeskShowcaseTheme,
-} from '../../../kernel/types/customization';
+import { useEffect, useMemo, useState } from 'react';
+import { Compass, Heart, LayoutGrid, MapPin, Sparkles, X } from 'lucide-react';
+import { DESK_SHOWCASE_THEMES, type DeskLayout, type DeskShowcaseTheme } from '../../../kernel/types/customization';
 import type { ShowcaseCard } from '../../../kernel/types/showcase';
 import type { OfficeMomentKind } from '../../../kernel/types/officeMoment';
 import { getIsoWeekKey } from '../../../kernel/types/dateKeys';
-import { getVoxelAssetBoxes } from '../../../world/engine/voxelAssetFactory';
-import { enhancedVoxelParts } from '../../../world/engine/enhancedVoxelAssets';
-import { FunctionalDeskItem } from '../../../world/scene/FunctionalDeskItems';
-import { VoxelInstancedGroup } from '../../../world/scene/VoxelInstancedGroup';
 import { FOCUS_RING } from '../../../ui/hud/hudTheme';
-import { DESK_SLOT_DEFINITIONS, getDeskDisplayLabelVi } from '../domain/deskSystem';
+import { getDeskDisplayLabelVi } from '../domain/deskSystem';
 import { useCustomizationStore } from '../store/useCustomizationStore';
+import {
+  DESK_SHOWCASE_THEME_LABELS,
+  DeskPlan2D,
+  DeskPreview3D,
+  resolveDeskPlacedItems,
+  type FindDeskItem,
+} from './DeskPreview3D';
 
-const themes: Record<DeskShowcaseTheme, string> = {
-  cozy: 'Ấm cúng',
-  tech: 'Công nghệ',
-  green: 'Thiên nhiên',
-  retro: 'Retro',
-  seasonal: 'Theo mùa',
-  minimal: 'Tối giản',
-};
-const themeSurfaces: Record<DeskShowcaseTheme, string> = {
-  cozy: '#e6ceb0',
-  tech: '#c7d4df',
-  green: '#ccd8bf',
-  retro: '#dbbea1',
-  seasonal: '#d7ccd7',
-  minimal: '#e0dfd7',
-};
-const moments: Record<OfficeMomentKind, string> = {
+const OFFICE_MOMENT_COPY: Record<OfficeMomentKind, string> = {
   'gift-received': 'Một đồng nghiệp đã nhận quà.',
   'collection-completed': 'Một đồng nghiệp đã hoàn thành bộ sưu tập.',
   'seasonal-completed': 'Một đồng nghiệp đã hoàn thành bộ sưu tập theo mùa.',
-  'badge-unlocked': 'Một đồng nghiệp đã mở khóa huy hiệu.',
-  'desk-published': 'Một bàn làm việc vừa được đưa lên trưng bày.',
-  'desk-milestone': 'Một bàn trưng bày đã đạt mốc bình chọn.',
+  'badge-unlocked': 'Một đồng nghiệp đã mở khóa huy hiệu mới.',
+  'desk-published': 'Một bàn làm việc vừa được đưa lên Khám phá bàn.',
+  'desk-milestone': 'Một bàn trưng bày đã đạt mốc bình chọn cộng đồng.',
 };
-const button = `min-h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 ${FOCUS_RING}`;
-type FindItem = (id: string, version?: number) => CatalogItem | undefined;
-const deskParts: Parameters<typeof VoxelInstancedGroup>[0]['boxes'] = [
-  { pos: [0, 0.72, 0], scale: [1.25, 0.06, 0.75], color: '#c9a47b', primitive: 'bevel', material: 'oak' },
-  { pos: [0, 0.684, 0], scale: [1.14, 0.024, 0.64], color: '#46545c', primitive: 'chamfer', material: 'powderCoat' },
-  ...[-0.54, 0.54].flatMap((x) =>
-    [-0.28, 0.28].map((z) => ({
-      pos: [x, 0.34, z] as [number, number, number],
-      scale: [0.056, 0.68, 0.056] as [number, number, number],
-      color: '#46545c',
-      primitive: 'chamfer' as const,
-      material: 'powderCoat' as const,
-    })),
-  ),
-  { pos: [0, 0.94, -0.14], scale: [0.34, 0.21, 0.036], color: '#334752', primitive: 'bevel', material: 'mattePlastic' },
-  { pos: [0, 0.94, -0.119], scale: [0.3, 0.175, 0.008], color: '#7ea8be', primitive: 'box', material: 'screen' },
-  {
-    pos: [0, 0.8, -0.15],
-    scale: [0.038, 0.12, 0.038],
-    color: '#5b6971',
-    primitive: 'chamfer',
-    material: 'brushedMetal',
-  },
-  { pos: [0, 0.758, -0.14], scale: [0.14, 0.016, 0.1], color: '#46545c', primitive: 'chamfer', material: 'powderCoat' },
-  {
-    pos: [0, 0.764, 0.08],
-    scale: [0.25, 0.022, 0.088],
-    color: '#6a7478',
-    primitive: 'chamfer',
-    material: 'mattePlastic',
-  },
-];
 
-function deskItems(layout: DeskLayout, findItem: FindItem) {
-  return DESK_SLOT_DEFINITIONS.flatMap((slot) => {
-    const id = layout.slots[slot.id];
-    const instance = layout.slotInstances?.[slot.id];
-    const item = id ? findItem(id, instance?.definitionVersion ?? layout.slotDefinitionVersions?.[slot.id]) : undefined;
-    return item ? [{ item, instance, slot, level: layout.slotEnhancements?.[slot.id] }] : [];
-  });
-}
+const secondaryButtonClass = `inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-100 disabled:opacity-50 ${FOCUS_RING}`;
 
-function DeskPlan({ layout, findItem }: { layout: DeskLayout; findItem: FindItem }) {
-  return (
-    <div
-      className="relative h-32 overflow-hidden rounded-xl border border-[#bc9d79]"
-      style={{ background: layout.showcase ? themeSurfaces[layout.showcase.theme] : themeSurfaces.cozy }}
-      aria-label="Sơ đồ bố cục bàn"
-    >
-      <div
-        className="absolute left-1/2 top-1/2 h-7 w-14 -translate-x-1/2 -translate-y-1/2 rounded border border-slate-600 bg-slate-700"
-        aria-hidden
-      />
-      {deskItems(layout, findItem).map(({ item, slot }) => {
-        const boxes = getVoxelAssetBoxes(item);
-        return (
-          <div
-            key={slot.id}
-            title={item.nameVi}
-            aria-label={`${slot.labelVi} · ${item.nameVi}`}
-            className="absolute h-8 w-8 -translate-x-1/2 -translate-y-1/2"
-            style={{ left: `${slot.uiX}%`, top: `${slot.uiY}%` }}
-          >
-            {boxes.slice(0, 64).map((box, index) => (
-              <span
-                key={index}
-                aria-hidden
-                className="absolute rounded-[1px]"
-                style={{
-                  left: 16 + box.pos[0] * 95 - box.scale[0] * 48,
-                  top: 24 - box.pos[1] * 73 - box.pos[2] * 34 - box.scale[1] * 36,
-                  width: Math.max(2, box.scale[0] * 96),
-                  height: Math.max(2, box.scale[1] * 74),
-                  background: box.color,
-                }}
-              />
-            ))}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-class PreviewBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { unavailable: boolean }> {
-  state = { unavailable: false };
-  static getDerivedStateFromError() {
-    return { unavailable: true };
-  }
-  render() {
-    return this.state.unavailable ? this.props.fallback : this.props.children;
-  }
-}
-
-function DeskPreview({ layout, findItem }: { layout: DeskLayout; findItem: FindItem }) {
-  const fallback = <DeskPlan layout={layout} findItem={findItem} />;
-  return (
-    <div className="h-64 overflow-hidden rounded-xl bg-[#ebe6df]" aria-label="Mô hình bàn làm việc">
-      <PreviewBoundary fallback={fallback}>
-        <Canvas fallback={fallback} orthographic dpr={[1, 1.5]} camera={{ position: [1.65, 1.9, 2.5], zoom: 148 }}>
-          <color attach="background" args={['#f0eae1']} />
-          <hemisphereLight args={['#fff6ea', '#d6c8b6', 1.15]} />
-          <directionalLight position={[3, 5, 3]} intensity={1.75} color="#fff7eb" />
-          <directionalLight position={[-2.5, 2.5, -2]} intensity={0.5} color="#dcebff" />
-          <group position={[0, -0.56, 0]}>
-            <VoxelInstancedGroup boxes={deskParts} />
-            {deskItems(layout, findItem).map(({ item, instance, slot, level }) => {
-              const { body, effects } = enhancedVoxelParts(item, level);
-              const position: [number, number, number] = [slot.localX, 0.75 + slot.localY, slot.localZ];
-              return (
-                <group key={slot.id}>
-                  <group position={position}>
-                    <VoxelInstancedGroup boxes={body} primitive="bevel" />
-                    <VoxelInstancedGroup
-                      boxes={effects}
-                      primitive="chamfer"
-                      emissive="#a58ed8"
-                      emissiveIntensity={0.24}
-                    />
-                  </group>
-                  {item.behaviors?.length ? (
-                    <FunctionalDeskItem
-                      model={item.baseModel}
-                      state={instance?.behaviors}
-                      palette={item.palette}
-                      scale={item.scale}
-                      position={position}
-                      yaw={0}
-                    />
-                  ) : null}
-                </group>
-              );
-            })}
-          </group>
-        </Canvas>
-      </PreviewBoundary>
-    </div>
-  );
-}
-
-function itemState(id: string, value: boolean | number | string) {
+function formatItemBehaviorState(id: string, value: boolean | number | string) {
   if (id === 'growth') return `Giai đoạn ${Number(value) + 1}/3`;
   if (id === 'feed') return `Đã cho ăn ${value} lần`;
   return typeof value === 'boolean' ? (value ? 'Đang bật' : 'Đang tắt') : String(value);
@@ -202,50 +45,55 @@ export default function DeskShowcaseGallery({
   close,
   select,
   approach,
+  openMyDesk,
 }: {
   actorId?: string;
   visitedDeskId: string | null;
   canPublish: boolean;
   canVote: boolean;
   publicCollections: readonly ShowcaseCard[];
-  findItem: FindItem;
+  findItem: FindDeskItem;
   badgeName: (id: string) => string;
   now: () => number;
   timeZone: string;
   close: () => void;
   select: (deskId?: string) => void;
   approach: (deskId: string) => boolean;
+  openMyDesk?: () => void;
 }) {
-  const {
-    deskLayouts,
-    claimedDeskId,
-    deskShowcaseSettings,
-    deskShowcaseVotes,
-    officeMoments,
-    setDeskShowcase,
-    voteDeskShowcase,
-  } = useCustomizationStore();
-  const [title, setTitle] = useState(deskShowcaseSettings?.title ?? '');
-  const [theme, setTheme] = useState<DeskShowcaseTheme>(deskShowcaseSettings?.theme ?? 'cozy');
+  const { deskLayouts, deskShowcaseVotes, officeMoments, voteDeskShowcase } = useCustomizationStore();
   const [busy, setBusy] = useState(false);
   const [weekKey, setWeekKey] = useState(() => getIsoWeekKey(now(), timeZone));
   const [detailItem, setDetailItem] = useState<string>();
+  const [activeSection, setActiveSection] = useState<'gallery' | 'moments'>('gallery');
+  const [themeFilter, setThemeFilter] = useState<'all' | DeskShowcaseTheme>('all');
+
   useEffect(() => {
     const timer = setInterval(() => setWeekKey(getIsoWeekKey(now(), timeZone)), 30_000);
     return () => clearInterval(timer);
   }, [now, timeZone]);
 
-  const claimedLayout = claimedDeskId ? deskLayouts[claimedDeskId] : undefined;
   const visited = visitedDeskId ? deskLayouts[visitedDeskId] : undefined;
   const weekly = (layout: DeskLayout) => (layout.showcaseScore?.weekKey === weekKey ? layout.showcaseScore.weekly : 0);
-  const gallery = Object.values(deskLayouts)
-    .filter((layout) => Boolean(layout.showcase))
-    .sort(
-      (a, b) =>
-        weekly(b) - weekly(a) ||
-        (b.showcaseScore?.total ?? 0) - (a.showcaseScore?.total ?? 0) ||
-        a.deskId.localeCompare(b.deskId),
-    );
+
+  const allPublished = useMemo(
+    () =>
+      Object.values(deskLayouts)
+        .filter((layout) => Boolean(layout.showcase))
+        .sort(
+          (a, b) =>
+            weekly(b) - weekly(a) ||
+            (b.showcaseScore?.total ?? 0) - (a.showcaseScore?.total ?? 0) ||
+            a.deskId.localeCompare(b.deskId),
+        ),
+    [deskLayouts, weekKey],
+  );
+
+  const gallery = useMemo(
+    () =>
+      themeFilter === 'all' ? allPublished : allPublished.filter((layout) => layout.showcase?.theme === themeFilter),
+    [allPublished, themeFilter],
+  );
 
   function voteButton(layout: DeskLayout) {
     if (!canVote || layout.ownerId === actorId || !layout.showcase) return null;
@@ -254,7 +102,12 @@ export default function DeskShowcaseGallery({
       <button
         type="button"
         disabled={Boolean(voted) || busy}
-        className={button}
+        data-testid={`vote-desk-${layout.deskId}`}
+        className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors disabled:opacity-55 ${FOCUS_RING} ${
+          voted
+            ? 'border-rose-200 bg-rose-50 text-rose-700'
+            : 'border-slate-300 bg-white text-slate-800 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700'
+        }`}
         onClick={async () => {
           setBusy(true);
           try {
@@ -264,8 +117,8 @@ export default function DeskShowcaseGallery({
           }
         }}
       >
-        <Heart size={13} className="mr-1 inline" fill={voted ? 'currentColor' : 'none'} />
-        {voted ? 'Đã bình chọn' : 'Bình chọn tuần này'}
+        <Heart size={13} fill={voted ? 'currentColor' : 'none'} aria-hidden="true" />
+        <span>{voted ? 'Đã bình chọn' : 'Bình chọn tuần này'}</span>
       </button>
     );
   }
@@ -275,7 +128,7 @@ export default function DeskShowcaseGallery({
     return (
       <p className="text-xs text-slate-600">
         {layout.ownerName} · {getDeskDisplayLabelVi(layout.deskId)}
-        {layout.showcase ? ` · ${themes[layout.showcase.theme]}` : ''}
+        {layout.showcase ? ` · ${DESK_SHOWCASE_THEME_LABELS[layout.showcase.theme]}` : ''}
         {badge ? ` · ${badgeName(badge)}` : ''}
       </p>
     );
@@ -287,196 +140,326 @@ export default function DeskShowcaseGallery({
       aria-modal="true"
       aria-labelledby="desk-gallery-title"
       data-overlay-id="modal:deskShowcase"
+      data-testid="desk-showcase-modal"
       className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3"
       onClick={(event) => {
         if (event.target === event.currentTarget) close();
       }}
     >
-      <div className="flex max-h-[88dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-300 bg-[#fbfaf7] text-slate-900 shadow-2xl">
-        <header className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3">
-          <h2 id="desk-gallery-title" className="font-bold">
-            {visitedDeskId ? 'Thăm bàn làm việc' : 'Bàn trưng bày'}
-          </h2>
-          <button type="button" onClick={close} aria-label="Đóng" className={button}>
-            <X size={17} />
-          </button>
+      <div className="flex max-h-[88dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#dcd4c7] bg-[#fbfaf7] text-slate-900 shadow-2xl">
+        {/* Header */}
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#e8e1d5] bg-white px-5 py-3">
+          <div>
+            <h2 id="desk-gallery-title" className="text-base font-bold text-slate-900">
+              {visitedDeskId ? 'Thăm bàn làm việc' : 'Khám phá bàn'}
+            </h2>
+            <p className="text-xs text-slate-600">
+              {visitedDeskId
+                ? 'Xem chi tiết 3D, bình chọn hàng tuần hoặc đi trực tiếp tới bàn trong văn phòng'
+                : 'Khám phá góc làm việc sáng tạo của đồng nghiệp, ghé thăm trực tiếp và bình chọn hàng tuần'}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {!visitedDeskId && canPublish && openMyDesk && (
+              <button
+                type="button"
+                data-testid="showcase-open-mydesk-btn"
+                onClick={openMyDesk}
+                className={secondaryButtonClass}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Quản lý bàn của tôi</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={close}
+              aria-label="Đóng Khám phá bàn"
+              className={`flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 ${FOCUS_RING}`}
+            >
+              <X size={17} aria-hidden="true" />
+            </button>
+          </div>
         </header>
-        <div className="space-y-4 overflow-y-auto p-4">
+
+        {/* Dedicated Community Section Switcher (Desk Discovery vs Office Moments Feed) */}
+        {!visitedDeskId && (
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#e8e1d5] bg-white px-5 py-2">
+            <div role="tablist" aria-label="Mục cộng đồng văn phòng" className="flex items-center gap-1.5">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeSection === 'gallery'}
+                data-testid="showcase-tab-gallery"
+                onClick={() => setActiveSection('gallery')}
+                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${FOCUS_RING} ${
+                  activeSection === 'gallery'
+                    ? 'bg-[#223042] text-white'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Khám phá bàn ({allPublished.length})</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeSection === 'moments'}
+                data-testid="showcase-tab-moments"
+                onClick={() => setActiveSection('moments')}
+                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${FOCUS_RING} ${
+                  activeSection === 'moments'
+                    ? 'bg-[#223042] text-white'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Khoảnh khắc văn phòng ({officeMoments.length})</span>
+              </button>
+            </div>
+
+            {activeSection === 'gallery' && allPublished.length > 0 && (
+              <div className="flex items-center gap-1 overflow-x-auto" role="group" aria-label="Lọc theo chủ đề bàn">
+                <button
+                  type="button"
+                  aria-pressed={themeFilter === 'all'}
+                  onClick={() => setThemeFilter('all')}
+                  className={`min-h-7 rounded-md border px-2 text-[11px] font-semibold transition-colors ${FOCUS_RING} ${
+                    themeFilter === 'all'
+                      ? 'border-[#DF7138] bg-[#fff3eb] text-[#b44e1d]'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  Tất cả
+                </button>
+                {DESK_SHOWCASE_THEMES.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={themeFilter === id}
+                    onClick={() => setThemeFilter(id)}
+                    className={`min-h-7 rounded-md border px-2 text-[11px] font-semibold whitespace-nowrap transition-colors ${FOCUS_RING} ${
+                      themeFilter === id
+                        ? 'border-[#DF7138] bg-[#fff3eb] text-[#b44e1d]'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {DESK_SHOWCASE_THEME_LABELS[id]}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Body */}
+        <div className="flex-1 space-y-4 overflow-y-auto p-5">
           {visitedDeskId ? (
             <>
               <button
                 type="button"
-                className={button}
+                className={secondaryButtonClass}
                 onClick={() => {
                   setDetailItem(undefined);
                   select();
                 }}
               >
-                ← Bàn trưng bày
+                ← Quay lại Khám phá bàn
               </button>
               {visited ? (
-                <div className="grid gap-3 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-                  <DeskPreview layout={visited} findItem={findItem} />
-                  <section className="space-y-2">
-                    <h3 className="font-bold">{visited.showcase?.title ?? `Bàn của ${visited.ownerName}`}</h3>
-                    {cardMeta(visited)}
-                    {visited.showcase && (
-                      <p className="text-xs font-medium">
-                        {weekly(visited)} lượt tuần này · {visited.showcaseScore?.total ?? 0} tổng lượt
-                      </p>
-                    )}
+                <div className="grid gap-4 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+                  <DeskPreview3D layout={visited} findItem={findItem} heightClass="h-72" />
+                  <section className="space-y-3 rounded-xl border border-[#e5ddd0] bg-white p-4">
+                    <div>
+                      <h3 className="text-base font-bold text-slate-900">
+                        {visited.showcase?.title ?? `Bàn của ${visited.ownerName}`}
+                      </h3>
+                      {cardMeta(visited)}
+                      {visited.showcase && (
+                        <p className="mt-1 text-xs font-semibold text-amber-900">
+                          {weekly(visited)} lượt tuần này · {visited.showcaseScore?.total ?? 0} tổng lượt
+                        </p>
+                      )}
+                      {visited.showcase?.publishedAt && (
+                        <p className="mt-0.5 text-[11px] text-slate-500">
+                          Đăng lúc{' '}
+                          {new Date(visited.showcase.publishedAt).toLocaleString('vi-VN', {
+                            timeZone,
+                            dateStyle: 'short',
+                            timeStyle: 'short',
+                          })}
+                        </p>
+                      )}
+                    </div>
+
                     <div className="flex flex-wrap gap-2">
-                      {voteButton(visited)}
                       <button
                         type="button"
-                        className={button}
+                        className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#DF7138] px-3.5 text-xs font-bold text-white transition-colors hover:bg-[#c85e2a] ${FOCUS_RING}`}
                         onClick={() => {
                           if (approach(visited.deskId)) close();
                         }}
                       >
-                        Đi tới bàn
+                        <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                        Đi tới bàn này
                       </button>
+                      {voteButton(visited)}
                     </div>
-                    <ul className="grid gap-1 text-xs">
-                      {deskItems(visited, findItem).map(({ item, instance, slot, level }) => (
-                        <li key={slot.id} className="rounded-lg border border-slate-200 bg-white p-2">
-                          <button
-                            type="button"
-                            className="font-semibold underline-offset-2 hover:underline"
-                            aria-expanded={detailItem === slot.id}
-                            onClick={() => setDetailItem(detailItem === slot.id ? undefined : slot.id)}
-                          >
-                            {item.nameVi}
-                            {level ? ` +${level}` : ''}
-                          </button>
-                          <span className="ml-1 text-slate-600">· {slot.labelVi}</span>
-                          {detailItem === slot.id && (
-                            <div className="mt-1 text-slate-600">
-                              <p>{item.descriptionVi}</p>
-                              {item.behaviors?.map((behavior) => (
-                                <p key={behavior.id}>
-                                  {behavior.label} ·{' '}
-                                  {itemState(behavior.id, instance?.behaviors[behavior.id] ?? behavior.initialState)}
-                                </p>
-                              ))}
-                            </div>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
+
+                    <div>
+                      <h4 className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                        Vật phẩm trên bàn
+                      </h4>
+                      <ul className="grid gap-1.5 text-xs">
+                        {resolveDeskPlacedItems(visited, findItem).map(({ item, instance, slot, level }) => (
+                          <li key={slot.id} className="rounded-lg border border-slate-200 bg-[#fbfaf7] p-2">
+                            <button
+                              type="button"
+                              className="font-semibold text-slate-900 underline-offset-2 hover:underline"
+                              aria-expanded={detailItem === slot.id}
+                              onClick={() => setDetailItem(detailItem === slot.id ? undefined : slot.id)}
+                            >
+                              {item.nameVi}
+                              {level ? ` +${level}` : ''}
+                            </button>
+                            <span className="ml-1 text-slate-500">· {slot.labelVi}</span>
+                            {detailItem === slot.id && (
+                              <div className="mt-1 text-slate-600">
+                                <p>{item.descriptionVi}</p>
+                                {item.behaviors?.map((behavior) => (
+                                  <p key={behavior.id}>
+                                    {behavior.label} ·{' '}
+                                    {formatItemBehaviorState(
+                                      behavior.id,
+                                      instance?.behaviors[behavior.id] ?? behavior.initialState,
+                                    )}
+                                  </p>
+                                ))}
+                              </div>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   </section>
                 </div>
               ) : (
-                <p role="status" className="text-sm text-slate-600">
+                <p
+                  role="status"
+                  className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-600"
+                >
                   Bàn làm việc này hiện chưa có chủ.
                 </p>
               )}
             </>
-          ) : (
+          ) : activeSection === 'gallery' ? (
             <>
-              {canPublish && claimedLayout && (
-                <form
-                  className="flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-white p-3"
-                  onSubmit={async (event) => {
-                    event.preventDefault();
-                    setBusy(true);
-                    try {
-                      await setDeskShowcase({ visible: true, title, theme });
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                >
-                  <label className="flex min-w-40 flex-1 flex-col gap-1 text-xs font-semibold">
-                    Tiêu đề bàn của tôi
-                    <input
-                      required
-                      value={title}
-                      maxLength={MAX_SHOWCASE_TITLE}
-                      onChange={(event) => setTitle(event.target.value)}
-                      className="min-h-9 rounded-lg border border-slate-300 px-2"
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1 text-xs font-semibold">
-                    Chủ đề
-                    <select
-                      value={theme}
-                      onChange={(event) => setTheme(event.target.value as DeskShowcaseTheme)}
-                      className="min-h-9 rounded-lg border border-slate-300 bg-white px-2"
-                    >
-                      {DESK_SHOWCASE_THEMES.map((id) => (
-                        <option key={id} value={id}>
-                          {themes[id]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button type="submit" className={button} disabled={busy}>
-                    {claimedLayout.showcase ? 'Cập nhật' : 'Đăng bàn'}
-                  </button>
-                  {claimedLayout.showcase && (
+              {gallery.length > 0 ? (
+                <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {gallery.map((layout) => {
+                    const itemCount = Object.values(layout.slots).filter(Boolean).length;
+                    return (
+                      <article
+                        key={layout.deskId}
+                        className="flex flex-col justify-between space-y-2.5 rounded-xl border border-[#e5ddd0] bg-white p-3 shadow-xs transition-shadow hover:shadow-md"
+                      >
+                        <div className="space-y-2">
+                          <DeskPlan2D layout={layout} findItem={findItem} />
+                          <div>
+                            <div className="flex items-start justify-between gap-2">
+                              <h3 className="truncate text-sm font-bold text-slate-900">{layout.showcase?.title}</h3>
+                              <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                                {itemCount}/8 món
+                              </span>
+                            </div>
+                            {cardMeta(layout)}
+                            <p className="mt-1 text-xs font-medium text-amber-900">
+                              {weekly(layout)} lượt tuần này · {layout.showcaseScore?.total ?? 0} tổng lượt
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                          <button
+                            type="button"
+                            className={`inline-flex min-h-8 flex-1 items-center justify-center rounded-lg bg-[#223042] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#192433] ${FOCUS_RING}`}
+                            onClick={() => select(layout.deskId)}
+                          >
+                            Xem 3D
+                          </button>
+                          <button
+                            type="button"
+                            title="Đi tới bàn này trong văn phòng"
+                            className={`inline-flex min-h-8 items-center justify-center rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 ${FOCUS_RING}`}
+                            onClick={() => {
+                              if (approach(layout.deskId)) close();
+                            }}
+                          >
+                            <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                          {voteButton(layout)}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center">
+                  <p className="text-sm font-semibold text-slate-700">
+                    {allPublished.length === 0
+                      ? 'Chưa có bàn làm việc nào được đăng lên Khám phá bàn.'
+                      : 'Chưa có bàn nào thuộc chủ đề này.'}
+                  </p>
+                  {canPublish && openMyDesk && allPublished.length === 0 && (
                     <button
                       type="button"
-                      className={button}
-                      disabled={busy}
-                      onClick={async () => {
-                        setBusy(true);
-                        try {
-                          await setDeskShowcase({ visible: false });
-                        } finally {
-                          setBusy(false);
-                        }
-                      }}
+                      onClick={openMyDesk}
+                      className={`min-h-9 rounded-lg bg-[#DF7138] px-4 text-xs font-bold text-white hover:bg-[#c85e2a] ${FOCUS_RING}`}
                     >
-                      Ẩn bàn
+                      Trang trí &amp; đăng bàn của bạn
                     </button>
                   )}
-                </form>
+                </div>
               )}
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {gallery.map((layout) => (
-                  <article key={layout.deskId} className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
-                    <DeskPlan layout={layout} findItem={findItem} />
-                    <h3 className="font-bold">{layout.showcase?.title}</h3>
-                    {cardMeta(layout)}
-                    <p className="text-xs text-slate-600">
-                      {weekly(layout)} lượt tuần này · {layout.showcaseScore?.total ?? 0} tổng lượt
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      <button type="button" className={button} onClick={() => select(layout.deskId)}>
-                        Xem bàn
-                      </button>
-                      {voteButton(layout)}
-                    </div>
-                  </article>
-                ))}
-              </div>
-              {!gallery.length && <p className="text-sm text-slate-600">Chưa có bàn nào được đăng.</p>}
-              <section className="rounded-xl border border-slate-200 bg-white p-3">
-                <h3 className="text-sm font-bold">Khoảnh khắc văn phòng</h3>
-                {officeMoments.length ? (
-                  <ol className="mt-2 space-y-1 text-xs text-slate-700">
-                    {officeMoments
-                      .slice(-8)
-                      .reverse()
-                      .map((moment) => (
-                        <li key={moment.id} className="flex flex-wrap justify-between gap-1">
-                          <span>{moments[moment.kind]}</span>
-                          <time dateTime={new Date(moment.occurredAt).toISOString()}>
-                            {new Date(moment.occurredAt).toLocaleString('vi-VN', {
-                              timeZone,
-                              dateStyle: 'short',
-                              timeStyle: 'short',
-                            })}
-                          </time>
-                        </li>
-                      ))}
-                  </ol>
-                ) : (
-                  <p className="mt-2 text-xs text-slate-600">Chưa có hoạt động mới.</p>
-                )}
-              </section>
             </>
+          ) : (
+            <section
+              aria-label="Bảng tin Khoảnh khắc văn phòng"
+              data-testid="office-moments-feed"
+              className="rounded-xl border border-[#e5ddd0] bg-white p-4 shadow-xs"
+            >
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Khoảnh khắc văn phòng</h3>
+                  <p className="text-xs text-slate-500">
+                    Hoạt động cộng đồng mới nhất về quà tặng, bộ sưu tập, huy hiệu và bàn trưng bày
+                  </p>
+                </div>
+              </div>
+              {officeMoments.length ? (
+                <ol className="divide-y divide-slate-100 text-xs text-slate-700">
+                  {officeMoments
+                    .slice(-16)
+                    .reverse()
+                    .map((moment) => (
+                      <li key={moment.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                        <span className="font-medium text-slate-800">{OFFICE_MOMENT_COPY[moment.kind]}</span>
+                        <time
+                          className="font-mono-num text-[11px] text-slate-500"
+                          dateTime={new Date(moment.occurredAt).toISOString()}
+                        >
+                          {new Date(moment.occurredAt).toLocaleString('vi-VN', {
+                            timeZone,
+                            dateStyle: 'short',
+                            timeStyle: 'short',
+                          })}
+                        </time>
+                      </li>
+                    ))}
+                </ol>
+              ) : (
+                <p className="py-6 text-center text-xs text-slate-500">Chưa có hoạt động cộng đồng mới.</p>
+              )}
+            </section>
           )}
         </div>
       </div>

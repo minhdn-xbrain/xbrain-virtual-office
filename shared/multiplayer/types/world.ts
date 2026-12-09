@@ -123,6 +123,11 @@ export const worldAction = z.discriminatedUnion('type', [
     position: objectPositionSchema,
     rotationQuarterTurns: quarterTurnsSchema,
     scale: z.number().min(0.5).max(2).optional(),
+    placementSurface: z.enum(['floor', 'wall']).optional(),
+    wallSurfaceId: id.optional(),
+    surfaceNormal: z
+      .tuple([z.number().min(-1).max(1), z.number().min(-1).max(1), z.number().min(-1).max(1)])
+      .optional(),
   }),
   z.object({
     type: z.literal('move-object'),
@@ -131,6 +136,11 @@ export const worldAction = z.discriminatedUnion('type', [
     expectedRevision: z.number().int().positive(),
     position: objectPositionSchema,
     rotationQuarterTurns: quarterTurnsSchema.optional(),
+    placementSurface: z.enum(['floor', 'wall']).optional(),
+    wallSurfaceId: id.optional(),
+    surfaceNormal: z
+      .tuple([z.number().min(-1).max(1), z.number().min(-1).max(1), z.number().min(-1).max(1)])
+      .optional(),
   }),
   z.object({
     type: z.literal('rotate-object'),

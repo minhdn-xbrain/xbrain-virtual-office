@@ -138,7 +138,12 @@ export const clientMessage = z.discriminatedUnion('type', [
   z.object({ v: version, type: z.literal('RELEASE_CHAIR'), chairId: id }),
   z.object({ v: version, type: z.literal('TRIGGER_EMOTE'), emote }),
   z.object({ v: version, type: z.literal('UPDATE_PROFILE'), profile }),
-  z.object({ v: version, type: z.literal('PET_STATE'), transform, behavior: z.enum(['follow', 'rest']) }),
+  z.object({
+    v: version,
+    type: z.literal('PET_STATE'),
+    transform,
+    behavior: z.enum(['follow', 'rest', 'play', 'happy']),
+  }),
   z.object({ v: version, type: z.literal('DESK_LAYOUT_UPDATE'), deskId: id }),
   z.object({ v: version, type: z.literal('PING'), at: z.number() }),
 ]);

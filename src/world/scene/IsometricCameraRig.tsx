@@ -20,6 +20,7 @@ import {
 import {
   cameraRuntime,
   DEFAULT_FIRST_PERSON_PITCH,
+  DEFAULT_ISO_YAW,
   DEFAULT_THIRD_PERSON_PITCH,
   playerRuntime,
   remoteHeadAnchors,
@@ -35,6 +36,7 @@ import { clearWorldTargetHover, useSelectedWorldItem } from '../engine/interacti
 import { overlayManager, useOverlayUiStore } from '../../ui/overlay/OverlayManager';
 import { shouldAllowHotbarWheel } from '../../ui/hud/hotbarLogic';
 import { useHotbarStore } from '../../ui/hud/useHotbarStore';
+import { useBuildModeStore } from '../store/useBuildModeStore';
 import { CEILING_BASE_Y } from './OfficeCeiling';
 
 const KEYBOARD_ROTATE_SPEED = 2.0; // rad/s when holding Q or R
@@ -46,6 +48,16 @@ const MOUSE_PITCH_SENSITIVITY = 0.0042; // rad per pixel
  */
 export function nudgeCameraYaw(deltaRad: number): void {
   cameraRuntime.targetYaw += deltaRad;
+}
+
+/**
+ * Resets camera orientation (yaw + pitch) and zoom level back to the default framing.
+ */
+export function resetCameraView(): void {
+  const mode = useWorldStore.getState().cameraMode;
+  cameraRuntime.targetYaw = DEFAULT_ISO_YAW;
+  cameraRuntime.targetPitch = mode === 'firstPerson' ? DEFAULT_FIRST_PERSON_PITCH : DEFAULT_THIRD_PERSON_PITCH;
+  useWorldStore.getState().resetCameraZoom();
 }
 
 interface TransitionState {
@@ -431,7 +443,9 @@ export function IsometricCameraRig() {
     }
 
     // 2. Apply Q / R keyboard horizontal camera rotation smoothly in all three modes
-    const keyRotDir = (cameraRuntime.rotateLeft ? 1 : 0) - (cameraRuntime.rotateRight ? 1 : 0);
+    // While Build Mode is active, R rotates the placement preview instead of the camera.
+    const buildActive = useBuildModeStore.getState().active;
+    const keyRotDir = (cameraRuntime.rotateLeft ? 1 : 0) - (!buildActive && cameraRuntime.rotateRight ? 1 : 0);
     if (keyRotDir !== 0 && inputManager.contextManager.isWorldKeyboardAllowed()) {
       cameraRuntime.targetYaw += keyRotDir * KEYBOARD_ROTATE_SPEED * dt;
     }

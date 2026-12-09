@@ -3,6 +3,7 @@ import { useWorldProjection } from '../../world/store/useWorldProjection';
 import { HelpCircle, Moon, RotateCcw, Sun, Sunset, Volume2, VolumeX } from 'lucide-react';
 import { GRAPHICS_QUALITY_ORDER } from '../../world/engine/graphicsSettings';
 import { LIGHTING_MODE_ORDER, LIGHTING_PRESETS } from '../../world/engine/lighting';
+import { resetCameraView } from '../../world/scene/IsometricCameraRig';
 import { useWorldStore } from '../../world/store/useWorldStore';
 import type { LightingMode } from '../../world/types/worldTypes';
 import type { GraphicsQuality } from '../../kernel/types/world';
@@ -23,7 +24,7 @@ const GRAPHICS_SHORT_LABEL: Record<GraphicsQuality, string> = {
 
 /**
  * Top-Right Settings Popover consolidating Graphics Quality, Lighting Mode
- * (available at every viewport breakpoint), Audio toggle, Reset Camera Zoom,
+ * (available at every viewport breakpoint), Audio toggle, Reset Camera View,
  * and Controls Help shortcut. Coordinated via OverlayManager (`popover:settings`).
  */
 export function SettingsPopover() {
@@ -35,7 +36,6 @@ export function SettingsPopover() {
   const setLightingMode = useWorldStore((s) => s.setLightingMode);
   const audioEnabled = useWorldStore((s) => s.audioEnabled);
   const toggleAudio = useWorldStore((s) => s.toggleAudio);
-  const resetCameraZoom = useWorldStore((s) => s.resetCameraZoom);
 
   const graphicsQuality = useWorldProjection((s) => s.graphicsQuality);
 
@@ -154,13 +154,13 @@ export function SettingsPopover() {
           type="button"
           data-testid="reset-camera-zoom-btn"
           onClick={(e) => {
-            resetCameraZoom();
+            resetCameraView();
             e.currentTarget.blur();
           }}
           className={`flex min-h-[34px] w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${FOCUS_RING} ${theme.subSurface} ${theme.buttonIdle}`}
         >
           <RotateCcw className={`h-3.5 w-3.5 ${theme.iconMuted}`} />
-          <span>Đặt lại thu phóng camera</span>
+          <span>Đặt lại góc nhìn &amp; thu phóng</span>
         </button>
 
         <button
