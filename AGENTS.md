@@ -50,6 +50,7 @@ If the index is missing or stale, run `bun run gitnexus analyze --index-only`. V
 
 - **Brand:** Use _XBrain Office_ / `xbrain-office` and import brand values from `BRAND` in `src/kernel/config/brand.ts`.
 - **Stable Contracts:** Do not change package version (`0.1.0`), `SCHEMA_VERSION`, or `xbrain_office.*` browser storage keys without explicit confirmation.
+- **Three.js and React Three Fiber:** Verify APIs from skill examples against the versions installed in this project. Keep the project's dependency versions when a skill targets an older release.
 - **Naming:** Use stable domain names across files, symbols, and docs—no iteration suffixes (`v2`, `new`, `final`).
 - **Resilient Storage:** Missing or malformed local storage must fall back gracefully to defaults.
 
