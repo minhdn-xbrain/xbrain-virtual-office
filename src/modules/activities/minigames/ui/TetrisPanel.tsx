@@ -1,3 +1,4 @@
+import { ArrowDown, ArrowDownToLine, ArrowLeft, ArrowRight, RotateCw } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { inputManager } from '../../../../world/engine/input/InputManager';
 import { createInitialTetrisState, TETRIS_HEIGHT, TETRIS_WIDTH, TETROMINO_COLORS } from '../domain/tetrisEngine';
@@ -6,6 +7,13 @@ import { FOCUS_RING } from '../../../../ui/hud/hudTheme';
 import { GameTableStatus, useGameTable, type CompleteGame } from './useGameTable';
 
 const initial = createInitialTetrisState();
+const pieceControls = [
+  { type: 'left', label: 'Sang trái', icon: ArrowLeft },
+  { type: 'right', label: 'Sang phải', icon: ArrowRight },
+  { type: 'up', label: 'Xoay khối', icon: RotateCw },
+  { type: 'down', label: 'Hạ xuống', icon: ArrowDown },
+  { type: 'drop', label: 'Thả nhanh', icon: ArrowDownToLine },
+] as const;
 
 export function TetrisPanel({ onComplete }: { onComplete: CompleteGame }) {
   const table = useGameTable('tetris', onComplete);
@@ -56,6 +64,7 @@ export function TetrisPanel({ onComplete }: { onComplete: CompleteGame }) {
     <div className="flex flex-wrap items-start justify-center gap-5" data-testid="tetris-game-panel">
       <div
         className="grid gap-[1px] rounded-xl border-2 border-slate-800 bg-slate-800 p-1"
+        data-testid="tetris-board"
         style={{
           gridTemplateColumns: `repeat(${TETRIS_WIDTH}, 16px)`,
           gridTemplateRows: `repeat(${TETRIS_HEIGHT}, 16px)`,
@@ -90,33 +99,35 @@ export function TetrisPanel({ onComplete }: { onComplete: CompleteGame }) {
           <span className="text-slate-600">Khối tiếp</span>
           <strong style={{ color: TETROMINO_COLORS[state.nextKind] }}>{state.nextKind}</strong>
         </div>
-        <div className="border-t border-slate-200 pt-2 text-[11px] leading-relaxed text-slate-600">
-          <strong className="text-slate-800">Phím điều khiển:</strong> A/D hoặc ◀/▶ di chuyển · W hoặc ▲ xoay · S hạ
-          nhanh · Space thả rơi
+        <button
+          type="button"
+          disabled={!game}
+          onClick={() => {
+            if (state.gameOver) table.restart();
+            else play({ type: 'toggle' });
+          }}
+          data-testid="tetris-start-btn"
+          className={`min-h-11 rounded-lg bg-indigo-600 px-2.5 py-1.5 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 ${FOCUS_RING}`}
+        >
+          {state.gameOver ? 'Chơi lại' : running ? 'Tạm dừng' : 'Bắt đầu'}
+        </button>
+        <div role="group" aria-label="Điều khiển khối Tetris" className="grid grid-cols-2 gap-1.5">
+          {pieceControls.map(({ type, label, icon: Icon }) => (
+            <button
+              key={type}
+              type="button"
+              disabled={state.gameOver || !game}
+              onClick={() => play({ type })}
+              className={`flex min-h-11 items-center justify-center gap-1 rounded-lg border border-slate-300 bg-slate-50 px-1.5 py-1.5 font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50 ${type === 'drop' ? 'col-span-2' : ''} ${FOCUS_RING}`}
+            >
+              <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+              {label}
+            </button>
+          ))}
         </div>
-        <div className="grid grid-cols-2 gap-1.5 pt-1">
-          <button
-            type="button"
-            onClick={() => {
-              if (state.gameOver) table.restart();
-              else play({ type: 'toggle' });
-            }}
-            data-testid="tetris-start-btn"
-            className={`min-h-[36px] rounded-lg bg-indigo-600 px-2.5 py-1.5 font-semibold text-white hover:bg-indigo-700 ${FOCUS_RING}`}
-          >
-            {state.gameOver ? 'Chơi lại' : running ? 'Tạm dừng' : 'Bắt đầu'}
-          </button>
-          <button
-            type="button"
-            disabled={state.gameOver || !game}
-            onClick={() => {
-              play({ type: 'drop' });
-            }}
-            className={`min-h-[36px] rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 font-semibold text-slate-800 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
-          >
-            Thả nhanh
-          </button>
-        </div>
+        <p className="border-t border-slate-200 pt-2 text-[11px] leading-relaxed text-slate-600">
+          A/D hoặc ◀/▶ di chuyển · W hoặc ▲ xoay · S hoặc ▼ hạ · Space thả nhanh
+        </p>
       </div>
     </div>
   );

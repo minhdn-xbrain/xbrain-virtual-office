@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FOCUS_RING } from '../hud/hudTheme';
 
@@ -48,7 +48,9 @@ export function PortalMenu({
   items,
   align = 'right',
 }: PortalMenuProps) {
-  const [open, setOpen] = useState(false);
+  const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null);
+  const open = portalRoot !== null;
+  const menuId = useId();
   const [position, setPosition] = useState<MenuPosition | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -108,13 +110,15 @@ export function PortalMenu({
       const target = event.target as Node | null;
       if (!target) return;
       if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
-      setOpen(false);
+      setPortalRoot(null);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !event.isComposing) {
+        event.preventDefault();
         event.stopPropagation();
-        setOpen(false);
-        triggerRef.current?.focus();
+        if (event.repeat) return;
+        setPortalRoot(null);
+        triggerRef.current?.focus({ preventScroll: true });
       }
     };
     document.addEventListener('pointerdown', onPointerDown, true);
@@ -126,6 +130,11 @@ export function PortalMenu({
   }, [open]);
 
   const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Tab') {
+      setPortalRoot(null);
+      triggerRef.current?.focus({ preventScroll: true });
+      return;
+    }
     const buttons = Array.from(
       menuRef.current?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]:not(:disabled)') ?? [],
     );
@@ -150,12 +159,10 @@ export function PortalMenu({
     if (!open) return;
     const raf = requestAnimationFrame(() => {
       const first = menuRef.current?.querySelector<HTMLButtonElement>('button[role="menuitem"]:not(:disabled)');
-      first?.focus();
+      (first ?? menuRef.current)?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(raf);
   }, [open]);
-
-  const portalRoot = typeof document !== 'undefined' ? document.body : null;
 
   return (
     <>
@@ -165,19 +172,24 @@ export function PortalMenu({
         aria-label={triggerLabel}
         aria-haspopup="menu"
         aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
         title={triggerTitle ?? triggerLabel}
         data-testid={triggerTestId}
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={(event) => {
+          // An open native modal makes everything outside its DOM subtree inert.
+          setPortalRoot(open ? null : (event.currentTarget.closest('dialog[open]') ?? document.body));
+        }}
         className={`${triggerClassName} ${FOCUS_RING}`}
       >
         {triggerContent}
       </button>
-      {open &&
-        portalRoot &&
+      {portalRoot &&
         createPortal(
           <div
             ref={menuRef}
+            id={menuId}
             role="menu"
+            tabIndex={-1}
             aria-label={menuLabel}
             data-testid={menuTestId}
             onKeyDown={handleMenuKeyDown}
@@ -204,7 +216,8 @@ export function PortalMenu({
                 data-testid={item.testId}
                 onClick={() => {
                   if (item.disabled) return;
-                  setOpen(false);
+                  setPortalRoot(null);
+                  triggerRef.current?.focus({ preventScroll: true });
                   item.onSelect();
                 }}
                 className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors ${FOCUS_RING} ${
