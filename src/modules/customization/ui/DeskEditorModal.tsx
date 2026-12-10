@@ -1,4 +1,6 @@
 import { useOfficeOverlayStore } from '../../../ui/overlay/useOfficeOverlayStore';
+import { overlayManager } from '../../../ui/overlay/OverlayManager';
+import { useModalTabFocus } from '../../../ui/overlay/useModalTabFocus';
 import { useCustomizationStore } from '../store/useCustomizationStore';
 import { networkAdapter } from '../../../world/store/worldBindings';
 import React, { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
@@ -64,6 +66,12 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
 }) => {
   const closeActiveModal = useOfficeOverlayStore((s) => s.closeActiveModal);
   const teleportToZone = useWorldStore((s) => s.teleportToZone);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalTabFocus('modal:deskEditor', dialogRef);
+
+  const closeDialog = () => {
+    if (!overlayManager.close('modal:deskEditor')) closeActiveModal();
+  };
 
   const claimedDeskId = useCustomizationStore((s) => s.claimedDeskId);
   const deskLayouts = useCustomizationStore((s) => s.deskLayouts);
@@ -233,14 +241,16 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="desk-editor-modal-title"
+      tabIndex={-1}
       data-overlay-id="modal:deskEditor"
       data-testid="desk-editor-modal"
       className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 sm:p-4"
       onClick={(e) => {
-        if (e.target === e.currentTarget) closeActiveModal();
+        if (e.target === e.currentTarget) closeDialog();
       }}
     >
       <div className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#dcd4c7] bg-[#fbfaf7] shadow-2xl">
@@ -296,9 +306,10 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
             )}
             <button
               type="button"
+              autoFocus
               data-testid="close-desk-editor-btn"
               aria-label="Đóng Bàn của tôi"
-              onClick={closeActiveModal}
+              onClick={closeDialog}
               className={`flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 ${FOCUS_RING}`}
             >
               <X className="h-4 w-4" aria-hidden="true" />
@@ -720,7 +731,9 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
                   ownedDecorItems.map(({ item, quantity }) => {
                     const isPlacedHere = confirmedSlots[selectedSlotId] === item.id;
                     const placedTotal = placedCountsByItem.get(item.id) ?? 0;
-                    const instances = assets.filter((asset) => asset.itemId === item.id && asset.kind === 'instance');
+                    const instances = assets
+                      .filter((asset) => asset.itemId === item.id && asset.kind === 'instance')
+                      .sort((a, b) => a.acquiredAt - b.acquiredAt || a.assetId.localeCompare(b.assetId));
                     return (
                       <div key={item.id}>
                         <button
@@ -782,9 +795,9 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
                               }}
                             >
                               <option value="">Bản thể mặc định</option>
-                              {instances.map((asset) => (
+                              {instances.map((asset, index) => (
                                 <option key={asset.assetId} value={asset.assetId}>
-                                  +{asset.enhancement} · {asset.assetId.slice(-8)}
+                                  Bản thể {index + 1} · +{asset.enhancement}
                                 </option>
                               ))}
                             </select>
@@ -811,7 +824,7 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
           <span>Nhấn Esc để đóng Bàn của tôi</span>
           <button
             type="button"
-            onClick={closeActiveModal}
+            onClick={closeDialog}
             className={`min-h-[34px] rounded-lg bg-[#223042] px-3.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#192433] ${FOCUS_RING}`}
           >
             Đóng

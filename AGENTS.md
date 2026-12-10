@@ -1,65 +1,53 @@
 # AGENTS.md — XBrain Office
 
-Welcome to **XBrain Office** (`xbrain-office`), a browser-based voxel office running on both local dev mode and Cloudflare runtime (Workers, Durable Objects, D1).
+XBrain Office runs locally and on Cloudflare. See [README.md](README.md) for setup and [package.json](package.json) for scripts. Update existing documentation in place.
 
-Treat `README.md`, `package.json`, and `docs/` as the live source of truth for setup, scripts, and architecture. Aim for clean, proportional changes that are easy to review and verify.
+## Workflow
 
-## Codebase Map
+1. Read the affected code and tests. For unfamiliar flows or changes across modules, start with `bun run gitnexus query "<keywords>"`, then `bun run gitnexus context <symbol>`. Before changing or removing a shared symbol, run `bun run gitnexus impact <symbol> --include-tests`.
+2. Rebuild a missing or stale index with `bun run gitnexus analyze --index-only`. Verify results in source and tests. Before moving or deleting code, use `git grep` to check importers, fixtures and configuration references, and inspect the TypeScript AST boundary tests.
+3. For a bug, first add or tighten a test that fails on the reported behavior. Preserve existing assertions and keep the fix focused. Ask when a product rule is unclear or a change could break compatibility.
+4. For local architecture maintenance, work on `develop` unless the maintainer requests isolation. Record the current owner, destination, callers, compatibility requirements and smallest useful check. Get approval before merging.
 
-- `src/app/` — Frontend composition: choose and wire the local or Cloudflare runtime through kernel ports.
-- `src/kernel/` and `src/modules/` — Pure types and ports, and feature rules behind each module's public interface.
-- `src/world/map/` and `src/world/scene/` — Authored map geometry, and Three.js presentation such as footprint meshes and visual effects. The scene renders state; it does not authorize commands.
-- `src/ui/` — Shared interface and feature composition for the frontend. Keep rendering and interaction affordances separate from command authority.
-- `src/infrastructure/` — Local and Cloudflare adapters implement the frontend ports. Keep their I/O separate from shared command rules.
-- `shared/http/`, `shared/multiplayer/`, and `shared/world/` — Browser-free HTTP paths, wire protocol and sync schemas, and cross-runtime placement and world command rules, respectively.
-- `shared/office/` — Cross-runtime Office command policy, evidence, dispatch, and multi-feature operations. Import browser-free feature implementations, not UI-bearing feature barrels. Adapters own I/O and persistence.
-- `worker/` — Cloudflare request routing and authoritative Durable Object lifecycle; `worker/database/` and `migrations/` own D1 persistence and schema.
-- `shared/minigames/` owns cross-runtime minigame adapters; `shared/world/persistenceDefaults.ts` owns portable profile/world initial values. New Worker modules must not depend on frontend composition or UI.
-- `docs/` and `scripts/` — Canonical docs and tooling.
+For architecture reviews, use [GitNexus](https://github.com/abhigyanpatwari/GitNexus/blob/main/gitnexus-claude-plugin/skills/gitnexus-impact-analysis/SKILL.md) for impact, [codebase-design](https://github.com/mattpocock/skills/blob/main/skills/engineering/README.md) for ownership, [source-driven development](https://github.com/addyosmani/agent-skills/blob/main/skills/source-driven-development/SKILL.md) for framework conventions and [Superpowers](https://github.com/obra/superpowers) for verification. Consult only the relevant guidance.
 
-## Engineering Principles
+## Engineering principles
 
-- **Clarity over cleverness (KISS / YAGNI):** Prefer straightforward, readable code. Introduce abstractions or interfaces only when there is real reuse, a clear boundary, or a testing need.
-- **Pragmatic SOLID & boundaries:** Keep domain rules separate from UI rendering and I/O adapters; avoid growing god-files. Prefer small, focused modules with explicit dependencies.
-- **Single source of truth (DRY where it matters):** Share protocol types and invariants via `shared/` rather than duplicating business logic across client and Worker. Prefer slight duplication over a premature, leaky abstraction.
-- **Strict types & explicit failures:** Avoid `any` and silent `catch` blocks. Validate untrusted inputs at boundaries (WebSocket, HTTP, storage) and handle rollback/error states explicitly.
-- **Authoritative state:** Enforce security, economy, and multiplayer invariants server-side; treat client state as optimistic or presentational.
+- **SOLID.** Give each module one responsibility. Use the existing ports when a feature needs runtime-specific I/O.
+- **DRY.** Define each business rule once in its owning module. Both runtimes should call the same implementation when the rule is identical.
+- **KISS.** Prefer the simplest implementation that meets the requirement. Add an abstraction when it supports actual reuse, a clear module boundary or a test.
 
-## Working Style
+## Architecture boundaries
 
-- **Verify first:** Inspect relevant files and tests before editing; rely on codebase evidence over assumptions.
-- **Keep scope proportional:** Make minimal, focused edits for bug fixes; avoid unrelated refactors.
-- **Preserve runtime parity:** Keep multiplayer, state, and persistence behavior consistent across local mode and Cloudflare runtime.
-- **Update docs in place:** Update existing canonical docs instead of creating duplicate files.
-- **Pause on real ambiguity:** Ask briefly before guessing on unclear product rules or breaking trade-offs.
+- **Frontend.** `src/app/` wires runtime adapters to ports in `src/kernel/`. Feature rules belong in `src/modules/`. Keep authored geometry in `src/world/map/`. The scene and UI render state and request actions. The server enforces security, economy and multiplayer rules.
+- **Shared rules.** Keep local and Cloudflare behavior consistent. Use `shared/http/` for paths, `shared/multiplayer/` for wire types and sync schemas, `shared/world/` for world commands and `shared/minigames/` for minigame adapters. Office command policy and cross-feature operations belong in `shared/office/`. Import browser-free feature implementations directly.
+- **I/O and persistence.** Frontend adapters live in `src/infrastructure/`. The Worker owns routing and Durable Objects. D1 persistence lives in `worker/database/` and schema changes in `migrations/`. Keep Worker modules independent of frontend composition and UI. Validate HTTP, WebSocket and storage inputs, avoid `any`, and handle errors and rollback explicitly.
+- **Office commands.** Both runtimes use [profile and world defaults](shared/world/persistenceDefaults.ts) and [progress moments](shared/world/officeMoments.ts). Keep persistence and event dispatch in the command executors. Local checks the active actor session. The Worker checks revisions and commits durable world changes with their idempotency receipts in one D1 batch. Retries reuse the original operation key.
+- **Multiplayer.** Both runtimes use one room protocol. Local runs it in process. Cloudflare authenticates the WebSocket upgrade and routes the `office` room to `OFFICE_ROOM`. The room authorizes movement, interactions and chat recipients. The client in `src/multiplayer/` predicts and interpolates movement. On reconnect, apply a fresh snapshot before sending commands. Keep gameplay and movement checkpoints working over WebSocket when the optional Realtime SFU visual stream is unavailable.
+- **Acceptance Preview.** Keep its Worker entry point and host guard in `worker/acceptance/`. Preparation and loopback verification live in `scripts/qa/acceptance/`.
 
-## GitNexus
+## Compatibility
 
-Use GitNexus for unfamiliar flows or cross-module changes. Start with `bun run gitnexus query "<keywords>"` to find a flow and `bun run gitnexus context <symbol>` to trace it. Before changing or removing a shared symbol, run `bun run gitnexus impact <symbol> --include-tests` to find callers and regression tests.
+- Use **XBrain Office** and the slug `xbrain-office`. Import brand values from `BRAND` in `src/kernel/config/brand.ts`.
+- Get explicit confirmation before changing package version `0.1.0`, `SCHEMA_VERSION` or `xbrain_office.*` browser storage keys. Fall back to defaults for missing, malformed or incompatible local saves.
+- Use stable domain names across files, symbols and docs. Omit iteration suffixes such as `v2`, `new` or `final`.
+- Check Three.js and React Three Fiber examples against the installed versions. Keep the project's versions when examples target an older release.
 
-If the index is missing or stale, run `bun run gitnexus analyze --index-only`. Verify findings in source and tests; fall back to `git grep` when results are missing or ambiguous. An empty result is not proof that code is unused.
+## Cloudflare deployment
 
-## Architecture reviews
+- **Environments.** In [wrangler.jsonc](wrangler.jsonc), production uses the top-level bindings and the `develop` Preview uses `previews`. Keep separate D1 databases, Durable Object namespaces and secrets. Use synthetic Preview data. Preserve the `DB` and `OFFICE_ROOM` bindings, the Durable Object class and its SQLite migration history.
+- **Build and release.** Run `bun run build:cloudflare` to produce `dist/`. Then use `bun run deploy:cloudflare dev` for the `develop` Preview or `bun run deploy:cloudflare prod` for production. Omitting the target selects production. The [deploy script](scripts/deploy/deploy-cloudflare.ts) migrates the target database before publishing and tags the Worker with the Git SHA.
+- **Git deployment.** Point the production Workers Builds trigger at `main` and disable non-production branch builds on that trigger. Set `SKIP_DEPENDENCY_INSTALL=1`, build with `bun install --frozen-lockfile && bun run build:cloudflare`, and deploy with `bun run deploy:cloudflare prod`. Protect `main` with pull requests and the `checks` and `audit` jobs.
+- **First administrator.** Verify the target account and D1 binding before the first deploy. Set a random `FIRST_ADMIN_SECRET` with `bunx wrangler secret put FIRST_ADMIN_SECRET` for production or in ignored `.dev.vars` for local Wrangler. Send a same-origin `POST /api/auth/bootstrap-admin` with the matching `Origin`, bearer secret and JSON fields `username`, `displayName`, `password` (14+ characters), `avatarPresetId` and `clothingColorId`. A `201` confirms the account and permanent D1 bootstrap flag. Remove the production secret with `bunx wrangler secret delete FIRST_ADMIN_SECRET`, verify sign-in, then manage employees through **Quản trị → Nhân sự & Quyền**.
+- **Rollback.** Add schema changes compatible with the previous Worker, backfill separately and defer destructive cleanup until its rollback window closes. Select a compatible version with `bunx wrangler deployments list`, restore it with `bunx wrangler rollback <VERSION_ID>` and revert the faulty Git change. A Worker rollback retains D1 and Durable Object state. D1 data recovery uses Time Travel.
+- **Runtime settings.** Use `OFFICE_BUSINESS_TIME_ZONE` for Cloudflare and `VITE_OFFICE_BUSINESS_TIME_ZONE` for local builds. The default is `Asia/Ho_Chi_Minh`. See [.dev.vars.example](.dev.vars.example) for optional SFU settings. Keep deployed credentials in Worker or Preview secrets.
 
-- For local architecture maintenance, work directly on `develop` unless the maintainer requests isolation. Record the current owner, destination, callers, compatibility surface, and smallest useful validation; do not merge without approval.
-- Use the tracked tree and TypeScript AST boundary tests alongside GitNexus. Verify importers, test fixtures, and configuration-driven references before moving or deleting code. Treat the graph as supporting evidence, not proof of absence.
-- Use a small review toolkit: [GitNexus impact analysis](https://github.com/abhigyanpatwari/GitNexus/blob/main/gitnexus-claude-plugin/skills/gitnexus-impact-analysis/SKILL.md) via the existing CLI; [Matt Pocock's codebase-design](https://github.com/mattpocock/skills/blob/main/skills/engineering/README.md) for ownership and seams; [Addy Osmani's source-driven development](https://github.com/addyosmani/agent-skills/blob/main/skills/source-driven-development/SKILL.md) when a framework convention matters; and [Superpowers](https://github.com/obra/superpowers) for verification before completion. Do not load whole skill packs merely to duplicate these steps.
-- Keep progress-moment construction in `shared/world/officeMoments.ts`; the local and Worker command executors continue to own persistence and dispatch.
+## Verification
 
-## Guardrails (Compatibility Contracts)
+Run `bun run format:check <files>` on changed files. For Markdown-only edits, this is sufficient. For code changes, choose the checks that cover the affected scope.
 
-- **Brand:** Use _XBrain Office_ / `xbrain-office` and import brand values from `BRAND` in `src/kernel/config/brand.ts`.
-- **Stable Contracts:** Do not change package version (`0.1.0`), `SCHEMA_VERSION`, or `xbrain_office.*` browser storage keys without explicit confirmation.
-- **Three.js and React Three Fiber:** Verify APIs from skill examples against the versions installed in this project. Keep the project's dependency versions when a skill targets an older release.
-- **Naming:** Use stable domain names across files, symbols, and docs—no iteration suffixes (`v2`, `new`, `final`).
-- **Resilient Storage:** Missing or malformed local storage must fall back gracefully to defaults.
-
-## Verification (Scale to What You Touched)
-
-Formatting is enforced via Prettier (`.githooks` pre-commit). Run checks proportional to your change:
-
-- **Small / UI / frontend changes:** `bun run format:check <files>` and `bun run check:source`
-- **Multiplayer, Worker, or D1 changes:** Also run `bun run test:cloudflare` (or `bun run test:worker` if already built)
-- **Larger changes / pre-PR wrap-up:** Run `bun run check` (or `bun run check:ci` for full CI parity)
-
-For bug fixes, add or tighten a targeted test reproducing the issue first—never weaken existing assertions just to pass tests.
+| Change                    | Checks                                                                                                                                                                                  |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| App or frontend           | `bun run check:source`                                                                                                                                                                  |
+| Multiplayer, Worker or D1 | `bun run check:source` and `bun run test:cloudflare`. With a current Cloudflare build, use `bun run test:worker` to rerun Worker tests.                                                 |
+| Larger change or pre-PR   | `bun run check` covers source checks, the Cloudflare build and Worker packaging. Use `bun run check:ci` for full CI coverage, including the default build and Worker integration tests. |

@@ -1,4 +1,6 @@
 import { useOfficeOverlayStore } from '../overlay/useOfficeOverlayStore';
+import { overlayManager } from '../overlay/OverlayManager';
+import { useModalTabFocus } from '../overlay/useModalTabFocus';
 import { AchievementsTab } from '../../modules/activities/achievements';
 import {
   CommunityGoalTab,
@@ -10,16 +12,28 @@ import {
 import { useWalletStore } from '../../modules/economy';
 import { useInventoryStore } from '../../modules/inventory';
 import { networkAdapter } from '../../world/store/worldBindings';
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Award, Sparkles, Target, X } from 'lucide-react';
+import { officeBusinessTime } from '../../app/officeBusinessClock';
 import { getLocalDateKey } from '../../kernel/types/dateKeys';
 
 import { useWorldStore } from '../../world/store/useWorldStore';
 import { FOCUS_RING } from '../hud/hudTheme';
 
+function readOfficeDateKey(): string {
+  const { now, timeZone } = officeBusinessTime();
+  return getLocalDateKey(now, timeZone);
+}
+
 export const LivingOfficeModal: React.FC = () => {
   const closeActiveModal = useOfficeOverlayStore((s) => s.closeActiveModal);
   const teleportToZone = useWorldStore((s) => s.teleportToZone);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalTabFocus('modal:livingOffice', dialogRef);
+
+  const closeDialog = () => {
+    if (!overlayManager.close('modal:livingOffice')) closeActiveModal();
+  };
 
   const walletBalance = useWalletStore((s) => s.walletBalance);
   const collectedHiddenIds = useQuestsStore((s) => s.collectedHiddenIds);
@@ -28,21 +42,30 @@ export const LivingOfficeModal: React.FC = () => {
   const activeLivingTab = useQuestsStore((s) => s.activeLivingTab);
   const setActiveLivingTab = useQuestsStore((s) => s.setActiveLivingTab);
 
-  const todayHidden = useMemo(() => getDailyHiddenObjects(getLocalDateKey()), []);
-  const collectedSet = useMemo(() => {
-    const todayKey = getLocalDateKey();
-    return collectedHiddenIdsDateKey === todayKey ? new Set(collectedHiddenIds) : new Set<string>();
-  }, [collectedHiddenIds, collectedHiddenIdsDateKey]);
+  const [todayKey, setTodayKey] = useState(readOfficeDateKey);
+  useEffect(() => {
+    const timer = window.setInterval(() => setTodayKey(readOfficeDateKey()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const todayHidden = useMemo(() => getDailyHiddenObjects(todayKey), [todayKey]);
+  const collectedSet = useMemo(
+    () => new Set(collectedHiddenIdsDateKey === todayKey ? collectedHiddenIds : []),
+    [todayKey, collectedHiddenIds, collectedHiddenIdsDateKey],
+  );
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="living-office-modal-title"
+      tabIndex={-1}
+      data-overlay-id="modal:livingOffice"
       data-testid="living-office-modal"
       className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3 sm:p-4"
       onClick={(e) => {
-        if (e.target === e.currentTarget) closeActiveModal();
+        if (e.target === e.currentTarget) closeDialog();
       }}
     >
       <div className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-300 bg-[#fbfaf7] shadow-2xl">
@@ -60,9 +83,10 @@ export const LivingOfficeModal: React.FC = () => {
             </div>
             <button
               type="button"
+              autoFocus
               data-testid="close-living-modal-btn"
               aria-label="Đóng Nhiệm vụ và Sự kiện"
-              onClick={closeActiveModal}
+              onClick={closeDialog}
               className={`flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 ${FOCUS_RING}`}
             >
               <X className="h-4 w-4" aria-hidden="true" />
@@ -132,7 +156,7 @@ export const LivingOfficeModal: React.FC = () => {
           <span>Nhấn Esc để đóng Nhiệm vụ &amp; Sự kiện</span>
           <button
             type="button"
-            onClick={closeActiveModal}
+            onClick={closeDialog}
             className={`min-h-[34px] rounded-lg bg-[#223042] px-3.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#192433] ${FOCUS_RING}`}
           >
             Đóng
