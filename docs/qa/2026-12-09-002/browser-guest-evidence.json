@@ -1,0 +1,137 @@
+{
+  "checks": [
+    {
+      "name": "guest entry",
+      "result": "PASS",
+      "detail": {
+        "seconds": 22.471,
+        "stats": {
+          "calls": 412,
+          "triangles": 197722,
+          "points": 0,
+          "lines": 0,
+          "geometries": 59,
+          "textures": 6,
+          "programs": 15,
+          "remoteActors": [
+            {
+              "id": "npc-minh",
+              "position": [
+                1.125,
+                0,
+                -2.5625
+              ],
+              "legX": -1.4056462180251001,
+              "head": [
+                1.1249999891763873,
+                1.7909131617887584,
+                -2.6863076929253276
+              ],
+              "nameplate": {
+                "id": "npc-minh",
+                "screenX": 453.3977531461703,
+                "screenY": 116.79480081537841,
+                "visible": true
+              }
+            },
+            {
+              "id": "npc-linh",
+              "position": [
+                -13,
+                0,
+                -1.125
+              ],
+              "legX": -1.4056462180251001,
+              "head": [
+                -13,
+                1.7833453517656106,
+                -1.0540917894981814
+              ],
+              "nameplate": {
+                "id": "npc-linh",
+                "screenX": -59.464654596897276,
+                "screenY": 100.79068660738537,
+                "visible": true
+              }
+            },
+            {
+              "id": "npc-an",
+              "position": [
+                13.75,
+                0,
+                8.75
+              ],
+              "legX": 0,
+              "head": [
+                13.75,
+                1.9517767357069977,
+                8.75
+              ],
+              "nameplate": {
+                "id": "npc-an",
+                "screenX": 837.6207593202985,
+                "screenY": 449.85509068752066,
+                "visible": true
+              }
+            },
+            {
+              "id": "npc-huy",
+              "position": [
+                -11,
+                0,
+                8.625
+              ],
+              "legX": -1.4056462180251001,
+              "head": [
+                -11.000000006198993,
+                1.7930721145411377,
+                8.554091789498182
+              ],
+              "nameplate": {
+                "id": "npc-huy",
+                "screenX": -43.44487530802466,
+                "screenY": 349.07429313063875,
+                "visible": true
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "zone menu opened (travel not tested)",
+      "result": "PASS",
+      "detail": "QA Continue\nMinh\nLinh\nChào mừng bạn đến văn phòng! Xem bảng thông báo A01 nhé.\nAn\nHuy\nXBrain Office\n1 người trực tuyến\nA01 – Lễ tân\nĐi nhanh đến khu vực\nA01 – Lễ tân\nHiện tại\nA02 – Khu làm việc\nA03 – Phòng họp\nA04 – Góc cà phê\nA05 – Phòng quản lý\nA06 – Khu giao lưu\nToàn cảnh\nV\nQA Continue\nĐang rảnh\n1\n2\n3\n4\nVăn phòng\nTất cả\n\nKênh họp A03 dành cho Nhân viên; Khách vẫn có thể trò chuyện khu vực trong phạm vi gần.\n\nTrò chuyện\nKênh: Gần bạn (7m)\nBiểu cảm\nChào mừng đến XBrain Office! Bạn có thể trò chuyện với người ở cách tối đa 7 m.\nAn: Chào mừng bạn đến văn phòng! Xem bảng thông báo A01 nhé.\nNhấn Enter để nhắn tin...\nEnter\nHướng dẫn\n?"
+    },
+    {
+      "name": "guest feature menu opened (actions not tested)",
+      "result": "PASS",
+      "detail": "QA Continue\nMinh\nLinh\nAn\nHuy\nXBrain Office\n1 người trực tuyến\nA01 – Lễ tân\nToàn cảnh\nV\nQA Continue\nĐang rảnh\n1\n2\n3\n4\nCửa hàng\nGame Center\nBàn của tôi\nThú cưng\nNhiệm vụ\nHồ sơ\nKhám phá bàn\nĐặt đồ (B)\nTất cả\n\nKênh họp A03 dành cho Nhân viên; Khách vẫn có thể trò chuyện khu vực trong phạm vi gần.\n\nTrò chuyện\nKênh: Gần bạn (7m)\nBiểu cảm\nChào mừng đến XBrain Office! Bạn có thể trò chuyện với người ở cách tối đa 7 m.\nAn: Chào mừng bạn đến văn phòng! Xem bảng thông báo A01 nhé.\nNhấn Enter để nhắn tin...\nEnter\nHướng dẫn\n?"
+    },
+    {
+      "name": "controls help",
+      "result": "PASS",
+      "detail": "ter\nHướng dẫn\n?\nHướng dẫn điều khiển & Phím tắt\n\nMọi thao tác chính đều hỗ trợ cả chuột trực tiếp và phím tắt nhanh\n\nDI CHUYỂN\nDi chuyển nhân vật\nĐi theo hướng góc nhìn hiện tại và tự hủy đường đi tự động\nW A S D / Mũi tên\nĐi tới điểm đã chọn\nTự động tìm đường A* đến vị trí nhấn trên sàn văn phòng\nNhấn chuột trái (Sàn)\nTƯƠNG TÁC THẾ GIỚI\nTương tác ngữ cảnh\nNgồi/đứng dậy, lấy hoặc đặt laptop/cà phê, bật đèn bàn, mở bảng tin hoặc trò chơi\nE\nChế độ Xây dựng\nBật/tắt chế độ đặt, di chuyển, xoay và gỡ vật thể trong khu vực cho phép\nB\nXoay vật thể (Xây dựng)\nNhấn R hoặc T để xoay 90° bản xem trước hoặc vật thể đang chọn trong chế độ Xây dựng\nR / T\nTương tác trực tiếp\nTiến tới và ngồi ghế, bật đèn bàn, pha cà phê, mở bảng tin, máy game hoặc bàn làm việc\nNhấn chuột trái (Vật thể)\nĐIỀU KHIỂN GÓC NHÌN\nĐổi góc nhìn\nChuyển vòng giữa Góc nhìn Isometric, Góc nhìn thứ 3 và Góc nhìn thứ nhất\nV\nXoay camera trái / phải\nGiữ Q hoặc R để xoay góc nhìn mượt mà quanh nhân vật\nQ / R\nXoay camera (Trackpad)\nXoay góc nhìn mượt mà bằng chuột trái hoặc bàn di cảm ứng\nShift + Kéo chuột trái\nXoay camera truyền thống\nGiữ chuột phải và kéo trên màn hình 3D để xoay góc nhìn\nKéo chuột phải\nThu phóng góc nhìn\nGiữ Shift và cuộn chuột để phóng to/thu nhỏ Isometric hoặc chỉnh khoảng cách góc nhìn thứ 3\nShift + Cuộn chuột (Trên 3D)\nGIAO TIẾP & BIỂU CẢM\nMở khung trò chuyện\nMở ô nhập tin nhắn gần (7m) hoặc Phòng họp A03; nhấn Enter lần nữa để gửi\nEnter\nXem hồ sơ & Tặng quà\nMở thẻ đồng nghiệp để Vẫy tay, Tới gần hoặc Tặng quà trong kho\nNhấn vào đồng nghiệp\nGIAO DIỆN & HỆ THỐNG\nThanh nhanh (Ô 1–4)\nChọn hoặc nhấn lại phím đang chọn để cất vật phẩm trên thanh nhanh\n1 – 4\nMở Kho đồ\nMở thẳng tab Kho đồ trong Cửa hàng & Kho đồ Văn phòng\nI\nHướng dẫn điều khiển\nMở bảng tra cứu phím tắt và thao tác chuột\n?\nĐóng lớp giao diện trên cùng\nĐóng tuần tự từng lớp hộp thoại, cửa sổ bật lên hoặc khung trò chuyện\nEsc\nChuyển ô thanh nhanh\nCuộn lên/xuống trên màn hình 3D để chuyển nhanh giữa 4 ô thanh công cụ\nCuộn chuột (Trên 3D)"
+    },
+    {
+      "name": "phone unsupported entry",
+      "result": "PASS",
+      "detail": {
+        "notice": true,
+        "canvas": 0,
+        "dock": 0
+      }
+    },
+    {
+      "name": "tablet welcome layout",
+      "result": "PASS",
+      "detail": {
+        "width": 768,
+        "scrollWidth": 768
+      }
+    }
+  ],
+  "errors": [],
+  "failedRequests": [],
+  "badResponses": []
+}

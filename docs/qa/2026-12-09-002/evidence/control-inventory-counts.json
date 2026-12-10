@@ -1,0 +1,111 @@
+{
+  "screens": [
+    [
+      "Guest world",
+      20
+    ],
+    [
+      "Guest settings",
+      29
+    ],
+    [
+      "Guest help",
+      21
+    ],
+    [
+      "Guest profile",
+      39
+    ],
+    [
+      "Guest emote",
+      29
+    ],
+    [
+      "Guest workspace",
+      28
+    ],
+    [
+      "Guest zone-menu",
+      26
+    ],
+    [
+      "Guest chat-compose",
+      21
+    ],
+    [
+      "Game gomoku-default",
+      89
+    ],
+    [
+      "Game memory-default",
+      24
+    ],
+    [
+      "Game snake-default",
+      12
+    ],
+    [
+      "Game tetris-default",
+      13
+    ],
+    [
+      "Game leaderboard-default",
+      14
+    ],
+    [
+      "Employee inventory",
+      41
+    ],
+    [
+      "Employee shop",
+      90
+    ],
+    [
+      "Employee pets",
+      13
+    ],
+    [
+      "Employee collections",
+      89
+    ],
+    [
+      "Employee crafting",
+      12
+    ],
+    [
+      "Employee gifts",
+      21
+    ],
+    [
+      "Employee market",
+      17
+    ],
+    [
+      "Employee history",
+      6
+    ],
+    [
+      "Admin C\u1ea5u h\u00ecnh chung",
+      9
+    ],
+    [
+      "Admin Nh\u00e2n s\u1ef1 & Quy\u1ec1n",
+      19
+    ],
+    [
+      "Admin T\u00e0i s\u1ea3n",
+      30
+    ],
+    [
+      "Admin S\u1ef1 ki\u1ec7n & Nh\u1eadt k\u00fd",
+      11
+    ]
+  ],
+  "controls": 723,
+  "status": {
+    "PASS": 16,
+    "PARTIAL": 0,
+    "BLOCKED": 34,
+    "NOT TESTED": 673
+  }
+}

@@ -1,0 +1,11 @@
+✔ QA-02 tablet players can complete Tetris using touch controls (40645.090931ms)
+✔ QA-02 laptop Tetris retains keyboard movement and hard drop (39762.585601ms)
+✔ QA-04 the proximity greeting fits both runtimes and survives a new sign-in (36449.807844ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 117306.912435

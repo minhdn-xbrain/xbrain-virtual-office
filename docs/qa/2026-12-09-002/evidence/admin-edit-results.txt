@@ -1,0 +1,12 @@
+employee edit response 200
+updated role and suspended label QA UI Created
+
+@qa-ui-created · QA UI · Senior Tester
+
+Nhân viên
+Tạm đình chỉ
+Chỉnh sửa
+Đặt lại mật khẩu
+suspended employee login status 401
+restore employee response 200
+restored employee login status 200

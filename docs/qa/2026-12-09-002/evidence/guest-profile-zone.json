@@ -1,0 +1,32 @@
+{
+  "actions": [
+    {
+      "name": "zone A02",
+      "status": "observed",
+      "result": {
+        "text": "Minh Tuấn\nMinh\nLinh\nAn\nHuy\nXBrain Office\n1 người trực tuyến\nA02 – Khu làm việc\nToàn cảnh\nV\nMinh Tuấn\nĐang rảnh\n1\n2\n3\n4\nVăn phòng\nTất cả\n\nKênh họp A03 dành cho Nhân viên; Khách vẫn có thể trò chuyện khu vực trong phạm vi gần.\n\nTrò chuyện\nKênh: Gần bạn (7m)\nBiểu cảm\nChào mừng đến XBrain Office! Bạn có thể trò chuyện với người ở cách tối đa 7 m.\nAn: Chào mừng bạn đến văn phòng! Xem bảng thông báo A01 nhé.\nNhấn Enter để nhắn tin...\nEnter\nHướng dẫn\n?",
+        "position": {
+          "x": 5.75,
+          "z": -1.25
+        }
+      }
+    },
+    {
+      "name": "profile glasses before reload",
+      "status": "observed",
+      "result": {
+        "before": "true",
+        "after": "false"
+      }
+    },
+    {
+      "name": "profile glasses after reload",
+      "status": "observed",
+      "result": {
+        "after": "false",
+        "user": "Minh Tuấn"
+      }
+    }
+  ],
+  "errors": []
+}

@@ -1,0 +1,40 @@
+{
+  "actions": [
+    {
+      "name": "Hôm nay",
+      "pressed": "true",
+      "content": "Không có điểm xếp hạng trong phạm vi này."
+    },
+    {
+      "name": "Tuần này",
+      "pressed": "true",
+      "content": "Không có điểm xếp hạng trong phạm vi này."
+    },
+    {
+      "name": "Tất cả thời gian",
+      "pressed": "true",
+      "content": "1\nHuy\nĐồng nghiệp\n340 điểm\n2\nMinh\nĐồng nghiệp\n280 điểm\n3\nAn\nĐồng nghiệp\n210 điểm\n4\nLinh\nĐồng nghiệp\n170 điểm"
+    },
+    {
+      "name": "Snake",
+      "pressed": "true",
+      "content": "1\nMinh\nĐồng nghiệp\n160 điểm\n2\nLinh\nĐồng nghiệp\n120 điểm\n3\nAn\nĐồng nghiệp\n90 điểm\n4\nHuy\nĐồng nghiệp\n70 điểm"
+    },
+    {
+      "name": "Tetris",
+      "pressed": "true",
+      "content": "1\nMinh\nĐồng nghiệp\n1.450 điểm\n2\nHuy\nĐồng nghiệp\n1.100 điểm\n3\nLinh\nĐồng nghiệp\n850 điểm\n4\nAn\nĐồng nghiệp\n620 điểm"
+    },
+    {
+      "name": "Lật Thẻ",
+      "pressed": "true",
+      "content": "1\nLinh\nĐồng nghiệp\n240 điểm\n2\nAn\nĐồng nghiệp\n210 điểm\n3\nMinh\nĐồng nghiệp\n185 điểm\n4\nHuy\nĐồng nghiệp\n160 điểm"
+    },
+    {
+      "name": "Cờ Caro 9×9",
+      "pressed": "true",
+      "content": "1\nHuy\nĐồng nghiệp\n340 điểm\n2\nMinh\nĐồng nghiệp\n280 điểm\n3\nAn\nĐồng nghiệp\n210 điểm\n4\nLinh\nĐồng nghiệp\n170 điểm"
+    }
+  ],
+  "errors": []
+}

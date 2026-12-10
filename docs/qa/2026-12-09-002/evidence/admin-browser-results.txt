@@ -1,0 +1,202 @@
+admin login 200
+EMPLOYEE TAB Bảng điều khiển Quản trị
+
+Phiên quản trị: QA Admin · Admin
+
+Cấu hình chung
+Nhân sự & Quyền
+Tài sản
+Sự kiện & Nhật ký
+Quản lý nhân viên
+Thêm nhân viên
+Tìm
+Mọi vai trò
+Nhân viên
+Quản trị viên
+Mọi trạng thái
+Đang hoạt động
+Tạm đình chỉ
+Đã vô hiệu hóa
+Mọi phòng ban
+QA
+
+QA Admin
+
+@qa-admin
+
+Quản trị viên
+Đang hoạt động
+Chỉnh sửa
+Đặt lại mật khẩu
+
+QA Employee
+
+@qa-employee · QA · Tester
+
+Nhân viên
+Đang hoạt động
+Chỉnh sửa
+Đặt lại mật khẩu
+2 tài khoản · Trang 1/1
+buttons [
+  '',
+  'Cấu hình chung',
+  'Nhân sự & Quyền',
+  'Tài sản',
+  'Sự kiện & Nhật ký',
+  ' Thêm nhân viên',
+  ' Tìm',
+  'Chỉnh sửa',
+  'Đặt lại mật khẩu',
+  'Chỉnh sửa',
+  'Đặt lại mật khẩu',
+  '',
+  ''
+]
+ASSETS TAB Bảng điều khiển Quản trị
+
+Phiên quản trị: QA Admin · Admin
+
+Cấu hình chung
+Nhân sự & Quyền
+Tài sản
+Sự kiện & Nhật ký
+Quản lý danh mục
+Chọn định nghĩa
+Chọn vật phẩm hiện có
+Quạt để bàn · v1
+Đồng hồ số · v1
+Bể cá mini · v1
+Radio để bàn · v1
+Khung ảnh đổi cảnh · v1
+Cây non để bàn · v1
+Xương rồng mini sa mạc · v1
+Xương rồng hoa anh đào · v1
+Bonsai để bàn Thiền định · v1
+Bonsai lá phong đỏ · v1
+Chậu Monstera để bàn · v1
+Đèn LED ấm tối giản · v1
+Đèn bàn Bắc Âu trắng · v1
+Đèn ngủ Retro hổ phách · v1
+Đèn cổ điển xanh ngọc · v1
+Mô hình Robot X-Bot · v1
+Mô hình Robot Vàng giới hạn · v1
+Mèo Thần Tài vẫy tay · v1
+Tượng Mèo Tam Thể ngủ · v1
+Ly gốm đất nung thủ công · v1
+Ly gốm men xanh Matcha · v1
+Chồng sách Clean Code · v1
+Chồng sách Thiết kế sáng tạo · v1
+Khung ảnh Hoàng hôn biển · v1
+Loa Bluetooth để bàn · v1
+Quả địa cầu để bàn · v1
+Corgi Vàng · v1
+Mèo Mướp · v1
+Shiba Đỏ · v1
+Vịt Bông · v1
+Mèo Tam Thể · v1
+Nơ Đỏ · v1
+Kính Râm · v1
+Mũ Sinh Nhật · v1
+Khăn Quàng Xanh · v1
+Chuông Vàng · v1
+Áo sơ mi Xanh Ngọc Bích · v1
+Áo Vest Đỏ Đô · v1
+Áo Blazer Xanh Đêm · v1
+Áo Len Vàng Mù Tạt · v1
+Áo Cổ Lọ Đen Tối Giản · v1
+Tai nghe Studio Chống Ồn · v1
+Kính Gọng Titan Tri Thức · v1
+Cà phê sữa đá · v1
+Trà sữa trân châu · v1
+Bánh kem mini · v1
+Bó hoa hướng dương · v1
+Hộp bánh trung thu · v1
+Matcha Latte đá · v1
+Đèn lồng đỏ Tết · v1
+Chậu hoa đào mini · v1
+Chậu mai vàng phú quý · v1
+Cây thông Noel để bàn · v1
+Hộp quà Giáng Sinh · v1
+Banner Sinh nhật Công ty · v1
+Đèn tiệc Sinh nhật · v1
+Bộ đánh bóng · v1
+Tạo vật phẩm từ mẫu
+
+Kinh tế và báo cáo
+Kiểm duyệt chợ
+Kiểm kê, cấp và thu hồi tài sản
+
+Mọi thao tác yêu cầu lý do và được ghi vào nhật ký. Không thể thu hồi tài sản đang nằm trong ký quỹ.
+
+Tên đăng nhập nhân viên
+Lý do
+Thao tác
+Kiểm kê
+Cấp vật phẩm
+Thu hồi tài sản
+Xem kho nhân viên
+Chiến dịch quà
+
+Tối đa 10 tài khoản trong một lần phát. Quà vào hộp thư riêng và không trừ Office Coins.
+
+Mẫu lời nhắn
+Tự soạn
+Lễ kỷ niệm
+Cảm ơn đồng đội
+Cột mốc dự án
+Phát sau bao nhiêu phút (0 = phát ngay)
+Mã chiến dịch
+Danh sách tên đăng nhập
+Quà
+Chọn quà tiêu hao
+Cà phê sữa đá
+Trà sữa trân châu
+Bánh kem mini
+Bó hoa hướng dương
+Hộp bánh trung thu
+Matcha Latte đá
+Số lượng mỗi người
+Gói quà
+Lễ hội
+Cổ điển
+Lời nhắn
+Xem lại trước khi phát
+
+Làm mới trạng thái
+EVENTS TAB Bảng điều khiển Quản trị
+
+Phiên quản trị: QA Admin · Admin
+
+Cấu hình chung
+Nhân sự & Quyền
+Tài sản
+Sự kiện & Nhật ký
+Điều khiển sự kiện theo mùa
+
+Chỉ Admin có thể kích hoạt hoặc kết thúc sự kiện văn phòng.
+
+Kết thúc sự kiện
+Kích hoạt Tết Nguyên Đán
+Kích hoạt Giáng Sinh
+Kích hoạt Sinh nhật Công ty
+
+Đang hoạt động: Ngày thường
+
+Phát thông báo toàn văn phòng
+Phát thông báo
+Nhật ký quản trị & hoạt động bàn
+2 mục gần nhất
+desk.claim
+22:57:43 9/12/2026
+
+Nhận bàn desk-p5-s-4 (QA Employee)
+
+Actor: employee:4bf7a286-87e8-4a42-937b-5ba144061c12
+
+admin.employee.create
+22:56:09 9/12/2026
+
+qa-employee
+
+Actor: employee:d6eb75f3-6d98-45da-9475-20b835028917
