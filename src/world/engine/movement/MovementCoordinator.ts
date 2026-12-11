@@ -121,12 +121,15 @@ export class MovementCoordinator {
     targetZ: number,
     map: OfficeMapData,
     nowMs = Date.now(),
+    walkToTarget = false,
   ): { ok: boolean; destination: NavPoint | null } {
     if (this.isActive()) {
       this.cancel('new-route');
     }
 
-    const plan = this.nav.planTargetApproach(fromX, fromZ, targetX, targetZ, map);
+    const plan = walkToTarget
+      ? this.nav.planFloorWalk(fromX, fromZ, targetX, targetZ, map)
+      : this.nav.planTargetApproach(fromX, fromZ, targetX, targetZ, map);
     if (!plan.ok || plan.path.length === 0 || !plan.destination) {
       return { ok: false, destination: null };
     }

@@ -212,6 +212,7 @@ interface VoxelQaStats {
   geometries: number;
   textures: number;
   programs: number;
+  hiddenObjects: string[];
   remoteActors: {
     id: string;
     position: number[];
@@ -257,6 +258,9 @@ function SceneLifecycleAndTelemetry({ onContextLostChange }: { onContextLostChan
         geometries: gl.info.memory.geometries,
         textures: gl.info.memory.textures,
         programs: gl.info.programs?.length ?? 0,
+        hiddenObjects: (scene.getObjectByName('living-office-world-props')?.children ?? [])
+          .filter((object) => object.name.startsWith('hidden-object-'))
+          .map((object) => object.name.slice('hidden-object-'.length)),
         remoteActors: (scene.getObjectByName('remote-players-group')?.children ?? []).map((root) => {
           const id = root.name.slice('remote-player-'.length);
           const screen = remoteScreenAnchors.get(id);

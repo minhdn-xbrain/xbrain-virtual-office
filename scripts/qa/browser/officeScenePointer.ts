@@ -23,7 +23,7 @@ export async function faceReceptionEastWall(page: Page, touch: boolean) {
   });
 }
 
-export async function pressIsometricWorldPoint(page: Page, point: WorldPoint, touch: boolean) {
+async function projectIsometricWorldPoint(page: Page, point: WorldPoint) {
   const pixel = await page.getByTestId('player-nickname-tag').evaluate(
     (el: HTMLElement, { point, elevation }: { point: WorldPoint; elevation: number }) => {
       const nameplate = el.getBoundingClientRect();
@@ -47,6 +47,16 @@ export async function pressIsometricWorldPoint(page: Page, point: WorldPoint, to
     'CANVAS',
     'the world point must project onto the unobstructed canvas',
   );
+  return pixel;
+}
+
+export async function hoverIsometricWorldPoint(page: Page, point: WorldPoint) {
+  const pixel = await projectIsometricWorldPoint(page, point);
+  await page.mouse.move(pixel.x, pixel.y);
+}
+
+export async function pressIsometricWorldPoint(page: Page, point: WorldPoint, touch: boolean) {
+  const pixel = await projectIsometricWorldPoint(page, point);
   if (touch) await page.touchscreen.tap(pixel.x, pixel.y);
   else await page.mouse.click(pixel.x, pixel.y);
 }

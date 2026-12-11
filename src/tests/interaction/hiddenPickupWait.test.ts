@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { HIDDEN_INTERACTION_RADIUS } from '../../../shared/office/commandEvidence';
 import type { SessionUser } from '../../kernel/types/identity';
 import {
   handleWorldTargetClick,
@@ -30,6 +31,7 @@ test('hidden pickups wake when both movement gates clear and never outlive the s
   let nextTimer = 0;
   const timers = new Map<number, { time: number; run: () => void }>();
   let authorityMoving = true;
+  let authorityX = 90;
   let submits: number[] = [];
   const originalPerformance = Object.getOwnPropertyDescriptor(globalThis, 'performance')!;
   const originalSetTimeout = globalThis.setTimeout;
@@ -79,7 +81,7 @@ test('hidden pickups wake when both movement gates clear and never outlive the s
     {
       mode: 'multiplayer',
       localPlayerId: actor.id,
-      getLocalPose: () => ({ isMoving: authorityMoving }),
+      getLocalPose: () => ({ x: authorityX, z: 90, isMoving: authorityMoving }),
     } as Parameters<typeof configureWorldBindings>[1],
   );
 
@@ -89,6 +91,7 @@ test('hidden pickups wake when both movement gates clear and never outlive the s
     now = 0;
     submits = [];
     authorityMoving = true;
+    authorityX = 90;
     Object.assign(playerRuntime, { x: 90, z: 90, isMoving: true });
     useWorldStore.setState({
       screen: 'playing',
@@ -165,6 +168,27 @@ test('hidden pickups wake when both movement gates clear and never outlive the s
     await advance(80);
     assert.deepEqual(submits, [80]);
     await stillMovingOnServer.completion;
+
+    start();
+    playerRuntime.isMoving = false;
+    authorityMoving = false;
+    authorityX += HIDDEN_INTERACTION_RADIUS + 0.1;
+    const stalePosition = triggerUnifiedContextualInteraction();
+    await advance(39);
+    assert.deepEqual(submits, [], 'an idle server pose outside the pickup radius is not ready');
+    authorityX = 90;
+    await advance(40);
+    assert.deepEqual(submits, [40]);
+    await stalePosition.completion;
+
+    start();
+    playerRuntime.isMoving = false;
+    authorityMoving = false;
+    authorityX += HIDDEN_INTERACTION_RADIUS + 0.1;
+    const stillOutside = triggerUnifiedContextualInteraction();
+    await advance(1200);
+    assert.deepEqual(submits, [], 'a stationary out-of-range server pose must not submit at the deadline');
+    assert.equal((await stillOutside.completion)?.reasonVi, 'Hãy tiến lại gần vật phẩm rồi thử lại.');
 
     start();
     const transientIdle = triggerUnifiedContextualInteraction();

@@ -18,9 +18,11 @@ const restoringSessionLabel = 'Đang kiểm tra phiên đăng nhập...';
 export function WelcomeScreen({
   sessionError = '',
   isRestoringSession = false,
+  onRetrySession,
 }: {
   sessionError?: string;
   isRestoringSession?: boolean;
+  onRetrySession?: () => void;
 }) {
   const nickname = useIdentityStore((s) => s.nickname);
   const avatarPresetId = useIdentityStore((s) => s.avatarPresetId);
@@ -369,6 +371,16 @@ export function WelcomeScreen({
                 <p role="status" className="sr-only">
                   {isRestoringSession ? restoringSessionLabel : ''}
                 </p>
+                {onRetrySession && (
+                  <button
+                    type="button"
+                    disabled={isRestoringSession || isSubmitting}
+                    onClick={onRetrySession}
+                    className="w-full rounded-xl border border-[#a74a2c] px-5 py-3 text-sm font-bold text-[#943f24] hover:bg-[#fff2eb] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DF7138] focus-visible:ring-offset-2 disabled:opacity-60"
+                  >
+                    Thử khôi phục phiên
+                  </button>
+                )}
                 <button
                   type="submit"
                   data-start="true"

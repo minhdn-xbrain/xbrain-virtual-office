@@ -9,8 +9,8 @@ const origin = readBrowserOrigin();
 const coffeeId = 'gift-iced-milk-coffee';
 
 test(
-  'an employee can filter, refresh and cancel a marketplace listing with escrow returned',
-  { timeout: 90_000 },
+  'office accounts can cancel and buy listings and settle gifts across two browser sessions',
+  { timeout: 180_000 },
   async (t) => {
     const launch = await loadBrowserLauncher();
     const { employee, admin } = await createOfficeAccountFixtures(origin);
@@ -51,8 +51,8 @@ test(
     assert.equal((await other.json()).result.ok, true);
 
     const snapshotUrl = origin + api.snapshot;
-    const snapshot = async (): Promise<PlayerProfileState> => {
-      const response = await page.request.get(snapshotUrl);
+    const snapshot = async (browserPage = page): Promise<PlayerProfileState> => {
+      const response = await browserPage.request.get(snapshotUrl);
       assert.equal(response.status(), 200);
       return (await response.json()).profile;
     };
@@ -103,5 +103,73 @@ test(
     assert.equal(cancelled.marketListings?.find(({ id }) => id === listing.id)?.status, 'cancelled');
     assert.equal(coffee(cancelled), coffee(before));
     assert.equal(cancelled.walletBalance, before.walletBalance);
+
+    const peer = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+    await peer.addInitScript(() => {
+      localStorage.setItem('xbrain_office.graphics', JSON.stringify({ schemaVersion: 1, quality: 'low' }));
+    });
+    await peer.goto(origin, { waitUntil: 'domcontentloaded' });
+    await peer.getByRole('tab', { name: 'Nhân viên (Employee)' }).click();
+    await peer.locator('#employee-username').fill(admin.username);
+    await peer.locator('#employee-password').fill(admin.password);
+    await peer.getByRole('button', { name: 'Đăng nhập Nhân viên' }).click();
+    await peer.getByTestId('human-presence-count').waitFor();
+    const sellerBefore = await snapshot(peer);
+
+    await t.test('a marketplace purchase settles the buyer and seller accounts', async () => {
+      await page.getByRole('button', { name: 'Đang xem tin của tôi' }).click();
+      const sellerRow = page.getByRole('listitem').filter({ has: otherListing });
+      await sellerRow.getByRole('button', { name: 'Mua lô này' }).click();
+      await sellerRow.getByRole('button', { name: 'Xác nhận trả 60 OC' }).click();
+      await sellerRow.waitFor({ state: 'hidden' });
+      const buyerAfter = await snapshot();
+      const sellerAfter = await snapshot(peer);
+      assert.equal(buyerAfter.walletBalance, cancelled.walletBalance - 60);
+      assert.equal(coffee(buyerAfter), coffee(cancelled) + 1);
+      assert.equal(sellerAfter.walletBalance, sellerBefore.walletBalance + 57);
+      assert.equal(coffee(sellerAfter), coffee(sellerBefore));
+      assert.equal(sellerAfter.marketListings?.find(({ price }) => price === 60)?.status, 'sold');
+    });
+
+    await t.test('a recipient can claim a gift or decline it for an exact refund', async () => {
+      await page.getByTestId('shop-secondary-tools-trigger').click();
+      await page.getByTestId('shop-tool-gifts').click();
+      await peer.getByTestId('dock-office-menu-btn').click();
+      await peer.getByTestId('hud-open-shop-btn').click();
+      await peer.getByTestId('shop-secondary-tools-trigger').click();
+      await peer.getByTestId('shop-tool-gifts').click();
+
+      const senderBefore = await snapshot();
+      const recipientBefore = await snapshot(peer);
+      async function sendGift(message: string) {
+        await page.getByLabel('Tên đăng nhập người nhận').fill(admin.username);
+        await page.getByLabel('Nguồn quà').selectOption('shop');
+        await page.getByLabel(/^Vật phẩm/).selectOption(`stack:${coffeeId}`);
+        await page.getByLabel('Lời nhắn').fill(message);
+        await page.getByRole('button', { name: 'Thêm vào gói quà' }).click();
+        const [response] = await Promise.all([
+          page.waitForResponse((res: { url(): string }) => res.url() === origin + api.submitCommand),
+          page.getByRole('button', { name: 'Mua và gửi · 35 OC' }).click(),
+        ]);
+        assert.equal(response.status(), 200);
+        assert.equal((await response.json()).result.ok, true);
+        await peer.getByRole('button', { name: 'Làm mới', exact: true }).click();
+        return peer.getByRole('listitem').filter({ hasText: message });
+      }
+
+      const claim = await sendGift('QA gift to claim');
+      await claim.getByRole('button', { name: 'Nhận quà', exact: true }).click();
+      await claim.getByText('Đã nhận', { exact: true }).waitFor();
+      const afterClaim = await snapshot();
+      assert.equal(afterClaim.walletBalance, senderBefore.walletBalance - 35);
+      assert.equal(coffee(await snapshot(peer)), coffee(recipientBefore) + 1);
+
+      const decline = await sendGift('QA gift to decline');
+      assert.equal((await snapshot()).walletBalance, afterClaim.walletBalance - 35);
+      await decline.getByRole('button', { name: 'Từ chối', exact: true }).click();
+      await decline.getByText('Đã từ chối', { exact: true }).waitFor();
+      assert.equal((await snapshot()).walletBalance, afterClaim.walletBalance);
+      assert.equal(coffee(await snapshot(peer)), coffee(recipientBefore) + 1);
+    });
   },
 );

@@ -178,6 +178,8 @@ export class InteractionCoordinator {
       resolution.worldX,
       resolution.worldZ,
       map,
+      undefined,
+      resolution.targetType === 'hidden-object',
     );
 
     if (!navRes.ok) {
@@ -249,7 +251,10 @@ export class InteractionCoordinator {
     }
 
     // Allow modest arrival tolerance because approach points stand beside furniture colliders
-    const maxArrivalDist = Math.max(revalidated.interactRadius + 0.65, 2.25);
+    const maxArrivalDist =
+      revalidated.targetType === 'hidden-object'
+        ? revalidated.interactRadius
+        : Math.max(revalidated.interactRadius + 0.65, 2.25);
     if (revalidated.distance > maxArrivalDist) {
       const reason = 'Chưa tới đủ gần để tương tác';
       this.setPhase('failed', reason);

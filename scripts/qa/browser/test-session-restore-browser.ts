@@ -51,7 +51,7 @@ test('manual office login waits for the existing browser session check', { timeo
   }
 });
 
-test('a guest reload recovers from one interrupted HTTP 200 session body', { timeout: 90_000 }, async (t) => {
+test('a guest reload recovers from interrupted HTTP 200 session bodies', { timeout: 120_000 }, async (t) => {
   assertLocalBrowserOrigin(origin);
   const launchChromium = await loadBrowserLauncher();
   const browser = await launchChromium();
@@ -73,11 +73,11 @@ test('a guest reload recovers from one interrupted HTTP 200 session body', { tim
   });
   await page.addInitScript((sessionPath: string) => {
     const fetchResponse = window.fetch.bind(window);
-    let interrupt = true;
+    let remaining = Number(sessionStorage.getItem('qa-session-interruptions') ?? 1);
     window.fetch = async (input, init) => {
       const response = await fetchResponse(input, init);
-      if (!interrupt || input !== sessionPath || response.status !== 200) return response;
-      interrupt = false;
+      if (remaining <= 0 || input !== sessionPath || response.status !== 200) return response;
+      remaining -= 1;
       await response.body?.cancel();
       return new Response(
         new ReadableStream({
@@ -95,6 +95,17 @@ test('a guest reload recovers from one interrupted HTTP 200 session body', { tim
   assert.equal(await page.getByTestId('hud-player-nickname').textContent(), 'Interrupted QA Guest');
   assert.equal(sessionReads, 2);
   assert.equal(signIns, 0, 'recovery must keep the existing session');
+
+  await page.evaluate(() => sessionStorage.setItem('qa-session-interruptions', '2'));
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const retry = page.getByRole('button', { name: 'Thử khôi phục phiên', exact: true });
+  await retry.waitFor();
+  assert.equal(sessionReads, 4, 'the interrupted restore must stop after its automatic retry');
+  await retry.press('Enter');
+  await presence.waitFor();
+  assert.equal(await page.getByTestId('hud-player-nickname').textContent(), 'Interrupted QA Guest');
+  assert.equal(sessionReads, 5, 'the manual retry should read the original session once');
+  assert.equal(signIns, 0, 'the manual retry must not sign in a replacement guest');
 });
 
 async function assertOfficeSnapshotRecovery(page: Page, displayName: string, roles: readonly string[]) {
@@ -132,7 +143,7 @@ async function assertOfficeSnapshotRecovery(page: Page, displayName: string, rol
   );
   await page.evaluate((url: string) => history.replaceState(null, '', url), startupUrl);
   await page.reload({ waitUntil: 'domcontentloaded' });
-  const restoreError = page.getByText('Không thể khôi phục phiên văn phòng. Vui lòng thử đăng nhập lại.', {
+  const restoreError = page.getByText('Không thể khôi phục phiên văn phòng. Bạn có thể thử lại phiên hiện tại.', {
     exact: true,
   });
   await restoreError.or(presence).first().waitFor();
@@ -141,33 +152,30 @@ async function assertOfficeSnapshotRecovery(page: Page, displayName: string, rol
   assert.equal(await restoreError.isVisible(), true);
   assert.deepEqual(await readUser(), before, 'the failed load must leave the saved account session intact');
 
-  await page.reload({ waitUntil: 'domcontentloaded' });
+  const retry = page.getByRole('button', { name: 'Thử khôi phục phiên', exact: true });
+  await retry.click();
   await presence.waitFor();
   assert.equal(await page.getByTestId('hud-player-nickname').textContent(), displayName);
   assert.deepEqual(await readUser(), before);
-  assert.equal(signIns, 0, 'neither reload should create or sign in an account');
+  assert.equal(signIns, 0, 'the reload and retry must keep the existing account');
 }
 
-test(
-  'a failed office load offers sign-in without replacing the existing guest session',
-  { timeout: 90_000 },
-  async (t) => {
-    assertLocalBrowserOrigin(origin);
-    const launchChromium = await loadBrowserLauncher();
-    const browser = await launchChromium();
-    t.after(() => browser.close());
-    const page = await browser.newPage({ viewport: { width: 1024, height: 700 } });
-    page.setDefaultTimeout(25_000);
-    const displayName = 'Existing Session Guest';
-    await page.goto(origin, { waitUntil: 'domcontentloaded' });
-    await page.locator('#guest-display-name').fill(displayName);
-    await page.getByRole('button', { name: 'Vào văn phòng với tư cách Khách' }).click();
-    await assertOfficeSnapshotRecovery(page, displayName, ['guest']);
-  },
-);
+test('a failed office load can retry without replacing the existing guest session', { timeout: 90_000 }, async (t) => {
+  assertLocalBrowserOrigin(origin);
+  const launchChromium = await loadBrowserLauncher();
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1024, height: 700 } });
+  page.setDefaultTimeout(25_000);
+  const displayName = 'Existing Session Guest';
+  await page.goto(origin, { waitUntil: 'domcontentloaded' });
+  await page.locator('#guest-display-name').fill(displayName);
+  await page.getByRole('button', { name: 'Vào văn phòng với tư cách Khách' }).click();
+  await assertOfficeSnapshotRecovery(page, displayName, ['guest']);
+});
 
 test(
-  'employee and administrator keep their identity and role after a failed snapshot and reload',
+  'employee and administrator keep their identity and role after retrying a failed snapshot',
   { timeout: 120_000 },
   async (t) => {
     const launchChromium = await loadBrowserLauncher();

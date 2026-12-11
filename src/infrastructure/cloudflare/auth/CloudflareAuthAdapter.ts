@@ -37,6 +37,14 @@ function validated<T>(schema: z.ZodType<T>, payload: unknown): T {
   return result.data;
 }
 
+function responseFailureCause(cause: unknown): string | undefined {
+  if (cause instanceof DOMException && cause.name === 'TimeoutError') return 'timeout';
+  if (cause instanceof DOMException && cause.name === 'AbortError') return 'abort';
+  if (cause instanceof SyntaxError) return 'syntax-error';
+  if (cause instanceof TypeError) return 'type-error';
+  return cause === undefined ? undefined : 'other';
+}
+
 export class CloudflareAuthAdapter implements AuthAdapter {
   createGuestSession(displayName: string, avatarPresetId: string, clothingColorId: string) {
     return this.signIn(api.guest, { displayName: displayName.trim().slice(0, 24), avatarPresetId, clothingColorId });
@@ -69,17 +77,25 @@ export class CloudflareAuthAdapter implements AuthAdapter {
   }
 
   async getCurrentSession() {
-    try {
-      const { user } = await cloudApi(api.session).catch((error: unknown) => {
-        if (error instanceof CloudflareApiError && error.status === 0) return cloudApi(api.session);
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        const { user } = await cloudApi(api.session);
+        return validated(sessionUserSchema.nullable(), user);
+      } catch (error) {
+        if (!(error instanceof CloudflareApiError)) throw error;
+        if (error.status === 401) return null;
+        const { readFailure, status } = error;
+        console.warn('Office session read failed', {
+          attempt,
+          phase: readFailure?.phase ?? (error.code === 'INVALID_RESPONSE' ? 'schema' : 'http'),
+          responseStatus:
+            readFailure?.responseStatus ?? (error.code === 'INVALID_RESPONSE' ? undefined : status || undefined),
+          elapsedMs: readFailure ? Math.round(readFailure.elapsedMs) : undefined,
+          cause: responseFailureCause(error.cause),
+        });
+        if (attempt === 1 && status === 0) continue;
         throw error;
-      });
-      const result = sessionUserSchema.nullable().safeParse(user);
-      if (!result.success) throw invalidResponse();
-      return result.data;
-    } catch (error) {
-      if (error instanceof CloudflareApiError && error.status === 401) return null;
-      throw error;
+      }
     }
   }
 

@@ -1,6 +1,7 @@
 import { bootstrapOffice } from '../../app/bootstrap';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { HIDDEN_INTERACTION_RADIUS } from '../../../shared/office/commandEvidence';
 import { ARCADE_STATIONS } from '../../world/config/arcadeStations';
 import { isWorkstationChair } from '../../world/engine/interaction';
 import { InteractionCoordinator } from '../../world/engine/interaction/InteractionCoordinator';
@@ -269,4 +270,38 @@ test('InteractionCoordinator: E/Click parity, duplicate execution guard, auto-ap
   mv.cancel('manual-input');
   assert.equal(coord.getState().phase, 'idle');
   assert.equal(coord.getState().pendingTargetId, null);
+});
+
+test('hidden pickup auto-approach targets the walkable pickup and revalidates its exact radius', () => {
+  const registry = new InteractionRegistry();
+  const movement = new MovementCoordinator();
+  const coordinator = new InteractionCoordinator(registry, movement);
+  const target = {
+    id: 'hidden-approach-fixture',
+    type: 'hidden-object',
+    labelVi: 'Vật phẩm thử',
+    worldX: 10.25,
+    worldY: 0.35,
+    worldZ: 9.25,
+    interactRadius: HIDDEN_INTERACTION_RADIUS,
+    clickPolicy: 'approach-then-interact',
+  } as const;
+  registry.registerTarget(target);
+  let pickups = 0;
+  registry.registerActionHandler('CollectHiddenObject', () => {
+    pickups += 1;
+    return { ok: true };
+  });
+  const start = makeBaseSnapshot({ playerX: 12, playerZ: 9.5 });
+  assert.equal(coordinator.interactWithTarget(target.id, start, OFFICE_MAP_DATA).phase, 'approaching');
+  assert.deepEqual(movement.getState().destination, { x: target.worldX, z: target.worldZ });
+
+  const outside = { ...start, playerX: target.worldX + HIDDEN_INTERACTION_RADIUS + 0.1, playerZ: target.worldZ };
+  assert.equal(coordinator.handleApproachArrival(target.id, outside).phase, 'failed');
+  assert.equal(pickups, 0);
+
+  assert.equal(coordinator.interactWithTarget(target.id, start, OFFICE_MAP_DATA).phase, 'approaching');
+  const inside = { ...start, playerX: target.worldX + 0.25, playerZ: target.worldZ };
+  assert.equal(coordinator.handleApproachArrival(target.id, inside).ok, true);
+  assert.equal(pickups, 1);
 });

@@ -55,6 +55,7 @@ test('a session body transport error retries the existing session read once', as
     createdAt: 0,
   };
   const interruptedBody = new TypeError('connection closed during body read');
+  const warn = t.mock.method(console, 'warn', (_message: string, _data: Record<string, unknown>) => {});
   let requests = 0;
   t.mock.method(globalThis, 'fetch', async (path: string, init: RequestInit) => {
     assert.equal(path, CLOUDFLARE_REST_ENDPOINTS.session);
@@ -73,6 +74,15 @@ test('a session body transport error retries the existing session read once', as
   });
   assert.deepEqual(await new CloudflareAuthAdapter().getCurrentSession(), user);
   assert.equal(requests, 2);
+  assert.equal(warn.mock.callCount(), 1);
+  const [label, data] = warn.mock.calls[0].arguments;
+  assert.equal(label, 'Office session read failed');
+  assert.equal(data.phase, 'body');
+  assert.equal(data.responseStatus, 200);
+  assert.equal(data.attempt, 1);
+  assert.equal(data.cause, 'type-error');
+  assert.ok(typeof data.elapsedMs === 'number' && Number.isFinite(data.elapsedMs) && data.elapsedMs >= 0);
+  assert.doesNotMatch(JSON.stringify(data), /connection closed|QA Guest|guest-qa/);
 });
 
 test('a second transport failure keeps its cause and ends session restoration', async (t) => {
@@ -90,6 +100,7 @@ test('a second transport failure keeps its cause and ends session restoration', 
 });
 
 test('session restoration leaves malformed JSON and invalid user data as response errors', async (t) => {
+  const warn = t.mock.method(console, 'warn', (_message: string, _data: Record<string, unknown>) => {});
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('{'));
   const auth = new CloudflareAuthAdapter();
   await assert.rejects(auth.getCurrentSession(), (error: unknown) => {
@@ -99,9 +110,13 @@ test('session restoration leaves malformed JSON and invalid user data as respons
     return true;
   });
   assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(warn.mock.calls[0].arguments[1].phase, 'decode');
+  assert.equal(warn.mock.calls[0].arguments[1].responseStatus, 200);
+  assert.equal(warn.mock.calls[0].arguments[1].cause, 'syntax-error');
   fetch.mock.mockImplementation(async () => Response.json({ user: 'invalid' }));
   await assert.rejects(auth.getCurrentSession(), { code: 'INVALID_RESPONSE' });
   assert.equal(fetch.mock.callCount(), 2);
+  assert.equal(warn.mock.calls[1].arguments[1].phase, 'schema');
   fetch.mock.mockImplementation(async () => Response.json({ user: null }));
   assert.equal(await auth.getCurrentSession(), null);
   assert.equal(fetch.mock.callCount(), 3);
@@ -110,6 +125,7 @@ test('session restoration leaves malformed JSON and invalid user data as respons
   );
   assert.equal(await auth.getCurrentSession(), null);
   assert.equal(fetch.mock.callCount(), 4);
+  assert.equal(warn.mock.callCount(), 2);
 });
 
 test('Vite keeps local builds separate from the assets directory served by Wrangler', async () => {

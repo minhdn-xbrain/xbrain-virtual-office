@@ -112,7 +112,11 @@ export function updateLocalPetTargetAnchor(pet: LocalPetTarget | null): void {
 const HIDDEN_PICKUP_MAX_WAIT_MS = 1_200;
 const HIDDEN_PICKUP_POSE_POLL_MS = 40;
 
-function waitForHiddenPickup(deadline: number, moving: () => boolean, isCurrent: () => boolean): Promise<boolean> {
+function waitForHiddenPickup(
+  deadline: number,
+  waitingForPose: () => boolean,
+  isCurrent: () => boolean,
+): Promise<boolean> {
   return new Promise((resolve) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let done = false;
@@ -128,7 +132,7 @@ function waitForHiddenPickup(deadline: number, moving: () => boolean, isCurrent:
       if (!isCurrent()) return finish(false);
       const remaining = deadline - performance.now();
       // The Worker independently checks fresh stationarity and range, including on timeout.
-      if (remaining <= 0 || !moving()) return finish(true);
+      if (remaining <= 0 || !waitingForPose()) return finish(true);
       if (timer === undefined) {
         timer = setTimeout(
           () => {
@@ -288,18 +292,30 @@ export function ensureOfficeInteractionRuntimeInitialized(): void {
         playerRuntime.vz = 0;
       }
       const network = networkAdapter;
+      const target = worldInteractionRegistry.getTarget(hiddenObjectId);
       const actor = worldBindings.identity.getSession(network.localPlayerId);
       const isCurrent = () =>
         networkAdapter === network &&
         worldBindings.identity.getSession(network.localPlayerId) === actor &&
         useWorldStore.getState().screen === 'playing';
-      const moving = () =>
-        playerRuntime.isMoving || (network.mode === 'multiplayer' && network.getLocalPose?.()?.isMoving === true);
+      const authoritativePose = () => (network.mode === 'multiplayer' ? network.getLocalPose?.() : undefined);
+      const outsidePickupRange = (pose: { x: number; z: number }) =>
+        target !== undefined && Math.hypot(pose.x - target.worldX, pose.z - target.worldZ) > target.interactRadius;
+      const waitingForPose = () => {
+        if (playerRuntime.isMoving) return true;
+        if (network.mode !== 'multiplayer') return false;
+        const pose = authoritativePose();
+        return !pose || pose.isMoving || outsidePickupRange(pose);
+      };
       const deadline = performance.now() + HIDDEN_PICKUP_MAX_WAIT_MS;
-      while (moving() && performance.now() < deadline) {
-        if (!(await waitForHiddenPickup(deadline, moving, isCurrent))) return { ok: false, notified: true };
+      while (waitingForPose() && performance.now() < deadline) {
+        if (!(await waitForHiddenPickup(deadline, waitingForPose, isCurrent))) return { ok: false, notified: true };
       }
       if (!isCurrent()) return { ok: false, notified: true };
+      const pose = authoritativePose();
+      if (pose && !pose.isMoving && outsidePickupRange(pose)) {
+        return { ok: false, reasonVi: 'Hãy tiến lại gần vật phẩm rồi thử lại.' };
+      }
       return worldBindings.collectHiddenObject(hiddenObjectId, interactionId);
     },
     openDeskEditor: () => {

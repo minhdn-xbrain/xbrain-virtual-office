@@ -393,3 +393,17 @@ The administrator reached the gift campaign controls and construction palette on
 - The Preview URL was enabled for QA and returned to its prior disabled setting after the hosted checks. The three synthetic test identities were deactivated, their sessions were revoked, and their generated credentials were removed from the runner.
 
 The final `bun run check:ci` passed with 237 app tests, three QA harness tests and 24 Worker tests. Cloudflare Preview deployment `8183196f-1ced-4ae0-a5cf-f2ebfce68a37` was tagged `fc33531f2366b173fbaf31cadd19260b627e8bb5`. The browser opened and closed the A03 meeting notes by clicking near the projector screen edge on that hosted deployment. The Preview URL was restored to its disabled setting after the retest.
+
+## Follow-up on session recovery and two-account browser coverage
+
+The Welcome screen offers **Thử khôi phục phiên** when startup fails. The action reads the existing session and rejoins the office. Automatic guest sign-in can run on initial startup when the session read confirms there is no session. The sign-in form stays disabled during a restore attempt. Browser regressions verify the same guest, employee, or administrator returns after a failed snapshot. The interrupted-response test also sends two broken HTTP 200 bodies, then retries by keyboard.
+
+The browser console records an `Office session read failed` warning with the attempt number, response phase, HTTP status when available, elapsed time when measured, and a bounded cause category. The warning omits response bodies, credentials and raw exception messages. The original incident remains unclassified. The recorded phase distinguishes a failed request, an interrupted body read, and malformed JSON when an incident recurs.
+
+The [marketplace browser suite](../../../scripts/qa/browser/test-marketplace-browser.ts) covers cancellation with escrow returned, a completed purchase with the seller fee, gift claims, and a declined gift with the exact refund. It checks both accounts through fresh snapshots. The [shared-world browser suite](../../../scripts/qa/browser/test-shared-office-world-browser.ts) verifies placement, rotation, movement and removal against the second client's WebSocket state. Daily pickups belong to each employee profile, so one employee's claim leaves the same item available for the other.
+
+Clicking a daily collectible from outside reach now plans an approach to its floor position. The client checks the same pickup radius at arrival and gives the replicated position time to catch up. A stationary player who is still outside the radius gets a prompt to move closer. The Worker verifies the authenticated player's position and movement before awarding coins. Chromium confirmed scene removal in the local demo. In the loopback Worker suite, each employee saw the scene object before collecting and saw it disappear after their own reward posted.
+
+Run these Chromium suites against loopback Wrangler with a fresh disposable D1 database for each script that bootstraps an administrator. Build with `bun run build:cloudflare`, use matching `--persist-to` paths for the local migration and Worker, and pass the local Worker URL via `XBRAIN_BROWSER_ORIGIN`. Use the Playwright setup documented in the [README](../../../README.md) and run each script with `node --import tsx --test <script>`.
+
+Physical tablet, non-QWERTY keyboard comfort and screen-reader speech remain manual checks. The existing arrow-key bindings and their Controls Help instructions provide the keyboard-layout-independent movement path.

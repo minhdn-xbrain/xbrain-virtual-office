@@ -52,6 +52,7 @@ test(
     );
     const nearby = page.getByTestId('contextual-interact-hint').filter({ hasText: `Nhặt ${object.nameVi}` });
     await nearby.waitFor();
+    await page.waitForFunction((id: string) => window.__VOXEL_QA_STATS__?.().hiddenObjects.includes(id), object.id);
     await page.evaluate(() => {
       new MutationObserver(() => {
         const message = document.querySelector('[data-testid="toast-container"]')?.textContent;
@@ -73,6 +74,10 @@ test(
         throw new Error(`Wallet ${balance}; pickup state ${JSON.stringify(messages)}`, { cause: error });
       });
     await nearby.waitFor({ state: 'hidden' });
+    await page.waitForFunction((id: string) => {
+      const hidden = window.__VOXEL_QA_STATS__?.().hiddenObjects;
+      return hidden && !hidden.includes(id);
+    }, object.id);
     await page.getByTestId('dock-office-menu-btn').click();
     await page.getByTestId('hud-open-living-btn').click();
     const radar = page.getByTestId('daily-quests-panel');

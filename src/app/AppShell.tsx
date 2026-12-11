@@ -7,10 +7,21 @@ import { OfficeScene } from '../world/scene/OfficeScene';
 import { useWorldStore } from '../world/store/useWorldStore';
 import { UiInputBridge } from '../ui/overlay/uiInputBridge';
 
+const restoreError = 'Không thể khôi phục phiên văn phòng. Bạn có thể thử lại phiên hiện tại.';
+
 export default function AppShell() {
   const screen = useWorldStore((state) => state.screen);
   const sessionError = useIdentityStore((state) => state.sessionError);
   const [isRestoringSession, setIsRestoringSession] = useState(true);
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
+  const showRestoreRetry = sessionError === restoreError || (isRestoringSession && restoreAttempt > 0);
+
+  const retrySession = () => {
+    if (isRestoringSession) return;
+    setIsRestoringSession(true);
+    useIdentityStore.setState({ sessionError: '' });
+    setRestoreAttempt((attempt) => attempt + 1);
+  };
 
   useEffect(() => {
     let active = true;
@@ -18,7 +29,7 @@ export default function AppShell() {
     void (async () => {
       const restored = await restoreSession();
       if (!active) return;
-      if (!restored && params.get('autostart') === '1') {
+      if (!restored && restoreAttempt === 0 && params.get('autostart') === '1') {
         await loginGuest('Minh Tuấn');
       }
       if (useWorldStore.getState().screen === 'title') {
@@ -27,9 +38,7 @@ export default function AppShell() {
     })()
       .catch(() => {
         if (active) {
-          useIdentityStore.setState({
-            sessionError: 'Không thể khôi phục phiên văn phòng. Vui lòng thử đăng nhập lại.',
-          });
+          useIdentityStore.setState({ sessionError: restoreError });
         }
       })
       .finally(() => {
@@ -38,7 +47,7 @@ export default function AppShell() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [restoreAttempt]);
 
   return (
     <div className="relative h-screen w-screen overflow-hidden">
@@ -46,7 +55,11 @@ export default function AppShell() {
       {/* WebGL initialization can block the browser while session and room deadlines are running. */}
       {!isRestoringSession && <OfficeScene />}
       {screen === 'title' ? (
-        <WelcomeScreen sessionError={sessionError} isRestoringSession={isRestoringSession} />
+        <WelcomeScreen
+          sessionError={sessionError}
+          isRestoringSession={isRestoringSession}
+          onRetrySession={showRestoreRetry ? retrySession : undefined}
+        />
       ) : (
         <GameHud />
       )}
