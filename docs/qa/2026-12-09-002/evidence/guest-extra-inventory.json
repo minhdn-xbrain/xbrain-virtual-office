@@ -1,0 +1,1543 @@
+{
+  "states": [
+    {
+      "name": "camera",
+      "body": "Minh Tuấn\nMinh\nLinh\nAn\nHuy\nXBrain Office\n1 người trực tuyến\nA01 – Lễ tân\nThứ ba\nV\nMinh Tuấn\nĐang rảnh\n1\n2\n3\n4\nVăn phòng\nTất cả\n\nKênh họp A03 dành cho Nhân viên; Khách vẫn có thể trò chuyện khu vực trong phạm vi gần.\n\nTrò chuyện\nKênh: Gần bạn (7m)\nBiểu cảm\nChào mừng đến XBrain Office! Bạn có thể trò chuyện với người ở cách tối đa 7 m.\nAn: Chào mừng bạn đến văn phòng! Xem bảng thông báo A01 nhé.\nNhấn Enter để nhắn tin...\nEnter\nHướng dẫn\n?",
+      "controls": [
+        {
+          "id": "remote-tag-npc-minh",
+          "label": null,
+          "text": "Minh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-linh",
+          "label": null,
+          "text": "Linh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-an",
+          "label": null,
+          "text": "An",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-huy",
+          "label": null,
+          "text": "Huy",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "zone-nav-trigger",
+          "label": null,
+          "text": "A01 – Lễ tân",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-rotate-left-btn",
+          "label": "Xoay camera sang trái (Phím Q)",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-mode-button",
+          "label": "Góc nhìn: Thứ ba — Nhấn để đổi góc nhìn (Phím V)",
+          "text": "Thứ ba\nV",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-rotate-right-btn",
+          "label": "Xoay camera sang phải (Phím R)",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-reset-btn",
+          "label": "Đặt lại góc nhìn và thu phóng mặc định",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "settings-popover-trigger",
+          "label": "Cài đặt hiển thị và âm thanh",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "profile-popover-trigger",
+          "label": null,
+          "text": "Minh Tuấn\nĐang rảnh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "hotbar-slot-1",
+          "label": "Ô thanh nhanh 1 (trống)",
+          "text": "1",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-2",
+          "label": "Ô thanh nhanh 2 (trống)",
+          "text": "2",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-3",
+          "label": "Ô thanh nhanh 3 (trống)",
+          "text": "3",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-4",
+          "label": "Ô thanh nhanh 4 (trống)",
+          "text": "4",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "dock-office-menu-btn",
+          "label": "Văn phòng",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "dock-all-items-btn",
+          "label": "Tất cả",
+          "text": "",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "emote-picker-trigger",
+          "label": null,
+          "text": "Biểu cảm",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": null,
+          "label": null,
+          "text": "Nhấn Enter để nhắn tin...\nEnter",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "controls-help-trigger",
+          "label": "Hướng dẫn điều khiển (Phím ?)",
+          "text": "Hướng dẫn\n?",
+          "disabled": false,
+          "pressed": null
+        }
+      ]
+    },
+    {
+      "name": "zone-menu",
+      "body": "Minh Tuấn\nMinh\nLinh\nAn\nHuy\nXBrain Office\n1 người trực tuyến\nA01 – Lễ tân\nĐi nhanh đến khu vực\nA01 – Lễ tân\nHiện tại\nA02 – Khu làm việc\nA03 – Phòng họp\nA04 – Góc cà phê\nA05 – Phòng quản lý\nA06 – Khu giao lưu\nThứ ba\nV\nMinh Tuấn\nĐang rảnh\n1\n2\n3\n4\nVăn phòng\nTất cả\n\nKênh họp A03 dành cho Nhân viên; Khách vẫn có thể trò chuyện khu vực trong phạm vi gần.\n\nTrò chuyện\nKênh: Gần bạn (7m)\nBiểu cảm\nChào mừng đến XBrain Office! Bạn có thể trò chuyện với người ở cách tối đa 7 m.\nAn: Chào mừng bạn đến văn phòng! Xem bảng thông báo A01 nhé.\nNhấn Enter để nhắn tin...\nEnter\nHướng dẫn\n?",
+      "controls": [
+        {
+          "id": "remote-tag-npc-minh",
+          "label": null,
+          "text": "Minh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-linh",
+          "label": null,
+          "text": "Linh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-an",
+          "label": null,
+          "text": "An",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-huy",
+          "label": null,
+          "text": "Huy",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "zone-nav-trigger",
+          "label": null,
+          "text": "A01 – Lễ tân",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "zone-nav-item-A01",
+          "label": null,
+          "text": "A01 – Lễ tân\nHiện tại",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "zone-nav-item-A02",
+          "label": null,
+          "text": "A02 – Khu làm việc",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "zone-nav-item-A03",
+          "label": null,
+          "text": "A03 – Phòng họp",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "zone-nav-item-A04",
+          "label": null,
+          "text": "A04 – Góc cà phê",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "zone-nav-item-A05",
+          "label": null,
+          "text": "A05 – Phòng quản lý",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "zone-nav-item-A06",
+          "label": null,
+          "text": "A06 – Khu giao lưu",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-rotate-left-btn",
+          "label": "Xoay camera sang trái (Phím Q)",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-mode-button",
+          "label": "Góc nhìn: Thứ ba — Nhấn để đổi góc nhìn (Phím V)",
+          "text": "Thứ ba\nV",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-rotate-right-btn",
+          "label": "Xoay camera sang phải (Phím R)",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-reset-btn",
+          "label": "Đặt lại góc nhìn và thu phóng mặc định",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "settings-popover-trigger",
+          "label": "Cài đặt hiển thị và âm thanh",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "profile-popover-trigger",
+          "label": null,
+          "text": "Minh Tuấn\nĐang rảnh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "hotbar-slot-1",
+          "label": "Ô thanh nhanh 1 (trống)",
+          "text": "1",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-2",
+          "label": "Ô thanh nhanh 2 (trống)",
+          "text": "2",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-3",
+          "label": "Ô thanh nhanh 3 (trống)",
+          "text": "3",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-4",
+          "label": "Ô thanh nhanh 4 (trống)",
+          "text": "4",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "dock-office-menu-btn",
+          "label": "Văn phòng",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "dock-all-items-btn",
+          "label": "Tất cả",
+          "text": "",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "emote-picker-trigger",
+          "label": null,
+          "text": "Biểu cảm",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": null,
+          "label": null,
+          "text": "Nhấn Enter để nhắn tin...\nEnter",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "controls-help-trigger",
+          "label": "Hướng dẫn điều khiển (Phím ?)",
+          "text": "Hướng dẫn\n?",
+          "disabled": false,
+          "pressed": null
+        }
+      ]
+    },
+    {
+      "name": "zone-after",
+      "body": "Minh Tuấn\nMinh\nLinh\nAn\nHuy\nXBrain Office\n1 người trực tuyến\nA01 – Lễ tân\nĐi nhanh đến khu vực\nA01 – Lễ tân\nHiện tại\nA02 – Khu làm việc\nA03 – Phòng họp\nA04 – Góc cà phê\nA05 – Phòng quản lý\nA06 – Khu giao lưu\nThứ ba\nV\nMinh Tuấn\nĐang rảnh\n1\n2\n3\n4\nVăn phòng\nTất cả\n\nKênh họp A03 dành cho Nhân viên; Khách vẫn có thể trò chuyện khu vực trong phạm vi gần.\n\nTrò chuyện\nKênh: Gần bạn (7m)\nBiểu cảm\nChào mừng đến XBrain Office! Bạn có thể trò chuyện với người ở cách tối đa 7 m.\nAn: Chào mừng bạn đến văn phòng! Xem bảng thông báo A01 nhé.\nNhấn Enter để nhắn tin...\nEnter\nHướng dẫn\n?",
+      "controls": [
+        {
+          "id": "remote-tag-npc-minh",
+          "label": null,
+          "text": "Minh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-linh",
+          "label": null,
+          "text": "Linh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-an",
+          "label": null,
+          "text": "An",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-huy",
+          "label": null,
+          "text": "Huy",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "zone-nav-trigger",
+          "label": null,
+          "text": "A01 – Lễ tân",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "zone-nav-item-A01",
+          "label": null,
+          "text": "A01 – Lễ tân\nHiện tại",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "zone-nav-item-A02",
+          "label": null,
+          "text": "A02 – Khu làm việc",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "zone-nav-item-A03",
+          "label": null,
+          "text": "A03 – Phòng họp",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "zone-nav-item-A04",
+          "label": null,
+          "text": "A04 – Góc cà phê",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "zone-nav-item-A05",
+          "label": null,
+          "text": "A05 – Phòng quản lý",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "zone-nav-item-A06",
+          "label": null,
+          "text": "A06 – Khu giao lưu",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-rotate-left-btn",
+          "label": "Xoay camera sang trái (Phím Q)",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-mode-button",
+          "label": "Góc nhìn: Thứ ba — Nhấn để đổi góc nhìn (Phím V)",
+          "text": "Thứ ba\nV",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-rotate-right-btn",
+          "label": "Xoay camera sang phải (Phím R)",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-reset-btn",
+          "label": "Đặt lại góc nhìn và thu phóng mặc định",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "settings-popover-trigger",
+          "label": "Cài đặt hiển thị và âm thanh",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "profile-popover-trigger",
+          "label": null,
+          "text": "Minh Tuấn\nĐang rảnh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "hotbar-slot-1",
+          "label": "Ô thanh nhanh 1 (trống)",
+          "text": "1",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-2",
+          "label": "Ô thanh nhanh 2 (trống)",
+          "text": "2",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-3",
+          "label": "Ô thanh nhanh 3 (trống)",
+          "text": "3",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-4",
+          "label": "Ô thanh nhanh 4 (trống)",
+          "text": "4",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "dock-office-menu-btn",
+          "label": "Văn phòng",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "dock-all-items-btn",
+          "label": "Tất cả",
+          "text": "",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "emote-picker-trigger",
+          "label": null,
+          "text": "Biểu cảm",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": null,
+          "label": null,
+          "text": "Nhấn Enter để nhắn tin...\nEnter",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "controls-help-trigger",
+          "label": "Hướng dẫn điều khiển (Phím ?)",
+          "text": "Hướng dẫn\n?",
+          "disabled": false,
+          "pressed": null
+        }
+      ]
+    },
+    {
+      "name": "workspace",
+      "body": "Minh Tuấn\nMinh\nLinh\nAn\nHuy\nXBrain Office\n1 người trực tuyến\nA01 – Lễ tân\nThứ ba\nV\nMinh Tuấn\nĐang rảnh\n1\n2\n3\n4\nCửa hàng\nGame Center\nBàn của tôi\nThú cưng\nNhiệm vụ\nHồ sơ\nKhám phá bàn\nĐặt đồ (B)\nTất cả\n\nKênh họp A03 dành cho Nhân viên; Khách vẫn có thể trò chuyện khu vực trong phạm vi gần.\n\nTrò chuyện\nKênh: Gần bạn (7m)\nBiểu cảm\nChào mừng đến XBrain Office! Bạn có thể trò chuyện với người ở cách tối đa 7 m.\nAn: Chào mừng bạn đến văn phòng! Xem bảng thông báo A01 nhé.\nNhấn Enter để nhắn tin...\nEnter\nHướng dẫn\n?",
+      "controls": [
+        {
+          "id": "remote-tag-npc-minh",
+          "label": null,
+          "text": "Minh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-linh",
+          "label": null,
+          "text": "Linh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-an",
+          "label": null,
+          "text": "An",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-huy",
+          "label": null,
+          "text": "Huy",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "zone-nav-trigger",
+          "label": null,
+          "text": "A01 – Lễ tân",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-rotate-left-btn",
+          "label": "Xoay camera sang trái (Phím Q)",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-mode-button",
+          "label": "Góc nhìn: Thứ ba — Nhấn để đổi góc nhìn (Phím V)",
+          "text": "Thứ ba\nV",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-rotate-right-btn",
+          "label": "Xoay camera sang phải (Phím R)",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-reset-btn",
+          "label": "Đặt lại góc nhìn và thu phóng mặc định",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "settings-popover-trigger",
+          "label": "Cài đặt hiển thị và âm thanh",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "profile-popover-trigger",
+          "label": null,
+          "text": "Minh Tuấn\nĐang rảnh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "hotbar-slot-1",
+          "label": "Ô thanh nhanh 1 (trống)",
+          "text": "1",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-2",
+          "label": "Ô thanh nhanh 2 (trống)",
+          "text": "2",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-3",
+          "label": "Ô thanh nhanh 3 (trống)",
+          "text": "3",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-4",
+          "label": "Ô thanh nhanh 4 (trống)",
+          "text": "4",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hud-open-shop-btn",
+          "label": null,
+          "text": "Cửa hàng",
+          "disabled": true,
+          "pressed": "false"
+        },
+        {
+          "id": "hud-open-gamecenter-btn",
+          "label": null,
+          "text": "Game Center",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hud-open-mydesk-btn",
+          "label": null,
+          "text": "Bàn của tôi",
+          "disabled": true,
+          "pressed": "false"
+        },
+        {
+          "id": "hud-open-pets-btn",
+          "label": null,
+          "text": "Thú cưng",
+          "disabled": true,
+          "pressed": "false"
+        },
+        {
+          "id": "hud-open-living-btn",
+          "label": null,
+          "text": "Nhiệm vụ",
+          "disabled": true,
+          "pressed": "false"
+        },
+        {
+          "id": "hud-open-profile-btn",
+          "label": null,
+          "text": "Hồ sơ",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "hud-open-showcase-btn",
+          "label": null,
+          "text": "Khám phá bàn",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hud-toggle-build-btn",
+          "label": null,
+          "text": "Đặt đồ (B)",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "dock-office-menu-btn",
+          "label": "Văn phòng",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "dock-all-items-btn",
+          "label": "Tất cả",
+          "text": "",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "emote-picker-trigger",
+          "label": null,
+          "text": "Biểu cảm",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": null,
+          "label": null,
+          "text": "Nhấn Enter để nhắn tin...\nEnter",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "controls-help-trigger",
+          "label": "Hướng dẫn điều khiển (Phím ?)",
+          "text": "Hướng dẫn\n?",
+          "disabled": false,
+          "pressed": null
+        }
+      ]
+    },
+    {
+      "name": "guest-shop-feedback",
+      "body": "Minh Tuấn\nMinh\nLinh\nAn\nHuy\nXBrain Office\n1 người trực tuyến\nA01 – Lễ tân\nThứ ba\nV\nMinh Tuấn\nĐang rảnh\nTính năng Cửa hàng dành cho tài khoản Nhân viên.\n1\n2\n3\n4\nVăn phòng\nTất cả\n\nKênh họp A03 dành cho Nhân viên; Khách vẫn có thể trò chuyện khu vực trong phạm vi gần.\n\nTrò chuyện\nKênh: Gần bạn (7m)\nBiểu cảm\nChào mừng đến XBrain Office! Bạn có thể trò chuyện với người ở cách tối đa 7 m.\nAn: Chào mừng bạn đến văn phòng! Xem bảng thông báo A01 nhé.\nNhấn Enter để nhắn tin...\nEnter\nHướng dẫn\n?",
+      "controls": [
+        {
+          "id": "remote-tag-npc-minh",
+          "label": null,
+          "text": "Minh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-linh",
+          "label": null,
+          "text": "Linh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-an",
+          "label": null,
+          "text": "An",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-huy",
+          "label": null,
+          "text": "Huy",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "zone-nav-trigger",
+          "label": null,
+          "text": "A01 – Lễ tân",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-rotate-left-btn",
+          "label": "Xoay camera sang trái (Phím Q)",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-mode-button",
+          "label": "Góc nhìn: Thứ ba — Nhấn để đổi góc nhìn (Phím V)",
+          "text": "Thứ ba\nV",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-rotate-right-btn",
+          "label": "Xoay camera sang phải (Phím R)",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-reset-btn",
+          "label": "Đặt lại góc nhìn và thu phóng mặc định",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "settings-popover-trigger",
+          "label": "Cài đặt hiển thị và âm thanh",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "profile-popover-trigger",
+          "label": null,
+          "text": "Minh Tuấn\nĐang rảnh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": null,
+          "label": "Đóng thông báo",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "hotbar-slot-1",
+          "label": "Ô thanh nhanh 1 (trống)",
+          "text": "1",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-2",
+          "label": "Ô thanh nhanh 2 (trống)",
+          "text": "2",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-3",
+          "label": "Ô thanh nhanh 3 (trống)",
+          "text": "3",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-4",
+          "label": "Ô thanh nhanh 4 (trống)",
+          "text": "4",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "dock-office-menu-btn",
+          "label": "Văn phòng",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "dock-all-items-btn",
+          "label": "Tất cả",
+          "text": "",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "emote-picker-trigger",
+          "label": null,
+          "text": "Biểu cảm",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": null,
+          "label": null,
+          "text": "Nhấn Enter để nhắn tin...\nEnter",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "controls-help-trigger",
+          "label": "Hướng dẫn điều khiển (Phím ?)",
+          "text": "Hướng dẫn\n?",
+          "disabled": false,
+          "pressed": null
+        }
+      ]
+    },
+    {
+      "name": "chat-compose",
+      "body": "Minh Tuấn\nMinh\nLinh\nAn\nHuy\nXBrain Office\n1 người trực tuyến\nA01 – Lễ tân\nThứ ba\nV\nMinh Tuấn\nĐang rảnh\n1\n2\n3\n4\nVăn phòng\nTất cả\n\nKênh họp A03 dành cho Nhân viên; Khách vẫn có thể trò chuyện khu vực trong phạm vi gần.\n\nTrò chuyện\nKênh: Gần bạn (7m)\nBiểu cảm\nChào mừng đến XBrain Office! Bạn có thể trò chuyện với người ở cách tối đa 7 m.\nAn: Chào mừng bạn đến văn phòng! Xem bảng thông báo A01 nhé.\n0/140\nHướng dẫn\n?",
+      "controls": [
+        {
+          "id": "remote-tag-npc-minh",
+          "label": null,
+          "text": "Minh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-linh",
+          "label": null,
+          "text": "Linh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-an",
+          "label": null,
+          "text": "An",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-huy",
+          "label": null,
+          "text": "Huy",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "zone-nav-trigger",
+          "label": null,
+          "text": "A01 – Lễ tân",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-rotate-left-btn",
+          "label": "Xoay camera sang trái (Phím Q)",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-mode-button",
+          "label": "Góc nhìn: Thứ ba — Nhấn để đổi góc nhìn (Phím V)",
+          "text": "Thứ ba\nV",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-rotate-right-btn",
+          "label": "Xoay camera sang phải (Phím R)",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-reset-btn",
+          "label": "Đặt lại góc nhìn và thu phóng mặc định",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "settings-popover-trigger",
+          "label": "Cài đặt hiển thị và âm thanh",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "profile-popover-trigger",
+          "label": null,
+          "text": "Minh Tuấn\nĐang rảnh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "hotbar-slot-1",
+          "label": "Ô thanh nhanh 1 (trống)",
+          "text": "1",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-2",
+          "label": "Ô thanh nhanh 2 (trống)",
+          "text": "2",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-3",
+          "label": "Ô thanh nhanh 3 (trống)",
+          "text": "3",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-4",
+          "label": "Ô thanh nhanh 4 (trống)",
+          "text": "4",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "dock-office-menu-btn",
+          "label": "Văn phòng",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "dock-all-items-btn",
+          "label": "Tất cả",
+          "text": "",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "emote-picker-trigger",
+          "label": null,
+          "text": "Biểu cảm",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": null,
+          "label": "Nhập tin nhắn trò chuyện",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": null,
+          "label": "Gửi tin nhắn",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "controls-help-trigger",
+          "label": "Hướng dẫn điều khiển (Phím ?)",
+          "text": "Hướng dẫn\n?",
+          "disabled": false,
+          "pressed": null
+        }
+      ]
+    },
+    {
+      "name": "chat-sent",
+      "body": "QA guest hello\nMinh Tuấn\nMinh\nLinh\nAn\nHuy\nXBrain Office\n1 người trực tuyến\nA01 – Lễ tân\nThứ ba\nV\nMinh Tuấn\nĐang rảnh\n1\n2\n3\n4\nVăn phòng\nTất cả\n\nKênh họp A03 dành cho Nhân viên; Khách vẫn có thể trò chuyện khu vực trong phạm vi gần.\n\nTrò chuyện\nKênh: Gần bạn (7m)\nBiểu cảm\nChào mừng đến XBrain Office! Bạn có thể trò chuyện với người ở cách tối đa 7 m.\nAn: Chào mừng bạn đến văn phòng! Xem bảng thông báo A01 nhé.\nMinh Tuấn: QA guest hello\nNhấn Enter để nhắn tin...\nEnter\nHướng dẫn\n?",
+      "controls": [
+        {
+          "id": "remote-tag-npc-minh",
+          "label": null,
+          "text": "Minh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-linh",
+          "label": null,
+          "text": "Linh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-an",
+          "label": null,
+          "text": "An",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-huy",
+          "label": null,
+          "text": "Huy",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "zone-nav-trigger",
+          "label": null,
+          "text": "A01 – Lễ tân",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-rotate-left-btn",
+          "label": "Xoay camera sang trái (Phím Q)",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-mode-button",
+          "label": "Góc nhìn: Thứ ba — Nhấn để đổi góc nhìn (Phím V)",
+          "text": "Thứ ba\nV",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-rotate-right-btn",
+          "label": "Xoay camera sang phải (Phím R)",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-reset-btn",
+          "label": "Đặt lại góc nhìn và thu phóng mặc định",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "settings-popover-trigger",
+          "label": "Cài đặt hiển thị và âm thanh",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "profile-popover-trigger",
+          "label": null,
+          "text": "Minh Tuấn\nĐang rảnh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "hotbar-slot-1",
+          "label": "Ô thanh nhanh 1 (trống)",
+          "text": "1",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-2",
+          "label": "Ô thanh nhanh 2 (trống)",
+          "text": "2",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-3",
+          "label": "Ô thanh nhanh 3 (trống)",
+          "text": "3",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-4",
+          "label": "Ô thanh nhanh 4 (trống)",
+          "text": "4",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "dock-office-menu-btn",
+          "label": "Văn phòng",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "dock-all-items-btn",
+          "label": "Tất cả",
+          "text": "",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "emote-picker-trigger",
+          "label": null,
+          "text": "Biểu cảm",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": null,
+          "label": null,
+          "text": "Nhấn Enter để nhắn tin...\nEnter",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "controls-help-trigger",
+          "label": "Hướng dẫn điều khiển (Phím ?)",
+          "text": "Hướng dẫn\n?",
+          "disabled": false,
+          "pressed": null
+        }
+      ]
+    },
+    {
+      "name": "npc",
+      "body": "Minh Tuấn\nMinh\nLinh\nAn\nHuy\nXBrain Office\n1 người trực tuyến\nA01 – Lễ tân\nThứ ba\nV\nMinh Tuấn\nĐang rảnh\n1\n2\n3\n4\nVăn phòng\nTất cả\n\nKênh họp A03 dành cho Nhân viên; Khách vẫn có thể trò chuyện khu vực trong phạm vi gần.\n\nTrò chuyện\nKênh: Gần bạn (7m)\nBiểu cảm\nChào mừng đến XBrain Office! Bạn có thể trò chuyện với người ở cách tối đa 7 m.\nAn: Chào mừng bạn đến văn phòng! Xem bảng thông báo A01 nhé.\nMinh Tuấn: QA guest hello\nNhấn Enter để nhắn tin...\nEnter\nHướng dẫn\n?",
+      "controls": [
+        {
+          "id": "remote-tag-npc-minh",
+          "label": null,
+          "text": "Minh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-linh",
+          "label": null,
+          "text": "Linh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-an",
+          "label": null,
+          "text": "An",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-huy",
+          "label": null,
+          "text": "Huy",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "zone-nav-trigger",
+          "label": null,
+          "text": "A01 – Lễ tân",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-rotate-left-btn",
+          "label": "Xoay camera sang trái (Phím Q)",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-mode-button",
+          "label": "Góc nhìn: Thứ ba — Nhấn để đổi góc nhìn (Phím V)",
+          "text": "Thứ ba\nV",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-rotate-right-btn",
+          "label": "Xoay camera sang phải (Phím R)",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-reset-btn",
+          "label": "Đặt lại góc nhìn và thu phóng mặc định",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "settings-popover-trigger",
+          "label": "Cài đặt hiển thị và âm thanh",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "profile-popover-trigger",
+          "label": null,
+          "text": "Minh Tuấn\nĐang rảnh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "hotbar-slot-1",
+          "label": "Ô thanh nhanh 1 (trống)",
+          "text": "1",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-2",
+          "label": "Ô thanh nhanh 2 (trống)",
+          "text": "2",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-3",
+          "label": "Ô thanh nhanh 3 (trống)",
+          "text": "3",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-4",
+          "label": "Ô thanh nhanh 4 (trống)",
+          "text": "4",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "dock-office-menu-btn",
+          "label": "Văn phòng",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "dock-all-items-btn",
+          "label": "Tất cả",
+          "text": "",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "emote-picker-trigger",
+          "label": null,
+          "text": "Biểu cảm",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": null,
+          "label": null,
+          "text": "Nhấn Enter để nhắn tin...\nEnter",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "controls-help-trigger",
+          "label": "Hướng dẫn điều khiển (Phím ?)",
+          "text": "Hướng dẫn\n?",
+          "disabled": false,
+          "pressed": null
+        }
+      ]
+    },
+    {
+      "name": "all-items",
+      "body": "Minh Tuấn\nMinh\nLinh\nAn\nHuy\nXBrain Office\n1 người trực tuyến\nA01 – Lễ tân\nThứ ba\nV\nMinh Tuấn\nĐang rảnh\nKho đồ cá nhân chỉ dành cho tài khoản Nhân viên.\n1\n2\n3\n4\nVăn phòng\nTất cả\n\nKênh họp A03 dành cho Nhân viên; Khách vẫn có thể trò chuyện khu vực trong phạm vi gần.\n\nTrò chuyện\nKênh: Gần bạn (7m)\nBiểu cảm\nChào mừng đến XBrain Office! Bạn có thể trò chuyện với người ở cách tối đa 7 m.\nAn: Chào mừng bạn đến văn phòng! Xem bảng thông báo A01 nhé.\nMinh Tuấn: QA guest hello\nNhấn Enter để nhắn tin...\nEnter\nHướng dẫn\n?",
+      "controls": [
+        {
+          "id": "remote-tag-npc-minh",
+          "label": null,
+          "text": "Minh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-linh",
+          "label": null,
+          "text": "Linh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-an",
+          "label": null,
+          "text": "An",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "remote-tag-npc-huy",
+          "label": null,
+          "text": "Huy",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "zone-nav-trigger",
+          "label": null,
+          "text": "A01 – Lễ tân",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-rotate-left-btn",
+          "label": "Xoay camera sang trái (Phím Q)",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-mode-button",
+          "label": "Góc nhìn: Thứ ba — Nhấn để đổi góc nhìn (Phím V)",
+          "text": "Thứ ba\nV",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-rotate-right-btn",
+          "label": "Xoay camera sang phải (Phím R)",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "camera-reset-btn",
+          "label": "Đặt lại góc nhìn và thu phóng mặc định",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "settings-popover-trigger",
+          "label": "Cài đặt hiển thị và âm thanh",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "profile-popover-trigger",
+          "label": null,
+          "text": "Minh Tuấn\nĐang rảnh",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": null,
+          "label": "Đóng thông báo",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "hotbar-slot-1",
+          "label": "Ô thanh nhanh 1 (trống)",
+          "text": "1",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-2",
+          "label": "Ô thanh nhanh 2 (trống)",
+          "text": "2",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-3",
+          "label": "Ô thanh nhanh 3 (trống)",
+          "text": "3",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "hotbar-slot-4",
+          "label": "Ô thanh nhanh 4 (trống)",
+          "text": "4",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "dock-office-menu-btn",
+          "label": "Văn phòng",
+          "text": "",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "dock-all-items-btn",
+          "label": "Tất cả",
+          "text": "",
+          "disabled": false,
+          "pressed": "false"
+        },
+        {
+          "id": "emote-picker-trigger",
+          "label": null,
+          "text": "Biểu cảm",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": null,
+          "label": null,
+          "text": "Nhấn Enter để nhắn tin...\nEnter",
+          "disabled": false,
+          "pressed": null
+        },
+        {
+          "id": "controls-help-trigger",
+          "label": "Hướng dẫn điều khiển (Phím ?)",
+          "text": "Hướng dẫn\n?",
+          "disabled": false,
+          "pressed": null
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "name": "camera cycle",
+      "status": "observed",
+      "result": {
+        "before": "Góc nhìn: Isometric — Nhấn để đổi góc nhìn (Phím V)",
+        "after": "Góc nhìn: Thứ ba — Nhấn để đổi góc nhìn (Phím V)"
+      }
+    },
+    {
+      "name": "open zone navigation",
+      "status": "observed",
+      "result": true
+    },
+    {
+      "name": "travel A02",
+      "status": "blocked",
+      "error": "locator.click: Timeout 9000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: 'A02 – Khu làm việc', exact: true })\u001b[22m\n"
+    },
+    {
+      "name": "open workspace",
+      "status": "observed",
+      "result": true
+    },
+    {
+      "name": "guest shop pointer attempt",
+      "status": "observed",
+      "result": {
+        "aria": "true",
+        "menuVisible": false,
+        "text": "Minh Tuấn\nMinh\nLinh\nAn\nHuy\nXBrain Office\n1 người trực tuyến\nA01 – Lễ tân\nThứ ba\nV\nMinh Tuấn\nĐang rảnh\nTính năng Cửa hàng dành cho tài khoản Nhân viên.\n1\n2\n3\n4\nVăn phòng\nTất cả\n\nKênh họp A03 dành cho Nhân viên; Khách vẫn có thể trò chuyện khu vực trong phạm vi gần.\n\nTrò chuyện\nKênh: Gần bạn (7m)\nBiểu cảm\nChào mừng đến XBrain Office! Bạn có thể trò chuyện với người ở cách tối đa 7 m.\nAn: Chào mừng bạn đến văn phòng! Xem bảng thông báo A01 nhé.\nNhấn Enter để nhắn tin...\nEnter\nHướng dẫn\n?"
+      }
+    },
+    {
+      "name": "chat open",
+      "status": "observed",
+      "result": {
+        "inputs": [
+          {
+            "placeholder": "Nhắn với đồng nghiệp gần bạn (7m)...",
+            "aria": "Nhập tin nhắn trò chuyện"
+          }
+        ]
+      }
+    },
+    {
+      "name": "chat send",
+      "status": "observed",
+      "result": {
+        "shown": true
+      }
+    },
+    {
+      "name": "NPC profile",
+      "status": "blocked",
+      "error": "locator.click: Timeout 9000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: 'An', exact: true })\u001b[22m\n\u001b[2m    - locator resolved to <button type=\"button\" data-testid=\"remote-tag-npc-an\" class=\"pointer-events-auto flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold tracking-wide shadow-sm transitio"
+    },
+    {
+      "name": "all items guest",
+      "status": "observed",
+      "result": "Minh Tuấn\nMinh\nLinh\nAn\nHuy\nXBrain Office\n1 người trực tuyến\nA01 – Lễ tân\nThứ ba\nV\nMinh Tuấn\nĐang rảnh\nKho đồ cá nhân chỉ dành cho tài khoản Nhân viên.\n1\n2\n3\n4\nVăn phòng\nTất cả\n\nKênh họp A03 dành cho Nhân viên; Khách vẫn có thể trò chuyện khu vực trong phạm vi gần.\n\nTrò chuyện\nKênh: Gần bạn (7m)\nBiểu cảm\nChào mừng đến XBrain Office! Bạn có thể trò chuyện với người ở cách tối đa 7 m.\nAn: Chào mừng bạn đến văn phòng! Xem bảng thông báo A01 nhé.\nMinh Tuấn: QA guest hello\nNhấn Enter để nhắn tin...\nEnter\nHướng dẫn\n?"
+    }
+  ],
+  "errors": []
+}

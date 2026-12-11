@@ -1,0 +1,665 @@
+{
+  "Cấu hình chung": [
+    {
+      "tag": "button",
+      "label": "Đóng Bảng điều khiển Quản trị",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Cấu hình chung",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Nhân sự & Quyền",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Tài sản",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Sự kiện & Nhật ký",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Bật NPC",
+      "type": "button",
+      "role": "switch",
+      "testId": "admin-npc-toggle",
+      "disabled": false
+    },
+    {
+      "tag": "input",
+      "label": "Đang bật",
+      "type": "checkbox",
+      "role": null,
+      "testId": "admin-guest-access-toggle",
+      "disabled": false
+    },
+    {
+      "tag": "textarea",
+      "label": "Nội dung thông báo văn phòng",
+      "type": null,
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Lưu & cập nhật bảng tin",
+      "type": "submit",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    }
+  ],
+  "Nhân sự & Quyền": [
+    {
+      "tag": "button",
+      "label": "Đóng Bảng điều khiển Quản trị",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Cấu hình chung",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Nhân sự & Quyền",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Tài sản",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Sự kiện & Nhật ký",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Thêm nhân viên",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "input",
+      "label": "Tìm nhân viên",
+      "type": "search",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Tìm",
+      "type": "submit",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "select",
+      "label": "Lọc theo vai trò",
+      "type": null,
+      "role": null,
+      "testId": null,
+      "disabled": false,
+      "options": [
+        "Mọi vai trò",
+        "Nhân viên",
+        "Quản trị viên"
+      ]
+    },
+    {
+      "tag": "select",
+      "label": "Lọc theo trạng thái",
+      "type": null,
+      "role": null,
+      "testId": null,
+      "disabled": false,
+      "options": [
+        "Mọi trạng thái",
+        "Đang hoạt động",
+        "Tạm đình chỉ",
+        "Đã vô hiệu hóa"
+      ]
+    },
+    {
+      "tag": "select",
+      "label": "Lọc theo phòng ban",
+      "type": null,
+      "role": null,
+      "testId": null,
+      "disabled": false,
+      "options": [
+        "Mọi phòng ban",
+        "QA",
+        "QA UI"
+      ]
+    },
+    {
+      "tag": "button",
+      "label": "Chỉnh sửa",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Đặt lại mật khẩu",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Chỉnh sửa",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Đặt lại mật khẩu",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Chỉnh sửa",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Đặt lại mật khẩu",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Trang trước",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": true
+    },
+    {
+      "tag": "button",
+      "label": "Trang sau",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": true
+    }
+  ],
+  "Tài sản": [
+    {
+      "tag": "button",
+      "label": "Đóng Bảng điều khiển Quản trị",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Cấu hình chung",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Nhân sự & Quyền",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Tài sản",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Sự kiện & Nhật ký",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "select",
+      "label": "Chọn định nghĩa\nChọn vật phẩm hiện có\nQuạt để bàn · v1\nĐồng hồ số · v1\nBể cá mini · v1\nRadio để bàn · v1\nKhung ảnh đổi cảnh · v1\nCây non để bàn · v1\nXương rồng mini sa mạc · v1\nXương rồng hoa anh đào · v1\nBonsai để bàn Thiền định · v1\nBonsai lá phong đỏ · v1\nChậu Monstera để bàn · v1\nĐèn LED ấm tối giản · v1\nĐèn bàn Bắc Âu trắng · v1\nĐèn ngủ Retro hổ phách · v1\nĐèn cổ điển xanh ngọc · v1\nMô hình Robot X-Bot · v1\nMô hình Robot Vàng giới hạn · v1\nMèo Thần Tài vẫy tay · v1\nTượng Mèo Tam Thể ngủ · v1\nLy gốm đất nung thủ công · v1\nLy gốm men xanh Matcha · v1\nChồng sách Clean Code · v1\nChồng sách Thiết kế sáng tạo · v1\nKhung ảnh Hoàng hôn biển · v1\nLoa Bluetooth để bàn · v1\nQuả địa cầu để bàn · v1\nCorgi Vàng · v1\nMèo Mướp · v1\nShiba Đỏ · v1\nVịt Bông · v1\nMèo Tam Thể · v1\nNơ Đỏ · v1\nKính Râm · v1\nMũ Sinh Nhật · v1\nKhăn Quàng Xanh · v1\nChuông Vàng · v1\nÁo sơ mi Xanh Ngọc Bích · v1\nÁo Vest Đỏ Đô · v1\nÁo Blazer Xanh Đêm · v1\nÁo Len Vàng Mù Tạt · v1\nÁo Cổ Lọ Đen Tối Giản · v1\nTai nghe Studio Chống Ồn · v1\nKính Gọng Titan Tri Thức · v1\nCà phê sữa đá · v1\nTrà sữa trân châu · v1\nBánh kem mini · v1\nBó hoa hướng dương · v1\nHộp bánh trung thu · v1\nMatcha Latte đá · v1\nĐèn lồng đỏ Tết · v1\nChậu hoa đào mini · v1\nChậu mai vàng phú quý · v1\nCây thông Noel để bàn · v1\nHộp quà Giáng Sinh · v1\nBanner Sinh nhật Công ty · v1\nĐèn tiệc Sinh nhật · v1\nBộ đánh bóng · v1",
+      "type": null,
+      "role": null,
+      "testId": null,
+      "disabled": false,
+      "options": [
+        "Chọn vật phẩm hiện có",
+        "Quạt để bàn · v1",
+        "Đồng hồ số · v1",
+        "Bể cá mini · v1",
+        "Radio để bàn · v1",
+        "Khung ảnh đổi cảnh · v1",
+        "Cây non để bàn · v1",
+        "Xương rồng mini sa mạc · v1",
+        "Xương rồng hoa anh đào · v1",
+        "Bonsai để bàn Thiền định · v1",
+        "Bonsai lá phong đỏ · v1",
+        "Chậu Monstera để bàn · v1",
+        "Đèn LED ấm tối giản · v1",
+        "Đèn bàn Bắc Âu trắng · v1",
+        "Đèn ngủ Retro hổ phách · v1",
+        "Đèn cổ điển xanh ngọc · v1",
+        "Mô hình Robot X-Bot · v1",
+        "Mô hình Robot Vàng giới hạn · v1",
+        "Mèo Thần Tài vẫy tay · v1",
+        "Tượng Mèo Tam Thể ngủ · v1",
+        "Ly gốm đất nung thủ công · v1",
+        "Ly gốm men xanh Matcha · v1",
+        "Chồng sách Clean Code · v1",
+        "Chồng sách Thiết kế sáng tạo · v1",
+        "Khung ảnh Hoàng hôn biển · v1",
+        "Loa Bluetooth để bàn · v1",
+        "Quả địa cầu để bàn · v1",
+        "Corgi Vàng · v1",
+        "Mèo Mướp · v1",
+        "Shiba Đỏ · v1",
+        "Vịt Bông · v1",
+        "Mèo Tam Thể · v1",
+        "Nơ Đỏ · v1",
+        "Kính Râm · v1",
+        "Mũ Sinh Nhật · v1",
+        "Khăn Quàng Xanh · v1",
+        "Chuông Vàng · v1",
+        "Áo sơ mi Xanh Ngọc Bích · v1",
+        "Áo Vest Đỏ Đô · v1",
+        "Áo Blazer Xanh Đêm · v1",
+        "Áo Len Vàng Mù Tạt · v1",
+        "Áo Cổ Lọ Đen Tối Giản · v1",
+        "Tai nghe Studio Chống Ồn · v1",
+        "Kính Gọng Titan Tri Thức · v1",
+        "Cà phê sữa đá · v1",
+        "Trà sữa trân châu · v1",
+        "Bánh kem mini · v1",
+        "Bó hoa hướng dương · v1",
+        "Hộp bánh trung thu · v1",
+        "Matcha Latte đá · v1",
+        "Đèn lồng đỏ Tết · v1",
+        "Chậu hoa đào mini · v1",
+        "Chậu mai vàng phú quý · v1",
+        "Cây thông Noel để bàn · v1",
+        "Hộp quà Giáng Sinh · v1",
+        "Banner Sinh nhật Công ty · v1",
+        "Đèn tiệc Sinh nhật · v1",
+        "Bộ đánh bóng · v1"
+      ]
+    },
+    {
+      "tag": "button",
+      "label": "Tạo vật phẩm từ mẫu",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "input",
+      "label": "",
+      "type": "number",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "input",
+      "label": "",
+      "type": "number",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "input",
+      "label": "",
+      "type": "number",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "input",
+      "label": "",
+      "type": "number",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "",
+      "type": "submit",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "select",
+      "label": "",
+      "type": null,
+      "role": null,
+      "testId": null,
+      "disabled": false,
+      "options": [
+        "Chọn tin đăng"
+      ]
+    },
+    {
+      "tag": "textarea",
+      "label": "",
+      "type": null,
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "",
+      "type": "submit",
+      "role": null,
+      "testId": null,
+      "disabled": true
+    },
+    {
+      "tag": "input",
+      "label": "Tên đăng nhập nhân viên",
+      "type": null,
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "textarea",
+      "label": "Lý do",
+      "type": null,
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "select",
+      "label": "Thao tác\nKiểm kê\nCấp vật phẩm\nThu hồi tài sản",
+      "type": null,
+      "role": null,
+      "testId": null,
+      "disabled": false,
+      "options": [
+        "Kiểm kê",
+        "Cấp vật phẩm",
+        "Thu hồi tài sản"
+      ]
+    },
+    {
+      "tag": "button",
+      "label": "Xem kho nhân viên",
+      "type": "submit",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "select",
+      "label": "Mẫu lời nhắn\nTự soạn\nLễ kỷ niệm\nCảm ơn đồng đội\nCột mốc dự án",
+      "type": null,
+      "role": null,
+      "testId": null,
+      "disabled": false,
+      "options": [
+        "Tự soạn",
+        "Lễ kỷ niệm",
+        "Cảm ơn đồng đội",
+        "Cột mốc dự án"
+      ]
+    },
+    {
+      "tag": "input",
+      "label": "Phát sau bao nhiêu phút (0 = phát ngay)",
+      "type": "number",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "input",
+      "label": "Mã chiến dịch",
+      "type": null,
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "textarea",
+      "label": "Danh sách tên đăng nhập",
+      "type": null,
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "select",
+      "label": "Quà\nChọn quà tiêu hao\nCà phê sữa đá\nTrà sữa trân châu\nBánh kem mini\nBó hoa hướng dương\nHộp bánh trung thu\nMatcha Latte đá",
+      "type": null,
+      "role": null,
+      "testId": null,
+      "disabled": false,
+      "options": [
+        "Chọn quà tiêu hao",
+        "Cà phê sữa đá",
+        "Trà sữa trân châu",
+        "Bánh kem mini",
+        "Bó hoa hướng dương",
+        "Hộp bánh trung thu",
+        "Matcha Latte đá"
+      ]
+    },
+    {
+      "tag": "input",
+      "label": "Số lượng mỗi người",
+      "type": "number",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "select",
+      "label": "Gói quà\nLễ hội\nCổ điển",
+      "type": null,
+      "role": null,
+      "testId": null,
+      "disabled": false,
+      "options": [
+        "Lễ hội",
+        "Cổ điển"
+      ]
+    },
+    {
+      "tag": "textarea",
+      "label": "Lời nhắn",
+      "type": null,
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Xem lại trước khi phát",
+      "type": "submit",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Làm mới trạng thái",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    }
+  ],
+  "Sự kiện & Nhật ký": [
+    {
+      "tag": "button",
+      "label": "Đóng Bảng điều khiển Quản trị",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Cấu hình chung",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Nhân sự & Quyền",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Tài sản",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Sự kiện & Nhật ký",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Kết thúc sự kiện",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Kích hoạt Tết Nguyên Đán",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Kích hoạt Giáng Sinh",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Kích hoạt Sinh nhật Công ty",
+      "type": "button",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "textarea",
+      "label": "Nội dung phát thông báo",
+      "type": null,
+      "role": null,
+      "testId": null,
+      "disabled": false
+    },
+    {
+      "tag": "button",
+      "label": "Phát thông báo",
+      "type": "submit",
+      "role": null,
+      "testId": null,
+      "disabled": false
+    }
+  ]
+}

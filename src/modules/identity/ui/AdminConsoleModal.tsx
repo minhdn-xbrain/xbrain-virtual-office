@@ -1,5 +1,5 @@
 import { useOfficeOverlayStore } from '../../../ui/overlay/useOfficeOverlayStore';
-import { overlayManager } from '../../../ui/overlay/OverlayManager';
+import { useModalTabFocus } from '../../../ui/overlay/useModalTabFocus';
 import type { SeasonalEventId } from '../../../kernel/types/activity';
 import { useIdentityStore } from '../store/useIdentityStore';
 import { useOfficeAdminStore } from '../store/useOfficeAdminStore';
@@ -17,8 +17,6 @@ import type { SessionUser } from '../../../kernel/types/identity';
 import { FOCUS_RING } from '../../../ui/hud/hudTheme';
 
 type AdminTab = 'config' | 'people' | 'assets' | 'events';
-const dialogSelector = 'dialog, [role="dialog"], [role="alertdialog"]';
-const tabStopSelector = 'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]';
 
 export default function AdminConsoleModal({
   activeSeasonalEvent,
@@ -64,43 +62,7 @@ export default function AdminConsoleModal({
     setAnnouncementDraft(announcementMessage);
   }, [announcementMessage]);
 
-  useEffect(() => {
-    if (!canAccessConsole) return;
-    const containTab = (event: KeyboardEvent) => {
-      const dialog = dialogRef.current;
-      if (event.key !== 'Tab' || event.defaultPrevented || !dialog || event.ctrlKey || event.altKey || event.metaKey) {
-        return;
-      }
-      const topmost = overlayManager.getTopmostOverlay();
-      if (topmost && topmost.id !== 'modal:adminConsole') return;
-
-      const active = document.activeElement;
-      const activeDialog = active?.closest(dialogSelector);
-      if (activeDialog && activeDialog !== dialog && dialog.contains(activeDialog)) return;
-
-      // Recalculate from the live panel: switching tabs or changing permissions can move either edge.
-      const stops = Array.from(dialog.querySelectorAll<HTMLElement>(tabStopSelector)).filter(
-        (element) =>
-          element.tabIndex >= 0 &&
-          !element.matches(':disabled') &&
-          !element.closest('[inert]') &&
-          element.closest(dialogSelector) === dialog &&
-          element.getClientRects().length > 0 &&
-          getComputedStyle(element).visibility === 'visible',
-      );
-      const first = stops[0];
-      const last = stops[stops.length - 1];
-      const focusLost = active === dialog || !dialog.contains(active);
-      const atEdge = event.shiftKey ? active === first : active === last;
-      if (focusLost || atEdge || !first) {
-        event.preventDefault();
-        ((event.shiftKey ? last : first) ?? dialog).focus();
-      }
-    };
-    // A disappearing/disabled focused control may leave focus on body, outside the dialog's event path.
-    document.addEventListener('keydown', containTab);
-    return () => document.removeEventListener('keydown', containTab);
-  }, [canAccessConsole]);
+  useModalTabFocus('modal:adminConsole', dialogRef, canAccessConsole);
 
   useEffect(() => {
     if (activeTab !== 'people' || !canViewRoles || management) {
@@ -292,7 +254,7 @@ export default function AdminConsoleModal({
               <form onSubmit={handleAnnouncementSubmit} className="rounded-xl border border-slate-200 bg-white p-4">
                 <h3 className="text-sm font-bold text-slate-900">Thông báo văn phòng</h3>
                 <p className="mt-1 text-xs text-slate-600">
-                  Nội dung được lưu vào Shared Local World và hiển thị trên Bảng thông báo A01.
+                  Nội dung được hiển thị trên Bảng thông báo A01 cho mọi người trong văn phòng.
                 </p>
                 <textarea
                   value={announcementDraft}

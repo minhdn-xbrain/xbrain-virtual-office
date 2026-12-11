@@ -1,0 +1,693 @@
+{
+  "steps": [
+    {
+      "name": "A02 initial",
+      "detail": {
+        "x": 5.75,
+        "z": -1.25,
+        "sitting": false,
+        "nearby": null,
+        "chair": null,
+        "interaction": null,
+        "cam": {
+          "fx": -0.15931820661424598,
+          "fz": -0.987227283375627,
+          "rx": 0.987227283375627,
+          "rz": -0.15931820661424598
+        },
+        "nearest": [
+          {
+            "id": "chair-p3-s-4",
+            "x": 3.625,
+            "z": -2.5625,
+            "dist": 2.4976551503360107
+          },
+          {
+            "id": "chair-p4-s-0",
+            "x": 7.875,
+            "z": -2.5625,
+            "dist": 2.4976551503360107
+          },
+          {
+            "id": "chair-p5-n-4",
+            "x": 3.625,
+            "z": 0.0625,
+            "dist": 2.4976551503360107
+          }
+        ],
+        "build": false
+      }
+    },
+    {
+      "name": "approach 1 a",
+      "detail": {
+        "x": 5.605106269105544,
+        "z": -1.22661712784434,
+        "sitting": false,
+        "nearby": null,
+        "chair": null,
+        "interaction": null,
+        "cam": {
+          "fx": -0.1593182066142461,
+          "fz": -0.987227283375627,
+          "rx": 0.987227283375627,
+          "rz": -0.1593182066142461
+        },
+        "nearest": [
+          {
+            "id": "chair-p5-n-4",
+            "x": 3.625,
+            "z": 0.0625,
+            "dist": 2.3627619021502606
+          },
+          {
+            "id": "chair-p3-s-4",
+            "x": 3.625,
+            "z": -2.5625,
+            "dist": 2.38859872834889
+          },
+          {
+            "id": "chair-p4-s-0",
+            "x": 7.875,
+            "z": -2.5625,
+            "dist": 2.633818634164624
+          }
+        ],
+        "build": false
+      }
+    },
+    {
+      "name": "approach 2 a",
+      "detail": {
+        "x": 5.411981604987194,
+        "z": -1.195450773694252,
+        "sitting": false,
+        "nearby": null,
+        "chair": null,
+        "interaction": null,
+        "cam": {
+          "fx": -0.15931820661424598,
+          "fz": -0.987227283375627,
+          "rx": 0.987227283375627,
+          "rz": -0.15931820661424598
+        },
+        "nearest": [
+          {
+            "id": "chair-p5-n-4",
+            "x": 3.625,
+            "z": 0.0625,
+            "dist": 2.185347433613377
+          },
+          {
+            "id": "chair-p3-s-4",
+            "x": 3.625,
+            "z": -2.5625,
+            "dist": 2.2499170748509267
+          },
+          {
+            "id": "chair-p4-s-0",
+            "x": 7.875,
+            "z": -2.5625,
+            "dist": 2.81696347177499
+          }
+        ],
+        "build": false
+      }
+    },
+    {
+      "name": "approach 3 a",
+      "detail": {
+        "x": 5.202802257858835,
+        "z": -1.1616935234577337,
+        "sitting": false,
+        "nearby": null,
+        "chair": null,
+        "interaction": null,
+        "cam": {
+          "fx": -0.15931820661424598,
+          "fz": -0.987227283375627,
+          "rx": 0.987227283375627,
+          "rz": -0.15931820661424598
+        },
+        "nearest": [
+          {
+            "id": "chair-p5-n-4",
+            "x": 3.625,
+            "z": 0.0625,
+            "dist": 1.9970252246229387
+          },
+          {
+            "id": "chair-p3-s-4",
+            "x": 3.625,
+            "z": -2.5625,
+            "dist": 2.10990965437556
+          },
+          {
+            "id": "chair-p4-s-0",
+            "x": 7.875,
+            "z": -2.5625,
+            "dist": 3.0171011845523346
+          }
+        ],
+        "build": false
+      }
+    },
+    {
+      "name": "approach 4 a",
+      "detail": {
+        "x": 5.151219265937694,
+        "z": -1.1533690880383913,
+        "sitting": false,
+        "nearby": null,
+        "chair": null,
+        "interaction": null,
+        "cam": {
+          "fx": -0.15931820661424598,
+          "fz": -0.987227283375627,
+          "rx": 0.987227283375627,
+          "rz": -0.15931820661424598
+        },
+        "nearest": [
+          {
+            "id": "chair-p5-n-4",
+            "x": 3.625,
+            "z": 0.0625,
+            "dist": 1.9513284928393537
+          },
+          {
+            "id": "chair-p3-s-4",
+            "x": 3.625,
+            "z": -2.5625,
+            "dist": 2.0772566463403477
+          },
+          {
+            "id": "chair-p5-n-3",
+            "x": 2.375,
+            "z": 0.0625,
+            "dist": 3.0307970984232746
+          }
+        ],
+        "build": false
+      }
+    },
+    {
+      "name": "approach 5 a",
+      "detail": {
+        "x": 5.151219265937694,
+        "z": -1.1533690880383913,
+        "sitting": false,
+        "nearby": null,
+        "chair": null,
+        "interaction": null,
+        "cam": {
+          "fx": -0.15931820661424598,
+          "fz": -0.987227283375627,
+          "rx": 0.987227283375627,
+          "rz": -0.15931820661424598
+        },
+        "nearest": [
+          {
+            "id": "chair-p5-n-4",
+            "x": 3.625,
+            "z": 0.0625,
+            "dist": 1.9513284928393537
+          },
+          {
+            "id": "chair-p3-s-4",
+            "x": 3.625,
+            "z": -2.5625,
+            "dist": 2.0772566463403477
+          },
+          {
+            "id": "chair-p5-n-3",
+            "x": 2.375,
+            "z": 0.0625,
+            "dist": 3.0307970984232746
+          }
+        ],
+        "build": false
+      }
+    },
+    {
+      "name": "approach 6 a",
+      "detail": {
+        "x": 4.9891550486220595,
+        "z": -1.12721525204352,
+        "sitting": false,
+        "nearby": null,
+        "chair": null,
+        "interaction": null,
+        "cam": {
+          "fx": -0.159318206614246,
+          "fz": -0.987227283375627,
+          "rx": 0.987227283375627,
+          "rz": -0.159318206614246
+        },
+        "nearest": [
+          {
+            "id": "chair-p5-n-4",
+            "x": 3.625,
+            "z": 0.0625,
+            "dist": 1.8100666776740657
+          },
+          {
+            "id": "chair-p3-s-4",
+            "x": 3.625,
+            "z": -2.5625,
+            "dist": 1.9801417384615554
+          },
+          {
+            "id": "chair-p5-n-3",
+            "x": 2.375,
+            "z": 0.0625,
+            "dist": 2.8721471061178567
+          }
+        ],
+        "build": false
+      }
+    },
+    {
+      "name": "approach 7 a",
+      "detail": {
+        "x": 4.949190504668451,
+        "z": -1.120765795491758,
+        "sitting": false,
+        "nearby": null,
+        "chair": null,
+        "interaction": null,
+        "cam": {
+          "fx": -0.15931820661424598,
+          "fz": -0.987227283375627,
+          "rx": 0.987227283375627,
+          "rz": -0.15931820661424598
+        },
+        "nearest": [
+          {
+            "id": "chair-p5-n-4",
+            "x": 3.625,
+            "z": 0.0625,
+            "dist": 1.7758373899191415
+          },
+          {
+            "id": "chair-p3-s-4",
+            "x": 3.625,
+            "z": -2.5625,
+            "dist": 1.9575694136104345
+          },
+          {
+            "id": "chair-p5-n-3",
+            "x": 2.375,
+            "z": 0.0625,
+            "dist": 2.8331210170245034
+          }
+        ],
+        "build": false
+      }
+    },
+    {
+      "name": "approach 8 a",
+      "detail": {
+        "x": 4.93933536946418,
+        "z": -1.1191753790870203,
+        "sitting": false,
+        "nearby": null,
+        "chair": null,
+        "interaction": null,
+        "cam": {
+          "fx": -0.15931820661424598,
+          "fz": -0.987227283375627,
+          "rx": 0.987227283375627,
+          "rz": -0.15931820661424598
+        },
+        "nearest": [
+          {
+            "id": "chair-p5-n-4",
+            "x": 3.625,
+            "z": 0.0625,
+            "dist": 1.7674371742624957
+          },
+          {
+            "id": "chair-p3-s-4",
+            "x": 3.625,
+            "z": -2.5625,
+            "dist": 1.952092063596935
+          },
+          {
+            "id": "chair-p5-n-3",
+            "x": 2.375,
+            "z": 0.0625,
+            "dist": 2.8235036016668094
+          }
+        ],
+        "build": false
+      }
+    },
+    {
+      "name": "approach 9 a",
+      "detail": {
+        "x": 4.93933536946418,
+        "z": -1.1191753790870203,
+        "sitting": false,
+        "nearby": null,
+        "chair": null,
+        "interaction": null,
+        "cam": {
+          "fx": -0.15931820661424598,
+          "fz": -0.987227283375627,
+          "rx": 0.987227283375627,
+          "rz": -0.15931820661424598
+        },
+        "nearest": [
+          {
+            "id": "chair-p5-n-4",
+            "x": 3.625,
+            "z": 0.0625,
+            "dist": 1.7674371742624957
+          },
+          {
+            "id": "chair-p3-s-4",
+            "x": 3.625,
+            "z": -2.5625,
+            "dist": 1.952092063596935
+          },
+          {
+            "id": "chair-p5-n-3",
+            "x": 2.375,
+            "z": 0.0625,
+            "dist": 2.8235036016668094
+          }
+        ],
+        "build": false
+      }
+    },
+    {
+      "name": "approach 10 a",
+      "detail": {
+        "x": 4.791161149034288,
+        "z": -1.095263103299184,
+        "sitting": false,
+        "nearby": null,
+        "chair": null,
+        "interaction": null,
+        "cam": {
+          "fx": -0.15931820661424598,
+          "fz": -0.987227283375627,
+          "rx": 0.987227283375627,
+          "rz": -0.15931820661424598
+        },
+        "nearest": [
+          {
+            "id": "chair-p5-n-4",
+            "x": 3.625,
+            "z": 0.0625,
+            "dist": 1.643273327501523
+          },
+          {
+            "id": "chair-p3-s-4",
+            "x": 3.625,
+            "z": -2.5625,
+            "dist": 1.87422408920524
+          },
+          {
+            "id": "chair-p5-n-3",
+            "x": 2.375,
+            "z": 0.0625,
+            "dist": 2.679225653330388
+          }
+        ],
+        "build": false
+      }
+    },
+    {
+      "name": "approach 11 a",
+      "detail": {
+        "x": 4.5969445048092155,
+        "z": -1.0639205259883395,
+        "sitting": false,
+        "nearby": null,
+        "chair": null,
+        "interaction": null,
+        "cam": {
+          "fx": -0.159318206614246,
+          "fz": -0.987227283375627,
+          "rx": 0.987227283375627,
+          "rz": -0.159318206614246
+        },
+        "nearest": [
+          {
+            "id": "chair-p5-n-4",
+            "x": 3.625,
+            "z": 0.0625,
+            "dist": 1.4877833584889564
+          },
+          {
+            "id": "chair-p3-s-4",
+            "x": 3.625,
+            "z": -2.5625,
+            "dist": 1.7861737206548236
+          },
+          {
+            "id": "chair-p5-n-3",
+            "x": 2.375,
+            "z": 0.0625,
+            "dist": 2.491156475177687
+          }
+        ],
+        "build": false
+      }
+    },
+    {
+      "name": "approach 12 a",
+      "detail": {
+        "x": 4.172757187374334,
+        "z": -0.9954654054499826,
+        "sitting": false,
+        "nearby": "chair-p5-n-4",
+        "chair": null,
+        "interaction": {
+          "type": "SitOnChair",
+          "targetId": "chair-p5-n-4",
+          "hintVi": "Nhấn E để ngồi",
+          "worldX": 3.625,
+          "worldZ": 0.0625
+        },
+        "cam": {
+          "fx": -0.1593182066142461,
+          "fz": -0.987227283375627,
+          "rx": 0.987227283375627,
+          "rz": -0.1593182066142461
+        },
+        "nearest": [
+          {
+            "id": "chair-p5-n-4",
+            "x": 3.625,
+            "z": 0.0625,
+            "dist": 1.191355839138411
+          },
+          {
+            "id": "chair-p3-s-4",
+            "x": 3.625,
+            "z": -2.5625,
+            "dist": 1.6600106496154712
+          },
+          {
+            "id": "chair-p5-n-3",
+            "x": 2.375,
+            "z": 0.0625,
+            "dist": 2.085958221989362
+          }
+        ],
+        "build": false
+      }
+    },
+    {
+      "name": "before E",
+      "detail": {
+        "state": {
+          "x": 4.103555247669917,
+          "z": -0.9842976337386531,
+          "sitting": false,
+          "nearby": "chair-p5-n-4",
+          "chair": null,
+          "interaction": {
+            "type": "SitOnChair",
+            "targetId": "chair-p5-n-4",
+            "hintVi": "Nhấn E để ngồi",
+            "worldX": 3.625,
+            "worldZ": 0.0625
+          },
+          "cam": {
+            "fx": -0.1593182066142461,
+            "fz": -0.987227283375627,
+            "rx": 0.987227283375627,
+            "rz": -0.1593182066142461
+          },
+          "nearest": [
+            {
+              "id": "chair-p5-n-4",
+              "x": 3.625,
+              "z": 0.0625,
+              "dist": 1.1509997441673299
+            },
+            {
+              "id": "chair-p3-s-4",
+              "x": 3.625,
+              "z": -2.5625,
+              "dist": 1.6491627675718763
+            },
+            {
+              "id": "chair-p5-n-3",
+              "x": 2.375,
+              "z": 0.0625,
+              "dist": 2.0208138286957684
+            }
+          ],
+          "build": false
+        },
+        "hint": "Ngồi\nE"
+      }
+    },
+    {
+      "name": "after E",
+      "detail": {
+        "state": {
+          "x": 3.625,
+          "z": 0.0625,
+          "sitting": true,
+          "nearby": "chair-p5-n-4",
+          "chair": "chair-p5-n-4",
+          "interaction": {
+            "type": "StandFromChair",
+            "targetId": "chair-p5-n-4",
+            "hintVi": "Nhấn E để đứng dậy",
+            "worldX": 3.625,
+            "worldZ": 0.0625
+          },
+          "cam": {
+            "fx": -0.15931820661424598,
+            "fz": -0.987227283375627,
+            "rx": 0.987227283375627,
+            "rz": -0.15931820661424598
+          },
+          "nearest": [
+            {
+              "id": "chair-p5-n-4",
+              "x": 3.625,
+              "z": 0.0625,
+              "dist": 0
+            },
+            {
+              "id": "chair-p5-n-3",
+              "x": 2.375,
+              "z": 0.0625,
+              "dist": 1.25
+            },
+            {
+              "id": "chair-p5-s-4",
+              "x": 3.625,
+              "z": 2.4375,
+              "dist": 2.375
+            }
+          ],
+          "build": false
+        },
+        "hint": "Đứng dậy\nE"
+      }
+    },
+    {
+      "name": "after stand",
+      "detail": {
+        "x": 3.625,
+        "z": -0.5625,
+        "sitting": false,
+        "nearby": "chair-p5-n-4",
+        "chair": null,
+        "interaction": {
+          "type": "StandFromChair",
+          "targetId": "chair-p5-n-4",
+          "hintVi": "Nhấn E để đứng dậy",
+          "worldX": 3.625,
+          "worldZ": 0.0625
+        },
+        "cam": {
+          "fx": -0.15931820661424598,
+          "fz": -0.987227283375627,
+          "rx": 0.987227283375627,
+          "rz": -0.15931820661424598
+        },
+        "nearest": [
+          {
+            "id": "chair-p5-n-4",
+            "x": 3.625,
+            "z": 0.0625,
+            "dist": 0.625
+          },
+          {
+            "id": "chair-p5-n-3",
+            "x": 2.375,
+            "z": 0.0625,
+            "dist": 1.3975424859373686
+          },
+          {
+            "id": "chair-p3-s-4",
+            "x": 3.625,
+            "z": -2.5625,
+            "dist": 2
+          }
+        ],
+        "build": false
+      }
+    },
+    {
+      "name": "guest build button",
+      "detail": {
+        "visible": true,
+        "disabled": null,
+        "text": "Đặt đồ (B)",
+        "before": false
+      }
+    },
+    {
+      "name": "guest build click",
+      "detail": {
+        "state": {
+          "x": 3.625,
+          "z": -0.5625,
+          "sitting": false,
+          "nearby": "chair-p5-n-4",
+          "chair": null,
+          "interaction": null,
+          "cam": {
+            "fx": -0.15931820661424598,
+            "fz": -0.987227283375627,
+            "rx": 0.987227283375627,
+            "rz": -0.15931820661424598
+          },
+          "nearest": [
+            {
+              "id": "chair-p5-n-4",
+              "x": 3.625,
+              "z": 0.0625,
+              "dist": 0.625
+            },
+            {
+              "id": "chair-p5-n-3",
+              "x": 2.375,
+              "z": 0.0625,
+              "dist": 1.3975424859373686
+            },
+            {
+              "id": "chair-p3-s-4",
+              "x": 3.625,
+              "z": -2.5625,
+              "dist": 2
+            }
+          ],
+          "build": false
+        },
+        "text": "Minh Tuấn\nMinh\nLinh\nAn\nHuy\nXBrain Office\n1 người trực tuyến\nA02 – Khu làm việc\nToàn cảnh\nV\nMinh Tuấn\nĐang rảnh\nChế độ xây dựng chỉ dành cho tài khoản Nhân viên.\nNgồi xuống\nE\n1\n2\n3\n4\nVăn phòng\nTất cả\n\nKênh họp A03 dành cho Nhân viên; Khách vẫn có thể trò chuyện khu vực trong phạm vi gần.\n\nTrò chuyện\nKênh: Gần bạn (7m)\nBiểu cảm\nChào mừng đến XBrain Office! Bạn có thể trò chuyện với người ở cách tối đa 7 m.\nAn: Chào mừng bạn đến văn phòng! Xem bảng thông báo A01 nhé.\nMinh: Khu làm việc A02 hôm nay rộng rãi và tập trung quá.\nNhấn Enter để nhắn tin...\nEnter\nHướng dẫn\n?"
+      }
+    }
+  ],
+  "errors": []
+}

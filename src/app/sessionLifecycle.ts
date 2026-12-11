@@ -216,7 +216,8 @@ export async function restoreSession(): Promise<boolean> {
   const user = await authAdapter.getCurrentSession();
   if (!user) return false;
   setIdentitySession(user);
-  return enterOffice();
+  if (!(await enterOffice())) throw new Error(enterError.errorVi);
+  return true;
 }
 
 export async function logout(): Promise<void> {

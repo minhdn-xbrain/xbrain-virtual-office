@@ -855,6 +855,19 @@ const CHAIRS: ChairData[] = [
 // RICH VOXEL OFFICE PROPS (ALL SNAPPED TO 0.125m, ZERO CORRIDOR BLOCKING)
 // ============================================================================
 
+export const A01_ANNOUNCEMENT_BOARD = {
+  id: 'prop-announcement-board',
+  kind: 'announcement-board',
+  x: 15.5,
+  y: 1.62,
+  z: 8.0,
+  width: 0.125,
+  depth: 2.0,
+  height: 1.25,
+  rotationY: -Math.PI / 2,
+  collidable: false,
+} satisfies PropItem;
+
 const PROPS: PropItem[] = [
   // --- A01 Reception ---
   {
@@ -877,17 +890,7 @@ const PROPS: PropItem[] = [
     height: 0.82,
     collidable: true,
   },
-  {
-    id: 'prop-announcement-board',
-    kind: 'announcement-board',
-    x: 15.5,
-    z: 8.0,
-    width: 0.125,
-    depth: 2.0,
-    height: 1.25,
-    rotationY: -Math.PI / 2,
-    collidable: false,
-  },
+  A01_ANNOUNCEMENT_BOARD,
   {
     id: 'prop-welcome-mat',
     kind: 'welcome-mat',

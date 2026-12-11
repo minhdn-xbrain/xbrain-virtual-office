@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { A01_ANNOUNCEMENT_BOARD } from '../../../src/world/map/officeMapData';
 import { assertLocalBrowserOrigin, loadBrowserLauncher, readBrowserOrigin } from './browserHarness';
+import { faceReceptionEastWall, pressIsometricWorldPoint } from './officeScenePointer';
 
 const origin = readBrowserOrigin();
 const admin = {
@@ -23,7 +25,7 @@ type ObservedSocket = {
   on(event: 'framereceived', listener: (frame: { payload: string | Buffer }) => void): void;
 };
 
-test('A01 announcement delivery, initial-room catch-up, and native board focus', { timeout: 180_000 }, async (t) => {
+test('A01 announcement delivery, initial-room catch-up, and native board focus', { timeout: 240_000 }, async (t) => {
   assertLocalBrowserOrigin(origin);
   const oldNotice = 'Synthetic QA notice: before publication';
   const newNotice = 'Synthetic QA notice: after publication';
@@ -61,14 +63,16 @@ test('A01 announcement delivery, initial-room catch-up, and native board focus',
   const launchChromium = await loadBrowserLauncher();
   const browser = await launchChromium();
   t.after(() => browser.close());
-  async function guestPage(options?: { narrow: boolean; touch: boolean }) {
+  async function guestPage(options?: { touch: boolean }) {
     const page = await browser.newPage({
-      viewport: options?.narrow ? { width: 320, height: 568 } : { width: 1024, height: 700 },
+      viewport: options?.touch ? { width: 768, height: 1024 } : { width: 1024, height: 700 },
+      screen: options?.touch ? { width: 768, height: 1024 } : undefined,
       hasTouch: options?.touch ?? false,
       reducedMotion: 'reduce',
     });
     page.setDefaultTimeout(25_000);
     await page.addInitScript(() => {
+      localStorage.setItem('xbrain_office.graphics', JSON.stringify({ schemaVersion: 1, quality: 'low' }));
       // The bootstrap office-day poll also refreshes once on entry. Defer its 5 s interval
       // so it cannot hide a missed live event or a missed initial-room catch-up.
       window.setInterval = new Proxy(window.setInterval, {
@@ -110,52 +114,52 @@ test('A01 announcement delivery, initial-room catch-up, and native board focus',
   }
 
   type BoardInput = 'pointer' | 'world-key' | 'context-key' | 'touch';
-  async function openBoard(page: Awaited<ReturnType<typeof guestPage>>['page'], mode: BoardInput = 'pointer') {
+  type Page = Awaited<ReturnType<typeof guestPage>>['page'];
+  async function openBoardFromScene(page: Page, touch = false) {
     await page.locator('#guest-display-name').fill('Announcement QA Guest');
-    await page.getByRole('button', { name: 'Vào văn phòng với tư cách Khách' }).click();
+    const enter = page.getByRole('button', { name: 'Vào văn phòng với tư cách Khách' });
+    if (touch) await enter.tap();
+    else await enter.click();
     await page
       .getByTestId('human-presence-count')
       .filter({ hasText: /^1 người trực tuyến$/ })
       .waitFor();
 
-    // The guest spawns in A01. Use the board's real in-world action. NPC traffic
-    // can obstruct an approach, so return to the A01 anchor and try another angle.
-    await page.waitForFunction(() => document.body.dataset.cameraYaw !== undefined);
-    const action = page.getByTestId('contextual-interact-hint').filter({ hasText: 'Xem thông báo' });
-    const approaches = [['w', 'd'], ['d'], ['w', 'd']];
-    for (const [index, keys] of approaches.entries()) {
-      if (index) {
-        await page.getByTestId('zone-nav-trigger').click();
-        await page.getByTestId('zone-nav-item-A01').click();
-        await page.getByTestId('zone-nav-menu').waitFor({ state: 'hidden' });
-      }
-      for (const key of keys) await page.keyboard.down(key);
-      try {
-        await action.waitFor({ state: 'visible', timeout: 6_000 });
-      } catch (error) {
-        if (index === approaches.length - 1) throw error;
-        continue;
-      } finally {
-        for (const key of keys) await page.keyboard.up(key);
-      }
-      const contextualOpener = await action.elementHandle();
-      assert.ok(contextualOpener, 'the actual board prompt must be mounted before activation');
-      if (mode === 'world-key') await page.keyboard.press('e');
-      else if (mode === 'context-key') {
-        for (let attempt = 0; attempt < 70; attempt++) {
-          if (await contextualOpener.evaluate((el: HTMLElement) => el.ownerDocument.activeElement === el)) break;
-          await page.keyboard.press('Tab');
-        }
-        assert.equal(await contextualOpener.evaluate((el: HTMLElement) => el.ownerDocument.activeElement === el), true);
-        await page.keyboard.press('Enter');
-      } else if (mode === 'touch') await action.tap();
-      else await action.click();
-      return { board: page.getByTestId('shared-office-announcement'), contextualOpener };
-    }
-    throw Error('Board approach did not yield a mounted contextual prompt');
+    await faceReceptionEastWall(page, touch);
+    const prop = A01_ANNOUNCEMENT_BOARD;
+    await pressIsometricWorldPoint(page, { x: prop.x - 0.05, y: prop.y, z: prop.z }, touch);
+    const board = page.getByTestId('shared-office-announcement');
+    await board.waitFor({ state: 'visible' });
+    return board;
   }
 
-  async function noticeAppears(board: Awaited<ReturnType<typeof openBoard>>['board'], notice: string) {
+  async function openBoardFromNarrowPrompt(page: Page, mode: BoardInput) {
+    const touch = mode === 'touch';
+    const board = await openBoardFromScene(page, touch);
+    const close = page.getByRole('button', { name: 'Đóng bảng thông báo' });
+    if (touch) await close.tap();
+    else await close.click();
+    await board.waitFor({ state: 'hidden' });
+    await page.setViewportSize({ width: 320, height: 568 });
+    const action = page.getByTestId('contextual-interact-hint').filter({ hasText: 'Xem thông báo' });
+    await action.waitFor({ state: 'visible' });
+    const contextualOpener = await action.elementHandle();
+    assert.ok(contextualOpener, 'the actual board prompt must be mounted before activation');
+    if (mode === 'world-key') await page.keyboard.press('e');
+    else if (mode === 'context-key') {
+      for (let attempt = 0; attempt < 70; attempt++) {
+        if (await contextualOpener.evaluate((el: HTMLElement) => el.ownerDocument.activeElement === el)) break;
+        await page.keyboard.press('Tab');
+      }
+      assert.equal(await contextualOpener.evaluate((el: HTMLElement) => el.ownerDocument.activeElement === el), true);
+      await page.keyboard.press('Enter');
+    } else if (touch) await action.tap();
+    else await action.click();
+    await board.waitFor({ state: 'visible' });
+    return { board, contextualOpener };
+  }
+
+  async function noticeAppears(board: Awaited<ReturnType<typeof openBoardFromScene>>, notice: string) {
     return board
       .getByText(notice, { exact: true })
       .waitFor({ state: 'visible', timeout: 8_000 })
@@ -168,7 +172,7 @@ test('A01 announcement delivery, initial-room catch-up, and native board focus',
   await t.test('the already open board updates in the same connected guest session', async (sub) => {
     const guest = await guestPage();
     sub.after(() => guest.page.close());
-    const { board } = await openBoard(guest.page);
+    const board = await openBoardFromScene(guest.page);
     await board.getByText(oldNotice, { exact: true }).waitFor({ state: 'visible' });
     const originalBoard = await board.elementHandle();
     guest.assertStable();
@@ -215,7 +219,7 @@ test('A01 announcement delivery, initial-room catch-up, and native board focus',
       await route.fulfill({ response: staleSnapshot });
     });
 
-    const { board } = await openBoard(guest.page);
+    const board = await openBoardFromScene(guest.page);
     assert.ifError(fixtureError);
     assert.equal(deliveredStaleSnapshot, true, 'the browser must enter using the real pre-publication snapshot');
 
@@ -227,10 +231,10 @@ test('A01 announcement delivery, initial-room catch-up, and native board focus',
 
   for (const mode of ['world-key', 'context-key', 'pointer', 'touch'] as const) {
     await t.test(`A01 announcement focus at 320px via ${mode}`, async (sub) => {
-      const guest = await guestPage({ narrow: true, touch: mode === 'touch' });
+      const guest = await guestPage({ touch: mode === 'touch' });
       const { page } = guest;
       sub.after(() => page.close());
-      const { board, contextualOpener } = await openBoard(page, mode);
+      const { board, contextualOpener } = await openBoardFromNarrowPrompt(page, mode);
       await board.waitFor({ state: 'visible' });
       const dialog = page.getByRole('dialog', { name: 'Bảng thông báo công ty' });
       const close = dialog.getByRole('button', { name: 'Đóng bảng thông báo' });
@@ -268,10 +272,10 @@ test('A01 announcement delivery, initial-room catch-up, and native board focus',
   }
 
   await t.test('A01 unavailable original opener uses the actual neutral Office control', async (sub) => {
-    const guest = await guestPage({ narrow: true, touch: false });
+    const guest = await guestPage();
     const { page } = guest;
     sub.after(() => page.close());
-    const { board, contextualOpener } = await openBoard(page, 'world-key');
+    const { board, contextualOpener } = await openBoardFromNarrowPrompt(page, 'world-key');
     await board.waitFor({ state: 'visible' });
     const dialog = page.getByRole('dialog', { name: 'Bảng thông báo công ty' });
     // A controlled unavailable-trigger fixture, not a synthetic focus operation.

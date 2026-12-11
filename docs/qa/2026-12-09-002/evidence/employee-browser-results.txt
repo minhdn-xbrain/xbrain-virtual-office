@@ -1,0 +1,137 @@
+LOGIN QA Employee
+Tân binh
+An
+XBrain Office
+1 người trực tuyến
+A01 – Lễ tân
+500 OC
+Toàn cảnh
+V
+QA Employee
+Đang rảnh
+1
+2
+3
+4
+1
+Văn phòng
+Tất cả
+Trò chuyện
+Kênh: Gần bạn (7m)
+Biểu cảm
+Chào mừng đến XBrain Office! Bạn có thể trò chuyện với người ở cách tối đa 7 m.
+Nhấn Enter để nhắn tin...
+Enter
+Hướng dẫn
+?
+PROFILE_BEFORE {"balance":500,"inventory":[{"itemId":"decor-cactus-mini","quantity":1,"acquiredAt":1796831799303},{"itemId":"gift-iced-milk-coffee","quantity":1,"acquiredAt":1796831799303}],"profileKeys":["schemaVersion","playerId","claimedDeskId","dailyCaps","processedIdempotencyKeys","quests","questsDateKey","collectedHiddenIds","collectedHiddenIdsDateKey","unlockedAchievements","claimedAchievements","activeBadgeId","stats","walletBalance","transactions","recentShopOrders","assetGifts","marketListings","shopOffers","inventory","inventoryAssets","equippedPet"]}
+CART Giỏ hàng (1 loại · 1 món)
+Tổng: 35 OC
+1 × Cà phê sữa đá(35 OC)
+Bỏ
+
+Xác nhận thanh toán 1 vật phẩm · Tổng 35 OC
+
+Số dư: 500 OC · Còn lại: 465 OC
+
+Xác nhận trả 35 OC
+Hủy
+PURCHASE {"before":500,"after":465,"item":{"itemId":"gift-iced-milk-coffee","quantity":2,"acquiredAt":1796831799303},"orders":1}
+DESK initial Bàn của tôi
+
+Nhận một bàn làm việc riêng tại khu A02 để bắt đầu trang trí 8 ô mặt bàn 3D
+
+Khám phá bàn
+CHƯA NHẬN BÀN LÀM VIỆC A02
+
+Gợi ý bàn trống gần nhất: Cụm 5 · Nam #5
+
+Nhận bàn gợi ý ngay
+Xem trước 3D mặt bàn (0/8 ô đã đặt)
+Kéo ngang để xoay góc nhìn 3D
+Ô đang chọn: Góc sau trái · Đang trống
+Vùng màn hình & bàn phím được bảo vệ
+Ô 01
+Trống
+Ô 02
+Trống
+Ô 03
+Trống
+Ô 04
+Trống
+Ô 05
+Trống
+Ô 06
+Trống
+Ô 07
+Trống
+Ô 08
+Trống
+Chọn bàn A02 thủ công
+Đồ đặt bàn trong kho (1)
+
+Nhận bàn để bắt đầu đặt đồ lên mặt bàn
+
+Mua đồ bàn
+
+Nhấn “Nhận bàn gợi ý ngay” để mở khóa trang trí 8 ô mặt bàn 3D.
+
+Nhận nhanh bàn gợi ý
+Nhấn Esc để đóng Bàn của tôi
+Đóng
+DESK assigned Bàn của tôi
+Cụm 5 · Nam #5 · 1/8 ô
+
+Chọn ô trực tiếp trên mô hình 3D để đặt vật phẩm trang trí và quản lý hiển thị bàn riêng
+
+Tới bàn của tôi
+Khám phá bàn
+Xem trước 3D mặt bàn (1/8 ô đã đặt)
+Dọn sạch bàn
+Kéo để xoay 3D · Nhấn trực tiếp vào ô trên mặt bàn
+Ô đang chọn: Góc sau trái · Xương rồng mini sa mạc
+Vùng màn hình & bàn phím được bảo vệ
+Ô 01
+Xương rồng mini sa mạc
+Ô 02
+Trống
+Ô 03
+Trống
+Ô 04
+Trống
+Ô 05
+Trống
+Ô 06
+Trống
+Ô 07
+Trống
+Ô 08
+Trống
+Hiển thị trên Khám phá bànRiêng tư
+
+Chia sẻ góc làm việc để đồng nghiệp ghé thăm và bình chọn hàng tuần
+
+Đổi hoặc trả bàn
+Bố cục đã lưu (0)
+Đồ đặt bàn trong kho (1)
+
+Đang chỉnh: Góc sau trái
+
+Mua đồ bàn
+Để trống Góc sau trái
+Xương rồng mini sa mạc
+×1
+Chậu xương rồng nhỏ xinh hút năng lượng tích cực cho góc làm việc.
+Đang ở ô này
+Chọn bản thể Xương rồng mini sa mạc
+Bản thể mặc định
++0 · 12",0,0]
+
+1 vật phẩm khác trong kho (thú cưng, trang phục, quà tặng…) không đặt được lên mặt bàn.
+
+Nhấn Esc để đóng Bàn của tôi
+Đóng
+PERSIST PASS
+FOCUS_OPEN { tag: 'BODY', testId: null, inside: false }
+FOCUS_SEQUENCE [{"tag":"BUTTON","id":"dock-office-menu-btn","inside":false},{"tag":"BUTTON","id":"dock-all-items-btn","inside":false},{"tag":"BUTTON","id":"emote-picker-trigger","inside":false},{"tag":"BUTTON","id":null,"inside":false},{"tag":"BUTTON","id":"controls-help-trigger","inside":false},{"tag":"BODY","id":null,"inside":false},{"tag":"BUTTON","id":"remote-tag-npc-linh","inside":false},{"tag":"BUTTON","id":"remote-tag-npc-an","inside":false},{"tag":"BUTTON","id":"close-living-modal-btn","inside":true},{"tag":"BUTTON","id":"living-tab-quests","inside":true},{"tag":"BUTTON","id":"living-tab-achievements","inside":true},{"tag":"BUTTON","id":"living-tab-community","inside":true},{"tag":"BUTTON","id":"claim-quest-quest_desk_decor","inside":true},{"tag":"BUTTON","id":null,"inside":true},{"tag":"BUTTON","id":null,"inside":true},{"tag":"BUTTON","id":null,"inside":true},{"tag":"BUTTON","id":null,"inside":true},{"tag":"BUTTON","id":null,"inside":true},{"tag":"BUTTON","id":null,"inside":true},{"tag":"BUTTON","id":"zone-nav-trigger","inside":false},{"tag":"BUTTON","id":"hud-coin-pill","inside":false},{"tag":"BUTTON","id":"camera-rotate-left-btn","inside":false},{"tag":"BUTTON","id":"camera-mode-button","inside":false},{"tag":"BUTTON","id":"camera-rotate-right-btn","inside":false},{"tag":"BUTTON","id":"camera-reset-btn","inside":false},{"tag":"BUTTON","id":"settings-popover-trigger","inside":false},{"tag":"BUTTON","id":"profile-popover-trigger","inside":false},{"tag":"BUTTON","id":"hotbar-slot-1","inside":false},{"tag":"BUTTON","id":"hotbar-slot-2","inside":false},{"tag":"BUTTON","id":"hotbar-slot-3","inside":false}]
+DIAGNOSTICS []

@@ -1,0 +1,31 @@
+Both browsers joined. Observing 60 seconds with stationary players and cameras.
+Idle observation passed.
+Browser notices [
+  'THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.'
+]
+✖ Two independent Chromium sessions share human state and autonomous NPCs (110338.141326ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 110587.132438
+
+✖ failing tests:
+
+test at ../../../../../../tmp/xbrain-multiplayer-qa.test.ts:2:1881
+✖ Two independent Chromium sessions share human state and autonomous NPCs (110338.141326ms)
+  AssertionError [ERR_ASSERTION]: DOM nameplate should track its rendered actor
+      at until (/tmp/xbrain-multiplayer-qa.test.ts:35:10)
+      at async TestContext.<anonymous> (/tmp/xbrain-multiplayer-qa.test.ts:287:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }

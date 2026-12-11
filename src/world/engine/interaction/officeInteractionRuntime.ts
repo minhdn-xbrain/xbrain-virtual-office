@@ -19,7 +19,7 @@ import { getActiveOfficeMap } from '../dynamicCollision';
 import { inputManager } from '../input/InputManager';
 import { applySnapSlotPickup, applySnapSlotPlacement } from '../interaction.ts';
 import { movementCoordinator } from '../movement/MovementCoordinator';
-import { playerRuntime } from '../playerRuntime';
+import { clearAutoApproachRuntime, playerRuntime } from '../playerRuntime';
 import { registerDefaultActionHandlers } from './actionHandlers';
 import { InteractionCoordinator } from './InteractionCoordinator';
 import { buildOfficeInteractionTargets, worldInteractionRegistry } from './InteractionRegistry';
@@ -281,6 +281,12 @@ export function ensureOfficeInteractionRuntimeInitialized(): void {
       useOfficeOverlayStore.getState().setActiveModal('gameCenter');
     },
     collectHiddenObject: async (hiddenObjectId, interactionId) => {
+      if (movementCoordinator.isActive() || playerRuntime.autoApproachActive) {
+        movementCoordinator.cancel('explicit');
+        clearAutoApproachRuntime();
+        playerRuntime.vx = 0;
+        playerRuntime.vz = 0;
+      }
       const network = networkAdapter;
       const actor = worldBindings.identity.getSession(network.localPlayerId);
       const isCurrent = () =>

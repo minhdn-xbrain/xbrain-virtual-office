@@ -1,0 +1,546 @@
+PASS TAB inventory Kho đồ cá nhân
+
+Quản lý vật phẩm sở hữu, thanh nhanh 1–4, trang phục và đồ trang trí bàn
+
+290 OC
+Kho đồ (3)
+Cửa hàng (56)
+Thú cưng (1)
+Tiện ích khác
+Tất cả
+Trang trí bàn
+Thú cưng
+Quà tặng
+Trang bị (1/5)
+Tìm vật phẩm
+Tất cả
+Đang dùng
+Chưa dùng
+Yêu thích
+Mọi hạng
+Hạng D
+Hạng C
+Hạng B
+Hạng A
+Hạng S
+Hạng SS
+Hạng SSS
+Mặc định
+Tên A–Z
+Hạng cao
+3 vật phẩm
+Tải lại kho đồ
+◇ D
+Đang dùng
+
+Xương rồng mini sa mạc
+
+Trang trí bàn
+×1
+◇ D
+
+Cà phê sữa đá
+
+Quà tặng
+x2
+✦ B
+Đang dùng
+
+Vịt Bông
+
+Thú cưng
+×1
+Thanh nhanh (kéo thả hoặc nhấn ô để ghim)
+0/8
+1
+2
+3
+4
+5
+6
+7
+8
+Đang tải sân khấu 3D…
+Xương rồng mini sa mạc
+Trang trí bàn
+·
+◇ Hạng D
+·
+Sở hữu: 1
+·
+Đang dùng (1)
+
+Chậu xương rồng nhỏ xinh hút năng lượng tích cực CONTROLS [{"type":"BUTTON","name":"Đóng Kho đồ cá nhân","disabled":false},{"type":"BUTTON","name":"Kho đồ (3)","disabled":false},{"type":"BUTTON","name":"Cửa hàng (56)","disabled":false},{"type":"BUTTON","name":"Thú cưng (1)","disabled":false},{"type":"BUTTON","name":"Tiện ích mở rộng","disabled":false},{"type":"BUTTON","name":"Tất cả","disabled":false},{"type":"BUTTON","name":"Trang trí bàn","disabled":false},{"type":"BUTTON","name":"Thú cưng","disabled":false},{"type":"BUTTON","name":"Quà tặng","disabled":false},{"type":"BUTTON","name":"Trang bị (1/5)","disabled":false},{"type":"INPUT","name":"Tìm vật phẩm","disabled":false},{"type":"BUTTON","name":"Tất cả","disabled":false},{"type":"BUTTON","name":"Đang dùng","disabled":false},{"type":"BUTTON","name":"Chưa dùng","disabled":false},{"type":"BUTTON","name":"Yêu thích","disabled":false},{"type":"SELECT","name":"Hạng","disabled":false},{"type":"SELECT","name":"Sắp xếp","disabled":false},{"type":"BUTTON","name":"Tải lại kho đồ","disabled":false},{"type":"BUTTON","name":"◇ D\nĐang dùng\n\nXương rồng mini sa mạc\n\nTrang trí bàn\n×1","disabled":false},{"type":"BUTTON","name":"◇ D\n\nCà phê sữa đá\n\nQuà tặng\nx2","disabled":false},{"type":"BUTTON","name":"✦ B\nĐang dùng\n\nVịt Bông\n\nThú cưng\n×1","disabled":false},{"type":"BUTTON","name":"Ô 1 · trống","disabled":false},{"type":"BUTTON","name":"Ô 2 · trống","disabled":false},{"type":"BUTTON","name":"Ô 3 · trống","disabled":false},{"type":"BUTTON","name":"Ô 4 · trống","disabled":false},{"type":"BUTTON","name":"Ô 5 · trống","disabled":false},{"type":"BUTTON","name":"Ô 6 · trống","disabled":false},{"type":"BUTTON","name":"Ô 7 · trống","disabled":false},{"type":"BUTTON","name":"Ô 8 · trống","disabled":false},{"type":"BUTTON","name":"Thêm vào yêu thích","disabled":false},{"type":"BUTTON","name":"Bảo vệ vật phẩm","disabled":false},{"type":"BUTTON","name":"Ghim vào thanh nhanh","disabled":false},{"type":"BUTTON","name":"Thao tác khác cho vật phẩm","disabled":false},{"type":"BUTTON","name":"+0","disabled":false},{"type":"BUTTON","name":"+4","disabled":false},{"type":"BUTTON","name":"+7","disabled":false},{"type":"BUTTON","name":"+10","disabled":false},{"type":"BUTTON","name":"Đặt lên bàn","disabled":false},{"type":"BUTTON","name":"Nâng cấp","disabled":true},{"type":"BUTTON","name":"Tái chế","disabled":true},{"type":"BUTTON","name":"Đóng","disabled":false}]
+PASS TAB shop Cửa hàng Văn phòng
+
+Xem trước 3D trực tiếp và mua sắm đồ trang trí, thú cưng, phụ kiện bằng Office Coins (OC)
+
+290 OC
+Kho đồ (3)
+Cửa hàng (56)
+Thú cưng (1)
+Tiện ích khác
+Tất cả
+56
+Trang trí bàn
+26
+Trang phục
+7
+Thú cưng
+5
+Phụ kiện thú cưng
+5
+Quà tặng
+6
+Sự kiện
+7
+Ưu đãi
+Tìm vật phẩm
+Tất cả
+Chưa có
+Đã có
+Đã lưu (0)
+Mọi hạng
+Hạng D
+Hạng C
+Hạng B
+Hạng A
+Hạng S
+Hạng SS
+Hạng SSS
+Mặc định
+Tên A–Z
+Hạng cao
+Giá thấp
+Giá cao
+56 vật phẩm
+Tải lại danh mục
+
+Đang hiển thị danh mục cửa hàng hiện có.
+
+✦ B
+
+Quạt để bàn
+
+105 OC
+✦ B
+
+Đồng hồ số
+
+105 OC
+✦ B
+
+Bể cá mini
+
+105 OC
+✦ B
+
+Radio để bàn
+
+105 OC
+✦ B
+
+Khung ảnh đổi cảnh
+
+105 OC
+✦ B
+
+Cây non để bàn
+
+105 OC
+◇ D
+Đã có
+
+Xương rồng mini sa mạc
+
+60 OC
+◆ C
+
+Xương CONTROLS [{"type":"BUTTON","name":"Đóng Cửa hàng Văn phòng","disabled":false},{"type":"BUTTON","name":"Kho đồ (3)","disabled":false},{"type":"BUTTON","name":"Cửa hàng (56)","disabled":false},{"type":"BUTTON","name":"Thú cưng (1)","disabled":false},{"type":"BUTTON","name":"Tiện ích mở rộng","disabled":false},{"type":"BUTTON","name":"Tất cả\n56","disabled":false},{"type":"BUTTON","name":"Trang trí bàn\n26","disabled":false},{"type":"BUTTON","name":"Trang phục\n7","disabled":false},{"type":"BUTTON","name":"Thú cưng\n5","disabled":false},{"type":"BUTTON","name":"Phụ kiện thú cưng\n5","disabled":false},{"type":"BUTTON","name":"Quà tặng\n6","disabled":false},{"type":"BUTTON","name":"Sự kiện\n7","disabled":false},{"type":"BUTTON","name":"Ưu đãi","disabled":false},{"type":"INPUT","name":"Tìm vật phẩm","disabled":false},{"type":"BUTTON","name":"Tất cả","disabled":false},{"type":"BUTTON","name":"Chưa có","disabled":false},{"type":"BUTTON","name":"Đã có","disabled":false},{"type":"BUTTON","name":"Đã lưu (0)","disabled":false},{"type":"SELECT","name":"Hạng","disabled":false},{"type":"SELECT","name":"Sắp xếp","disabled":false},{"type":"BUTTON","name":"Tải lại danh mục","disabled":false},{"type":"BUTTON","name":"✦ B\n\nQuạt để bàn\n\n105 OC","disabled":false},{"type":"BUTTON","name":"✦ B\n\nĐồng hồ số\n\n105 OC","disabled":false},{"type":"BUTTON","name":"✦ B\n\nBể cá mini\n\n105 OC","disabled":false},{"type":"BUTTON","name":"✦ B\n\nRadio để bàn\n\n105 OC","disabled":false},{"type":"BUTTON","name":"✦ B\n\nKhung ảnh đổi cảnh\n\n105 OC","disabled":false},{"type":"BUTTON","name":"✦ B\n\nCây non để bàn\n\n105 OC","disabled":false},{"type":"BUTTON","name":"◇ D\nĐã có\n\nXương rồng mini sa mạc\n\n60 OC","disabled":false},{"type":"BUTTON","name":"◆ C\n\nXương rồng hoa anh đào\n\n85 OC","disabled":false},{"type":"BUTTON","name":"✦ B\n\nBonsai để bàn Thiền định\n\n140 OC","disabled":false},{"type":"BUTTON","name":"✧ A\n\nBonsai lá phong đỏ\n\n165 OC","disabled":false},{"type":"BUTTON","name":"◆ C\n\nChậu Monstera để bàn\n\n110 OC","disabled":false},{"type":"BUTTON","name":"◆ C\n\nĐèn LED ấm tối giản\n\n120 OC","disabled":false},{"type":"BUTTON","name":"◆ C\n\nĐèn bàn Bắc Âu trắng\n\n130 OC","disabled":false},{"type":"BUTTON","name":"✦ B\n\nĐèn ngủ Retro hổ phách\n\n150 OC","disabled":false},{"type":"BUTTON","name":"✦ B\n\nĐèn cổ điển xanh ngọc\n\n155 OC","disabled":false},{"type":"BUTTON","name":"✦ B\n\nMô hình Robot X-Bot\n\n135 OC","disabled":false},{"type":"BUTTON","name":"★ S\n\nMô hình Robot Vàng giới hạn\n\n210 OC","disabled":false},{"type":"BUTTON","name":"✦ B\n\nMèo Thần Tài vẫy tay\n\n145 OC","disabled":false},{"type":"BUTTON","name":"◆ C\n\nTượng Mèo Tam Thể ngủ\n\n125 OC","disabled":false},{"type":"BUTTON","name":"◇ D\n\nLy gốm đất nung thủ công\n\n70 OC","disabled":false},{"type":"BUTTON","name":"◇ D\n\nLy gốm men xanh Matcha\n\n75 OC","disabled":false},{"type":"BUTTON","name":"◇ D\n\nChồng sách Clean Code\n\n80 OC","disabled":false},{"type":"BUTTON","name":"◇ D\n\nChồng sách Thiết kế sáng tạo\n\n85 OC","disabled":false},{"type":"BUTTON","name":"◆ C\n\nKhung ảnh Hoàng hôn biển\n\n90 OC","disabled":false},{"type":"BUTTON","name":"✦ B\n\nLoa Bluetooth để bàn\n\n160 OC","disabled":false},{"type":"BUTTON","name":"✦ B\n\nQuả địa cầu để bàn\n\n175 OC","disabled":false},{"type":"BUTTON","name":"★ S\n\nCorgi Vàng\n\n260 OC","disabled":false},{"type":"BUTTON","name":"✧ A\n\nMèo Mướp\n\n240 OC","disabled":false},{"type":"BUTTON","name":"✷ SSS\n\nShiba Đỏ\n\n290 OC","disabled":false},{"type":"BUTTON","name":"✦ B\nĐang dùng\n\nVịt Bông\n\n220 OC","disabled":false},{"type":"BUTTON","name":"✶ SS\n\nMèo Tam Thể\n\n270 OC","disabled":false},{"type":"BUTTON","name":"◇ D\n\nNơ Đỏ\n\n75 OC","disabled":false},{"type":"BUTTON","name":"✦ B\n\nKính Râm\n\n95 OC","disabled":false},{"type":"BUTTON","name":"◆ C\n\nMũ Sinh Nhật\n\n90 OC","disabled":false},{"type":"BUTTON","name":"◆ C\n\nKhăn Quàng Xanh\n\n85 OC","disabled":false},{"type":"BUTTON","name":"✦ B\n\nChuông Vàng\n\n100 OC","disabled":false},{"type":"BUTTON","name":"◆ C\n\nÁo sơ mi Xanh Ngọc Bích\n\n110 OC","disabled":false},{"type":"BUTTON","name":"✦ B\n\nÁo Vest Đỏ Đô\n\n130 OC","disabled":false},{"type":"BUTTON","name":"✦ B\n\nÁo Blazer Xanh Đêm\n\n125 OC","disabled":false},{"type":"BUTTON","name":"◆ C\n\nÁo Len Vàng Mù Tạt\n\n115 OC","disabled":false},{"type":"BUTTON","name":"✦ B\n\nÁo Cổ Lọ Đen Tối Giản\n\n140 OC","disabled":false},{"type":"BUTTON","name":"✧ A\n\nTai nghe Studio Chống Ồn\n\n120 OC","disabled":false},{"type":"BUTTON","name":"✦ B\n\nKính Gọng Titan Tri Thức\n\n95 OC","disabled":false},{"type":"BUTTON","name":"◇ D\n\nCà phê sữa đá\n\n35 OC\nCó 2","disabled":false},{"type":"BUTTON","name":"◇ D\n\nTrà sữa trân châu\n\n45 OC","disabled":false},{"type":"BUTTON","name":"◆ C\n\nBánh kem mini\n\n55 OC","disabled":false},{"type":"BUTTON","name":"✦ B\n\nBó hoa hướng dương\n\n65 OC","disabled":false},{"type":"BUTTON","name":"✦ B\n\nHộp bánh trung thu\n\n80 OC","disabled":false},{"type":"BUTTON","name":"◇ D\n\nMatcha Latte đá\n\n40 OC","disabled":false},{"type":"BUTTON","name":"✧ A\n\nĐèn lồng đỏ Tết\n\n95 OC","disabled":false},{"type":"BUTTON","name":"★ S\n\nChậu hoa đào mini\n\n130 OC","disabled":false},{"type":"BUTTON","name":"✶ SS\n\nChậu mai vàng phú quý\n\n135 OC","disabled":false},{"type":"BUTTON","name":"✧ A\n\nCây thông Noel để bàn\n\n120 OC","disabled":false},{"type":"BUTTON","name":"✦ B\n\nHộp quà Giáng Sinh\n\n85 OC","disabled":false},{"type":"BUTTON","name":"✦ B\n\nBanner Sinh nhật Công ty\n\n100 OC","disabled":false},{"type":"BUTTON","name":"◆ C\n\nĐèn tiệc Sinh nhật\n\n90 OC","disabled":false},{"type":"BUTTON","name":"Vật phẩm trước","disabled":false},{"type":"BUTTON","name":"Vật phẩm tiếp theo","disabled":false},{"type":"BUTTON","name":"Tạm dừng tự xoay","disabled":false},{"type":"BUTTON","name":"Đặt lại góc nhìn","disabled":false},{"type":"BUTTON","name":"Lưu Quạt để bàn vào danh sách mong muốn","disabled":false},{"type":"BUTTON","name":"+0","disabled":false},{"type":"BUTTON","name":"+4","disabled":false},{"type":"BUTTON","name":"+7","disabled":false},{"type":"BUTTON","name":"+10","disabled":false},{"type":"BUTTON","name":"Mua ngay","disabled":false},{"type":"BUTTON","name":"Thêm Quạt để bàn vào giỏ","disabled":false},{"type":"BUTTON","name":"Tặng","disabled":false},{"type":"BUTTON","name":"Đóng","disabled":false}]
+PASS TAB pets Quản lý Thú cưng
+
+Chọn bạn đồng hành, đổi biệt danh và gắn phụ kiện voxel đồng bộ 3D
+
+290 OC
+Kho đồ (3)
+Cửa hàng (56)
+Thú cưng (1)
+Tiện ích khác
+Mua thêm thú cưng
+Đang tải 3D thú cưng…
+THÚ CƯNG ĐANG ĐỒNG HÀNH
+Cất vào kho
+Vịt Bông(Vịt Bông)
+
+Chú vịt vàng lạch bạch mang lại tiếng cười khắp văn phòng.
+
+Nhấn vào thú cưng trong phòng 3D để Vuốt ve, Chơi cùng, Theo chủ hoặc Nghỉ ngơi
+Biệt danh:
+Lưu biệt danh
+THÚ CƯNG ĐÃ SỞ HỮU (1)
+Đón thêm thú cưng
+Vịt Bông
+Đang đi cùng bạn
+PHỤ KIỆN THÚ CƯNG (0)
+Không phụ kiện
+
+Chưa có phụ kiện thú cưng — bạn có thể mua nơ, kính râm, khăn choàng ở Cửa hàng.
+
+Nhấn Esc để đóng Cửa hàng & Kho đồ
+Đóng CONTROLS [{"type":"BUTTON","name":"Đóng Quản lý Thú cưng","disabled":false},{"type":"BUTTON","name":"Kho đồ (3)","disabled":false},{"type":"BUTTON","name":"Cửa hàng (56)","disabled":false},{"type":"BUTTON","name":"Thú cưng (1)","disabled":false},{"type":"BUTTON","name":"Tiện ích mở rộng","disabled":false},{"type":"BUTTON","name":"Mua thêm thú cưng","disabled":false},{"type":"BUTTON","name":"Cất vào kho","disabled":false},{"type":"INPUT","name":"Đặt biệt danh thú cưng...","disabled":false},{"type":"BUTTON","name":"Lưu biệt danh","disabled":false},{"type":"BUTTON","name":"Đón thêm thú cưng","disabled":false},{"type":"BUTTON","name":"Vịt Bông\nĐang đi cùng bạn","disabled":false},{"type":"BUTTON","name":"Không phụ kiện","disabled":false},{"type":"BUTTON","name":"Đóng","disabled":false}]
+PASS TOOL collections Sổ sưu tầm & Trưng bày
+
+Theo dõi tiến độ bộ sưu tập, nhận thưởng mốc và chọn tủ trưng bày cá nhân
+
+290 OC
+Kho đồ (3)
+Cửa hàng (56)
+Thú cưng (1)
+Sổ sưu tầm
+Trưng bày bộ sưu tập
+Chỉnh trưng bày của tôi
+
+Làm mới trưng bày
+
+Chưa có trưng bày được chia sẻ.
+
+Vườn trên bàn
+
+Văn phòng Zen · Một góc làm việc xanh.
+
+Đã sưu tầm 1/3 (33%) · Thưởng 65 OC
+
+Xương rồng mini sa mạc
+◇
+Hạng
+D
+
+Đang sở hữu
+
+Bonsai để bàn Thiền định
+✦
+Hạng
+B
+
+Còn thiếu
+
+Tìm trong cửa hàng
+Chậu Monstera để bàn
+◆
+Hạng
+C
+
+Còn thiếu
+
+Tìm trong cửa hàng
+Ly gốm men xanh Matcha
+◇
+Hạng
+D
+
+Còn thiếu · tùy chọn
+
+Tìm trong cửa hàng
+Nhận thưởng
+Phụ kiện cho thú cưng
+
+Pet Lovers · Đủ phụ kiện cho những người bạn nhỏ.
+
+Đã sưu tầm 0/5 (0%) · T CONTROLS [{"type":"BUTTON","name":"Đóng Sổ sưu tầm & Trưng bày","disabled":false},{"type":"BUTTON","name":"Kho đồ (3)","disabled":false},{"type":"BUTTON","name":"Cửa hàng (56)","disabled":false},{"type":"BUTTON","name":"Thú cưng (1)","disabled":false},{"type":"BUTTON","name":"Tiện ích mở rộng","disabled":false},{"type":"INPUT","name":null,"disabled":false},{"type":"INPUT","name":null,"disabled":false},{"type":"INPUT","name":null,"disabled":false},{"type":"SELECT","name":null,"disabled":false},{"type":"BUTTON","name":null,"disabled":false},{"type":"BUTTON","name":"Làm mới trưng bày","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Nhận thưởng","disabled":true},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Nhận thưởng","disabled":true},{"type":"BUTTON","name":"Tìm trong cửa hàng theo mùa","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng theo mùa","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng theo mùa","disabled":false},{"type":"BUTTON","name":"Nhận thưởng","disabled":true},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Nhận thưởng","disabled":true},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Nhận thưởng","disabled":true},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Nhận thưởng","disabled":true},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Nhận thưởng","disabled":true},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Nhận thưởng","disabled":true},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Nhận thưởng","disabled":true},{"type":"BUTTON","name":"Tìm trong cửa hàng theo mùa","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng theo mùa","disabled":false},{"type":"BUTTON","name":"Nhận thưởng","disabled":true},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Nhận thưởng","disabled":true},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Nhận thưởng","disabled":true},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Nhận thưởng","disabled":true},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Nhận thưởng","disabled":true},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Nhận thưởng","disabled":true},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Nhận thưởng","disabled":true},{"type":"BUTTON","name":"Tìm trong cửa hàng theo mùa","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng theo mùa","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng theo mùa","disabled":false},{"type":"BUTTON","name":"Ngoài thời gian sự kiện","disabled":true},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Tìm trong cửa hàng","disabled":false},{"type":"BUTTON","name":"Nhận thưởng","disabled":true},{"type":"BUTTON","name":"Đóng","disabled":false}]
+PASS TOOL crafting Xưởng Chế tạo
+
+Kết hợp vật phẩm sở hữu để tạo các vật phẩm sưu tầm đặc biệt
+
+290 OC
+Kho đồ (3)
+Cửa hàng (56)
+Thú cưng (1)
+Chế tạo
+Góc trà chiều
+Sản phẩm: Ly gốm men xanh Matcha
+◇
+Hạng
+D
+Matcha Latte đá: 0/2
+Bánh kem mini: 0/1
+Thiếu nguyên liệu
+Góc cà phê
+Sản phẩm: Ly gốm đất nung thủ công
+◇
+Hạng
+D
+Cà phê sữa đá: 2/2
+Bánh kem mini: 0/1
+Thiếu nguyên liệu
+Bonsai phong
+Sản phẩm: Bonsai lá phong đỏ
+✧
+Hạng
+A
+
+Cần nhận thưởng bộ sưu tập Vườn trên bàn để mở bản vẽ.
+
+Phí 30 OC · Ví hiện có 290 OC.
+
+Bonsai để bàn Thiền định +0 cần dùng
+Chưa có bản thể +0 khả dụng
+Món đang đặt trên bàn, đang trang bị hoặc đang bảo vệ đã được ẩn khỏi danh sách.
+Bộ đánh bóng: 0/2
+Chưa mở bản vẽ
+Robot ánh vàng
+Sản phẩm: M CONTROLS [{"type":"BUTTON","name":"Đóng Xưởng Chế tạo","disabled":false},{"type":"BUTTON","name":"Kho đồ (3)","disabled":false},{"type":"BUTTON","name":"Cửa hàng (56)","disabled":false},{"type":"BUTTON","name":"Thú cưng (1)","disabled":false},{"type":"BUTTON","name":"Tiện ích mở rộng","disabled":false},{"type":"BUTTON","name":"Thiếu nguyên liệu","disabled":true},{"type":"BUTTON","name":"Thiếu nguyên liệu","disabled":true},{"type":"SELECT","name":"Chưa có bản thể +0 khả dụng","disabled":false},{"type":"BUTTON","name":"Chưa mở bản vẽ","disabled":true},{"type":"SELECT","name":"Chưa có bản thể +0 khả dụng","disabled":false},{"type":"BUTTON","name":"Chưa mở bản vẽ","disabled":true},{"type":"BUTTON","name":"Đóng","disabled":false}]
+PASS TOOL gifts Hộp quà đồng nghiệp
+
+Gửi quà, trao đổi vật phẩm hai chiều và nhận quà từ đồng nghiệp
+
+290 OC
+Kho đồ (3)
+Cửa hàng (56)
+Thú cưng (1)
+Hộp quà
+Quà nhận
+Quà gửi
+Làm mới
+Cho phép nhận quà
+Lọc theo trạng thái
+Tất cả trạng thái
+Chờ nhận
+Đã nhận
+Đã từ chối
+Đã hủy
+Đã quá hạn
+Hộp thư quà nhận đang trống. Khi đồng nghiệp gửi quà hoặc đề nghị trao đổi, thông báo sẽ xuất hiện tại đây.
+Gửi quà hoặc đề nghị trao đổi
+Trao đổi hai chiều
+Tên đăng nhập người nhận
+Chọn từ danh bạ
+Nguồn quà
+Từ kho
+Mua từ cửa hàng
+Vật phẩm
+Chọn vật phẩm
+Cà phê sữa đá
+Số lượng
+Gói quà
+Cổ điển
+Lễ hội
+Ghi nhận riêng
+Không chọn
+Tri ân
+Đồng đội
+Đổi mới
+Thành tựu
+Sinh nhật
+Kỷ niệm
+Dìu dắt
+Ra mắt dự án
+Chúc mừng
+Lời nhắn
+Thêm vào gói quà CONTROLS [{"type":"BUTTON","name":"Đóng Hộp quà đồng nghiệp","disabled":false},{"type":"BUTTON","name":"Kho đồ (3)","disabled":false},{"type":"BUTTON","name":"Cửa hàng (56)","disabled":false},{"type":"BUTTON","name":"Thú cưng (1)","disabled":false},{"type":"BUTTON","name":"Tiện ích mở rộng","disabled":false},{"type":"BUTTON","name":"Quà nhận","disabled":false},{"type":"BUTTON","name":"Quà gửi","disabled":false},{"type":"BUTTON","name":"Làm mới","disabled":false},{"type":"INPUT","name":null,"disabled":false},{"type":"SELECT","name":"Tất cả trạng thái\nChờ nhận\nĐã nhận\nĐã từ chối\nĐã hủy\nĐã quá hạn","disabled":false},{"type":"INPUT","name":null,"disabled":false},{"type":"INPUT","name":null,"disabled":false},{"type":"BUTTON","name":"Chọn từ danh bạ","disabled":false},{"type":"SELECT","name":"Từ kho\nMua từ cửa hàng","disabled":false},{"type":"SELECT","name":"Chọn vật phẩm\nCà phê sữa đá","disabled":false},{"type":"INPUT","name":null,"disabled":false},{"type":"SELECT","name":"Cổ điển\nLễ hội","disabled":false},{"type":"SELECT","name":"Không chọn\nTri ân\nĐồng đội\nĐổi mới\nThành tựu\nSinh nhật\nKỷ niệm\nDìu dắt\nRa mắt dự án\nChúc mừng","disabled":false},{"type":"BUTTON","name":"Thêm vào gói quà","disabled":true},{"type":"BUTTON","name":"Xác nhận gửi","disabled":true},{"type":"BUTTON","name":"Đóng","disabled":false}]
+PASS TOOL market Chợ giao dịch
+
+Đăng bán và tìm mua vật phẩm từ đồng nghiệp trong văn phòng
+
+290 OC
+Kho đồ (3)
+Cửa hàng (56)
+Thú cưng (1)
+Chợ
+Tìm vật phẩm
+Hạng
+Tất cả
+D · Phổ thông
+C · Không phổ biến
+B · Hiếm
+A · Sử thi
+S · Huyền thoại
+SS · Thần thoại
+SSS · Tối thượng
+Sắp xếp
+Mặc định
+Theo tên
+Hạng cao trước
+Giá thấp trước
+Giá cao trước
+Danh mục
+Tất cả
+Nội thất
+Thiết bị điện tử
+Phụ kiện nhân vật
+Đồ dùng thú cưng
+Biểu cảm
+Trang trí hồ sơ
+Hiệu ứng
+Vật phẩm tiêu hao
+Sưu tầm
+Bản vẽ
+Trang trí bàn
+Thú cưng
+Phụ kiện thú cưng
+Trang phục
+Quà tặng
+Sự kiện
+Nguyên liệu
+Giá tối đa (OC)
+Xem tin của tôi
+Làm mới
+Không có tin đăng phù hợp.
+Đăng bán vật phẩm
+Vật phẩm
+Chọn vật phẩm trong kho
+Cà phê sữa đá
+Số lượng
+Giá cả lô (O CONTROLS [{"type":"BUTTON","name":"Đóng Chợ giao dịch","disabled":false},{"type":"BUTTON","name":"Kho đồ (3)","disabled":false},{"type":"BUTTON","name":"Cửa hàng (56)","disabled":false},{"type":"BUTTON","name":"Thú cưng (1)","disabled":false},{"type":"BUTTON","name":"Tiện ích mở rộng","disabled":false},{"type":"INPUT","name":null,"disabled":false},{"type":"SELECT","name":"Tất cả\nD · Phổ thông\nC · Không phổ biến\nB · Hiếm\nA · Sử thi\nS · Huyền thoại\nSS · Thần thoại\nSSS · Tối thượng","disabled":false},{"type":"SELECT","name":"Mặc định\nTheo tên\nHạng cao trước\nGiá thấp trước\nGiá cao trước","disabled":false},{"type":"SELECT","name":"Tất cả\nNội thất\nThiết bị điện tử\nPhụ kiện nhân vật\nĐồ dùng thú cưng\nBiểu cảm\nTrang trí hồ sơ\nHiệu ứng\nVật phẩm tiêu hao\nSưu tầm\nBản vẽ\nTrang trí bàn\nThú cưng\nPhụ kiện thú cưng\nTrang phục\nQuà tặng\nSự kiện\nNguyên liệu","disabled":false},{"type":"INPUT","name":"Không giới hạn","disabled":false},{"type":"BUTTON","name":"Xem tin của tôi","disabled":false},{"type":"BUTTON","name":"Làm mới","disabled":false},{"type":"SELECT","name":"Chọn vật phẩm trong kho\nCà phê sữa đá","disabled":false},{"type":"INPUT","name":null,"disabled":false},{"type":"INPUT","name":null,"disabled":false},{"type":"BUTTON","name":"Xác nhận đăng bán","disabled":true},{"type":"BUTTON","name":"Đóng","disabled":false}]
+PASS TOOL history Lịch sử đơn hàng & Office Coins
+
+Tra cứu các giao dịch cửa hàng và biến động số dư OC của bạn
+
+290 OC
+Kho đồ (3)
+Cửa hàng (56)
+Thú cưng (1)
+Lịch sử giao dịch
+Hóa đơn cửa hàng gần đây
+23:01:51 9/12/2026 · 220 OC
+22:57:17 9/12/2026 · 35 OC
+Mua Vịt Bông
+23:01
+-220 OC
+Hoàn thành nhiệm vụ: Góc bàn gọn gàng
+23:01
++45 OC
+Mua Cà phê sữa đá
+22:57
+-35 OC
+Quỹ khởi đầu nhân viên mới
+22:56
++500 OC
+Nhấn Esc để đóng Cửa hàng & Kho đồ
+Đóng CONTROLS [{"type":"BUTTON","name":"Đóng Lịch sử đơn hàng & Office Coins","disabled":false},{"type":"BUTTON","name":"Kho đồ (3)","disabled":false},{"type":"BUTTON","name":"Cửa hàng (56)","disabled":false},{"type":"BUTTON","name":"Thú cưng (1)","disabled":false},{"type":"BUTTON","name":"Tiện ích mở rộng","disabled":false},{"type":"BUTTON","name":"Đóng","disabled":false}]
+OPEN profile QA Employee
+Tân binh
+An
+XBrain Office
+1 người trực tuyến
+A01 – Lễ tân
+290 OC
+Toàn cảnh
+V
+QA Employee
+Đang rảnh
+QA Employee
+Nhân viên
+Tân binh
+Đang rảnh
+Trạng thái làm việc
+Đang rảnh
+Tập trung
+Đang họp
+Đi cà phê
+Kiểu nhân vật
+Minh
+Linh
+Huy
+Thảo
+Nam
+Màu trang phục
+Phụ kiện nhân vật
+Kính mắt
+Tai nghe
+Đăng xuất / Đổi tài khoản
+1
+2
+3
+4
+2
+Văn phòng
+Tất cả
+Trò chuyện
+Kênh: Gần bạn (7m)
+Biểu cảm
+Chào mừng đến XBrain Office! Bạn có thể trò chuyện với người ở cách tối đa 7 m.
+Nhấn Enter để nhắn tin...
+Enter
+Hướng dẫn
+?
+OPEN showcase QA Employee
+Tân binh
+An
+Khám phá bàn
+
+Khám phá góc làm việc sáng tạo của đồng nghiệp, ghé thăm trực tiếp và bình chọn hàng tuần
+
+Quản lý bàn của tôi
+Khám phá bàn (0)
+Khoảnh khắc văn phòng (1)
+
+Chưa có bàn làm việc nào được đăng lên Khám phá bàn.
+
+Trang trí & đăng bàn của bạn
+XBrain Office
+1 người trực tuyến
+A01 – Lễ tân
+290 OC
+Toàn cảnh
+V
+QA Employee
+Đang rảnh
+1
+2
+3
+4
+2
+Văn phòng
+Tất cả
+Trò chuyện
+Kênh: Gần bạn (7m)
+Biểu cảm
+Chào mừng đến XBrain Office! Bạn có thể trò chuyện với người ở cách tối đa 7 m.
+Nhấn Enter để nhắn tin...
+Enter
+Hướng dẫn
+?
+OPEN gamecenter QA Employee
+Tân binh
+An
+Trung tâm Game A06 Arcade
+
+Giải trí giờ nghỉ & nhận thưởng Office Coins (OC) mỗi ngày
+
+290 OC
+Đã nhận 0 / 400 OC hôm nay
+Cờ Caro 9×9
+Snake
+Tetris
+Lật Thẻ
+Bảng xếp hạng
+Lượt của bạn (X — Xanh dương)
+Nước: 0
+Nhấn vào ô trống để xếp 5 quân X liên tiếp
+Ván mới
+Nhấn Esc để đóng Trung tâm Game và quay lại văn phòng
+Đóng
+XBrain Office
+1 người trực tuyến
+A01 – Lễ tân
+290 OC
+Toàn cảnh
+V
+QA Employee
+Đang rảnh
+1
+2
+3
+4
+2
+Văn phòng
+Tất cả
+Trò chuyện
+Kênh: Gần bạn (7m)
+Biểu cảm
+Chào mừng đến XBrain Office! Bạn có thể trò chuyện với người ở cách tối đa 7 m.
+Nhấn Enter để nhắn tin...
+Enter
+Hướng dẫn
+?
+DIAGNOSTICS []

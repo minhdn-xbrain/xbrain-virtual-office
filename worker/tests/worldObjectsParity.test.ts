@@ -322,5 +322,12 @@ test(
     assert.equal(removed.inventoryChanged, true);
     await until(() => !sockB.state?.objects.has(objectId));
     assert.equal(await getQty(cookieA, 'decor-cactus-mini'), 1);
+
+    sockA2.socket.close(1000);
+    const afterRemoval = new WorldSocket(origin, cookieA);
+    sockets.push(afterRemoval);
+    await afterRemoval.join();
+    assert.equal(afterRemoval.state?.objects.has(objectId), false);
+    assert.equal(await getQty(cookieA, 'decor-cactus-mini'), 1);
   },
 );

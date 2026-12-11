@@ -339,7 +339,8 @@ export function buildControlsHelpRows(
       id: 'group-movement-keys',
       inputVi: 'W A S D / Mũi tên',
       labelVi: 'Di chuyển nhân vật',
-      descriptionVi: 'Đi theo hướng góc nhìn hiện tại và tự hủy đường đi tự động',
+      descriptionVi:
+        'Đi theo hướng góc nhìn hiện tại và hủy đường đi tự động. Với bố cục bàn phím khác QWERTY, dùng các phím mũi tên.',
       category: 'movement',
     });
   }

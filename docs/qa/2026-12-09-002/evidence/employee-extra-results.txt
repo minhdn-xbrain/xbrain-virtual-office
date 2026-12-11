@@ -1,0 +1,21 @@
+QUEST BEFORE {"balance":465,"quest":{"questId":"quest_desk_decor","progress":1,"claimed":false},"button":"Nhận thưởng","enabled":true}
+QUEST AFTER {"balance":510,"quest":{"questId":"quest_desk_decor","progress":1,"claimed":true}}
+PET CART Giỏ hàng (1 loại · 1 món)
+Tổng: 220 OC
+1 × Vịt Bông(220 OC)
+Bỏ
+
+Xác nhận thanh toán 1 vật phẩm · Tổng 220 OC
+
+Số dư: 510 OC · Còn lại: 290 OC
+
+Xác nhận trả 220 OC
+Hủy
+PET PURCHASE {"before":510,"after":290,"pet":{"itemId":"pet-duck-plush","quantity":1,"acquiredAt":1796832111543}}
+PET EQUIP {"petId":"pet-duck-plush","petAssetId":"0f89dfc5-6c7b-41ed-9ee9-f9b5ea237bba","accessoryId":null,"nickname":"Vịt Bông"}
+FAIL locator.waitFor: Timeout 40000ms exceeded.
+Call log:
+[2m  - waiting for getByTestId('bottom-dock') to be visible[22m
+
+    at /tmp/xbrain-employee-extra.mjs:7:1477
+DIAGNOSTICS []

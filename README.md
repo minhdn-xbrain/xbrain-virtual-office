@@ -40,7 +40,7 @@ bun run dev
 
 `bun run build:cloudflare` builds and validates the Cloudflare frontend in `dist/`. `bun run dev:cloudflare` also applies D1 migrations locally via `bun run db:migrate:local` and starts Wrangler. Use `bun run test:cloudflare` to build the frontend and run the Cloudflare adapter and Worker tests. Use `bun run test:worker` to rerun the Worker tests with an existing Cloudflare build. The Worker integration tests use disposable local state.
 
-See the [Cloudflare Free deployment guide](docs/deployment/cloudflare-free-gitops.md) for account setup, administrator provisioning, CI/CD, and isolated previews.
+For production and Preview deployments, first-admin provisioning and rollback, see [Cloudflare deployment](AGENTS.md#cloudflare-deployment).
 
 Desk edits sent by the editor include the displayed layout version. Both runtimes reject stale edits without changing the desk or its reserved items; the editor refreshes the layout for review before another save.
 

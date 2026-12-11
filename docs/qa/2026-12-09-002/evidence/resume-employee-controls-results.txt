@@ -1,0 +1,8 @@
+INVENTORY SEARCH {"before":"2 vật phẩm","after":"0 vật phẩm"}
+INVENTORY SORT ["◇ DCà phê sữa đáQuà tặng×1","◇ DXương rồng mini sa mạcTrang trí bàn×1"]
+FAVORITE {"was":"false","now":"true","after":["decor-cactus-mini"]}
+PROTECTION {"was":"false","now":"true","after":["decor-cactus-mini"]}
+CRAFT BUTTONS [{"label":"Thiếu nguyên liệu","disabled":true},{"label":"Thiếu nguyên liệu","disabled":true},{"label":"Chưa mở bản vẽ","disabled":true},{"label":"Chưa mở bản vẽ","disabled":true}]
+HISTORY CONTENT "Lịch sử đơn hàng & Office Coins\n\nTra cứu các giao dịch cửa hàng và biến động số dư OC của bạn\n\n500 OC\nKho đồ (2)\nCửa hàng (56)\nThú cưng (0)\nLịch sử giao dịch\nQuỹ khởi đầu nhân viên mới\n08:04\n+500 OC\nNhấn Esc để đóng Cửa hàng & Kho đồ\nĐóng"
+RESULTS [{"name":"inventory search no match and clear","status":"PASS"},{"name":"inventory category filter and sorting","status":"PASS"},{"name":"inventory favorite toggle and snapshot","status":"PASS"},{"name":"inventory protection toggle and snapshot","status":"PASS"},{"name":"shop category search and item details","status":"PASS"},{"name":"collection missing item links to shop","status":"PASS"},{"name":"crafting unavailable recipes disabled","status":"PASS"},{"name":"market own listings and refresh","status":"PASS"},{"name":"history view loads","status":"PASS"}]
+DIAGNOSTICS []

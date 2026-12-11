@@ -172,8 +172,14 @@ test(
       'IDEMPOTENCY_CONFLICT',
     );
     const final = await snapshot();
+    assert.equal(final.profile.collectedHiddenIdsDateKey, initial.profile.collectedHiddenIdsDateKey);
+    assert.deepEqual(final.profile.collectedHiddenIds, [hidden.id]);
     assert.equal(final.profile.walletBalance, initial.profile.walletBalance + 25);
-    assert.equal(final.profile.transactions.filter(({ source }) => source === 'hidden_object').length, 1);
+    const hiddenRewards = final.profile.transactions.filter(({ source }) => source === 'hidden_object');
+    assert.deepEqual(
+      hiddenRewards.map(({ type, amount }) => [type, amount]),
+      [['earn', 25]],
+    );
     milestone('hidden proof committed and duplicate handled');
 
     // Play one genuine zero-score round. Start in a direction that cannot meet the visible food and

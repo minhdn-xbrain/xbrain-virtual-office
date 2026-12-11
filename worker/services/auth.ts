@@ -233,11 +233,13 @@ export async function throttleAuth(
     buckets.map(async ({ scope, limit }) =>
       db
         .prepare(
-          `INSERT INTO auth_rate_limits (key, expires_at, attempts) VALUES (?, ?, 1)
-      ON CONFLICT(key) DO UPDATE SET attempts = min(attempts + 1, ?)
+          `INSERT INTO auth_rate_limits (key, expires_at, attempts) VALUES (?1, ?2, 1)
+      ON CONFLICT(key) DO UPDATE SET
+        attempts = CASE WHEN expires_at <= ?3 THEN 1 ELSE min(attempts + 1, ?4) END,
+        expires_at = CASE WHEN expires_at <= ?3 THEN excluded.expires_at ELSE expires_at END
       RETURNING attempts`,
         )
-        .bind(hex(await digest(scope)), now + 60_000, limit + 1),
+        .bind(hex(await digest(scope)), now + 60_000, now, limit + 1),
     ),
   );
   const [, ...results] = await db.batch<{ attempts: number }>([

@@ -1,0 +1,14 @@
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+locator.click: Timeout 90000ms exceeded.
+Call log:
+[2m  - waiting for getByTestId('hud-open-admin-console-btn')[22m
+
+    at /home/dangnhatminh/orca/workspaces/xbrain-virtual-office/develop/docs/qa/2026-12-09-002/evidence/admin-control-inventory.mjs:6:340 {
+  log: [ "  - waiting for getByTestId('hud-open-admin-console-btn')" ],
+  name: 'TimeoutError'
+}
+
+Node.js v24.22.1

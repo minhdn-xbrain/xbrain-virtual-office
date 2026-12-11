@@ -216,6 +216,7 @@ interface VoxelQaStats {
     id: string;
     position: number[];
     legX?: number;
+    rightArm?: { x: number; z: number };
     head?: number[];
     nameplate?: { screenX: number; screenY: number; visible: boolean };
   }[];
@@ -259,10 +260,12 @@ function SceneLifecycleAndTelemetry({ onContextLostChange }: { onContextLostChan
         remoteActors: (scene.getObjectByName('remote-players-group')?.children ?? []).map((root) => {
           const id = root.name.slice('remote-player-'.length);
           const screen = remoteScreenAnchors.get(id);
+          const rightArm = root.getObjectByName('avatar-right-arm')?.rotation;
           return {
             id,
             position: root.position.toArray(),
             legX: root.getObjectByName('avatar-left-leg')?.rotation.x,
+            rightArm: rightArm && { x: rightArm.x, z: rightArm.z },
             head: remoteHeadAnchors.get(id)?.toArray(),
             nameplate: screen && { ...screen },
           };

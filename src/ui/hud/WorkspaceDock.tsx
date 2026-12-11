@@ -468,16 +468,16 @@ export function WorkspaceDock() {
                 type="button"
                 data-testid="hud-open-mydesk-btn"
                 aria-pressed={isDeskActive}
+                aria-haspopup="dialog"
                 aria-disabled={!canOpenDesk}
                 title={canOpenDesk ? 'Mở Bàn của tôi' : getPermissionDeniedReason('desk.claim')}
-                onClick={(e) => {
+                onClick={() => {
                   setOfficeMenuOpen(false);
                   if (!canOpenDesk) {
                     pushToast(getPermissionDeniedReason('desk.claim'), 'info');
                     return;
                   }
-                  setActiveModal('deskEditor');
-                  e.currentTarget.blur();
+                  setActiveModal('deskEditor', officeMenuTriggerRef.current ?? undefined);
                 }}
                 className={`flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${
                   isDeskActive ? theme.accentActive : theme.buttonIdle
@@ -515,17 +515,17 @@ export function WorkspaceDock() {
                 type="button"
                 data-testid="hud-open-living-btn"
                 aria-pressed={isLivingActive}
+                aria-haspopup="dialog"
                 aria-disabled={!canOpenQuests}
                 title={canOpenQuests ? 'Mở Nhiệm vụ' : getPermissionDeniedReason('quest.claim')}
-                onClick={(e) => {
+                onClick={() => {
                   setOfficeMenuOpen(false);
                   if (!canOpenQuests) {
                     pushToast(getPermissionDeniedReason('quest.claim'), 'info');
                     return;
                   }
                   setActiveLivingTab('quests');
-                  setActiveModal('livingOffice');
-                  e.currentTarget.blur();
+                  setActiveModal('livingOffice', officeMenuTriggerRef.current ?? undefined);
                 }}
                 className={`relative flex min-h-[36px] items-center gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${
                   isLivingActive ? theme.accentActive : theme.buttonIdle

@@ -1,0 +1,15 @@
+Resume: both clients joined and agree on membership; 60-second idle check omitted.
+Guest reload rejoined with new epoch and two-person presence.
+Global NPC toggle and both browser refreshes passed.
+Browser notices [
+  'THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.'
+]
+✔ Two independent Chromium sessions reconnect and synchronize shared state (resume) (70491.030171ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 70752.524134

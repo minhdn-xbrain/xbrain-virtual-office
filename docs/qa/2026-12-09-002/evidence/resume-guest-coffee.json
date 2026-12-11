@@ -1,0 +1,65 @@
+{
+  "steps": [
+    {
+      "step": "A04 arrival",
+      "state": {
+        "x": -9.5,
+        "z": -2.75,
+        "heldItem": null,
+        "interaction": {
+          "type": "UseCoffeeMachine",
+          "targetId": "inter-a04-coffee-machine",
+          "hintVi": "Nhấn E để lấy cà phê",
+          "worldX": -9.5,
+          "worldZ": -4.25
+        },
+        "camera": {
+          "fx": -0.15931820661424598,
+          "fz": -0.987227283375627,
+          "rx": 0.987227283375627,
+          "rz": -0.15931820661424598
+        }
+      },
+      "hint": "Lấy cà phê\nE"
+    },
+    {
+      "step": "before E",
+      "state": {
+        "x": -9.5,
+        "z": -2.75,
+        "heldItem": null,
+        "interaction": {
+          "type": "UseCoffeeMachine",
+          "targetId": "inter-a04-coffee-machine",
+          "hintVi": "Nhấn E để lấy cà phê",
+          "worldX": -9.5,
+          "worldZ": -4.25
+        },
+        "camera": {
+          "fx": -0.15931820661424598,
+          "fz": -0.987227283375627,
+          "rx": 0.987227283375627,
+          "rz": -0.15931820661424598
+        }
+      },
+      "hint": "Lấy cà phê\nE"
+    },
+    {
+      "step": "after E",
+      "state": {
+        "x": -9.5,
+        "z": -2.75,
+        "heldItem": "coffee",
+        "interaction": null,
+        "camera": {
+          "fx": -0.15931820661424598,
+          "fz": -0.987227283375627,
+          "rx": 0.987227283375627,
+          "rz": -0.15931820661424598
+        }
+      },
+      "hint": null
+    }
+  ],
+  "errors": []
+}

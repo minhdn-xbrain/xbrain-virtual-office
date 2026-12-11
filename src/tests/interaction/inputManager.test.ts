@@ -63,6 +63,7 @@ test('Default keymap includes the office controls and hotbar 1-4 while excluding
     .map((r) => `${r.inputVi} ${r.labelVi} ${r.descriptionVi}`)
     .join(' | ');
   assert.match(allText, /Mũi tên/);
+  assert.match(allText, /bố cục bàn phím khác QWERTY, dùng các phím mũi tên/);
   assert.match(allText, /1 – 4/);
   assert.match(allText, /Thu phóng/);
   assert.match(allText, /Shift \+ Kéo chuột trái/);

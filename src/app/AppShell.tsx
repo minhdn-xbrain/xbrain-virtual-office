@@ -43,7 +43,8 @@ export default function AppShell() {
   return (
     <div className="relative h-screen w-screen overflow-hidden">
       <UiInputBridge />
-      <OfficeScene />
+      {/* WebGL initialization can block the browser while session and room deadlines are running. */}
+      {!isRestoringSession && <OfficeScene />}
       {screen === 'title' ? (
         <WelcomeScreen sessionError={sessionError} isRestoringSession={isRestoringSession} />
       ) : (

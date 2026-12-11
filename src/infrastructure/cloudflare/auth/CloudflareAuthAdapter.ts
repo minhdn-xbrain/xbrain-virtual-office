@@ -70,7 +70,10 @@ export class CloudflareAuthAdapter implements AuthAdapter {
 
   async getCurrentSession() {
     try {
-      const { user } = await cloudApi(api.session);
+      const { user } = await cloudApi(api.session).catch((error: unknown) => {
+        if (error instanceof CloudflareApiError && error.status === 0) return cloudApi(api.session);
+        throw error;
+      });
       const result = sessionUserSchema.nullable().safeParse(user);
       if (!result.success) throw invalidResponse();
       return result.data;
