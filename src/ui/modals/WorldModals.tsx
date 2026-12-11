@@ -4,6 +4,7 @@ import { playerRuntime } from '../../world/engine/playerRuntime';
 import { useWorldStore } from '../../world/store/useWorldStore';
 import { getAchievementDefinition } from '../../modules/activities/achievements';
 import type { AchievementId } from '../../kernel/types/activity';
+import { GIFT_CAMPAIGN_SCHEDULE_CHECK_MINUTES } from '../../kernel/types/giftCampaignSchedule';
 import { officeBusinessTime } from '../../app/officeBusinessClock';
 import { useOfficeOverlayStore } from '../overlay/useOfficeOverlayStore';
 import { OfficeInfoModal } from './OfficeInfoModal';
@@ -165,6 +166,9 @@ function AdminConsoleRoute() {
               refresh={refreshOfficeSession}
               now={() => officeBusinessTime().now}
               timeZone={officeBusinessTime().timeZone}
+              scheduledCheckIntervalMinutes={
+                networkAdapter.mode === 'multiplayer' ? GIFT_CAMPAIGN_SCHEDULE_CHECK_MINUTES : undefined
+              }
             />
           )}
         </div>

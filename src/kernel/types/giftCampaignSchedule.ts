@@ -14,6 +14,8 @@ export const CAMPAIGN_TEMPLATES = {
   milestone: { labelVi: 'Cột mốc dự án', wrapping: 'celebration', message: 'Chúc mừng cột mốc của dự án!' },
 } as const;
 export const MAX_PENDING_CAMPAIGNS = 20;
+// Cadence of the scheduled Worker in wrangler.jsonc.
+export const GIFT_CAMPAIGN_SCHEDULE_CHECK_MINUTES = 15;
 export const MAX_CAMPAIGN_DELAY_MS = 30 * 86_400_000;
 export const MAX_CAMPAIGN_LATE_MS = 24 * 60 * 60 * 1000;
 

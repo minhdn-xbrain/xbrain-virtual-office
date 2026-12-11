@@ -27,8 +27,10 @@ import { createLocalOfficePersistence } from '../app/localPersistence';
 import type { SessionUser } from '../kernel/types/identity';
 import { OFFICE_AREA_IDS } from '../kernel/types/zone';
 import { VoxelAssetRegistry } from '../world/assets/assetRegistry';
-import { DynamicColliderIndex } from '../world/engine/dynamicCollision';
+import { DynamicColliderIndex, getActivePetMap } from '../world/engine/dynamicCollision';
 import { IncrementalNavGrid } from '../world/engine/navigation';
+import { isSafePetPoint } from '../world/engine/petNavigation';
+import { useWorldProjection } from '../world/store/useWorldProjection';
 import { getVoxelAssetBoxes } from '../world/engine/voxelAssetFactory';
 import { OFFICE_MAP_DATA } from '../world/map/officeMapData';
 
@@ -456,6 +458,19 @@ test('DynamicColliderIndex and IncrementalNavGrid update only affected cells and
     `Expected localized update, updated ${updatedCells}/${totalCells}`,
   );
   assert.equal(nav.isCellWalkableAt(13.5, 7.5), false);
+
+  // The pet must see the same placed obstacle and its removal from the live projection.
+  const original = useWorldProjection.getState().replicatedWorld;
+  try {
+    useWorldProjection.setState({ replicatedWorld: { ...original, objects: [] } });
+    assert.equal(isSafePetPoint(obj, getActivePetMap(false)), true);
+    useWorldProjection.setState({ replicatedWorld: { ...original, objects: [obj] } });
+    assert.equal(isSafePetPoint(obj, getActivePetMap(false)), false);
+    useWorldProjection.setState({ replicatedWorld: { ...original, objects: [] } });
+    assert.equal(isSafePetPoint(obj, getActivePetMap(false)), true);
+  } finally {
+    useWorldProjection.setState({ replicatedWorld: original });
+  }
 
   // Removing object restores walkability via dirty region
   const removed = index.sync([], []);

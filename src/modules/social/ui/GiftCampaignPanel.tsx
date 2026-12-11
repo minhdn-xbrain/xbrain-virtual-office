@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ASSET_GIFT_MESSAGE_LIMIT,
   GIFT_CAMPAIGN_MAX_QUANTITY,
@@ -28,12 +28,14 @@ export function GiftCampaignPanel({
   refresh,
   now,
   timeZone,
+  scheduledCheckIntervalMinutes,
 }: {
   actorId: string;
   catalog: readonly CatalogItem[];
   refresh: () => Promise<void>;
   now: () => number;
   timeZone: string;
+  scheduledCheckIntervalMinutes?: number;
 }) {
   const schedules = useGiftsStore((state) => state.campaignSchedules);
   const manage = useGiftsStore((state) => state.manageGiftCampaign);
@@ -48,6 +50,14 @@ export function GiftCampaignPanel({
   const [pending, setPending] = useState<GiftCampaignRequest | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
+  const reviewButton = useRef<HTMLButtonElement>(null);
+  const confirmButton = useRef<HTMLButtonElement>(null);
+  const moveFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!moveFocus.current) return;
+    moveFocus.current = false;
+    (pending ? confirmButton : reviewButton).current?.focus();
+  }, [pending]);
   const list = gifts.filter((gift) => gift.campaignId && gift.sender.id === actorId);
   const review = (event: FormEvent) => {
     event.preventDefault();
@@ -67,6 +77,7 @@ export function GiftCampaignPanel({
     if (!Number.isSafeInteger(delay) || delay < 0 || delay * 60_000 > MAX_CAMPAIGN_DELAY_MS) return;
     setScheduledAt(delay > 0 ? Math.floor(now()) + delay * 60_000 : null);
     setFeedback('');
+    moveFocus.current = true;
     setPending({ ...draft, usernames });
   };
   const send = async () => {
@@ -84,8 +95,9 @@ export function GiftCampaignPanel({
       setFeedback(
         scheduledAt === null
           ? `Đã tạo ${pending.usernames.length} quà đang chờ nhận.`
-          : `Đã đặt lịch ${displayDate(scheduledAt)}.`,
+          : `Đã đặt lịch phát từ ${displayDate(scheduledAt)} (giờ văn phòng).`,
       );
+      moveFocus.current = true;
       setPending(null);
       setDraft(blank);
       setTargets('');
@@ -126,7 +138,7 @@ export function GiftCampaignPanel({
             </select>
           </label>
           <label className="block text-xs font-semibold text-slate-700">
-            Phát sau bao nhiêu phút (0 = phát ngay)
+            Chờ ít nhất bao nhiêu phút (0 = phát ngay)
             <input
               className={field}
               type="number"
@@ -135,6 +147,11 @@ export function GiftCampaignPanel({
               value={delay}
               onChange={(event) => setDelay(Number(event.target.value))}
             />
+            {scheduledCheckIntervalMinutes !== undefined && (
+              <span className="mt-1 block font-normal text-slate-600">
+                Hệ thống kiểm tra lịch mỗi {scheduledCheckIntervalMinutes} phút.
+              </span>
+            )}
           </label>
           <label className="block text-xs font-semibold text-slate-700">
             Mã chiến dịch
@@ -209,7 +226,7 @@ export function GiftCampaignPanel({
               onChange={(event) => setDraft({ ...draft, message: event.target.value })}
             />
           </label>
-          <button type="submit" className={primaryButton} disabled={busy}>
+          <button ref={reviewButton} type="submit" className={primaryButton} disabled={busy}>
             Xem lại trước khi phát
           </button>
         </form>
@@ -220,13 +237,31 @@ export function GiftCampaignPanel({
             người.
           </p>
           <p>Người nhận: {pending.usernames.join(', ')}</p>
-          <p>{scheduledAt === null ? 'Phát ngay' : `Dự kiến phát ${displayDate(scheduledAt)} (giờ văn phòng).`}</p>
+          <p>
+            {scheduledAt === null
+              ? 'Phát ngay'
+              : `Bắt đầu đủ điều kiện phát từ ${displayDate(scheduledAt)} (giờ văn phòng).`}
+          </p>
           <p className="whitespace-pre-wrap">{pending.message}</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={primaryButton} disabled={busy} onClick={() => void send()}>
+            <button
+              ref={confirmButton}
+              type="button"
+              className={primaryButton}
+              disabled={busy}
+              onClick={() => void send()}
+            >
               {scheduledAt === null ? 'Xác nhận phát quà riêng tư' : 'Xác nhận đặt lịch'}
             </button>
-            <button type="button" className={button} disabled={busy} onClick={() => setPending(null)}>
+            <button
+              type="button"
+              className={button}
+              disabled={busy}
+              onClick={() => {
+                moveFocus.current = true;
+                setPending(null);
+              }}
+            >
               Quay lại
             </button>
           </div>
@@ -248,12 +283,16 @@ export function GiftCampaignPanel({
           {schedules.map((row) => (
             <li key={row.id} className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs">
               <p>
-                {row.id} · {displayDate(row.at)} · {row.recipientCount} người ·{' '}
+                <strong>{row.id}</strong> · {row.recipientCount} người ·{' '}
                 {
                   { scheduled: 'Chờ tới giờ', sent: 'Đã phát', cancelled: 'Đã hủy', failed: 'Không phát được' }[
                     row.status
                   ]
                 }
+              </p>
+              <p className="text-slate-600">
+                Phát từ {displayDate(row.at)}
+                {row.completedAt !== null && ` · Xử lý lúc ${displayDate(row.completedAt)}`} (giờ văn phòng)
               </p>
               {row.errorVi && <p className="text-rose-700">{row.errorVi}</p>}
               {row.status === 'scheduled' && (

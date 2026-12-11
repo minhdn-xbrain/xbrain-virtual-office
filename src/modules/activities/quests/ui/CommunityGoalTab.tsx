@@ -1,9 +1,11 @@
+import { useId } from 'react';
 import { FOCUS_RING } from '../../../../ui/hud/hudTheme';
 import { useQuestsStore } from '../store/useQuestsStore';
 
 export function CommunityGoalTab() {
   const communityGoal = useQuestsStore((s) => s.communityGoal);
   const claimCommunityGoal = useQuestsStore((s) => s.claimCommunityGoal);
+  const progressLabel = useId();
   const communityPct = Math.min(
     100,
     Math.round((communityGoal.currentCount / Math.max(1, communityGoal.targetCount)) * 100),
@@ -26,19 +28,34 @@ export function CommunityGoalTab() {
 
         <div className="mt-4">
           <div className="mb-1.5 flex items-center justify-between text-xs font-bold text-slate-800">
-            <span>
+            <span id={progressLabel}>
               Tiến độ toàn văn phòng: {communityGoal.currentCount} / {communityGoal.targetCount} hoạt động
             </span>
-            <span>{communityPct}%</span>
+            <span aria-hidden="true">{communityPct}%</span>
           </div>
-          <div className="h-3.5 w-full overflow-hidden rounded-full bg-slate-200">
-            <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${communityPct}%` }} />
+          <div
+            role="progressbar"
+            aria-label="Tiến độ mục tiêu cộng đồng"
+            aria-valuemin={0}
+            aria-valuemax={communityGoal.targetCount}
+            aria-valuenow={communityGoal.currentCount}
+            aria-describedby={progressLabel}
+            className="h-3.5 w-full overflow-hidden rounded-full bg-slate-200"
+          >
+            <div
+              className="h-full rounded-full bg-indigo-600 motion-safe:transition-[width]"
+              style={{ width: `${communityPct}%` }}
+            />
           </div>
         </div>
 
         <p className="mt-3 text-xs text-slate-600">
           Mọi hoạt động chơi mini-game A06, trang trí bàn làm việc, tìm vật phẩm ẩn, hoàn thành nhiệm vụ và tặng quà cho
           đồng nghiệp đều đóng góp vào mục tiêu chung của văn phòng!
+        </p>
+        <p className="mt-2 text-xs text-slate-700">
+          Khi văn phòng đạt mục tiêu, mỗi nhân viên đủ quyền có thể nhận thưởng một lần. Tuần mới bắt đầu lúc 00:00 thứ
+          Hai theo giờ văn phòng.
         </p>
 
         <div className="mt-4 flex justify-end">

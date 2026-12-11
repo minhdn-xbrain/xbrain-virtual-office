@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { MathUtils, type Group } from 'three';
 import type { EquippedPetLoadout } from '../../kernel/types/inventory';
 import { LOCAL_PET_INTERACT_RADIUS, updateLocalPetTargetAnchor } from '../engine/interaction/officeInteractionRuntime';
-import { petMapWithDoor } from '../engine/officeDoors';
+import { getActivePetMap } from '../engine/dynamicCollision';
 import { hashStringDeterministic } from '../engine/palette';
 import {
   computeNextPetState,
@@ -63,14 +63,13 @@ export function useLocalPetRuntime(
   );
   const chairId = useWorldStore((s) => s.sittingChairId);
   const screen = useWorldStore((s) => s.screen);
-  const map = petMapWithDoor(closed);
   const p = PET_PERSONALITIES[species];
   const [runtime] = useState(() => {
     const initial = createInitialPetSimState(
       playerRuntime.x,
       playerRuntime.z,
       playerRuntime.rotationY,
-      map,
+      getActivePetMap(closed),
       p,
       hashStringDeterministic(`${networkAdapter.localPlayerId}:${loadout.petId}`),
     );
@@ -99,6 +98,7 @@ export function useLocalPetRuntime(
   useFrame((_state, rawDt) => {
     const group = root.current;
     if (!group || screen !== 'playing') return;
+    const map = getActivePetMap(closed);
     const dt = Math.min(rawDt, 0.15);
     const step = 1 / 30;
     const owner = runtime.owner;

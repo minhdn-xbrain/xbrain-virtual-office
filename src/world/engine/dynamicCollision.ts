@@ -9,7 +9,7 @@ import { OFFICE_MAP_DATA, OFFICE_MEETING_DOOR } from '../map/officeMapData';
 import type { AABB, OfficeMapData } from '../types/worldTypes';
 import { PLAYER_RADIUS } from './movement';
 import { IncrementalNavGrid, type GridPoint } from './navigation';
-import { officeMapWithDoor } from './officeDoors';
+import { officeMapWithDoor, petMapWithDoor } from './officeDoors';
 import { useWorldProjection } from '../store/useWorldProjection';
 
 export interface DirtyRect {
@@ -170,6 +170,7 @@ let lastSyncResult: DynamicColliderSyncResult = {
 let cachedDoorClosed: boolean | null = null;
 let cachedRevision = -1;
 let cachedActiveMap: OfficeMapData = OFFICE_MAP_DATA;
+let cachedPetMap: { doorClosed: boolean; colliders: readonly AABB[]; map: OfficeMapData } | undefined;
 
 const dirtyListeners = new Set<(result: DynamicColliderSyncResult) => void>();
 
@@ -254,6 +255,14 @@ export function getActiveOfficeMap(doorClosed = isMeetingDoorClosedInProjection(
 
 export function isCachedActiveOfficeMap(map: OfficeMapData): boolean {
   return map === cachedActiveMap && cachedDoorClosed !== null;
+}
+
+export function getActivePetMap(doorClosed = isMeetingDoorClosedInProjection()): OfficeMapData {
+  const { colliders } = syncDynamicCollidersFromProjection();
+  if (cachedPetMap?.doorClosed !== doorClosed || cachedPetMap.colliders !== colliders) {
+    cachedPetMap = { doorClosed, colliders, map: petMapWithDoor(doorClosed, colliders) };
+  }
+  return cachedPetMap.map;
 }
 
 export function findActiveOfficePath(

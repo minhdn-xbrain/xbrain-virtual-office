@@ -2,7 +2,7 @@ import { officeBusinessTime } from '../../../../app/officeBusinessClock';
 import { useOfficeOverlayStore } from '../../../../ui/overlay/useOfficeOverlayStore';
 import { overlayManager } from '../../../../ui/overlay/OverlayManager';
 import { useMinigamesStore } from '../store/useMinigamesStore';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Grid3X3, X } from 'lucide-react';
 import { LeaderboardPanel } from './LeaderboardPanel';
 import type { DailyCapsState } from '../../../../kernel/types/economy';
@@ -17,6 +17,14 @@ interface RewardBannerState {
   grantedOc: number;
   messageVi: string;
 }
+
+const gameTabs = [
+  { id: 'gomoku', label: 'Cờ Caro 9×9' },
+  { id: 'snake', label: 'Snake' },
+  { id: 'tetris', label: 'Tetris' },
+  { id: 'memory', label: 'Lật Thẻ' },
+  { id: 'leaderboard', label: 'Bảng xếp hạng' },
+] as const;
 
 /**
  * Isolated cooldown timer badge so ticking every second NEVER re-renders active mini-game grids.
@@ -112,6 +120,8 @@ export const GameCenterModal: React.FC<GameCenterProps> = ({
   const submitGameResult = useMinigamesStore((s) => s.submitGameResult);
 
   const [rewardBanner, setRewardBanner] = useState<RewardBannerState | null>(null);
+  const tabsId = useId();
+  const [focusedTab, setFocusedTab] = useState<MiniGameId | 'leaderboard' | null>(null);
   const [boardFilter, setBoardFilter] = useState<MiniGameId>('gomoku');
   const [boardPeriod, setBoardPeriod] = useState<LeaderboardPeriod>('lifetime');
 
@@ -124,10 +134,14 @@ export const GameCenterModal: React.FC<GameCenterProps> = ({
     async (sessionId: string) => {
       const res = await submitGameResult(sessionId);
       const evalMeta = res.meta?.rewardEvaluation as { grantedOc: number; reasonVi: string } | undefined;
-      if (evalMeta && !res.deduplicated) {
+      if (res.ok && evalMeta) {
         setRewardBanner({
           grantedOc: evalMeta.grantedOc,
-          messageVi: evalMeta.reasonVi,
+          messageVi: res.deduplicated
+            ? evalMeta.grantedOc > 0
+              ? `Đã lưu kết quả và cộng ${evalMeta.grantedOc} OC.`
+              : 'Đã lưu kết quả. Ván này không có thưởng OC.'
+            : evalMeta.reasonVi,
         });
       }
       return res;
@@ -229,23 +243,53 @@ export const GameCenterModal: React.FC<GameCenterProps> = ({
         <div
           role="tablist"
           aria-label="Danh sách trò chơi"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setFocusedTab(null);
+          }}
+          onKeyDown={(event) => {
+            if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+            const from = tabs.indexOf(event.target as HTMLButtonElement);
+            if (from < 0) return;
+            // Leave native activation in charge of Enter and Space, even while a game is open.
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.stopPropagation();
+              return;
+            }
+            let next: number;
+            switch (event.key) {
+              case 'ArrowLeft':
+                next = (from + tabs.length - 1) % tabs.length;
+                break;
+              case 'ArrowRight':
+                next = (from + 1) % tabs.length;
+                break;
+              case 'Home':
+                next = 0;
+                break;
+              case 'End':
+                next = tabs.length - 1;
+                break;
+              default:
+                return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            tabs[next].focus();
+          }}
           className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 bg-white px-5 py-2"
         >
-          {(
-            [
-              { id: 'gomoku', label: 'Cờ Caro 9×9' },
-              { id: 'snake', label: 'Snake' },
-              { id: 'tetris', label: 'Tetris' },
-              { id: 'memory', label: 'Lật Thẻ' },
-              { id: 'leaderboard', label: 'Bảng xếp hạng' },
-            ] as const
-          ).map((tab) => (
+          {gameTabs.map((tab) => (
             <button
               key={tab.id}
               type="button"
               role="tab"
+              id={`${tabsId}-tab-${tab.id}`}
               aria-selected={activeGameTab === tab.id}
+              aria-controls={`${tabsId}-panel-${tab.id}`}
+              tabIndex={(focusedTab ?? activeGameTab) === tab.id ? 0 : -1}
               data-testid={`gamecenter-tab-${tab.id}`}
+              onFocus={() => setFocusedTab(tab.id)}
               onClick={() => {
                 setRewardBanner(null);
                 setActiveGameTab(tab.id);
@@ -274,26 +318,37 @@ export const GameCenterModal: React.FC<GameCenterProps> = ({
           </div>
         )}
 
-        {/* Active Game or Leaderboard */}
-        <div className="flex-1 overflow-y-auto px-5 py-3">
-          {activeGameTab === 'gomoku' && <GomokuPanel onComplete={completeGame} />}
-          {activeGameTab === 'snake' && <SnakePanel onComplete={completeGame} />}
-          {activeGameTab === 'tetris' && <TetrisPanel onComplete={completeGame} />}
-          {activeGameTab === 'memory' && <MemoryPanel onComplete={completeGame} />}
-
-          {activeGameTab === 'leaderboard' && (
-            <LeaderboardPanel
-              leaderboards={leaderboards}
-              leaderboardPeriods={leaderboardPeriods}
-              observation={observation}
-              game={boardFilter}
-              period={boardPeriod}
-              setGame={setBoardFilter}
-              setPeriod={setBoardPeriod}
-              refresh={refreshLeaderboard}
-            />
-          )}
-        </div>
+        {gameTabs.map(({ id }) => {
+          const active = id === activeGameTab;
+          return (
+            <div
+              key={id}
+              id={`${tabsId}-panel-${id}`}
+              role="tabpanel"
+              aria-labelledby={`${tabsId}-tab-${id}`}
+              hidden={!active}
+              tabIndex={active ? 0 : -1}
+              className={`flex-1 overflow-y-auto px-5 py-3 ${FOCUS_RING}`}
+            >
+              {active && id === 'gomoku' && <GomokuPanel onComplete={completeGame} />}
+              {active && id === 'snake' && <SnakePanel onComplete={completeGame} />}
+              {active && id === 'tetris' && <TetrisPanel onComplete={completeGame} />}
+              {active && id === 'memory' && <MemoryPanel onComplete={completeGame} />}
+              {active && id === 'leaderboard' && (
+                <LeaderboardPanel
+                  leaderboards={leaderboards}
+                  leaderboardPeriods={leaderboardPeriods}
+                  observation={observation}
+                  game={boardFilter}
+                  period={boardPeriod}
+                  setGame={setBoardFilter}
+                  setPeriod={setBoardPeriod}
+                  refresh={refreshLeaderboard}
+                />
+              )}
+            </div>
+          );
+        })}
 
         {/* Consistent Modal Footer */}
         <div className="flex items-center justify-between border-t border-slate-200 bg-white px-5 py-2.5 text-xs text-slate-600">

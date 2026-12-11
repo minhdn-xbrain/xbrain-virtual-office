@@ -60,6 +60,22 @@ export function CollectionBook({
               max={collection.itemIds.length}
               aria-label={`Tiến độ ${collection.nameVi}`}
             />
+            <button
+              type="button"
+              disabled={!canClaim || !available || done || found !== collection.itemIds.length || pending !== null}
+              onClick={() => void receive(collection.id)}
+              className={`min-h-9 rounded-lg bg-[#223042] px-3 text-xs font-semibold text-white hover:bg-[#192433] disabled:bg-slate-400 ${FOCUS_RING}`}
+            >
+              {done
+                ? 'Đã nhận thưởng'
+                : !available
+                  ? 'Ngoài thời gian sự kiện'
+                  : found !== collection.itemIds.length
+                    ? `Còn thiếu ${collection.itemIds.length - found} món`
+                    : pending === collection.id
+                      ? 'Đang nhận…'
+                      : 'Nhận thưởng'}
+            </button>
             <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
               {[...collection.itemIds, ...optional].map((id) => {
                 const item = findItem(id);
@@ -94,20 +110,6 @@ export function CollectionBook({
                 );
               })}
             </ul>
-            <button
-              type="button"
-              disabled={!canClaim || !available || done || found !== collection.itemIds.length || pending !== null}
-              onClick={() => void receive(collection.id)}
-              className={`min-h-9 rounded-lg bg-[#223042] px-3 text-xs font-semibold text-white hover:bg-[#192433] disabled:bg-slate-400 ${FOCUS_RING}`}
-            >
-              {done
-                ? 'Đã nhận thưởng'
-                : !available
-                  ? 'Ngoài thời gian sự kiện'
-                  : pending === collection.id
-                    ? 'Đang nhận…'
-                    : 'Nhận thưởng'}
-            </button>
           </section>
         );
       })}
