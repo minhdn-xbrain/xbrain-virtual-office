@@ -351,13 +351,16 @@ Clicking the pickup prompt while click-to-walk was active reproduced a hidden-ob
 - [Welcome](screenshots/01-welcome.png): guest entry screen and available controls. [Guest office](screenshots/02-guest-office.png): rendered reception after entry. [After keyboard input](screenshots/03-guest-interaction.png): state after W and E; no successful interaction is asserted. These screenshots document coverage, not QA-001–004.
 - A reviewer reproduced the rate-limit SQL condition in isolated SQLite with synthetic rows; this is a model of the SQL, not a D1 integration test.
 
-## Remaining verification
+## Deferred verification
 
-| Scenario                         | Evidence needed                                                                                                                                                                                    |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| QA-004 keyboard layouts          | The arrow-key instructions and all four directions passed in Chromium. Repeat on a physical non-QWERTY layout to assess comfort and discoverability.                                               |
-| Employee/admin session anomalies | Snapshot-failure recovery passed for both roles. If the original HTTP 200 body-read failure recurs, capture the error type and request timing alongside snapshot and room milestones.              |
-| Representative devices           | Repeat keyboard and touch paths on physical devices. Verify screen-reader announcements and focus. On a representative device, record browser, GPU, p95 frame time, heap trend and reconnect time. |
+These checks are temporarily skipped for the next QA session. Their verification status remains open.
+
+| Scenario                               | Status                    | When to resume                                                                                                                                                        |
+| -------------------------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| QA-004 keyboard layouts                | Temporarily skipped       | Repeat movement and Controls Help on a physical non-QWERTY keyboard. The four arrow directions passed in Chromium.                                                    |
+| Physical tablet and device performance | Temporarily skipped       | Check touch, movement and world interactions on a supported tablet. Record the browser, GPU, p95 frame time, heap trend and reconnect time.                           |
+| Screen reader                          | Temporarily skipped       | Check startup and restore announcements, dialog focus and return to the opener using a real screen reader.                                                            |
+| Original HTTP 200 body-read incident   | Deferred until recurrence | Capture the phase, cause category and timing from the session warning and correlate with snapshot and room milestones. The injected recovery cases passed on Preview. |
 
 The earlier [December 9 audit](../2026-12-09-001/analysis.md) contains evidence from a separate checkout. The screen and control counts above refer to this audit’s archived captures.
 
