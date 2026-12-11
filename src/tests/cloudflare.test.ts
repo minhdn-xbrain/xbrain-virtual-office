@@ -9,6 +9,8 @@ import { createPersistenceAdapter } from '../app/persistenceAdapter';
 import { resolveRuntimeMode, runtimeMode } from '../app/runtimeMode';
 import { createOfficeNetwork } from '../app/runtimeNetwork';
 import { CloudflareAuthAdapter } from '../infrastructure/cloudflare/auth/CloudflareAuthAdapter';
+import { CloudflareApiError } from '../infrastructure/cloudflare/api';
+import { CLOUDFLARE_REST_ENDPOINTS } from '../../shared/http/officeEndpoints';
 import { MultiplayerEngine } from '../multiplayer/MultiplayerEngine';
 import { PartySocketTransport } from '../multiplayer/transport/PartySocketTransport';
 import { CloudflarePersistenceAdapter } from '../infrastructure/cloudflare/persistence/CloudflarePersistenceAdapter';
@@ -40,6 +42,74 @@ test('Cloudflare selects all three adapters and the default office room', () => 
       'ws://localhost:8787/api/rooms/office/ws',
     );
   }
+});
+
+test('a session body transport error retries the existing session read once', async (t) => {
+  const user = {
+    id: 'guest-qa',
+    displayName: 'QA Guest',
+    accountType: 'guest',
+    roles: ['guest'],
+    avatarPresetId: 'minh',
+    clothingColorId: 'sky',
+    createdAt: 0,
+  };
+  const interruptedBody = new TypeError('connection closed during body read');
+  let requests = 0;
+  t.mock.method(globalThis, 'fetch', async (path: string, init: RequestInit) => {
+    assert.equal(path, CLOUDFLARE_REST_ENDPOINTS.session);
+    assert.equal(init.method, 'GET');
+    assert.equal(init.credentials, 'same-origin');
+    requests += 1;
+    if (requests === 2) return Response.json({ user });
+    return new Response(
+      new ReadableStream({
+        pull(controller) {
+          controller.error(interruptedBody);
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  });
+  assert.deepEqual(await new CloudflareAuthAdapter().getCurrentSession(), user);
+  assert.equal(requests, 2);
+});
+
+test('a second transport failure keeps its cause and ends session restoration', async (t) => {
+  const timeout = new DOMException('session response timed out', 'TimeoutError');
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    throw timeout;
+  });
+  await assert.rejects(new CloudflareAuthAdapter().getCurrentSession(), (error: unknown) => {
+    assert.ok(error instanceof CloudflareApiError);
+    assert.equal(error.code, 'NETWORK_ERROR');
+    assert.equal(error.cause, timeout);
+    return true;
+  });
+  assert.equal(fetch.mock.callCount(), 2);
+});
+
+test('session restoration leaves malformed JSON and invalid user data as response errors', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('{'));
+  const auth = new CloudflareAuthAdapter();
+  await assert.rejects(auth.getCurrentSession(), (error: unknown) => {
+    assert.ok(error instanceof CloudflareApiError);
+    assert.equal(error.code, 'INVALID_RESPONSE');
+    assert.ok(error.cause instanceof SyntaxError);
+    return true;
+  });
+  assert.equal(fetch.mock.callCount(), 1);
+  fetch.mock.mockImplementation(async () => Response.json({ user: 'invalid' }));
+  await assert.rejects(auth.getCurrentSession(), { code: 'INVALID_RESPONSE' });
+  assert.equal(fetch.mock.callCount(), 2);
+  fetch.mock.mockImplementation(async () => Response.json({ user: null }));
+  assert.equal(await auth.getCurrentSession(), null);
+  assert.equal(fetch.mock.callCount(), 3);
+  fetch.mock.mockImplementation(async () =>
+    Response.json({ error: { code: 'UNAUTHORIZED', message: 'Session expired' } }, { status: 401 }),
+  );
+  assert.equal(await auth.getCurrentSession(), null);
+  assert.equal(fetch.mock.callCount(), 4);
 });
 
 test('Vite keeps local builds separate from the assets directory served by Wrangler', async () => {

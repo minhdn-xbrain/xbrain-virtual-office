@@ -272,10 +272,12 @@ test('Two independent Chromium sessions share human state and autonomous NPCs', 
   }
   await seatHint.waitFor({ state: 'visible', timeout: 12_000 });
   await a.page.keyboard.press('e');
-  await until(() => b.world?.players.get(a.id)?.sittingChairId, 'A’s seat must be replicated to B');
+  await until(() => {
+    const actorSeat = a.world?.players.get(a.id)?.sittingChairId;
+    return actorSeat && b.world?.players.get(a.id)?.sittingChairId === actorSeat;
+  }, 'both clients must converge on A’s seat');
   const chairId = b.world!.players.get(a.id)!.sittingChairId;
   const chair = OFFICE_MAP_DATA.chairs.find((entry) => entry.id === chairId)!;
-  assert.equal(a.world?.players.get(a.id)?.sittingChairId, chairId);
   assert.deepEqual(worldPose(b.world, a.id)?.slice(0, 3), [chair.x, 0, chair.z]);
   await until(async () => {
     const remote = (await b.models()).find((model) => model.id === a.id);
@@ -289,7 +291,12 @@ test('Two independent Chromium sessions share human state and autonomous NPCs', 
       b.page.evaluate((actorId: string) => {
         const current = window.__VOXEL_QA_STATS__?.().remoteActors.find((actor) => actor.id === actorId)?.nameplate;
         const plate = document.querySelector(`[data-testid="remote-tag-${actorId}"]`)?.getBoundingClientRect();
-        return current?.visible && plate && Math.abs(plate.x + plate.width / 2 - current.screenX) < 8;
+        return (
+          current?.visible &&
+          plate &&
+          Math.abs(plate.x + plate.width / 2 - current.screenX) < 8 &&
+          Math.abs(plate.bottom - current.screenY) < 8
+        );
       }, a.id),
     'DOM nameplate should track its rendered actor',
   );

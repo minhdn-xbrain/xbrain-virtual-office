@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
+import { SNAKE_GRID_SIZE } from '../../../src/modules/activities/minigames/domain/snakeEngine';
 import { assertLocalBrowserOrigin, loadBrowserLauncher, readBrowserOrigin } from './browserHarness';
 
 const origin = readBrowserOrigin();
@@ -81,6 +82,43 @@ function def(name: string, run: (browser: Browser) => Promise<void>) {
     await run(browser);
   });
 }
+
+def('Controls Help explains arrow keys and all four move a guest in the shown direction', async (browser) => {
+  const page = await openPage(browser, laptop);
+  await enterOffice(page, 'guest');
+  await page.waitForFunction(() => Boolean(document.body.dataset.cameraYaw && document.body.dataset.playerPos));
+  await page.getByTestId('controls-help-trigger').click();
+  const help = page.getByTestId('controls-help-modal');
+  await help.getByText(/bố cục bàn phím khác QWERTY, dùng các phím mũi tên/).waitFor();
+  await help.getByTestId('controls-help-close-btn').click();
+  await help.waitFor({ state: 'hidden' });
+
+  const yaw = Number(await page.evaluate(() => document.body.dataset.cameraYaw));
+  const sin = Math.sin(yaw);
+  const cos = Math.cos(yaw);
+  const directions = [
+    ['ArrowUp', -sin, -cos],
+    ['ArrowDown', sin, cos],
+    ['ArrowLeft', -cos, sin],
+    ['ArrowRight', cos, -sin],
+  ] as const;
+  for (const [key, x, z] of directions) {
+    const from = await page.evaluate(() => (document.body.dataset.playerPos ?? '').split(',').map(Number));
+    await page.keyboard.down(key);
+    try {
+      await page.waitForFunction(
+        ({ from, x, z }: { from: number[]; x: number; z: number }) => {
+          const [playerX, playerZ] = (document.body.dataset.playerPos ?? '').split(',').map(Number);
+          return (playerX - from[0]) * x + (playerZ - from[1]) * z > 0.18;
+        },
+        { from, x, z },
+        { timeout: 8_000 },
+      );
+    } finally {
+      await page.keyboard.up(key);
+    }
+  }
+});
 
 def('QA-01 phone entry stays blocked for direct entry, autostart and a remembered session', async (browser) => {
   let cookies: Array<{ name: string; value: string; domain: string; path: string }> = [];
@@ -251,6 +289,54 @@ async function assertTetrisColumn(page: Page, column: number) {
   }
   assert.equal(await tetrisLeftEdge(page), column);
 }
+
+def('Snake fits a narrow touch window and advances with touch and keyboard', async (browser) => {
+  const page = await openPage(browser, {
+    viewport: { width: 320, height: 568 },
+    screen: { width: 768, height: 1024 },
+    hasTouch: true,
+  });
+  await enterOffice(page, 'guest');
+  await openWorkspaceTool(page, 'gamecenter', true);
+  await page.getByTestId('gamecenter-tab-snake').tap();
+  const panel = page.getByTestId('snake-game-panel');
+  const grid = panel.locator('.grid');
+  await grid.waitFor();
+  assert.equal(
+    await grid.evaluate((element: HTMLElement) => {
+      const board = element.getBoundingClientRect();
+      const panelBounds = element.parentElement!.getBoundingClientRect();
+      return board.left >= panelBounds.left - 1 && board.right <= panelBounds.right + 1;
+    }),
+    true,
+    'the full Snake board must fit within the panel at 320px',
+  );
+
+  const up = panel.getByRole('button', { name: 'Đi lên (Phím W hoặc Mũi tên lên)' });
+  const headIndex = () =>
+    grid.evaluate((element: HTMLElement) =>
+      [...element.children].findIndex((cell) => cell.classList.contains('bg-emerald-400')),
+    );
+  const initialHead = await headIndex();
+  assert.ok(initialHead >= 0);
+  const waitForTurn = async (direction: number) =>
+    page.waitForFunction(
+      ({ initialHead, direction, columns }: { initialHead: number; direction: number; columns: number }) => {
+        const board = document.querySelector('[data-testid="snake-game-panel"] .grid');
+        const head = Array.from(board?.children ?? []).findIndex((cell) => cell.classList.contains('bg-emerald-400'));
+        return head >= 0 && head % columns === initialHead % columns && (head - initialHead) * direction > 0;
+      },
+      { initialHead, direction, columns: SNAKE_GRID_SIZE },
+    );
+  await up.tap();
+  await waitForTurn(-1);
+  const restart = panel.getByRole('button', { name: 'Chơi lại', exact: true });
+  await restart.tap();
+  await up.and(page.locator(':enabled')).waitFor();
+  assert.equal(await headIndex(), initialHead);
+  await page.keyboard.press('ArrowDown');
+  await waitForTurn(1);
+});
 
 def('QA-02 tablet players can complete Tetris using touch controls', async (browser) => {
   const page = await openPage(browser, tablet);

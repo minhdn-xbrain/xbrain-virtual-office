@@ -17,7 +17,7 @@ import {
 } from '../engine/interaction/officeInteractionRuntime';
 import { useWorldHoverStore } from '../engine/interaction/worldHoverStore';
 import { movementCoordinator } from '../engine/movement/MovementCoordinator';
-import { OFFICE_MAP_DATA } from '../map/officeMapData';
+import { A01_ANNOUNCEMENT_BOARD, OFFICE_MAP_DATA } from '../map/officeMapData';
 import { useBuildModeStore } from '../store/useBuildModeStore';
 import { useWorldStore } from '../store/useWorldStore';
 import {
@@ -75,14 +75,27 @@ export function WorldTargetingLayer() {
 
     // 1. Functional interactables (placed first for priority hitboxes)
     for (const anchor of OFFICE_MAP_DATA.interactables) {
+      if (anchor.kind === 'announcement-board') {
+        const board = A01_ANNOUNCEMENT_BOARD;
+        // The board spans Z in world space. Its local X edge follows the rotated frame.
+        list.push({
+          targetId: anchor.id,
+          x: board.x,
+          y: board.y,
+          z: board.z,
+          sx: board.depth + 0.08,
+          sy: board.height + 0.08,
+          sz: board.width,
+          rotY: board.rotationY,
+        });
+        continue;
+      }
       const dims =
         anchor.kind === 'coffee-machine'
           ? { sx: 0.75, sy: 0.9, sz: 0.65, y: 1.1 }
-          : anchor.kind === 'announcement-board'
-            ? { sx: 1.65, sy: 1.25, sz: 0.45, y: 1.55 }
-            : anchor.kind === 'meeting-projector'
-              ? { sx: 0.55, sy: 1.5, sz: 2.3, y: 1.5 }
-              : { sx: 1.15, sy: 0.72, sz: 1.15, y: 0.45 }; // gomoku-table
+          : anchor.kind === 'meeting-projector'
+            ? { sx: 0.55, sy: 1.5, sz: 2.3, y: 1.5 }
+            : { sx: 1.15, sy: 0.72, sz: 1.15, y: 0.45 }; // gomoku-table
       list.push({
         targetId: anchor.id,
         x: anchor.x,

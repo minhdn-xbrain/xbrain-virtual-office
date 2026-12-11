@@ -55,10 +55,10 @@ export function SnakePanel({ onComplete }: { onComplete: CompleteGame }) {
       </div>
 
       <div
-        className="grid gap-[1px] rounded-xl border-2 border-slate-800 bg-slate-800 p-1.5"
+        className="grid aspect-square w-full max-w-[319px] gap-px rounded-xl border-2 border-slate-800 bg-slate-800 p-1.5"
         style={{
-          gridTemplateColumns: `repeat(${SNAKE_GRID_SIZE}, 18px)`,
-          gridTemplateRows: `repeat(${SNAKE_GRID_SIZE}, 18px)`,
+          gridTemplateColumns: `repeat(${SNAKE_GRID_SIZE}, minmax(0, 1fr))`,
+          gridTemplateRows: `repeat(${SNAKE_GRID_SIZE}, minmax(0, 1fr))`,
         }}
       >
         {Array.from({ length: SNAKE_GRID_SIZE * SNAKE_GRID_SIZE }, (_, i) => {
@@ -70,7 +70,7 @@ export function SnakePanel({ onComplete }: { onComplete: CompleteGame }) {
           return (
             <div
               key={key}
-              className={`h-[18px] w-[18px] rounded-[3px] ${
+              className={`rounded-[3px] ${
                 segIdx === 0
                   ? 'bg-emerald-400'
                   : segIdx !== undefined

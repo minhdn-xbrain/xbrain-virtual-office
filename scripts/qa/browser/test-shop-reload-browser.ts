@@ -1,16 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assertLocalBrowserOrigin, loadBrowserLauncher, readBrowserOrigin } from './browserHarness';
+import { CLOUDFLARE_REST_ENDPOINTS as api } from '../../../shared/http/officeEndpoints';
+import type { PlayerProfileState } from '../../../src/kernel/ports/officeSave';
 import { INITIAL_WALLET_COINS } from '../../../src/modules/economy/domain/wallet';
+import { loadBrowserLauncher, readBrowserOrigin } from './browserHarness';
+import { createOfficeAccountFixtures } from './officeAccountFixtures';
 
 const origin = readBrowserOrigin();
-const admin = {
-  username: 'browser-shop-admin',
-  displayName: 'Browser Shop Admin',
-  password: 'browser-shop-password-2026',
-  avatarPresetId: 'minh',
-  clothingColorId: 'sky',
-};
+const coffeeId = 'gift-iced-milk-coffee';
 
 type CommandRoute = {
   request(): { postDataJSON(): { command: { type: string; idempotencyKey: string; payload: unknown } } };
@@ -20,31 +17,41 @@ type CommandRoute = {
 };
 
 test(
-  'an uncertain cart receipt survives modal closure and full browser reload without a second debit',
+  'employee cart recovery survives modal closure and reload with one matching ledger entry',
   { timeout: 90_000 },
   async (t) => {
-    assertLocalBrowserOrigin(origin);
     const launchChromium = await loadBrowserLauncher();
-    const seed = await fetch(origin + '/api/auth/bootstrap-admin', {
-      method: 'POST',
-      headers: {
-        Origin: origin,
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${process.env.FIRST_ADMIN_SECRET ?? 'xbrain-local-browser-test-secret'}`,
-      },
-      body: JSON.stringify(admin),
-    });
-    assert.equal(seed.status, 201, 'use fresh disposable local D1 for this browser test');
+    const { employee } = await createOfficeAccountFixtures(origin);
     const browser = await launchChromium();
     t.after(() => browser.close());
     const page = await browser.newPage();
     page.setDefaultTimeout(25_000);
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     await page.getByRole('tab', { name: 'Nhân viên (Employee)' }).click();
-    await page.locator('#employee-username').fill(admin.username);
-    await page.locator('#employee-password').fill(admin.password);
+    await page.locator('#employee-username').fill(employee.username);
+    await page.locator('#employee-password').fill(employee.password);
     await page.getByRole('button', { name: 'Đăng nhập Nhân viên' }).click();
     await page.getByTestId('human-presence-count').waitFor({ state: 'visible' });
+    const session = await page.request.get(origin + api.session);
+    assert.equal(session.status(), 200);
+    const { user } = await session.json();
+    assert.deepEqual(user.roles, ['employee']);
+
+    const snap = async () => {
+      const response = await page.request.get(origin + api.snapshot);
+      assert.equal(response.status(), 200);
+      const { profile }: { profile: PlayerProfileState } = await response.json();
+      assert.equal(profile.playerId, user.id);
+      return {
+        balance: profile.walletBalance,
+        orders: profile.recentShopOrders ?? [],
+        quantity: profile.inventory.find((item) => item.itemId === coffeeId)?.quantity ?? 0,
+        ledger: profile.transactions.filter((entry) => entry.source === 'shop_purchase'),
+      };
+    };
+    const before = await snap();
+    assert.equal(before.balance, INITIAL_WALLET_COINS);
+    assert.deepEqual([before.orders, before.ledger], [[], []]);
     await page.getByTestId('dock-office-menu-btn').click();
     await page.getByTestId('hud-open-shop-btn').click();
     await page.getByTestId('shop-tab-shop').click();
@@ -89,20 +96,22 @@ test(
       'individual purchase must not be actionable while cart receipt recovery is pending',
     );
 
-    const snap = async () => {
-      const response = await page.request.get(origin + '/api/office/snapshot');
-      assert.equal(response.status(), 200);
-      const { profile } = await response.json();
-      return {
-        balance: profile.walletBalance,
-        orders: profile.recentShopOrders.filter((o: { total: number }) => o.total === 35).length,
-        quantity:
-          profile.inventory.find((x: { itemId: string }) => x.itemId === 'gift-iced-milk-coffee')?.quantity ?? 0,
-      };
-    };
     const once = await snap();
-    assert.equal(once.balance, INITIAL_WALLET_COINS - 35);
-    assert.equal(once.orders, 1);
+    assert.equal(once.balance, before.balance - 35);
+    assert.equal(once.quantity, before.quantity + 1);
+    assert.equal(once.orders.length, 1);
+    const [order] = once.orders;
+    assert.equal(order.id, `command:${keys[0]}`);
+    assert.equal(order.total, 35);
+    assert.deepEqual(
+      order.lines.map(({ itemId, quantity, unitPrice }) => ({ itemId, quantity, unitPrice })),
+      [{ itemId: coffeeId, quantity: 1, unitPrice: 35 }],
+    );
+    assert.equal(once.ledger.length, 1);
+    const [debit] = once.ledger;
+    assert.equal(debit.idempotencyKey, order.id);
+    assert.equal(debit.type, 'spend');
+    assert.equal(debit.amount, order.total);
     await page.getByRole('button', { name: 'Đóng', exact: true }).click();
     await page.getByTestId('dock-office-menu-btn').click();
     await page.getByTestId('hud-open-shop-btn').click();
@@ -135,6 +144,27 @@ test(
     assert.equal(await recoverCart.count(), 0, 'settled receipt does not reappear after refresh');
     assert.equal(keys.length, 3, 'settled receipt is never sent again');
     assert.deepEqual(await snap(), once);
-    console.log(JSON.stringify({ kind: 'recovery-verified', browserRequests: keys.length, duplicateDebits: 0, after }));
+
+    await page.getByRole('button', { name: 'Đóng', exact: true }).click();
+    const wallet = page.getByTestId('hud-coin-pill');
+    assert.match(await wallet.innerText(), /465 OC/);
+    await wallet.click();
+    const history = page.getByTestId('transaction-history-list');
+    const charge = history.getByText('-35 OC', { exact: true });
+    await charge.first().waitFor();
+    assert.equal(await charge.count(), 1);
+    const invoices = page.getByRole('region', { name: 'Hóa đơn cửa hàng' });
+    const invoice = invoices.locator('summary').filter({ hasText: '35 OC' });
+    assert.equal(await invoice.count(), 1);
+    await invoice.click();
+    await invoices.getByText(/1 × .+ · 35 OC\/món/).waitFor();
+    console.log(
+      JSON.stringify({
+        kind: 'employee-recovery-verified',
+        balance: after.balance,
+        quantity: after.quantity,
+        debits: after.ledger.length,
+      }),
+    );
   },
 );

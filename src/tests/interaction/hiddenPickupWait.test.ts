@@ -8,7 +8,9 @@ import {
 } from '../../world/engine/interaction/officeInteractionRuntime';
 import { configureInteractionPolicy } from '../../world/engine/interaction/interactionPolicy';
 import { inputManager } from '../../world/engine/input/InputManager';
+import { movementCoordinator } from '../../world/engine/movement/MovementCoordinator';
 import { playerRuntime } from '../../world/engine/playerRuntime';
+import { OFFICE_MAP_DATA } from '../../world/map/officeMapData';
 import { useWorldStore } from '../../world/store/useWorldStore';
 import { configureWorldBindings } from '../../world/store/worldBindings';
 
@@ -125,8 +127,22 @@ test('hidden pickups wake when both movement gates clear and never outlive the s
     globalThis.clearTimeout = ((token: number) => timers.delete(token)) as unknown as typeof clearTimeout;
 
     start();
+    const spawn = OFFICE_MAP_DATA.spawnPoint;
+    assert.equal(
+      movementCoordinator.walkToFloorPoint(spawn.x, spawn.z, spawn.x - 2, spawn.z, OFFICE_MAP_DATA).ok,
+      true,
+    );
+    assert.equal(movementCoordinator.isActive(), true);
+    playerRuntime.vx = 1;
+    playerRuntime.vz = 1;
     const pending = triggerUnifiedContextualInteraction();
     assert.equal(pending.phase, 'pending');
+    assert.equal(movementCoordinator.isActive(), false, 'picking up an item stops the previous click-to-walk route');
+    assert.equal(
+      Math.hypot(playerRuntime.vx, playerRuntime.vz),
+      0,
+      'the cancelled route must not keep the player coasting',
+    );
     assert.equal(handleWorldTargetClick(id).interactionId, pending.interactionId);
     await advance(41);
     assert.deepEqual(submits, []);
@@ -192,6 +208,8 @@ test('hidden pickups wake when both movement gates clear and never outlive the s
     globalThis.setTimeout = originalSetTimeout;
     globalThis.clearTimeout = originalClearTimeout;
     Object.defineProperty(globalThis, 'performance', originalPerformance);
+    playerRuntime.vx = 0;
+    playerRuntime.vz = 0;
     interactionCoordinator.reset();
     useWorldStore.setState({ screen: 'title' });
   }

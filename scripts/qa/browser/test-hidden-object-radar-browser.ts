@@ -6,9 +6,80 @@ import { PROFILE_STORAGE_PREFIX } from '../../../src/infrastructure/persistence/
 import { getLocalDateKey } from '../../../src/kernel/types/dateKeys';
 import { getDailyHiddenObjects } from '../../../src/modules/activities/quests/domain/dailyQuests';
 import { assertLocalBrowserOrigin, loadBrowserLauncher, readBrowserOrigin } from './browserHarness';
+import { pressIsometricWorldPoint } from './officeScenePointer';
 
 const origin = readBrowserOrigin();
 const cloudflare = process.env.XBRAIN_BROWSER_RUNTIME === 'cloudflare';
+
+test(
+  'collecting the A01 hidden object updates the radar and credits the employee',
+  { timeout: 90_000, skip: cloudflare },
+  async (t) => {
+    assertLocalBrowserOrigin(origin);
+    const date = '2026-12-11';
+    const now = Date.parse(`${date}T10:00:00Z`);
+    const object = getDailyHiddenObjects(date).find(({ zoneId }) => zoneId === 'A01');
+    assert.ok(object);
+    const profile = createDefaultPlayerProfile('employee-minh', now);
+    const key = PROFILE_STORAGE_PREFIX + profile.playerId;
+    const launch = await loadBrowserLauncher();
+    const browser = await launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 1280, height: 850 }, reducedMotion: 'reduce' });
+    await page.addInitScript(
+      ({ key, profile }: { key: string; profile: string }) => {
+        localStorage.setItem(key, profile);
+        localStorage.setItem('xbrain_office.graphics', JSON.stringify({ schemaVersion: 1, quality: 'low' }));
+      },
+      { key, profile: JSON.stringify(profile) },
+    );
+    await page.clock.setFixedTime(now);
+    await page.goto(origin, { waitUntil: 'domcontentloaded' });
+    await page.getByRole('tab', { name: 'Nhân viên (Employee)' }).click();
+    await page.locator('#employee-username').fill('minh');
+    await page.locator('#employee-password').fill('minh123');
+    await page.getByRole('button', { name: 'Đăng nhập Nhân viên' }).click();
+    await page.waitForFunction(() => Boolean(document.body.dataset.playerPos && document.body.dataset.cameraYaw));
+    const wallet = page.getByTestId('hud-coin-pill');
+    await wallet.filter({ hasText: `${profile.walletBalance} OC` }).waitFor();
+    await pressIsometricWorldPoint(page, { x: object.x + 0.55, y: 0, z: object.z }, false);
+    await page.waitForFunction(
+      ({ x, z }: { x: number; z: number }) => {
+        const [px, pz] = (document.body.dataset.playerPos ?? '').split(',').map(Number);
+        return Math.hypot(px - x, pz - z) < 1.15;
+      },
+      { x: object.x, z: object.z },
+    );
+    const nearby = page.getByTestId('contextual-interact-hint').filter({ hasText: `Nhặt ${object.nameVi}` });
+    await nearby.waitFor();
+    await page.evaluate(() => {
+      new MutationObserver(() => {
+        const message = document.querySelector('[data-testid="toast-container"]')?.textContent;
+        if (message) document.body.dataset.qaPickupToast = message;
+      }).observe(document.body, { subtree: true, childList: true });
+    });
+    await nearby.click();
+    await wallet
+      .filter({ hasText: `${profile.walletBalance + object.rewardOc} OC` })
+      .waitFor({ timeout: 10_000 })
+      .catch(async (error: unknown) => {
+        const [balance, messages] = await Promise.all([
+          wallet.innerText(),
+          page.evaluate(() => ({
+            message: document.body.dataset.qaPickupToast,
+            position: document.body.dataset.playerPos,
+          })),
+        ]);
+        throw new Error(`Wallet ${balance}; pickup state ${JSON.stringify(messages)}`, { cause: error });
+      });
+    await nearby.waitFor({ state: 'hidden' });
+    await page.getByTestId('dock-office-menu-btn').click();
+    await page.getByTestId('hud-open-living-btn').click();
+    const radar = page.getByTestId('daily-quests-panel');
+    await radar.getByRole('heading', { name: 'Vật phẩm ẩn trong ngày (1/5)' }).waitFor();
+    await radar.locator('[aria-label="Đã thu thập"]').waitFor();
+  },
+);
 
 test(
   'QA-002 hidden-object radar follows the office calendar while Missions stays open',

@@ -6,8 +6,9 @@ export class CloudflareApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
   }
 }
 
@@ -30,10 +31,12 @@ export const sessionUserSchema = z
       : roles.includes('employee') && !roles.includes('guest'),
   );
 
-export const invalidResponse = () => new CloudflareApiError(502, 'INVALID_RESPONSE', 'Phản hồi máy chủ không hợp lệ.');
+export const invalidResponse = (cause?: unknown) =>
+  new CloudflareApiError(502, 'INVALID_RESPONSE', 'Phản hồi máy chủ không hợp lệ.', { cause });
 
 export async function cloudApi(path: string, method = 'GET', body?: unknown): Promise<Record<string, unknown>> {
   let response: Response;
+  let responseBody: string;
   try {
     response = await fetch(path, {
       method,
@@ -43,14 +46,17 @@ export async function cloudApi(path: string, method = 'GET', body?: unknown): Pr
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-  } catch {
-    throw new CloudflareApiError(0, 'NETWORK_ERROR', 'Không thể kết nối máy chủ văn phòng. Vui lòng thử lại.');
+    responseBody = await response.text();
+  } catch (cause) {
+    throw new CloudflareApiError(0, 'NETWORK_ERROR', 'Không thể kết nối máy chủ văn phòng. Vui lòng thử lại.', {
+      cause,
+    });
   }
   let value: unknown;
   try {
-    value = await response.json();
-  } catch {
-    throw invalidResponse();
+    value = JSON.parse(responseBody);
+  } catch (cause) {
+    throw invalidResponse(cause);
   }
   if (!isRecord(value)) throw invalidResponse();
   if (!response.ok) {

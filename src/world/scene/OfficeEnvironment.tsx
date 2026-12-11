@@ -1439,7 +1439,7 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
 
     case 'announcement-board': {
       // Clean Frameless Architectural Announcement Board mounted on East Reception Wall (zero fake logos!)
-      const centerY = 1.62;
+      const centerY = prop.y ?? 1.62;
       const boardW = Math.max(width, depth);
       addLocalBox(
         buckets.wood,

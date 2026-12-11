@@ -323,7 +323,7 @@ export function VoxelCharacterRig({
       </group>
 
       {/* RIGHT ARM (shoulder at y = 1.125m) + Cuffed Sleeve + Attached Held Item */}
-      <group ref={rightArmRef} position={[0.31, 1.125, 0]}>
+      <group ref={rightArmRef} name="avatar-right-arm" position={[0.31, 1.125, 0]}>
         <SoftVoxelMesh
           primitive="chamfer"
           material={mats.shirtLight}
