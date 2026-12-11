@@ -279,13 +279,13 @@ test('Two independent Chromium sessions share human state and autonomous NPCs', 
   const chairId = b.world!.players.get(a.id)!.sittingChairId;
   const chair = OFFICE_MAP_DATA.chairs.find((entry) => entry.id === chairId)!;
   assert.deepEqual(worldPose(b.world, a.id)?.slice(0, 3), [chair.x, 0, chair.z]);
+  await b.page.bringToFront();
   await until(async () => {
     const remote = (await b.models()).find((model) => model.id === a.id);
     return remote?.legX !== undefined && remote.legX < -1.2 && remote.head && remote.nameplate?.visible;
   }, 'B must render A seated with a projected nameplate on the rendered rig');
   const model = (await b.models()).find((actor) => actor.id === a.id)!;
   assert.deepEqual(model.position, [chair.x, 0, chair.z]);
-  await b.page.bringToFront();
   await until(
     () =>
       b.page.evaluate((actorId: string) => {
@@ -304,6 +304,7 @@ test('Two independent Chromium sessions share human state and autonomous NPCs', 
   await contextualLabel.filter({ hasText: /^Đứng dậy$/ }).waitFor({ state: 'visible', timeout: 12_000 });
   await a.page.keyboard.press('e');
   await until(() => b.world?.players.get(a.id)?.sittingChairId === '', 'B must receive A standing');
+  await b.page.bringToFront();
   await until(async () => {
     const remote = (await b.models()).find((actor) => actor.id === a.id);
     return remote?.legX !== undefined && Math.abs(remote.legX) < 0.15;
@@ -311,6 +312,7 @@ test('Two independent Chromium sessions share human state and autonomous NPCs', 
   assert.equal(a.world?.players.get(a.id)?.sittingChairId, '');
 
   console.log('Movement, seat coordinates, posture, and nameplate passed.');
+  await a.page.bringToFront();
   await a.page.getByTestId('hud-open-admin-console-btn').click();
   const toggle = a.page.getByTestId('admin-npc-toggle');
   const npcCount = (client: typeof a) =>

@@ -31,8 +31,23 @@ let stage = 'health';
 let ok = false;
 let reason;
 
-async function openGuest(label, token, viewport = { width: 1280, height: 720 }, mobile = false) {
-  const context = await browser.newContext({ viewport, isMobile: mobile, hasTouch: mobile, serviceWorkers: 'block' });
+const softwareWebGL = process.env.XBRAIN_SOFTWARE_WEBGL === '1';
+const pageTimeout = softwareWebGL ? 35_000 : 12_000;
+const loadTimeout = softwareWebGL ? 45_000 : 15_000;
+
+async function openPage(label, viewport, touch) {
+  const context = await browser.newContext({
+    viewport,
+    screen: viewport,
+    isMobile: touch,
+    hasTouch: touch,
+    serviceWorkers: 'block',
+  });
+  if (softwareWebGL) {
+    await context.addInitScript(() => {
+      localStorage.setItem('xbrain_office.graphics', JSON.stringify({ schemaVersion: 1, quality: 'low' }));
+    });
+  }
   await context.route('**/*', (route) =>
     new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
   );
@@ -41,11 +56,16 @@ async function openGuest(label, token, viewport = { width: 1280, height: 720 }, 
   );
   const page = await context.newPage();
   sessions.push({ label, page });
-  page.setDefaultTimeout(12_000);
+  page.setDefaultTimeout(pageTimeout);
   stage = `navigate-${label}`;
-  const response = await page.goto(origin, { waitUntil: 'domcontentloaded', timeout: 15_000 });
+  const response = await page.goto(origin, { waitUntil: 'domcontentloaded', timeout: loadTimeout });
   assert.equal(response?.status(), 200);
   assert.equal(new URL(page.url()).origin, origin);
+  return page;
+}
+
+async function openGuest(label, token, viewport = { width: 1280, height: 720 }, touch = false) {
+  const page = await openPage(label, viewport, touch);
   stage = `guest-ui-${label}`;
   const name = page.locator('#guest-display-name');
   await name.waitFor();
@@ -55,7 +75,7 @@ async function openGuest(label, token, viewport = { width: 1280, height: 720 }, 
   await page.waitForFunction(
     () => Boolean(document.body?.dataset.cameraYaw !== undefined && window.__VOXEL_QA_STATS__?.().calls > 0),
     undefined,
-    { timeout: 15_000 },
+    { timeout: loadTimeout },
   );
   return page;
 }
@@ -115,16 +135,18 @@ try {
   const { chromium } = await import(entry ? pathToFileURL(entry).href : 'playwright');
   browser = await chromium.launch({
     executablePath: process.env.XBRAIN_CHROME,
-    args:
-      process.env.XBRAIN_SOFTWARE_WEBGL === '1'
-        ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
-        : [],
+    args: softwareWebGL ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [],
   });
   const token = randomUUID().slice(0, 8);
   if (scenario === 'hud') {
-    for (const width of [390, 320, 1280]) {
+    const phone = await openPage('phone', { width: 390, height: 844 }, true);
+    stage = 'phone-entry';
+    await phone.getByRole('heading', { name: 'tạm thời chưa hỗ trợ' }).waitFor();
+    await phone.context().close();
+
+    for (const width of [320, 390, 768, 1280]) {
       const label = String(width);
-      const page = await openGuest(label, token, { width, height: 844 }, width < 768);
+      const page = await openGuest(label, token, { width, height: 844 }, width === 768);
       await checkHud(page, label);
       await page.context().close();
     }

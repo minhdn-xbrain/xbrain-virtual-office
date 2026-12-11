@@ -1956,7 +1956,7 @@ function buildPropVoxels(prop: PropItem, buckets: VoxelBuckets) {
     case 'meeting-projector': {
       // Wall-mounted Meeting Room Projection Screen (A03)
       const scrW = Math.max(width, depth);
-      const centerY = 1.52;
+      const centerY = prop.y ?? 1.52;
       // Top roller housing
       addLocalBox(
         buckets.metal,

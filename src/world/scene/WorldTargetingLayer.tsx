@@ -17,7 +17,7 @@ import {
 } from '../engine/interaction/officeInteractionRuntime';
 import { useWorldHoverStore } from '../engine/interaction/worldHoverStore';
 import { movementCoordinator } from '../engine/movement/MovementCoordinator';
-import { A01_ANNOUNCEMENT_BOARD, OFFICE_MAP_DATA } from '../map/officeMapData';
+import { A01_ANNOUNCEMENT_BOARD, A03_MEETING_PROJECTOR, OFFICE_MAP_DATA } from '../map/officeMapData';
 import { useBuildModeStore } from '../store/useBuildModeStore';
 import { useWorldStore } from '../store/useWorldStore';
 import {
@@ -90,12 +90,24 @@ export function WorldTargetingLayer() {
         });
         continue;
       }
+      if (anchor.kind === 'meeting-projector') {
+        const projector = A03_MEETING_PROJECTOR;
+        list.push({
+          targetId: anchor.id,
+          x: projector.x,
+          y: projector.y,
+          z: projector.z,
+          sx: projector.width + 0.08,
+          sy: projector.height + 0.08,
+          sz: projector.depth,
+          rotY: projector.rotationY,
+        });
+        continue;
+      }
       const dims =
         anchor.kind === 'coffee-machine'
           ? { sx: 0.75, sy: 0.9, sz: 0.65, y: 1.1 }
-          : anchor.kind === 'meeting-projector'
-            ? { sx: 0.55, sy: 1.5, sz: 2.3, y: 1.5 }
-            : { sx: 1.15, sy: 0.72, sz: 1.15, y: 0.45 }; // gomoku-table
+          : { sx: 1.15, sy: 0.72, sz: 1.15, y: 0.45 }; // gomoku-table
       list.push({
         targetId: anchor.id,
         x: anchor.x,

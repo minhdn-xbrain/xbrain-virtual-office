@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { assertLocalBrowserOrigin, loadBrowserLauncher, readBrowserOrigin } from './browserHarness';
 
-interface TrafficSocket {
-  url(): string;
-  on(event: 'framesent' | 'framereceived', listener: (frame: { payload: string | Buffer }) => void): unknown;
+interface OfficeSocketRoute {
+  connectToServer(): OfficeSocketRoute;
+  onMessage(listener: (message: string | Buffer) => void): void;
+  send(message: string | Buffer): void;
 }
 
 const origin = readBrowserOrigin(4388);
@@ -18,20 +19,38 @@ test('rapid pointer and keyboard zone selection reaches the latest requested zon
   const sent: string[] = [];
   const arrived: boolean[] = [];
   const errors: string[] = [];
-  page.on('websocket', (socket: TrafficSocket) => {
-    if (new URL(socket.url()).pathname !== '/api/rooms/office/ws') return;
-    socket.on('framesent', ({ payload }) => {
-      if (typeof payload !== 'string') return;
-      const event = JSON.parse(payload);
-      if (event.type === 'TRAVEL') sent.push(event.target.zoneId);
-    });
-    socket.on('framereceived', ({ payload }) => {
-      if (typeof payload !== 'string') return;
-      const event = JSON.parse(payload);
-      if (event.type === 'TRAVEL_RESULT') arrived.push(event.accepted);
-      if (event.type === 'ERROR') errors.push(event.code);
-    });
+  let releaseFirstTravel!: () => void;
+  const firstTravel = new Promise<void>((resolve) => {
+    releaseFirstTravel = resolve;
   });
+  await page.routeWebSocket(
+    (url: URL) => url.pathname === '/api/rooms/office/ws',
+    (client: OfficeSocketRoute) => {
+      const server = client.connectToServer();
+      client.onMessage((message) => {
+        if (typeof message === 'string') {
+          const event = JSON.parse(message);
+          if (event.type === 'TRAVEL') sent.push(event.target.zoneId);
+        }
+        server.send(message);
+      });
+      server.onMessage((message) => {
+        if (typeof message === 'string') {
+          const event = JSON.parse(message);
+          if (event.type === 'ERROR') errors.push(event.code);
+          if (event.type === 'TRAVEL_RESULT') {
+            arrived.push(event.accepted);
+            if (arrived.length === 1) {
+              // Keep the first travel in flight while the next destination is selected.
+              void firstTravel.then(() => client.send(message));
+              return;
+            }
+          }
+        }
+        client.send(message);
+      });
+    },
+  );
 
   await page.goto(origin, { waitUntil: 'domcontentloaded' });
   await page.locator('#guest-display-name').fill('QA Zone Navigation');
@@ -51,6 +70,7 @@ test('rapid pointer and keyboard zone selection reaches the latest requested zon
   const pending = page.getByTestId('zone-nav-pending');
   assert.match(await pending.innerText(), /Đang chuyển đến A03/);
   assert.doesNotMatch(await page.getByTestId('current-zone-label').innerText(), /^A03/);
+  releaseFirstTravel();
 
   await page.waitForFunction(() =>
     document.querySelector('[data-testid="current-zone-label"]')?.textContent?.startsWith('A03'),

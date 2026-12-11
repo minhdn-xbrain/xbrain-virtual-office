@@ -868,6 +868,19 @@ export const A01_ANNOUNCEMENT_BOARD = {
   collidable: false,
 } satisfies PropItem;
 
+export const A03_MEETING_PROJECTOR = {
+  id: 'prop-a03-projector',
+  kind: 'meeting-projector',
+  x: -11.0,
+  y: 1.52,
+  z: 3.25,
+  width: 2.75,
+  depth: 0.125,
+  height: 1.3,
+  rotationY: 0,
+  collidable: false,
+} satisfies PropItem;
+
 const PROPS: PropItem[] = [
   // --- A01 Reception ---
   {
@@ -1053,17 +1066,7 @@ const PROPS: PropItem[] = [
     height: 0.76,
     collidable: true,
   },
-  {
-    id: 'prop-a03-projector',
-    kind: 'meeting-projector',
-    x: -11.0,
-    z: 3.25,
-    width: 2.75,
-    depth: 0.125,
-    height: 1.3,
-    rotationY: 0,
-    collidable: false,
-  },
+  A03_MEETING_PROJECTOR,
   {
     id: 'prop-a03-kanban',
     kind: 'kanban-board',
