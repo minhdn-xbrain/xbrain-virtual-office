@@ -31,6 +31,7 @@ function splitProfile(profile: PlayerProfileState) {
     marketListings: _market,
     shopOffers: _offers,
     campaignSchedules: _schedules,
+    campaignAutomaticDelivery: _campaignAutomaticDelivery,
     quests,
     questsDateKey,
     collectedHiddenIds,

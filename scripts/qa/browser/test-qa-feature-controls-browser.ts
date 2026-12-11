@@ -27,7 +27,7 @@ test(
     const browser = await launch();
     t.after(() => browser.close());
 
-    const signIn = async (account: typeof employee) => {
+    const signIn = async (account: typeof employee, preview = false) => {
       const page = await browser.newPage({ viewport: { width: 1040, height: 720 }, reducedMotion: 'reduce' });
       await page.addInitScript(() => {
         localStorage.setItem('xbrain_office.graphics', JSON.stringify({ schemaVersion: 1, quality: 'low' }));
@@ -35,6 +35,20 @@ test(
       await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (route: { abort(): Promise<void> }) =>
         route.abort(),
       );
+      if (preview) {
+        await page.route(
+          `**${api.snapshot}`,
+          async (route: {
+            fetch(): Promise<{ json(): Promise<{ profile?: Record<string, unknown> }> }>;
+            fulfill(options: { response: unknown; json?: unknown }): Promise<void>;
+          }) => {
+            const snapshot = await route.fetch();
+            const data = await snapshot.json();
+            if (data.profile) data.profile.campaignAutomaticDelivery = false;
+            await route.fulfill({ response: snapshot, json: data });
+          },
+        );
+      }
       const login = await page.request.post(origin + api.login, { headers: { Origin: origin }, data: account });
       assert.equal(login.status(), 200);
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
@@ -70,6 +84,20 @@ test(
         await schedule.getByRole('button', { name: 'Hủy lịch này' }).press('Enter');
         await schedule.getByText(/Đã hủy/).waitFor();
         await schedule.getByText(/Xử lý lúc/).waitFor();
+      } finally {
+        await page.close();
+      }
+    });
+
+    await t.test('the Preview panel explains that scheduled gifts will not be sent automatically', async () => {
+      const page = await signIn(admin, true);
+      try {
+        await page.getByTestId('hud-open-admin-console-btn').click();
+        await page.getByRole('button', { name: 'Tài sản', exact: true }).click();
+        const campaign = page.getByRole('region', { name: 'Chiến dịch quà' });
+        await campaign.getByText('Preview không tự động phát quà theo lịch.').waitFor();
+        assert.equal(await campaign.getByText(/kiểm tra lịch mỗi 15 phút/).count(), 0);
+        assert.equal(await campaign.getByRole('spinbutton', { name: /0 = phát ngay/ }).isEnabled(), true);
       } finally {
         await page.close();
       }

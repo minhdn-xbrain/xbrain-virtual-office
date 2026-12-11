@@ -20,6 +20,7 @@ interface GiftsState extends ReturnType<typeof createGiftsActions> {
   setDraftGiftRecipient: (recipient: { id: string; displayName: string } | null) => void;
   assetGifts: readonly AssetGift[];
   campaignSchedules: readonly GiftCampaignScheduleSummary[];
+  campaignAutomaticDelivery: boolean;
   acceptsAssetGifts: boolean;
 }
 
@@ -29,6 +30,7 @@ export const useGiftsStore = create<GiftsState>((set) => ({
   setDraftGiftRecipient: (recipient) => set({ draftGiftRecipient: recipient }),
   assetGifts: [],
   campaignSchedules: [],
+  campaignAutomaticDelivery: true,
   acceptsAssetGifts: true,
   ...createGiftsActions(
     () => officeClient,

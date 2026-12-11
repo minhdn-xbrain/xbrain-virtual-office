@@ -482,6 +482,7 @@ export function isPlayerProfile(value: unknown, playerId: string): value is Play
     campaignSchedules: (list) =>
       list === undefined ||
       (Array.isArray(list) && list.length <= 100 && list.every((entry) => hasFields(entry, campaignSummaryFields))),
+    campaignAutomaticDelivery: (value) => value === undefined || isBoolean(value),
     gestureRewardDay: (state) =>
       state === undefined ||
       hasFields(state, {

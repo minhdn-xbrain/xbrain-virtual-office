@@ -38,6 +38,7 @@ export function GiftCampaignPanel({
   scheduledCheckIntervalMinutes?: number;
 }) {
   const schedules = useGiftsStore((state) => state.campaignSchedules);
+  const automaticDelivery = useGiftsStore((state) => state.campaignAutomaticDelivery);
   const manage = useGiftsStore((state) => state.manageGiftCampaign);
   const [delay, setDelay] = useState(0);
   const [scheduledAt, setScheduledAt] = useState<number | null>(null);
@@ -147,7 +148,10 @@ export function GiftCampaignPanel({
               value={delay}
               onChange={(event) => setDelay(Number(event.target.value))}
             />
-            {scheduledCheckIntervalMinutes !== undefined && (
+            {!automaticDelivery && (
+              <span className="mt-1 block font-normal text-slate-600">Preview không tự động phát quà theo lịch.</span>
+            )}
+            {automaticDelivery && scheduledCheckIntervalMinutes !== undefined && (
               <span className="mt-1 block font-normal text-slate-600">
                 Hệ thống kiểm tra lịch mỗi {scheduledCheckIntervalMinutes} phút.
               </span>

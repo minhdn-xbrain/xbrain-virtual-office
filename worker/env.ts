@@ -5,6 +5,7 @@ export interface Env {
   DB: D1Database;
   OFFICE_ROOM: DurableObjectNamespace<OfficeRoomDurableObject>;
   OFFICE_BUSINESS_TIME_ZONE?: string;
+  GIFT_CAMPAIGN_AUTOMATIC_DELIVERY?: string;
   CF_VERSION_METADATA?: WorkerVersionMetadata;
   FIRST_ADMIN_SECRET?: string;
   ROOM_VISIBILITY_RADIUS?: string;

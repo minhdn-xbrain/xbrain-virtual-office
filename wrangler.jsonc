@@ -35,6 +35,7 @@
   "previews": {
     "vars": {
       "OFFICE_BUSINESS_TIME_ZONE": "Asia/Ho_Chi_Minh",
+      "GIFT_CAMPAIGN_AUTOMATIC_DELIVERY": "false",
       "REALTIME_SFU_ENABLED": "false",
       "REALTIME_SFU_PILOT_ENABLED": "false",
     },

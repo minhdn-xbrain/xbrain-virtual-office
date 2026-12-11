@@ -96,6 +96,9 @@ export function projectOfficeSnapshot(nextProfile: PlayerProfileState, nextWorld
       assetGifts: nextProfile.assetGifts ?? [],
       acceptsAssetGifts: nextProfile.acceptsAssetGifts ?? true,
       ...(nextProfile.campaignSchedules ? { campaignSchedules: nextProfile.campaignSchedules } : {}),
+      ...(nextProfile.campaignAutomaticDelivery === undefined
+        ? {}
+        : { campaignAutomaticDelivery: nextProfile.campaignAutomaticDelivery }),
     });
     useCommerceStore.setState({
       commercePolicy: world.commercePolicy ?? DEFAULT_COMMERCE_POLICY,
@@ -198,7 +201,13 @@ export async function hydrateOfficeSession(user: SessionUser): Promise<void> {
     commerceMetrics: null,
     commercePolicy: DEFAULT_COMMERCE_POLICY,
   });
-  useGiftsStore.setState({ assetGifts: [], acceptsAssetGifts: true, draftGiftRecipient: null, campaignSchedules: [] });
+  useGiftsStore.setState({
+    assetGifts: [],
+    acceptsAssetGifts: true,
+    draftGiftRecipient: null,
+    campaignSchedules: [],
+    campaignAutomaticDelivery: true,
+  });
   useInventoryStore.setState({
     protectedCatalogItemIds: [],
     favoriteCatalogItemIds: [],
@@ -334,6 +343,7 @@ export function clearOfficeSession(): void {
     acceptsAssetGifts: true,
     draftGiftRecipient: null,
     campaignSchedules: [],
+    campaignAutomaticDelivery: true,
   });
 }
 

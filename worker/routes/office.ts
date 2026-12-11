@@ -80,7 +80,11 @@ export async function readSnapshot(request: Request, env: Env): Promise<Response
     communityGoal: normalizeCommunityGoal(snapshot.world.communityGoal, serverTimestamp, timeZone),
   };
   const profile = hasPermission(user, 'admin.gift.campaign')
-    ? { ...snapshot.profile, campaignSchedules: await listCampaignSchedules(env.DB, user.id) }
+    ? {
+        ...snapshot.profile,
+        campaignSchedules: await listCampaignSchedules(env.DB, user.id),
+        campaignAutomaticDelivery: env.GIFT_CAMPAIGN_AUTOMATIC_DELIVERY !== 'false',
+      }
     : snapshot.profile;
   return json({ profile, world: visibleWorld(world, user), revision: snapshot.revision, serverTimestamp, timeZone });
 }

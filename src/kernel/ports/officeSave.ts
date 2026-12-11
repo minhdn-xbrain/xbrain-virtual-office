@@ -48,6 +48,8 @@ export interface OfficeAuditLogEntry {
 export interface PlayerProfileState {
   catalogDrafts?: import('../types/catalogManagement').CatalogPublishRequest[];
   campaignSchedules?: import('../types/giftCampaignSchedule').GiftCampaignScheduleSummary[];
+  /** Runtime setting projected for campaign administrators. */
+  campaignAutomaticDelivery?: boolean;
   gestureRewardDay?: { dateKey: string; recipientIds: string[] };
   showcase?: import('../types/showcase').ShowcasePreference;
   schemaVersion: typeof SCHEMA_VERSION;
