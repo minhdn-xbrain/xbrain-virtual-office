@@ -1,0 +1,135 @@
+{
+  "date": "2026-12-11",
+  "gitSha": "e05bca085428203b92f0b9821d1b0063eba79cb6",
+  "runtime": "Loopback Wrangler with disposable D1",
+  "browser": "Chromium 156.0.8078.4",
+  "observations": {
+    "UX-G": {
+      "focusOnConfirmation": false,
+      "afterReview": {
+        "tag": "BODY",
+        "testId": null,
+        "text": null
+      },
+      "afterTab": {
+        "tag": "BUTTON",
+        "testId": null,
+        "text": ""
+      },
+      "afterBack": {
+        "tag": "BODY",
+        "testId": null,
+        "text": null
+      }
+    },
+    "UX-P": {
+      "openedByE": true,
+      "initialFocus": "pet-action-pet",
+      "heights": [36, 36, 36, 36],
+      "closedByEscape": true
+    },
+    "UX-C": {
+      "nativeProgress": 1,
+      "accessibleName": "Tiến độ Vườn trên bàn",
+      "claimDisabled": true,
+      "viewport": {
+        "width": 768,
+        "height": 1024
+      },
+      "clientAndScrollWidth": [734, 734],
+      "positions": [
+        {
+          "x": 17,
+          "y": 188.6875,
+          "width": 734,
+          "height": 707.625
+        },
+        {
+          "x": 52,
+          "y": 768.09375,
+          "width": 132.4375,
+          "height": 36
+        },
+        {
+          "x": 37,
+          "y": 208.6875,
+          "width": 694,
+          "height": 166
+        }
+      ]
+    },
+    "UX-W": {
+      "progressSemantics": 0,
+      "progressCopy": "Tiến độ toàn văn phòng: 50 / 50 hoạt động",
+      "endDateText": "Mục tiêu tuần 2026-W50",
+      "claimText": "Đã nhận thưởng tuần này",
+      "claimDisabled": true,
+      "layout": {
+        "viewport": [768, 1024],
+        "box": [694, 233],
+        "scrollWidth": 694,
+        "horizontalOverflow": 0
+      }
+    },
+    "UX-M": {
+      "viewports": [
+        {
+          "tetris": {
+            "viewport": [1040, 720],
+            "box": [1040, 720],
+            "scrollWidth": 1040,
+            "horizontalOverflow": 0
+          },
+          "leaderboard": {
+            "viewport": [1040, 720],
+            "box": [1040, 720],
+            "scrollWidth": 1040,
+            "horizontalOverflow": 0
+          },
+          "boardRole": null,
+          "boardDesc": null,
+          "tabPanelCount": 0,
+          "afterArrow": {
+            "tag": "BUTTON",
+            "testId": "gamecenter-tab-gomoku",
+            "text": "Cờ Caro 9×9"
+          },
+          "snakeSelected": "false",
+          "focusAfterClose": {
+            "tag": "BUTTON",
+            "testId": "dock-office-menu-btn",
+            "text": "4"
+          }
+        },
+        {
+          "tetris": {
+            "viewport": [768, 1024],
+            "box": [768, 1024],
+            "scrollWidth": 768,
+            "horizontalOverflow": 0
+          },
+          "leaderboard": {
+            "viewport": [768, 1024],
+            "box": [768, 1024],
+            "scrollWidth": 768,
+            "horizontalOverflow": 0
+          },
+          "boardRole": null,
+          "boardDesc": null,
+          "tabPanelCount": 0,
+          "afterArrow": {
+            "tag": "BUTTON",
+            "testId": "gamecenter-tab-gomoku",
+            "text": "Cờ Caro 9×9"
+          },
+          "snakeSelected": "false",
+          "focusAfterClose": {
+            "tag": "BUTTON",
+            "testId": "dock-office-menu-btn",
+            "text": "4"
+          }
+        }
+      ]
+    }
+  }
+}

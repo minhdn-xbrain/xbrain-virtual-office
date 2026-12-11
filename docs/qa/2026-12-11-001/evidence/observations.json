@@ -1,0 +1,174 @@
+{
+  "G1": {
+    "replayStatus": 200,
+    "deduplicated": true,
+    "quantity": 2,
+    "recipients": 2
+  },
+  "G2": {
+    "earlyRecipientGift": false,
+    "cancelStatus": "cancelled"
+  },
+  "G3": {
+    "schedules": [
+      {
+        "id": "deep-cancelled",
+        "status": "cancelled",
+        "recipientCount": 2
+      },
+      {
+        "id": "deep-scheduled",
+        "status": "sent",
+        "recipientCount": 2
+      }
+    ],
+    "audit": [
+      "LAUNCH_GIFT_CAMPAIGN",
+      "gift-campaign.schedule",
+      "gift-campaign.schedule",
+      "gift-campaign.cancel",
+      "LAUNCH_GIFT_CAMPAIGN",
+      "gift-campaign.deliver"
+    ],
+    "immediateQuantity": 2,
+    "scheduledQuantity": 3,
+    "finalInventory": [6, 6],
+    "excludedGiftCount": 0,
+    "cancelledGiftCount": 0,
+    "cronInvocations": 2
+  },
+  "M1": {
+    "score": 310,
+    "initialWallet": 500,
+    "finalWallet": 524,
+    "writes": [
+      {
+        "status": 200,
+        "ok": true,
+        "reward": 24,
+        "deduplicated": false
+      },
+      {
+        "status": 200,
+        "ok": true,
+        "reward": 24,
+        "deduplicated": true
+      }
+    ],
+    "sameOperationKey": true,
+    "recovery": "automatic retry",
+    "contribution": [0, 1]
+  },
+  "M2": {
+    "periods": ["lifetime", "today", "week"],
+    "score": 310,
+    "rank": 1,
+    "reloaded": true
+  },
+  "W1": {
+    "employeeContribution": [0, 1],
+    "colleagueContribution": [1, 2],
+    "colleagueScore": 322,
+    "duplicateContribution": 0,
+    "preThreshold": {
+      "beforeTarget": 2,
+      "bothDisabled": true,
+      "week": "2026-W50"
+    }
+  },
+  "M3": {
+    "guestPracticeScore": 292,
+    "scoreWrites": 0,
+    "balanceBefore": 0,
+    "balanceAfter": 0,
+    "listed": false,
+    "practice": "Chế độ Khách: chơi thử không lưu điểm OC"
+  },
+  "P1": {
+    "profile": ["pet-corgi-gold", "pet-cat-tabby"],
+    "telemetryBundles": 1
+  },
+  "C1": {
+    "incomplete": "1",
+    "completed": "3/3",
+    "balanceBefore": 500,
+    "balanceAfter": 565,
+    "transactions": 1,
+    "amount": 65,
+    "claimResults": [
+      {
+        "status": 200,
+        "ok": true,
+        "deduplicated": false,
+        "amount": 65
+      },
+      {
+        "status": 422,
+        "deduplicated": false
+      }
+    ],
+    "sameKey": false,
+    "historyVisible": true
+  },
+  "C2": {
+    "coworkerPublicCard": "decor-cactus-mini",
+    "guestPublicCards": 0,
+    "guestShopDisabled": true,
+    "privateCardHidden": true
+  },
+  "W4": {
+    "nonContributorEligible": true,
+    "progress": 50,
+    "claimTransactions": 0
+  },
+  "P2": {
+    "actions": [
+      {
+        "action": "rest",
+        "behavior": "rest",
+        "rigHeight": 1.0002400202614736,
+        "reactionPitch": -0.13411869319843242,
+        "leg": 0
+      },
+      {
+        "action": "pet",
+        "behavior": "happy",
+        "rigHeight": 0.9123069800341658,
+        "reactionPitch": -0.004682161881707121,
+        "leg": -0.013337065691971711
+      },
+      {
+        "action": "play",
+        "behavior": "play",
+        "rigHeight": 0.9671409453371721,
+        "reactionPitch": -9.071795328938205e-5,
+        "leg": -0.05896666963809828
+      },
+      {
+        "action": "follow",
+        "behavior": "follow",
+        "rigHeight": 0.989785253583375,
+        "reactionPitch": -0.11278610342999817,
+        "leg": -0.017760419590734183
+      }
+    ],
+    "entry": "canvas pet click",
+    "ownerSleepingBeforePlay": true
+  },
+  "P3": {
+    "localBefore": [11.440533653317948, 0, 10.629211544167386],
+    "afterZone": [6.407043198308969, 0, -2.576157696337777],
+    "afterReconnect": [6.407043198308969, 0, -2.576157696337777],
+    "reloadedRig": [
+      "pet-body",
+      "pet-head",
+      "pet-tail",
+      "pet-frontLeft",
+      "pet-frontRight",
+      "pet-rearLeft",
+      "pet-rearRight"
+    ],
+    "unequippedProfile": null,
+    "remoteRemoved": true
+  }
+}

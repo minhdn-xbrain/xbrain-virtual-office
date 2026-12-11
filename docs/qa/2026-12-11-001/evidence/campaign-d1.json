@@ -1,0 +1,34 @@
+{
+  "giftRows": [
+    {
+      "campaign_id": "deep-immediate",
+      "status": "claimed",
+      "gifts": 2,
+      "recipients": 2,
+      "min_quantity": 2,
+      "max_quantity": 2
+    },
+    {
+      "campaign_id": "deep-scheduled",
+      "status": "claimed",
+      "gifts": 2,
+      "recipients": 2,
+      "min_quantity": 3,
+      "max_quantity": 3
+    }
+  ],
+  "scheduleRows": [
+    {
+      "campaign_id": "deep-cancelled",
+      "status": "cancelled",
+      "recipient_count": 2,
+      "completed_before_due": 1
+    },
+    {
+      "campaign_id": "deep-scheduled",
+      "status": "sent",
+      "recipient_count": 2,
+      "completed_before_due": 0
+    }
+  ]
+}

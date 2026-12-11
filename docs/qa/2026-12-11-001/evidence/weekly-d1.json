@@ -1,0 +1,26 @@
+{
+  "employeeWallets": [
+    {
+      "display_name": "QA Office Outsider",
+      "balance": 500,
+      "reward_count": 0,
+      "total_reward": 0
+    },
+    {
+      "display_name": "QA Office Employee",
+      "balance": 624,
+      "reward_count": 1,
+      "total_reward": 100
+    },
+    {
+      "display_name": "QA Office Colleague",
+      "balance": 624,
+      "reward_count": 1,
+      "total_reward": 100
+    }
+  ],
+  "world": {
+    "week": "2026-W50",
+    "progress": 50
+  }
+}

@@ -51,6 +51,7 @@ export interface PetSimState extends GridPoint, PetTravel {
   moodIn: number;
   greetIn: number;
   interactIn: number;
+  playAfterWake: boolean;
   random: number;
 }
 
@@ -101,6 +102,7 @@ export function createInitialPetSimState(
     moodIn: AMBIENT_WAIT,
     greetIn: GREETING_COOLDOWN,
     interactIn: 0,
+    playAfterWake: false,
     random: seed >>> 0,
   };
 }
@@ -176,7 +178,8 @@ export function computeNextPetState(
     targetIn: Math.max(0, current.targetIn - dt),
     greetIn: Math.max(0, current.greetIn - dt),
     moodIn: Math.max(0, current.moodIn - dt),
-    interactIn: Math.max(0, current.interactIn - dt),
+    interactIn: command === 'rest' || command === 'follow' ? 0 : Math.max(0, current.interactIn - dt),
+    playAfterWake: false,
   };
   const enter = (intent: PetIntent) => {
     if (state.intent === intent) return;
@@ -227,11 +230,12 @@ export function computeNextPetState(
     state.idleTimerSec = 0;
     state.moodIn = Math.max(state.moodIn, AMBIENT_WAIT);
     enter(ownerGap > 2.4 ? 'catch-up' : 'follow');
-  } else if (command === 'play') {
+  } else if (command === 'play' || (!command && !interaction && current.playAfterWake && current.intent === 'wake')) {
     state.idleTimerSec = 0;
     state.moodIn = Math.max(state.moodIn, 3.2);
     if (waking) {
       enter('wake');
+      state.playAfterWake = true;
     } else {
       state.intent = 'play';
       state.intentAge = 0;

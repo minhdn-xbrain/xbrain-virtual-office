@@ -92,3 +92,31 @@ test('Direct pet commands (pet, play, rest, follow) trigger visible intents and 
   assert.ok(pet.intent === 'follow' || pet.intent === 'catch-up');
   assert.equal(pet.behavior, 'follow');
 });
+
+test('Play wakes a sleeping pet and then starts the requested reaction', () => {
+  const personality = PET_PERSONALITIES.pet_cat;
+  let pet = createInitialPetSimState(0, 0, 0, open, personality);
+  for (let i = 0; i < 520; i++) pet = computeNextPetState(pet, owner, open, 0.1, personality);
+  assert.equal(pet.intent, 'sleep');
+
+  pet = computeNextPetState(pet, owner, open, 0.1, personality, false, false, 'play');
+  assert.equal(pet.intent, 'wake');
+  for (let i = 0; i < 7; i++) pet = computeNextPetState(pet, owner, open, 0.1, personality);
+
+  assert.equal(pet.intent, 'play');
+  assert.equal(pet.behavior, 'play');
+});
+
+test('Pet can react again after an intervening Rest command', () => {
+  const personality = PET_PERSONALITIES.pet_cat;
+  let pet = createInitialPetSimState(0, 0, 0, open, personality);
+  pet = computeNextPetState(pet, owner, open, 0.1, personality, true);
+  assert.equal(pet.behavior, 'happy');
+
+  pet = computeNextPetState(pet, owner, open, 0.1, personality, false, false, 'rest');
+  assert.equal(pet.behavior, 'rest');
+  for (let i = 0; i < 3; i++) pet = computeNextPetState(pet, owner, open, 0.1, personality);
+
+  pet = computeNextPetState(pet, owner, open, 0.1, personality, true);
+  assert.equal(pet.behavior, 'happy');
+});
