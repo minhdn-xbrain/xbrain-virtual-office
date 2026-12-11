@@ -1,0 +1,122 @@
+{
+  "deployment": {
+    "branch": "develop",
+    "baselineId": "462824d9-703f-4764-8bb3-a1f10bf08b45",
+    "baselineSha": "4d85df720f941fd805bd93f30791de78eb6c118c",
+    "fixId": "7dbf8d34-7b12-464e-ba50-500cc28f990e",
+    "fixSha": "06d8abcd904e9e11d275eaca5314412957401e7d",
+    "fixDeployedAt": "2026-12-11T09:55:18.626053Z",
+    "officeTimeZone": "Asia/Ho_Chi_Minh"
+  },
+  "campaignNotice": {
+    "before": {
+      "claimsFifteenMinutes": true,
+      "previewNotice": false
+    },
+    "after": {
+      "claimsFifteenMinutes": false,
+      "previewNotice": true,
+      "campaignAutomaticDelivery": false
+    }
+  },
+  "loopbackBacklog": {
+    "stages": [
+      [
+        {
+          "status": "scheduled",
+          "count": 1
+        },
+        {
+          "status": "sent",
+          "count": 20
+        }
+      ],
+      [
+        {
+          "status": "sent",
+          "count": 21
+        }
+      ],
+      [
+        {
+          "status": "sent",
+          "count": 21
+        }
+      ]
+    ],
+    "gifts": 42,
+    "campaigns": 21,
+    "distinctRecipientsPerCampaign": 2,
+    "persistedGiftLines": [
+      {
+        "itemId": "gift-iced-milk-coffee",
+        "quantity": 3,
+        "count": 42
+      }
+    ]
+  },
+  "showcaseTransfer": {
+    "originalOwnerVisiblePreference": true,
+    "publicCardHiddenAfterReload": true,
+    "exactInstanceTransferred": true,
+    "ownerDiscoveryRetained": true,
+    "giftStatus": "claimed",
+    "guestPublicShowcaseCount": 0,
+    "publicBeforeTransfer": true,
+    "publicCardHiddenInEscrow": true
+  },
+  "weeklyRollover": {
+    "timezone": "Asia/Ho_Chi_Minh",
+    "beforeUtc": "2026-12-13T16:58:20.000Z",
+    "afterUtc": ["2026-12-13T17:00:04.902Z", "2026-12-13T17:00:04.928Z"],
+    "weeks": ["2026-W50", "2026-W51"],
+    "counts": [50, 0],
+    "claimCreditsPerEmployee": [1, 1],
+    "rolloverSnapshot": true,
+    "navigations": [0, 0],
+    "bothScreensOpenAtUtc": "2026-12-13T16:59:09.630Z"
+  },
+  "petNavigationFixture": {
+    "object": "decor-cactus-mini",
+    "position": {
+      "x": 13,
+      "z": 9.5
+    },
+    "blockedSamples": 174,
+    "blockedClipCount": 0,
+    "afterRemovalSamples": 58,
+    "enteredPreviouslyBlockedFootprint": true
+  },
+  "petPreview": {
+    "ownerAndObserverRendered": true,
+    "observerReceivedCheckpoints": true,
+    "startingPetCheckpoint": {
+      "x": 12,
+      "z": 10.68
+    },
+    "persistedObstacle": {
+      "itemId": "decor-cactus-mini",
+      "x": 13,
+      "z": 9.5
+    },
+    "ownerRoutes": [
+      {
+        "target": [14.3, 8.3],
+        "arrival": [13.99, 8.23],
+        "petReachedTestEndpoint": false
+      },
+      {
+        "target": [14.35, 8.1],
+        "arrival": [13.31, 8.29],
+        "targetReached": false
+      }
+    ],
+    "completeTwoClientPathVerified": false
+  },
+  "previewCleanup": {
+    "testEmployeeAccountsDeactivated": 3,
+    "testEmployeeSessionsRemaining": 0,
+    "testObjectsRemaining": 0,
+    "temporaryPreviewUrlsEnabled": false
+  }
+}
