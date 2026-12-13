@@ -1,3 +1,4 @@
+import { moveListFocus } from '../shared/moveListFocus';
 import { useOfficeOverlayStore } from '../overlay/useOfficeOverlayStore';
 import { overlayManager } from '../overlay/OverlayManager';
 import { useModalTabFocus } from '../overlay/useModalTabFocus';
@@ -96,8 +97,9 @@ export const LivingOfficeModal: React.FC = () => {
 
         {/* Categories */}
         <div
-          role="group"
+          role="tablist"
           aria-label="Danh mục Nhiệm vụ và Sự kiện"
+          onKeyDown={(event) => moveListFocus(event, 'button[role="tab"]', 'horizontal')}
           className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 bg-white px-5 py-2.5"
         >
           {(
@@ -113,7 +115,11 @@ export const LivingOfficeModal: React.FC = () => {
                 key={tab.id}
                 type="button"
                 data-testid={`living-tab-${tab.id}`}
-                aria-pressed={activeLivingTab === tab.id}
+                role="tab"
+                id={`mission-tab-${tab.id}`}
+                aria-selected={activeLivingTab === tab.id}
+                aria-controls={`mission-panel-${tab.id}`}
+                tabIndex={activeLivingTab === tab.id ? 0 : -1}
                 onClick={() => setActiveLivingTab(tab.id)}
                 className={`flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${FOCUS_RING} ${
                   activeLivingTab === tab.id
@@ -128,8 +134,17 @@ export const LivingOfficeModal: React.FC = () => {
           })}
         </div>
 
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5">
+        {(['quests', 'achievements', 'community'] as const)
+          .filter((id) => id !== activeLivingTab)
+          .map((id) => (
+            <div key={id} id={`mission-panel-${id}`} role="tabpanel" aria-labelledby={`mission-tab-${id}`} hidden />
+          ))}
+        <div
+          role="tabpanel"
+          id={`mission-panel-${activeLivingTab}`}
+          aria-labelledby={`mission-tab-${activeLivingTab}`}
+          className="flex-1 overflow-y-auto p-5"
+        >
           {activeLivingTab === 'quests' && (
             <DailyQuestsTab
               todayHidden={todayHidden}
@@ -149,18 +164,6 @@ export const LivingOfficeModal: React.FC = () => {
           )}
 
           {activeLivingTab === 'community' && <CommunityGoalTab />}
-        </div>
-
-        {/* Consistent Footer */}
-        <div className="flex items-center justify-between border-t border-slate-200 bg-white px-5 py-2.5 text-xs text-slate-600">
-          <span>Nhấn Esc để đóng Nhiệm vụ &amp; Sự kiện</span>
-          <button
-            type="button"
-            onClick={closeDialog}
-            className={`min-h-[34px] rounded-lg bg-[#223042] px-3.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#192433] ${FOCUS_RING}`}
-          >
-            Đóng
-          </button>
         </div>
       </div>
     </div>

@@ -18,7 +18,7 @@ type CommandRoute = {
 
 test(
   'employee cart recovery survives modal closure and reload with one matching ledger entry',
-  { timeout: 90_000 },
+  { timeout: 150_000 },
   async (t) => {
     const launchChromium = await loadBrowserLauncher();
     const { employee } = await createOfficeAccountFixtures(origin);
@@ -125,7 +125,7 @@ test(
     assert.equal(debit.idempotencyKey, order.id);
     assert.equal(debit.type, 'spend');
     assert.equal(debit.amount, order.total);
-    await page.getByRole('button', { name: 'Đóng', exact: true }).click();
+    await page.getByTestId('close-shop-modal-btn').click();
     await page.getByTestId('dock-office-menu-btn').click();
     await page.getByTestId('hud-open-shop-btn').click();
     await page.getByTestId('shop-tab-shop').click();
@@ -163,26 +163,27 @@ test(
       { width: 640, height: 400 },
     ]) {
       await page.setViewportSize(viewport);
+      const filterGroup = page.getByRole('group', { name: 'Danh mục cửa hàng' });
+      assert.equal(
+        await filterGroup.evaluate((group: HTMLElement) => group.scrollWidth <= group.clientWidth + 1),
+        true,
+      );
       await coffeeCard.click();
       const purchaseButton = coffee.getByTestId(`buy-item-${coffeeId}`);
       await purchaseButton.focus();
       assert.equal(
         await purchaseButton.evaluate((button: HTMLElement) => {
           const rect = button.getBoundingClientRect();
-          const group = document.querySelector('[aria-label="Danh mục cửa hàng"]');
-          return Boolean(
-            group &&
-            group.scrollWidth <= group.clientWidth + 1 &&
-            button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)),
-          );
+          return button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
         }),
         true,
         `wrapped filters and keyboard-reachable checkout at ${viewport.width}×${viewport.height}`,
       );
+      await page.getByTestId('shop-back-to-browse').click();
     }
     await page.setViewportSize({ width: 1280, height: 800 });
 
-    await page.getByRole('button', { name: 'Đóng', exact: true }).click();
+    await page.getByTestId('close-shop-modal-btn').click();
     const wallet = page.getByTestId('hud-coin-pill');
     assert.match(await wallet.innerText(), /465 OC/);
     await wallet.click();
@@ -193,8 +194,11 @@ test(
     const invoices = page.getByRole('region', { name: 'Hóa đơn cửa hàng' });
     const invoice = invoices.locator('summary').filter({ hasText: '35 OC' });
     assert.equal(await invoice.count(), 1);
-    await invoice.click();
+    await history.getByRole('button', { name: 'Xem hóa đơn' }).click();
     await invoices.getByText(/1 × .+ · 35 OC\/món/).waitFor();
+    assert.equal(await invoice.evaluate((summary: HTMLElement) => summary === document.activeElement), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await wallet.evaluate((button: HTMLElement) => button === document.activeElement), true);
 
     console.log(
       JSON.stringify({

@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useModalTabFocus } from '../../../ui/overlay/useModalTabFocus';
+import { overlayManager } from '../../../ui/overlay/OverlayManager';
+import { moveListFocus } from '../../../ui/shared/moveListFocus';
 import { Compass, Heart, LayoutGrid, MapPin, Sparkles, X } from 'lucide-react';
 import { DESK_SHOWCASE_THEMES, type DeskLayout, type DeskShowcaseTheme } from '../../../kernel/types/customization';
 import type { ShowcaseCard } from '../../../kernel/types/showcase';
@@ -62,9 +65,31 @@ export default function DeskShowcaseGallery({
   openMyDesk?: () => void;
 }) {
   const { deskLayouts, deskShowcaseVotes, officeMoments, voteDeskShowcase } = useCustomizationStore();
-  const [busy, setBusy] = useState(false);
+  const [pendingVote, setPendingVote] = useState<string>();
+  const [voteError, setVoteError] = useState<string>();
   const [weekKey, setWeekKey] = useState(() => getIsoWeekKey(now(), timeZone));
   const [detailItem, setDetailItem] = useState<string>();
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const galleryScroll = useRef(0);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const visitedFromGallery = useRef<string | null>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (!bodyRef.current) return;
+    bodyRef.current.scrollTop = visitedDeskId ? 0 : galleryScroll.current;
+    if (visitedDeskId) backRef.current?.focus({ preventScroll: true });
+    else if (visitedFromGallery.current) {
+      const previous = CSS.escape(visitedFromGallery.current);
+      bodyRef.current
+        .querySelector<HTMLButtonElement>(`[data-visit-desk="${previous}"]`)
+        ?.focus({ preventScroll: true });
+    }
+  }, [visitedDeskId]);
+  const tabId = useId();
+  useModalTabFocus('modal:deskShowcase', dialogRef);
+  const dismiss = () => {
+    if (!overlayManager.close('modal:deskShowcase')) close();
+  };
   const [activeSection, setActiveSection] = useState<'gallery' | 'moments'>('gallery');
   const [themeFilter, setThemeFilter] = useState<'all' | DeskShowcaseTheme>('all');
 
@@ -101,24 +126,27 @@ export default function DeskShowcaseGallery({
     return (
       <button
         type="button"
-        disabled={Boolean(voted) || busy}
+        aria-disabled={Boolean(voted || pendingVote)}
         data-testid={`vote-desk-${layout.deskId}`}
-        className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors disabled:opacity-55 ${FOCUS_RING} ${
+        className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors aria-disabled:opacity-65 ${FOCUS_RING} ${
           voted
             ? 'border-rose-200 bg-rose-50 text-rose-700'
             : 'border-slate-300 bg-white text-slate-800 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700'
         }`}
         onClick={async () => {
-          setBusy(true);
+          if (voted || pendingVote) return;
+          setPendingVote(layout.deskId);
+          setVoteError(undefined);
           try {
-            await voteDeskShowcase(layout.deskId);
+            const result = await voteDeskShowcase(layout.deskId);
+            if (!result?.ok) setVoteError('Chưa lưu được bình chọn. Vui lòng thử lại.');
           } finally {
-            setBusy(false);
+            setPendingVote(undefined);
           }
         }}
       >
         <Heart size={13} fill={voted ? 'currentColor' : 'none'} aria-hidden="true" />
-        <span>{voted ? 'Đã bình chọn' : 'Bình chọn tuần này'}</span>
+        <span>{voted ? 'Đã bình chọn' : pendingVote === layout.deskId ? 'Đang bình chọn…' : 'Bình chọn tuần này'}</span>
       </button>
     );
   }
@@ -136,6 +164,7 @@ export default function DeskShowcaseGallery({
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby="desk-gallery-title"
@@ -143,7 +172,7 @@ export default function DeskShowcaseGallery({
       data-testid="desk-showcase-modal"
       className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-3"
       onClick={(event) => {
-        if (event.target === event.currentTarget) close();
+        if (event.target === event.currentTarget) dismiss();
       }}
     >
       <div className="flex max-h-[88dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#dcd4c7] bg-[#fbfaf7] text-slate-900 shadow-2xl">
@@ -153,11 +182,11 @@ export default function DeskShowcaseGallery({
             <h2 id="desk-gallery-title" className="text-base font-bold text-slate-900">
               {visitedDeskId ? 'Thăm bàn làm việc' : 'Khám phá bàn'}
             </h2>
-            <p className="text-xs text-slate-600">
-              {visitedDeskId
-                ? 'Xem chi tiết 3D, bình chọn hàng tuần hoặc đi trực tiếp tới bàn trong văn phòng'
-                : 'Khám phá góc làm việc sáng tạo của đồng nghiệp, ghé thăm trực tiếp và bình chọn hàng tuần'}
-            </p>
+            {visited && (
+              <p className="text-xs text-slate-600">
+                {visited.ownerId === actorId ? 'Bàn của bạn' : `Bàn của ${visited.ownerName}`}
+              </p>
+            )}
           </div>
           <div className="flex items-center gap-2">
             {!visitedDeskId && canPublish && openMyDesk && (
@@ -173,7 +202,8 @@ export default function DeskShowcaseGallery({
             )}
             <button
               type="button"
-              onClick={close}
+              autoFocus
+              onClick={dismiss}
               aria-label="Đóng Khám phá bàn"
               className={`flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 ${FOCUS_RING}`}
             >
@@ -182,14 +212,28 @@ export default function DeskShowcaseGallery({
           </div>
         </header>
 
+        {voteError && (
+          <p role="alert" className="px-5 py-2 text-xs text-rose-800">
+            {voteError}
+          </p>
+        )}
+
         {/* Dedicated Community Section Switcher (Desk Discovery vs Office Moments Feed) */}
         {!visitedDeskId && (
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#e8e1d5] bg-white px-5 py-2">
-            <div role="tablist" aria-label="Mục cộng đồng văn phòng" className="flex items-center gap-1.5">
+            <div
+              role="tablist"
+              aria-label="Mục cộng đồng văn phòng"
+              onKeyDown={(event) => moveListFocus(event, 'button[role="tab"]', 'horizontal')}
+              className="flex flex-wrap items-center gap-1.5"
+            >
               <button
                 type="button"
                 role="tab"
+                id={`${tabId}-tab-gallery`}
                 aria-selected={activeSection === 'gallery'}
+                aria-controls={`${tabId}-panel-gallery`}
+                tabIndex={activeSection === 'gallery' ? 0 : -1}
                 data-testid="showcase-tab-gallery"
                 onClick={() => setActiveSection('gallery')}
                 className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${FOCUS_RING} ${
@@ -204,7 +248,10 @@ export default function DeskShowcaseGallery({
               <button
                 type="button"
                 role="tab"
+                id={`${tabId}-tab-moments`}
                 aria-selected={activeSection === 'moments'}
+                aria-controls={`${tabId}-panel-moments`}
+                tabIndex={activeSection === 'moments' ? 0 : -1}
                 data-testid="showcase-tab-moments"
                 onClick={() => setActiveSection('moments')}
                 className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors ${FOCUS_RING} ${
@@ -253,10 +300,19 @@ export default function DeskShowcaseGallery({
         )}
 
         {/* Body */}
-        <div className="flex-1 space-y-4 overflow-y-auto p-5">
+        {!visitedDeskId && <div id={`${tabId}-panel-${activeSection === 'gallery' ? 'moments' : 'gallery'}`} hidden />}
+        <div
+          ref={bodyRef}
+          id={visitedDeskId ? undefined : `${tabId}-panel-${activeSection}`}
+          role={visitedDeskId ? undefined : 'tabpanel'}
+          aria-labelledby={visitedDeskId ? undefined : `${tabId}-tab-${activeSection}`}
+          tabIndex={visitedDeskId ? undefined : 0}
+          className="flex-1 space-y-4 overflow-y-auto p-5"
+        >
           {visitedDeskId ? (
             <>
               <button
+                ref={backRef}
                 type="button"
                 className={secondaryButtonClass}
                 onClick={() => {
@@ -295,7 +351,7 @@ export default function DeskShowcaseGallery({
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
-                        className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[#DF7138] px-3.5 text-xs font-bold text-white transition-colors hover:bg-[#c85e2a] ${FOCUS_RING}`}
+                        className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-office-action px-3.5 text-xs font-bold text-white transition-colors hover:bg-office-action-hover ${FOCUS_RING}`}
                         onClick={() => {
                           if (approach(visited.deskId)) close();
                         }}
@@ -382,7 +438,12 @@ export default function DeskShowcaseGallery({
                           <button
                             type="button"
                             className={`inline-flex min-h-8 flex-1 items-center justify-center rounded-lg bg-[#223042] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#192433] ${FOCUS_RING}`}
-                            onClick={() => select(layout.deskId)}
+                            data-visit-desk={layout.deskId}
+                            onClick={() => {
+                              galleryScroll.current = bodyRef.current?.scrollTop ?? 0;
+                              visitedFromGallery.current = layout.deskId;
+                              select(layout.deskId);
+                            }}
                           >
                             Xem 3D
                           </button>
@@ -413,7 +474,7 @@ export default function DeskShowcaseGallery({
                     <button
                       type="button"
                       onClick={openMyDesk}
-                      className={`min-h-9 rounded-lg bg-[#DF7138] px-4 text-xs font-bold text-white hover:bg-[#c85e2a] ${FOCUS_RING}`}
+                      className={`min-h-9 rounded-lg bg-office-action px-4 text-xs font-bold text-white hover:bg-office-action-hover ${FOCUS_RING}`}
                     >
                       Trang trí &amp; đăng bàn của bạn
                     </button>

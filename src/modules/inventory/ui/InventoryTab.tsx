@@ -1,3 +1,4 @@
+import { useCatalogDetail } from '../../../ui/shared/useCatalogDetail';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Gift,
@@ -26,6 +27,7 @@ import type { InventoryAsset, ItemDefinition } from '../../../kernel/types/inven
 import { ITEM_RANKS, ITEM_RANK_METADATA } from '../../../kernel/types/itemRank';
 import type { CatalogRankFilter, CatalogSort } from '../../../ui/hud/CatalogBrowseControls';
 import { FOCUS_RING } from '../../../ui/hud/hudTheme';
+import { OfficeConfirmation } from '../../../ui/shared/OfficeConfirmation';
 import { PortalMenu, type PortalMenuItem } from '../../../ui/shared/PortalMenu';
 import {
   ENHANCEMENT_PREVIEW_TIERS,
@@ -46,7 +48,7 @@ import {
 import { CATALOG_CATEGORY_LABELS_VI, getItemDefinition } from '../domain/itemCatalog';
 import { useInventoryStore } from '../store/useInventoryStore';
 import { AssetProgressionControls } from './AssetProgressionControls';
-import { ItemVoxelBadge } from './PetManagerTab';
+import { ItemVoxelBadge } from './ItemVoxelBadge';
 import {
   DEFAULT_INVENTORY_BROWSE,
   filterInventoryTiles,
@@ -59,6 +61,7 @@ import {
 const VoxelPreviewStage = lazy(() => import('../../../ui/shared/VoxelPreviewStage'));
 
 interface InventoryTabProps {
+  active?: boolean;
   ownedItems: Array<{ entry: InventoryEntry; item: ItemDefinition }>;
   avatarPresetId?: string;
   refreshInventory?: () => Promise<void>;
@@ -84,6 +87,7 @@ const microIconBtn = `inline-flex h-8 w-8 shrink-0 items-center justify-center r
 const dragType = 'application/x-office-item';
 
 export function InventoryTab({
+  active = true,
   ownedItems,
   avatarPresetId = 'minh',
   refreshInventory,
@@ -126,7 +130,7 @@ export function InventoryTab({
   const refreshOperation = useRef<object | undefined>(undefined);
   const gridContainerRef = useRef<HTMLDivElement>(null);
   const longPress = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const detailRef = useRef<HTMLElement>(null);
+  const { containerRef, detailRef, detailOpen, openDetail, closeDetail } = useCatalogDetail();
   const cancelLongPress = () => clearTimeout(longPress.current);
 
   useEffect(
@@ -243,7 +247,7 @@ export function InventoryTab({
     [resolvedKey, select, visibleTiles],
   );
 
-  useEffect(() => bindCatalogGridKeyboard(window, stepSelection), [stepSelection]);
+  useEffect(() => (active ? bindCatalogGridKeyboard(window, stepSelection) : undefined), [active, stepSelection]);
 
   const isProtected = Boolean(item && protectedCatalogItemIds.includes(item.id));
   const isFavorite = Boolean(item && favoriteCatalogItemIds.includes(item.id));
@@ -419,11 +423,14 @@ export function InventoryTab({
 
   return (
     <div
+      ref={containerRef}
       data-testid="inventory-master-detail"
-      className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(350px,2fr)] lg:overflow-hidden"
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto shop-split:grid shop-split:grid-cols-[minmax(0,3fr)_minmax(350px,2fr)] shop-split:overflow-hidden"
     >
       {/* LEFT PANE (~60%): Fast Browsing Owned Catalog + Quickbar */}
-      <div className="order-2 flex min-h-0 flex-col bg-[#fbfaf7] lg:order-1 lg:overflow-hidden">
+      <div
+        className={`min-h-0 flex-col bg-office-surface shop-split:flex shop-split:overflow-hidden ${detailOpen ? 'hidden' : 'flex'}`}
+      >
         {/* Sticky Top Filter Bar */}
         <div className="shrink-0 space-y-2.5 border-b border-[#e8e1d5] bg-[#fbfaf7] px-4 py-3">
           {/* Category Tabs + Loadout Drawer Toggle */}
@@ -611,7 +618,7 @@ export function InventoryTab({
         <div
           ref={gridContainerRef}
           data-testid="inventory-catalog-scroll"
-          className="min-h-0 flex-1 space-y-3 p-4 lg:overflow-y-auto"
+          className="min-h-0 flex-1 space-y-3 p-4 shop-split:overflow-y-auto"
         >
           {/* Optional Collapsible Loadout & Equipped Summary */}
           {showLoadout && (
@@ -678,19 +685,25 @@ export function InventoryTab({
                     data-testid={`inventory-item-${entry.id}`}
                     title={`${entry.nameVi} · ${stackInfo.fullText}${equippedNow ? ' · Đang dùng' : ''}`}
                     aria-pressed={isSelected}
-                    onClick={() => select(key, entry.id)}
+                    onClick={(event) => {
+                      openDetail(event.currentTarget);
+                      select(key, entry.id);
+                    }}
                     onDoubleClick={() => useSelected(entry, asset)}
                     onContextMenu={(event) => {
                       event.preventDefault();
+                      openDetail(event.currentTarget);
                       select(key, entry.id);
                       detailRef.current?.focus();
                     }}
                     onPointerDown={(event) => {
-                      if (event.pointerType === 'touch')
-                        longPress.current = setTimeout(() => {
-                          select(key, entry.id);
-                          detailRef.current?.focus();
-                        }, 450);
+                      if (event.pointerType !== 'touch') return;
+                      const card = event.currentTarget;
+                      longPress.current = setTimeout(() => {
+                        openDetail(card);
+                        select(key, entry.id);
+                        detailRef.current?.focus();
+                      }, 450);
                     }}
                     onPointerUp={cancelLongPress}
                     onPointerLeave={cancelLongPress}
@@ -756,7 +769,7 @@ export function InventoryTab({
                   <button
                     type="button"
                     onClick={openShop}
-                    className={`min-h-8 rounded-lg bg-[#df7138] px-3 text-xs font-semibold text-white hover:bg-[#c85f2c] ${FOCUS_RING}`}
+                    className={`min-h-8 rounded-lg bg-office-action px-3 text-xs font-semibold text-white hover:bg-office-action-hover ${FOCUS_RING}`}
                   >
                     Mở Cửa hàng
                   </button>
@@ -862,32 +875,44 @@ export function InventoryTab({
         tabIndex={-1}
         aria-label="Xem trước 3D và thao tác vật phẩm"
         data-testid="inventory-preview-pane"
-        className="order-1 flex shrink-0 flex-col border-b border-[#e8e1d5] bg-white lg:order-2 lg:min-h-0 lg:overflow-hidden lg:border-b-0 lg:border-l"
+        className={`min-w-0 shrink-0 flex-col bg-white shop-split:flex shop-split:min-h-0 shop-split:overflow-hidden shop-split:border-l shop-split:border-[#e8e1d5] ${detailOpen ? 'flex' : 'hidden'}`}
       >
+        <div className="px-3.5 pt-3 shop-split:hidden">
+          <button
+            type="button"
+            data-testid="inventory-back-to-browse"
+            onClick={closeDetail}
+            className={`min-h-10 rounded-lg px-3 text-sm font-semibold text-office-ink hover:bg-office-surface ${FOCUS_RING}`}
+          >
+            Quay lại danh sách kho đồ
+          </button>
+        </div>
         {/* Top (~55%): Persistent Shared 3D Turntable Stage */}
         <div className="shrink-0 p-3.5 pb-2">
           <Suspense
             fallback={
-              <div className="grid h-52 place-items-center rounded-xl border border-[#e3dacb] bg-[#f4efe6] text-xs text-slate-600 lg:h-[296px]">
+              <div className="grid h-52 place-items-center rounded-xl border border-[#e3dacb] bg-[#f4efe6] text-xs text-slate-600 shop-split:h-[296px]">
                 Đang tải sân khấu 3D…
               </div>
             }
           >
-            <VoxelPreviewStage
-              item={item ?? null}
-              enhancementLevel={canPreviewEnhance ? displayedEnhancement : 0}
-              avatarPresetId={avatarPresetId}
-              currentIndex={selectedIndex}
-              totalCount={visibleTiles.length}
-              onPrev={() => stepSelection('prev')}
-              onNext={() => stepSelection('next')}
-              stageHeightClass="h-44 sm:h-56 lg:h-[296px]"
-            />
+            {active && (
+              <VoxelPreviewStage
+                item={item ?? null}
+                enhancementLevel={canPreviewEnhance ? displayedEnhancement : 0}
+                avatarPresetId={avatarPresetId}
+                currentIndex={selectedIndex}
+                totalCount={visibleTiles.length}
+                onPrev={() => stepSelection('prev')}
+                onNext={() => stepSelection('next')}
+                stageHeightClass="h-44 sm:h-56 shop-split:h-[296px]"
+              />
+            )}
           </Suspense>
         </div>
 
         {/* Bottom (~45%): Selected Item Inspector & Action Dock */}
-        <div className="flex min-h-0 flex-1 flex-col justify-between gap-3 px-4 pt-1 pb-4 lg:overflow-y-auto">
+        <div className="flex min-h-0 flex-1 flex-col justify-between gap-3 px-4 pt-1 pb-4 shop-split:overflow-y-auto">
           {item && selection && primaryAction ? (
             <>
               <div className="space-y-2.5">
@@ -1056,7 +1081,7 @@ export function InventoryTab({
                       className={`min-h-10 flex-1 whitespace-nowrap rounded-lg px-4 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${FOCUS_RING} ${
                         primaryAction.kind.startsWith('unequip')
                           ? 'border border-slate-300 bg-slate-100 text-slate-800 hover:bg-slate-200'
-                          : 'bg-[#df7138] text-white shadow-xs hover:bg-[#c85f2c]'
+                          : 'bg-office-action text-white shadow-xs hover:bg-office-action-hover'
                       }`}
                     >
                       {primaryAction.labelVi}
@@ -1078,33 +1103,25 @@ export function InventoryTab({
                 )}
 
                 {confirmingDrop && dropState?.visible && !dropState.disabled && dropItem && (
-                  <div
-                    role="alertdialog"
-                    aria-label="Xác nhận thả vật phẩm"
-                    data-testid="detail-drop-confirm"
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-950"
+                  <OfficeConfirmation
+                    label={`Xác nhận thả ${item.nameVi}`}
+                    confirmLabel="Xác nhận thả"
+                    testId="detail-drop-confirm"
+                    confirmTestId="detail-drop-confirm-btn"
+                    busy={Boolean(droppingItemId)}
+                    onConfirm={() => {
+                      setConfirmingDrop(false);
+                      void dropItem(item, selection.asset);
+                    }}
+                    onCancel={() => {
+                      setConfirmingDrop(false);
+                      detailRef.current
+                        ?.querySelector<HTMLElement>('[data-testid="detail-overflow-btn"]')
+                        ?.focus({ preventScroll: true });
+                    }}
                   >
-                    <p className="min-w-0 flex-1 leading-snug">
-                      Thả <strong className="font-semibold">{item.nameVi}</strong> xuống sàn văn phòng?
-                    </p>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={Boolean(droppingItemId)}
-                        data-testid="detail-drop-confirm-btn"
-                        onClick={async () => {
-                          setConfirmingDrop(false);
-                          await dropItem(item, selection.asset);
-                        }}
-                        className={`inline-flex min-h-8 items-center justify-center rounded-lg bg-rose-700 px-3 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-50 ${FOCUS_RING}`}
-                      >
-                        Xác nhận thả
-                      </button>
-                      <button type="button" onClick={() => setConfirmingDrop(false)} className={controlButtonClass}>
-                        Hủy
-                      </button>
-                    </div>
-                  </div>
+                    Thả <strong className="font-semibold">{item.nameVi}</strong> xuống sàn văn phòng?
+                  </OfficeConfirmation>
                 )}
               </div>
             </>

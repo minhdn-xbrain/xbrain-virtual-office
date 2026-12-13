@@ -28,7 +28,11 @@ test('QA-003 workspace dialogs contain keyboard focus and restore their launcher
       const opener = page.getByTestId(`hud-open-${tool}-btn`);
       const dialog = page.getByTestId(dialogId);
       const close = dialog.getByTestId(closeId);
-      const footer = dialog.getByRole('button', { name: 'Đóng', exact: true });
+      const lastControl = dialog
+        .locator(
+          ':is(a[href], button:enabled, input:enabled, select:enabled, textarea:enabled, [tabindex="0"]):not([tabindex="-1"]):visible',
+        )
+        .last();
       const open = async () => {
         await launcher.press('Enter');
         await opener.press('Enter');
@@ -48,11 +52,11 @@ test('QA-003 workspace dialogs contain keyboard focus and restore their launcher
         );
         await assertFocused(close, 'opening the dialog focuses Close');
 
-        await footer.focus();
+        await lastControl.focus();
         await page.keyboard.press('Tab');
         await assertFocused(dialog.getByRole('button').first(), 'Tab from the last control wraps to the first');
         await page.keyboard.press('Shift+Tab');
-        await assertFocused(footer, 'Shift+Tab from the first control wraps to the last');
+        await assertFocused(lastControl, 'Shift+Tab from the first control wraps to the last');
 
         await page.keyboard.press('Escape');
         await dialog.waitFor({ state: 'hidden' });

@@ -16,7 +16,14 @@ import { EmployeeManagementPanel } from './EmployeeManagementPanel';
 import type { SessionUser } from '../../../kernel/types/identity';
 import { FOCUS_RING } from '../../../ui/hud/hudTheme';
 
-type AdminTab = 'config' | 'people' | 'assets' | 'events';
+type AdministrationToolId = 'assets' | 'catalog' | 'economy' | 'market' | 'campaigns' | 'offers';
+type AdminTab = 'config' | 'people' | 'events' | AdministrationToolId;
+
+interface AdministrationTool {
+  id: AdministrationToolId;
+  label: string;
+  content: ReactNode;
+}
 
 export default function AdminConsoleModal({
   activeSeasonalEvent,
@@ -25,13 +32,13 @@ export default function AdminConsoleModal({
   employeeManagement,
   npcEnabled,
   updateNpcEnabled,
-  assetAdministration,
+  administrationTools = [],
 }: {
   activeSeasonalEvent: SeasonalEventId;
   events: ReadonlyArray<{ id: SeasonalEventId; nameVi: string; descriptionVi: string; accentColor: string }>;
   listEmployees: () => Promise<SessionUser[]>;
   employeeManagement?: EmployeeManagementService;
-  assetAdministration?: ReactNode;
+  administrationTools?: readonly AdministrationTool[];
   npcEnabled: boolean | null;
   updateNpcEnabled?: (enabled: boolean) => Promise<{ ok: boolean; error?: string }>;
 }) {
@@ -47,6 +54,8 @@ export default function AdminConsoleModal({
   const [npcSaving, setNpcSaving] = useState(false);
   const [npcError, setNpcError] = useState('');
   const [activeTab, setActiveTab] = useState<AdminTab>('config');
+  const [auditQuery, setAuditQuery] = useState('');
+  const bodyRef = useRef<HTMLDivElement>(null);
   const [employees, setEmployees] = useState<SessionUser[]>([]);
   const [announcementDraft, setAnnouncementDraft] = useState(announcementMessage);
   const [loadingDirectory, setLoadingDirectory] = useState(true);
@@ -116,11 +125,17 @@ export default function AdminConsoleModal({
   const tabs: Array<{ id: AdminTab; label: string; icon: typeof Settings2 }> = [
     { id: 'config', label: 'Cấu hình chung', icon: Settings2 },
     ...(canViewRoles ? [{ id: 'people' as const, label: 'Nhân sự & Quyền', icon: Users }] : []),
-    ...(assetAdministration && hasPermission(sessionUser, 'admin.employees.manage')
-      ? [{ id: 'assets' as const, label: 'Tài sản', icon: ClipboardList }]
-      : []),
+    ...administrationTools.map(({ id, label }) => ({ id, label, icon: ClipboardList })),
     { id: 'events', label: 'Sự kiện & Nhật ký', icon: ClipboardList },
   ];
+
+  const auditSearch = auditQuery.trim().toLocaleLowerCase('vi');
+  const filteredAudit = [...auditLogs]
+    .reverse()
+    .filter((entry) =>
+      `${entry.action} ${entry.detail} ${entry.actorId}`.toLocaleLowerCase('vi').includes(auditSearch),
+    );
+  const activeTool = administrationTools.find((tool) => tool.id === activeTab);
 
   return (
     <div
@@ -173,7 +188,11 @@ export default function AdminConsoleModal({
                 key={tab.id}
                 type="button"
                 aria-pressed={activeTab === tab.id}
-                onClick={() => setActiveTab(tab.id)}
+                aria-controls="admin-console-content"
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  if (bodyRef.current) bodyRef.current.scrollTop = 0;
+                }}
                 className={`flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold ${FOCUS_RING} ${activeTab === tab.id ? 'bg-[#626568] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -183,7 +202,7 @@ export default function AdminConsoleModal({
           })}
         </nav>
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-5">
+        <div id="admin-console-content" ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto p-5">
           {activeTab === 'config' && (
             <div className="space-y-5" data-testid="admin-config-tab">
               <section className="rounded-xl border border-slate-200 bg-white p-4">
@@ -211,7 +230,7 @@ export default function AdminConsoleModal({
                     onClick={() => {
                       void toggleNpcs();
                     }}
-                    className={`min-h-9 rounded-lg bg-[#DF7138] px-4 py-2 text-xs font-bold text-white hover:bg-[#c65f2d] disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+                    className={`min-h-9 rounded-lg bg-office-action px-4 py-2 text-xs font-bold text-white hover:bg-office-action-hover disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
                   >
                     {npcSaving ? 'Đang lưu…' : npcEnabled ? 'Tắt NPC' : 'Bật NPC'}
                   </button>
@@ -272,7 +291,7 @@ export default function AdminConsoleModal({
                     title={
                       canBroadcast ? 'Lưu và phát thông báo' : getPermissionDeniedReason('admin.announcement.broadcast')
                     }
-                    className={`min-h-9 rounded-lg bg-[#DF7138] px-4 py-2 text-xs font-bold text-white hover:bg-[#c65f2d] disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+                    className={`min-h-9 rounded-lg bg-office-action px-4 py-2 text-xs font-bold text-white hover:bg-office-action-hover disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
                   >
                     Lưu & cập nhật bảng tin
                   </button>
@@ -340,7 +359,11 @@ export default function AdminConsoleModal({
               </section>
             ))}
 
-          {activeTab === 'assets' && hasPermission(sessionUser, 'admin.employees.manage') && assetAdministration}
+          {activeTool && (
+            <section key={activeTool.id} aria-label={activeTool.label}>
+              {activeTool.content}
+            </section>
+          )}
           {activeTab === 'events' && (
             <div className="space-y-5" data-testid="admin-events-tab">
               <section className="rounded-xl border border-slate-200 bg-white p-4">
@@ -389,7 +412,7 @@ export default function AdminConsoleModal({
                     type="submit"
                     disabled={!canBroadcast}
                     title={canBroadcast ? 'Phát thông báo' : getPermissionDeniedReason('admin.announcement.broadcast')}
-                    className={`min-h-9 rounded-lg bg-[#DF7138] px-4 py-2 text-xs font-bold text-white hover:bg-[#c65f2d] disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
+                    className={`min-h-9 rounded-lg bg-office-action px-4 py-2 text-xs font-bold text-white hover:bg-office-action-hover disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS_RING}`}
                   >
                     Phát thông báo
                   </button>
@@ -401,12 +424,25 @@ export default function AdminConsoleModal({
                   <h3 className="text-sm font-bold text-slate-900">Nhật ký quản trị & hoạt động bàn</h3>
                   <span className="text-[11px] text-slate-500">{auditLogs.length} mục gần nhất</span>
                 </div>
-                {auditLogs.length === 0 ? (
-                  <p className="mt-3 text-xs text-slate-500">Chưa có hoạt động được ghi nhận.</p>
+                {auditLogs.length > 0 && (
+                  <label className="mt-3 block text-xs font-semibold text-slate-700">
+                    Tìm trong nhật ký
+                    <input
+                      type="search"
+                      value={auditQuery}
+                      onChange={(event) => setAuditQuery(event.currentTarget.value)}
+                      className={`mt-1 block min-h-9 w-full rounded-lg border border-office-border px-3 ${FOCUS_RING}`}
+                    />
+                  </label>
+                )}
+                {filteredAudit.length === 0 ? (
+                  <p className="mt-3 text-xs text-slate-600">
+                    {auditLogs.length === 0 ? 'Chưa có hoạt động được ghi nhận.' : 'Không có mục phù hợp.'}
+                  </p>
                 ) : (
-                  <ol className="mt-3 max-h-64 space-y-2 overflow-y-auto">
-                    {[...auditLogs].reverse().map((entry) => (
-                      <li key={entry.id} className="rounded-lg bg-slate-50 px-3 py-2">
+                  <ol className="mt-3 divide-y divide-slate-200">
+                    {filteredAudit.map((entry) => (
+                      <li key={entry.id} className="px-1 py-2.5">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
                           <span className="font-semibold text-slate-700">{entry.action}</span>
                           <time dateTime={new Date(entry.timestamp).toISOString()}>

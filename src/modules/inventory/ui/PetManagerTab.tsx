@@ -1,4 +1,4 @@
-import { getItemPreviewParts } from '../../../world/engine/enhancedVoxelAssets';
+import { ItemVoxelBadge } from './ItemVoxelBadge';
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Check, PawPrint, ShoppingBag, Sparkles } from 'lucide-react';
 import { getItemDefinition } from '../domain/itemCatalog';
@@ -8,55 +8,6 @@ import type { InventoryAsset } from '../../../kernel/types/inventoryAsset';
 import { FOCUS_RING } from '../../../ui/hud/hudTheme';
 
 const VoxelPreviewStage = lazy(() => import('../../../ui/shared/VoxelPreviewStage'));
-
-export function ItemVoxelBadge({ item, compact = false }: { item: CatalogItem; compact?: boolean }) {
-  const body = getItemPreviewParts(item).body;
-  const pieces = body
-    .slice(0, 80)
-    .map((part) => {
-      const [x, y, z] = part.pos;
-      const [width, height, depth] = part.scale;
-      return {
-        x: x - z * 0.36,
-        y: -y + (x + z) * 0.25,
-        width: width + depth * 0.2,
-        height,
-        far: x + z,
-        color: part.color,
-      };
-    })
-    .sort((a, b) => a.far - b.far);
-  const left = Math.min(0, ...pieces.map((part) => part.x - part.width / 2));
-  const top = Math.min(0, ...pieces.map((part) => part.y - part.height / 2));
-  const right = Math.max(0.01, ...pieces.map((part) => part.x + part.width / 2));
-  const bottom = Math.max(0.01, ...pieces.map((part) => part.y + part.height / 2));
-  const fit = (0.76 * 36) / Math.max(right - left, bottom - top);
-  const originX = 18 - ((left + right) / 2) * fit;
-  const originY = 18 - ((top + bottom) / 2) * fit;
-  return (
-    <div
-      className={`flex shrink-0 items-center justify-center rounded-lg border border-slate-200/80 shadow-inner ${compact ? 'h-8 w-8' : 'h-12 w-12'}`}
-      style={{ backgroundColor: `${item.palette.primary}18` }}
-    >
-      <svg viewBox="0 0 36 36" className={compact ? 'h-7 w-7' : 'h-10 w-10'} aria-hidden="true">
-        {pieces.map((part, index) => (
-          <rect
-            key={index}
-            fill={part.color}
-            stroke="#111827"
-            strokeOpacity={0.13}
-            strokeWidth={0.25}
-            x={originX + (part.x - part.width / 2) * fit}
-            y={originY + (part.y - part.height / 2) * fit}
-            width={Math.max(1, part.width * fit)}
-            height={Math.max(1, part.height * fit)}
-            rx={0.6}
-          />
-        ))}
-      </svg>
-    </div>
-  );
-}
 
 interface PetManagerTabProps {
   equippedPet: EquippedPetLoadout | null;
@@ -117,7 +68,7 @@ export const PetManagerTab: React.FC<PetManagerTabProps> = ({
   return (
     <div className="space-y-5" data-testid="pet-manager-panel">
       {/* Prominent Companion Showcase & Active Summary */}
-      <div className="grid gap-4 rounded-2xl border border-[#e6d5bf] bg-gradient-to-br from-[#fff8f0] via-white to-[#fdf4e8] p-4 shadow-xs md:grid-cols-[240px_minmax(0,1fr)]">
+      <div className="grid gap-4 rounded-xl border border-office-border bg-office-surface p-4 md:grid-cols-[240px_minmax(0,1fr)]">
         {/* Live 3D Voxel Pet Preview */}
         <div className="flex flex-col justify-center">
           {previewPetItem ? (
@@ -219,7 +170,7 @@ export const PetManagerTab: React.FC<PetManagerTabProps> = ({
               />
               <button
                 type="submit"
-                className={`min-h-[34px] rounded-lg bg-[#DF7138] px-3.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#c85e2a] ${FOCUS_RING}`}
+                className={`min-h-[34px] rounded-lg bg-office-action px-3.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-office-action-hover ${FOCUS_RING}`}
               >
                 Lưu biệt danh
               </button>
@@ -333,7 +284,7 @@ export const PetManagerTab: React.FC<PetManagerTabProps> = ({
                   aria-pressed={active}
                   className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-2.5 py-1 text-xs font-semibold transition-colors ${FOCUS_RING} ${
                     active
-                      ? 'border-[#DF7138] bg-[#DF7138] text-white shadow-xs'
+                      ? 'border-[#DF7138] bg-office-action text-white shadow-xs'
                       : 'border-slate-200 bg-white text-slate-700 hover:border-[#d4c4ae] hover:bg-[#fbf8f2]'
                   }`}
                 >

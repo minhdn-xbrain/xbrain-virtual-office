@@ -11,7 +11,7 @@ import {
   CATALOG_CATEGORY_LABELS_VI,
 } from '../domain/itemCatalog';
 import { useInventoryStore } from '../store/useInventoryStore';
-import { ItemVoxelBadge } from './PetManagerTab';
+import { ItemVoxelBadge } from './ItemVoxelBadge';
 
 const field = `mt-1 min-h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 ${FOCUS_RING}`;
 const button = `min-h-9 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 ${FOCUS_RING}`;

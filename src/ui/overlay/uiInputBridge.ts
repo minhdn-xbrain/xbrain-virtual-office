@@ -207,6 +207,7 @@ export function UiInputBridge() {
       if (!overlayManager.isOpen('dropdown:zone')) {
         overlayManager.open({
           id: 'dropdown:zone',
+          previousFocus: document.querySelector<HTMLElement>('[data-overlay-trigger="dropdown:zone"]'),
           kind: 'dropdown',
           dismissPolicy: 'escape-and-outside-click',
           onClose: () => {
@@ -225,6 +226,9 @@ export function UiInputBridge() {
       if (!overlayManager.isOpen('card:character')) {
         overlayManager.open({
           id: 'card:character',
+          previousFocus: document.querySelector<HTMLElement>(
+            `[data-character-trigger="${CSS.escape(selectedCharacterId)}"]`,
+          ),
           kind: 'character-card',
           dismissPolicy: 'escape-and-outside-click',
           onClose: () => {

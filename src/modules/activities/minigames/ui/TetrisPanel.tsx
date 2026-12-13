@@ -63,18 +63,19 @@ export function TetrisPanel({ onComplete }: { onComplete: CompleteGame }) {
   return (
     <div className="flex flex-wrap items-start justify-center gap-5" data-testid="tetris-game-panel">
       <div
-        className="grid gap-[1px] rounded-xl border-2 border-slate-800 bg-slate-800 p-1"
+        role="img"
+        aria-label={`Bàn Tetris. Cấp ${state.level}, điểm ${state.score}, đã xóa ${state.linesCleared} hàng.`}
+        className="grid w-full max-w-[180px] gap-px rounded-xl border-2 border-slate-800 bg-slate-800 p-1"
         data-testid="tetris-board"
         style={{
-          gridTemplateColumns: `repeat(${TETRIS_WIDTH}, 16px)`,
-          gridTemplateRows: `repeat(${TETRIS_HEIGHT}, 16px)`,
+          gridTemplateColumns: `repeat(${TETRIS_WIDTH}, minmax(0, 1fr))`,
         }}
       >
         {displayBoard.flatMap((row, r) =>
           row.map((cell, c) => (
             <div
               key={`${r}-${c}`}
-              className="h-[16px] w-[16px] rounded-[2px]"
+              className="aspect-square rounded-[2px]"
               style={{ backgroundColor: cell ? TETROMINO_COLORS[cell] : '#0f172a' }}
             />
           )),

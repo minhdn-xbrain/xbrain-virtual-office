@@ -49,11 +49,10 @@ export function SettingsPopover() {
       aria-label="Cài đặt hiển thị và âm thanh"
       data-overlay-id="popover:settings"
       data-testid="settings-popover"
-      className={`pointer-events-auto absolute right-0 top-[calc(100%+8px)] z-30 w-[316px] max-w-full rounded-xl border p-3.5 ${theme.panelStrong}`}
+      className={`pointer-events-auto absolute right-0 top-[calc(100%+8px)] z-30 max-h-[calc(100dvh-11rem)] w-[min(316px,calc(100vw-2rem))] overflow-y-auto overscroll-contain rounded-xl border p-3.5 ${theme.panelStrong}`}
     >
       <div className="mb-3 flex items-center justify-between">
         <h2 className={`text-xs font-bold uppercase tracking-wide ${theme.textPrimary}`}>Cài đặt nhanh</h2>
-        <span className={`text-[10px] font-medium ${theme.textMuted}`}>Văn phòng 3D</span>
       </div>
 
       {/* Lighting Mode — always accessible on 1280×720 and 1440×900 with zero truncation */}
@@ -69,10 +68,7 @@ export function SettingsPopover() {
                 type="button"
                 data-testid={`lighting-btn-${mode}`}
                 aria-pressed={active}
-                onClick={(e) => {
-                  setLightingMode(mode);
-                  e.currentTarget.blur();
-                }}
+                onClick={() => setLightingMode(mode)}
                 className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${
                   active ? `border-transparent ${theme.accentActive}` : `${theme.subSurface} ${theme.buttonIdle}`
                 }`}
@@ -102,10 +98,7 @@ export function SettingsPopover() {
                 type="button"
                 data-testid={`graphics-preset-${presetId}`}
                 aria-pressed={active}
-                onClick={(e) => {
-                  setGraphicsQuality(presetId);
-                  e.currentTarget.blur();
-                }}
+                onClick={() => setGraphicsQuality(presetId)}
                 className={`min-h-[32px] rounded-lg border px-2 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${
                   active ? `border-transparent ${theme.accentActive}` : `${theme.subSurface} ${theme.buttonIdle}`
                 }`}
@@ -125,10 +118,7 @@ export function SettingsPopover() {
           type="button"
           data-testid="audio-toggle-btn"
           aria-pressed={audioEnabled}
-          onClick={(e) => {
-            toggleAudio();
-            e.currentTarget.blur();
-          }}
+          onClick={toggleAudio}
           className={`flex min-h-[34px] w-full items-center justify-between rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${FOCUS_RING} ${theme.subSurface} ${theme.buttonIdle}`}
         >
           <span className="flex items-center gap-2">
@@ -142,8 +132,10 @@ export function SettingsPopover() {
           <span
             className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
               audioEnabled
-                ? 'bg-emerald-600/15 text-emerald-700 dark:text-emerald-300'
-                : 'bg-slate-500/15 text-slate-500'
+                ? theme.isDark
+                  ? 'bg-emerald-400/15 text-emerald-300'
+                  : 'bg-emerald-600/15 text-emerald-800'
+                : `bg-slate-500/15 ${theme.textSecondary}`
             }`}
           >
             {audioEnabled ? 'Đang bật' : 'Đang tắt'}
@@ -153,10 +145,7 @@ export function SettingsPopover() {
         <button
           type="button"
           data-testid="reset-camera-zoom-btn"
-          onClick={(e) => {
-            resetCameraView();
-            e.currentTarget.blur();
-          }}
+          onClick={resetCameraView}
           className={`flex min-h-[34px] w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${FOCUS_RING} ${theme.subSurface} ${theme.buttonIdle}`}
         >
           <RotateCcw className={`h-3.5 w-3.5 ${theme.iconMuted}`} />

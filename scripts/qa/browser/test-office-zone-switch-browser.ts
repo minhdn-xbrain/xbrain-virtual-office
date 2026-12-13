@@ -60,10 +60,10 @@ test('rapid pointer and keyboard zone selection reaches the latest requested zon
   const trigger = page.getByTestId('zone-nav-trigger');
   await trigger.click();
   await page.getByTestId('zone-nav-item-A02').click();
-  // User immediately reopens with Enter, tabs from trigger to A01, then A02 and A03, and selects via Space.
+  // User immediately reopens with Enter, moves from A01 to A03, and selects via Space.
   await trigger.focus();
   await page.keyboard.press('Enter');
-  for (let index = 0; index < 3; index++) await page.keyboard.press('Tab');
+  for (let index = 0; index < 2; index++) await page.keyboard.press('ArrowDown');
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'zone-nav-item-A03');
   await page.keyboard.press('Space');
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'zone-nav-trigger');

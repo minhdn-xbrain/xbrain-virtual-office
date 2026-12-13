@@ -1,14 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUpCircle, Recycle } from 'lucide-react';
 import type { InventoryAsset } from '../../../kernel/types/inventoryAsset';
 import { FOCUS_RING } from '../../../ui/hud/hudTheme';
+import { OfficeConfirmation } from '../../../ui/shared/OfficeConfirmation';
 import { getItemDefinition } from '../domain/itemCatalog';
 import { MAX_ENHANCEMENT_LEVEL, POLISHING_MATERIAL_ID, recycleYield, upgradeCost } from '../domain/assetProgression';
 import { useInventoryStore } from '../store/useInventoryStore';
 
 const secondaryAction = `inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-45 ${FOCUS_RING}`;
 const confirmPrimary = `inline-flex min-h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-[#223042] px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#192433] disabled:cursor-not-allowed disabled:opacity-45 ${FOCUS_RING}`;
-const confirmDanger = `inline-flex min-h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-rose-700 px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-rose-800 disabled:cursor-not-allowed disabled:opacity-45 ${FOCUS_RING}`;
 const cancelAction = `inline-flex min-h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-45 ${FOCUS_RING}`;
 
 function enhancementTierLabel(level: number) {
@@ -44,6 +44,15 @@ export function AssetProgressionControls({
 }) {
   const [review, setReview] = useState<'enhance' | 'recycle' | null>(null);
   const [busy, setBusy] = useState(false);
+  const reviewOpener = useRef<HTMLButtonElement | null>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (review) cancelRef.current?.focus();
+  }, [review]);
+  const dismissReview = () => {
+    setReview(null);
+    reviewOpener.current?.focus({ preventScroll: true });
+  };
 
   const enhance = useInventoryStore((state) => state.enhanceAsset);
   const recycle = useInventoryStore((state) => state.recycleAsset);
@@ -93,7 +102,10 @@ export function AssetProgressionControls({
               : (blockedReason ?? 'Xem chi phí nâng cấp vật phẩm')
           }
           data-testid="inventory-upgrade-btn"
-          onClick={() => setReview((prev) => (prev === 'enhance' ? null : 'enhance'))}
+          onClick={(event) => {
+            reviewOpener.current = event.currentTarget;
+            setReview((prev) => (prev === 'enhance' ? null : 'enhance'));
+          }}
         >
           <ArrowUpCircle className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
           <span>{quote ? 'Nâng cấp' : `Tối đa +${MAX_ENHANCEMENT_LEVEL}`}</span>
@@ -106,7 +118,10 @@ export function AssetProgressionControls({
             disabled={blocked}
             title={blockedReason ?? 'Tái chế bản thể này thành bộ đánh bóng'}
             data-testid="inventory-recycle-btn"
-            onClick={() => setReview((prev) => (prev === 'recycle' ? null : 'recycle'))}
+            onClick={(event) => {
+              reviewOpener.current = event.currentTarget;
+              setReview((prev) => (prev === 'recycle' ? null : 'recycle'));
+            }}
           >
             <Recycle className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
             <span>Tái chế</span>
@@ -116,6 +131,8 @@ export function AssetProgressionControls({
 
       {review === 'enhance' && quote && (
         <div
+          role="group"
+          aria-label="Xem lại nâng cấp"
           data-testid="inventory-upgrade-review"
           className="min-w-0 space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-700"
         >
@@ -142,7 +159,7 @@ export function AssetProgressionControls({
             >
               Xác nhận nâng cấp
             </button>
-            <button type="button" className={cancelAction} disabled={busy} onClick={() => setReview(null)}>
+            <button ref={cancelRef} type="button" className={cancelAction} disabled={busy} onClick={dismissReview}>
               Hủy
             </button>
           </div>
@@ -150,23 +167,18 @@ export function AssetProgressionControls({
       )}
 
       {review === 'recycle' && (
-        <div
-          data-testid="inventory-recycle-review"
-          className="min-w-0 space-y-2 rounded-lg border border-rose-200 bg-rose-50/75 p-2.5 text-xs text-rose-950"
+        <OfficeConfirmation
+          label={`Xem lại tái chế ${definition.nameVi}`}
+          confirmLabel="Xác nhận tái chế"
+          testId="inventory-recycle-review"
+          busy={busy}
+          confirmDisabled={blocked}
+          onConfirm={() => void confirm()}
+          onCancel={dismissReview}
         >
-          <p className="leading-relaxed">
-            Tái chế sẽ mất vĩnh viễn bản thể này và nhận{' '}
-            <strong className="font-mono-num">{recycleYield(definition.rank)}</strong> bộ đánh bóng.
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className={confirmDanger} disabled={blocked} onClick={() => void confirm()}>
-              Xác nhận tái chế
-            </button>
-            <button type="button" className={cancelAction} disabled={busy} onClick={() => setReview(null)}>
-              Hủy
-            </button>
-          </div>
-        </div>
+          Tái chế sẽ mất vĩnh viễn bản thể {definition.nameVi} và nhận{' '}
+          <strong className="font-mono-num">{recycleYield(definition.rank)}</strong> bộ đánh bóng.
+        </OfficeConfirmation>
       )}
     </div>
   );

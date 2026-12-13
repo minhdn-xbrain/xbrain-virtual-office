@@ -3,14 +3,22 @@ import { overlayManager } from './OverlayManager';
 import type { OverlayId } from './overlayTypes';
 
 const dialogSelector = 'dialog, [role="dialog"], [role="alertdialog"]';
-const tabStopSelector = 'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]';
+const tabStopSelector = 'a[href], button, input, select, textarea, summary, [tabindex], [contenteditable="true"]';
 
 export function useModalTabFocus(overlayId: OverlayId, dialogRef: RefObject<HTMLElement | null>, enabled = true): void {
   useEffect(() => {
     if (!enabled) return;
     const containTab = (event: KeyboardEvent) => {
       const dialog = dialogRef.current;
-      if (!dialog || event.key !== 'Tab' || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) {
+      if (
+        !dialog ||
+        event.key !== 'Tab' ||
+        event.defaultPrevented ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey ||
+        event.isComposing
+      ) {
         return;
       }
       const topmost = overlayManager.getTopmostOverlay();

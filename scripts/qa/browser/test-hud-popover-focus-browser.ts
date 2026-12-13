@@ -13,6 +13,7 @@ test('HUD popovers return keyboard focus without stealing pointer focus', { time
   for (const [width, height] of [
     [320, 568],
     [390, 844],
+    [768, 1024],
     [1280, 800],
   ]) {
     await t.test(`${width}px`, async () => {
@@ -29,6 +30,15 @@ test('HUD popovers return keyboard focus without stealing pointer focus', { time
         const menuPanel = page.getByTestId('workspace-dock');
         const settingsPanel = page.getByTestId('settings-popover');
         const profilePanel = page.getByTestId('profile-popover');
+        if (width === 768) {
+          const chatBounds = await page.getByTestId('office-chat-panel').boundingBox();
+          const dockBounds = await page.getByTestId('bottom-dock').boundingBox();
+          assert.ok(chatBounds && dockBounds);
+          assert.ok(
+            chatBounds.x + chatBounds.width + 6 <= dockBounds.x,
+            'chat and quick tools have separate hit areas',
+          );
+        }
         const escapeFrom = async (panel: typeof profilePanel) => {
           await panel.getByRole('button').first().focus();
           assert.equal(await panel.evaluate((el: Element) => el.contains(document.activeElement)), true);
@@ -36,6 +46,10 @@ test('HUD popovers return keyboard focus without stealing pointer focus', { time
           await panel.waitFor({ state: 'hidden' });
         };
         await settings.press('Enter');
+        const graphics = settingsPanel.getByTestId('graphics-preset-low');
+        await graphics.press('Space');
+        assert.equal(await graphics.getAttribute('aria-pressed'), 'true');
+        assert.equal(await focused(), 'graphics-preset-low');
         await escapeFrom(settingsPanel);
         assert.equal(await focused(), 'settings-popover-trigger');
         await page.keyboard.press('Tab');

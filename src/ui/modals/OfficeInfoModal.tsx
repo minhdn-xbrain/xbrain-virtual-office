@@ -16,13 +16,14 @@ export function OfficeInfoModal({
 }) {
   const announcementMessage = useOfficeAdminStore((s) => s.announcementMessage);
   const boardClose = useRef<HTMLButtonElement>(null);
+  const boardDialog = useRef<HTMLDivElement>(null);
   const notesDialog = useRef<HTMLDivElement>(null);
   const notesClose = useRef<HTMLButtonElement>(null);
+  useModalTabFocus('modal:announcements', boardDialog, activeModal === 'announcements');
   useModalTabFocus('modal:meetingNotes', notesDialog, activeModal === 'meetingNotes');
   const dismissNotes = () => {
     if (!overlayManager.close('modal:meetingNotes')) closeActiveModal();
   };
-  const boardFooterClose = useRef<HTMLButtonElement>(null);
 
   useLayoutEffect(() => {
     if (activeModal === 'announcements' && registerAnnouncementOverlay()) {
@@ -35,6 +36,7 @@ export function OfficeInfoModal({
   if (activeModal === 'announcements') {
     return (
       <div
+        ref={boardDialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby="announcements-modal-title"
@@ -43,27 +45,8 @@ export function OfficeInfoModal({
         onClick={(event) => {
           if (event.target === event.currentTarget) dismissAnnouncementOverlay();
         }}
-        onKeyDown={(event) => {
-          if (
-            event.key !== 'Tab' ||
-            event.defaultPrevented ||
-            event.altKey ||
-            event.ctrlKey ||
-            event.metaKey ||
-            event.nativeEvent.isComposing
-          )
-            return;
-          // Native Tab visits the scroll region between the fixed endpoints. Wrap only at the edges.
-          if (event.shiftKey && event.target === boardClose.current) {
-            event.preventDefault();
-            boardFooterClose.current?.focus({ preventScroll: true });
-          } else if (!event.shiftKey && event.target === boardFooterClose.current) {
-            event.preventDefault();
-            boardClose.current?.focus({ preventScroll: true });
-          }
-        }}
       >
-        <div className="flex max-h-[85vh] w-full max-w-[540px] flex-col overflow-hidden rounded-2xl border border-slate-300 bg-[#fbfaf7] shadow-2xl">
+        <div className="flex max-h-[85vh] w-full max-w-[540px] flex-col overflow-hidden rounded-2xl border border-slate-300 bg-office-surface shadow-2xl">
           <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
             <div className="flex items-center gap-2.5">
               <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
@@ -115,18 +98,6 @@ export function OfficeInfoModal({
               </article>
             ))}
           </div>
-
-          <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3 text-xs text-slate-600">
-            <span>Nhấn Esc để đóng và quay lại văn phòng</span>
-            <button
-              type="button"
-              ref={boardFooterClose}
-              onClick={dismissAnnouncementOverlay}
-              className={`min-h-[34px] rounded-lg bg-[#223042] px-3.5 py-1.5 font-semibold text-white transition-colors hover:bg-[#192433] ${FOCUS_RING}`}
-            >
-              Đóng
-            </button>
-          </div>
         </div>
       </div>
     );
@@ -145,7 +116,7 @@ export function OfficeInfoModal({
           if (e.target === e.currentTarget) dismissNotes();
         }}
       >
-        <div className="flex max-h-[85vh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-slate-300 bg-[#fbfaf7] shadow-2xl">
+        <div className="flex max-h-[85vh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-slate-300 bg-office-surface shadow-2xl">
           <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
             <div className="flex items-center gap-2.5">
               <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-100 text-sky-800">
@@ -223,17 +194,6 @@ export function OfficeInfoModal({
                 ))}
               </div>
             </section>
-          </div>
-
-          <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3 text-xs text-slate-600">
-            <span>Nhấn Esc để đóng ghi chú</span>
-            <button
-              type="button"
-              onClick={dismissNotes}
-              className={`min-h-[34px] rounded-lg bg-[#223042] px-3.5 py-1.5 font-semibold text-white transition-colors hover:bg-[#192433] ${FOCUS_RING}`}
-            >
-              Đóng
-            </button>
           </div>
         </div>
       </div>

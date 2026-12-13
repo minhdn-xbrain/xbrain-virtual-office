@@ -19,7 +19,6 @@ import {
   Compass,
   Eye,
   Hammer,
-  LocateFixed,
   RotateCcw,
   RotateCw,
   Settings,
@@ -35,7 +34,7 @@ import {
   CAMERA_MODE_SHORT_LABELS_VI,
 } from '../../world/engine/cameraMath';
 
-import { nudgeCameraYaw, resetCameraView } from '../../world/scene/IsometricCameraRig';
+import { nudgeCameraYaw } from '../../world/scene/IsometricCameraRig';
 import { useBuildModeStore } from '../../world/store/useBuildModeStore';
 import { useWorldStore } from '../../world/store/useWorldStore';
 import { useWorldProjection } from '../../world/store/useWorldProjection';
@@ -94,6 +93,7 @@ export function GameHud() {
 
   const settingsPopoverOpen = useOverlayUiStore((s) => s.settingsPopoverOpen);
   const setSettingsPopoverOpen = useOverlayUiStore((s) => s.setSettingsPopoverOpen);
+  const officeMenuOpen = useOverlayUiStore((s) => s.officeMenuOpen);
 
   const theme = getHudTheme(lightingMode);
   const statusDef = getWorkingStatusDefinition(workingStatus);
@@ -185,30 +185,26 @@ export function GameHud() {
           </div>
 
           {/* ZONE 2 — TOP RIGHT: OC Balance + Camera Controls + Settings + Profile */}
-          <div className="pointer-events-auto relative flex w-full min-w-0 shrink-0 flex-wrap items-center justify-end gap-1.5 sm:gap-2 lg:w-auto lg:flex-nowrap">
+          <div className="pointer-events-auto relative ml-auto flex w-fit max-w-full min-w-0 shrink-0 flex-wrap items-center justify-end gap-1.5 sm:gap-2 lg:flex-nowrap">
             {/* OC Balance Pill */}
             {hasPermission(sessionUser, 'economy.earn') && (
               <button
                 type="button"
                 data-testid="hud-coin-pill"
+                aria-label={`Ví Office Coins, ${walletBalance.toLocaleString('vi-VN')} OC. Xem lịch sử giao dịch`}
                 title="Ví Office Coins (OC) — Xem lịch sử giao dịch"
-                onClick={(e) => {
+                onClick={(event) => {
                   setActiveShopTab('history');
-                  setActiveModal('shop');
-                  e.currentTarget.blur();
+                  setActiveModal('shop', event.currentTarget);
                 }}
-                className={`flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-extrabold transition-colors whitespace-nowrap ${FOCUS_RING} ${
-                  theme.isDark
-                    ? 'border-amber-500/60 bg-amber-950/85 text-amber-200 hover:bg-amber-900/90'
-                    : 'border-amber-300 bg-amber-50/95 text-amber-900 hover:bg-amber-100'
-                }`}
+                className={`flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${FOCUS_RING} ${theme.panel} ${theme.buttonIdle}`}
               >
                 <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-[#DF7138]" />
                 <span className="font-mono-num">{walletBalance.toLocaleString('vi-VN')} OC</span>
               </button>
             )}
 
-            {/* Camera Control Cluster: Rotate Left | Mode [V] | Rotate Right | Reset */}
+            {/* Camera Control Cluster: Rotate Left | Mode [V] | Rotate Right */}
             <div
               role="group"
               aria-label="Điều khiển góc nhìn"
@@ -274,20 +270,6 @@ export function GameHud() {
               >
                 <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
-
-              <button
-                type="button"
-                data-testid="camera-reset-btn"
-                aria-label="Đặt lại góc nhìn và thu phóng mặc định"
-                title="Đặt lại góc nhìn & thu phóng"
-                onClick={(e) => {
-                  resetCameraView();
-                  e.currentTarget.blur();
-                }}
-                className={`hidden h-8 w-7 items-center justify-center rounded-lg transition-colors md:flex ${FOCUS_RING} ${theme.buttonIdle}`}
-              >
-                <LocateFixed className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
             </div>
 
             {/* Full Construction Build Mode Toggle Pill (Administrators) */}
@@ -317,6 +299,7 @@ export function GameHud() {
               <button
                 type="button"
                 data-testid="hud-open-admin-console-btn"
+                aria-label="Quản trị"
                 data-overlay-trigger="modal:adminConsole"
                 aria-haspopup="dialog"
                 title="Mở Bảng điều khiển Quản trị"
@@ -335,6 +318,7 @@ export function GameHud() {
             <button
               type="button"
               data-testid="profile-popover-trigger"
+              aria-label={`Hồ sơ của ${nickname}`}
               data-overlay-trigger="popover:profile"
               aria-expanded={profilePopoverOpen}
               aria-haspopup="dialog"
@@ -382,8 +366,8 @@ export function GameHud() {
 
         {/* On narrow screens the whole dock stack gets its own row, including contextual controls. */}
         <div className="flex min-h-0 flex-col gap-2">
-          {/* Keep the dock itself in view when its contextual stack needs to scroll on a short screen. */}
-          <div className="flex min-h-0 flex-col-reverse overflow-y-auto md:contents">
+          {/* Keep the dock in view on short screens and let the open menu extend above its scrolling row. */}
+          <div className={`flex min-h-0 flex-col-reverse md:contents ${officeMenuOpen ? '' : 'overflow-y-auto'}`}>
             <div className="flex shrink-0 flex-col items-center gap-1.5 md:fixed md:bottom-3.5 md:left-1/2 md:z-20 md:-translate-x-1/2">
               <BuildModeBar />
               <ItemActionMenu />

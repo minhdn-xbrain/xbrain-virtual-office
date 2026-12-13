@@ -196,7 +196,7 @@ export function BuildModeBar() {
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#DF7138] text-white">
+            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-office-action text-white">
               <Hammer className="h-3.5 w-3.5" aria-hidden="true" />
             </span>
             <div className="min-w-0 leading-tight">
@@ -349,7 +349,7 @@ export function BuildModeBar() {
       {/* Header Row */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-[#DF7138] text-white">
+          <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-office-action text-white">
             <Hammer className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
           <div className="leading-tight">
@@ -506,7 +506,7 @@ export function BuildModeBar() {
                     }
                     className={`flex shrink-0 items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${FOCUS_RING} ${
                       isSelected
-                        ? 'border-[#DF7138] bg-[#DF7138] text-white shadow-sm'
+                        ? 'border-[#DF7138] bg-office-action text-white shadow-sm'
                         : `${theme.isDark ? 'border-slate-600/80' : 'border-[#D8BB8E]/80'} ${theme.buttonIdle}`
                     }`}
                   >
@@ -542,7 +542,7 @@ export function BuildModeBar() {
                   setActiveShopTab('shop');
                   setActiveModal('shop');
                 }}
-                className={`flex shrink-0 items-center gap-1 rounded-lg bg-[#DF7138] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#c85e2a] ${FOCUS_RING}`}
+                className={`flex shrink-0 items-center gap-1 rounded-lg bg-office-action px-2.5 py-1 text-[11px] font-bold text-white hover:bg-office-action-hover ${FOCUS_RING}`}
               >
                 <ShoppingBag className="h-3 w-3" />
                 <span>Mở Cửa hàng</span>

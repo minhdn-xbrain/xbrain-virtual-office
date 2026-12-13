@@ -113,6 +113,7 @@ export function GiftCampaignPanel({
       aria-label="Chiến dịch quà"
     >
       <h3 className="font-semibold text-slate-900">Chiến dịch quà</h3>
+      <p className="text-xs text-slate-600">Múi giờ lên lịch: {timeZone}</p>
       <p className="text-xs text-slate-600">
         Tối đa {GIFT_CAMPAIGN_MAX_RECIPIENTS} tài khoản trong một lần phát. Quà vào hộp thư riêng và không trừ Office
         Coins.

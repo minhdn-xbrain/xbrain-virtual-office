@@ -60,7 +60,7 @@ function RemotePlayerNameplateItem({
   return (
     <div
       ref={anchorRef}
-      style={{ opacity: 0, willChange: 'transform' }}
+      style={{ visibility: 'hidden', willChange: 'transform' }}
       className="pointer-events-none fixed left-0 top-0 z-[4] flex flex-col items-center gap-1 select-none"
     >
       {bubble && (
@@ -80,12 +80,15 @@ function RemotePlayerNameplateItem({
       <button
         type="button"
         data-testid={`remote-tag-${player.id}`}
+        data-character-trigger={player.id}
+        aria-haspopup="dialog"
+        aria-expanded={isSelected}
         onClick={(e) => {
           e.stopPropagation();
           selectCharacter(player.id);
           e.currentTarget.blur();
         }}
-        className={`pointer-events-auto flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold tracking-wide shadow-sm transition-colors whitespace-nowrap ${FOCUS_RING} ${
+        className={`pointer-events-auto flex min-h-7 items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold tracking-wide shadow-sm transition-colors whitespace-nowrap ${FOCUS_RING} ${
           isSelected
             ? 'border-blue-400 bg-blue-900/95 text-white'
             : 'border-slate-700/60 bg-slate-900/88 text-white hover:bg-slate-800'
@@ -128,7 +131,7 @@ export function RemoteNameplatesOverlay() {
         const projected = remoteScreenAnchors.get(id);
         const visible = projected?.visible ?? false;
         if (binding.visible !== visible) {
-          anchor.current.style.opacity = visible ? '1' : '0';
+          anchor.current.style.visibility = visible ? 'visible' : 'hidden';
           binding.visible = visible;
         }
         if (projected?.visible) {

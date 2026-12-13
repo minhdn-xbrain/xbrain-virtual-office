@@ -77,11 +77,12 @@ export function ContextActionPill() {
       }
       disabled={pending}
       aria-busy={pending}
+      aria-keyshortcuts="E"
       onClick={(e) => {
         executeContextualInteraction();
         e.currentTarget.blur();
       }}
-      className={`pointer-events-auto flex min-h-[34px] items-center gap-2 rounded-xl border px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg transition-colors whitespace-nowrap sm:text-[13px] ${FOCUS_RING} ${
+      className={`pointer-events-auto flex min-h-[44px] max-w-[min(92vw,32rem)] items-center gap-2 rounded-xl border px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg transition-colors sm:text-[13px] ${FOCUS_RING} ${
         theme.isDark
           ? 'border-[#DF7138]/75 bg-slate-900/95 hover:bg-slate-800'
           : 'border-[#223042] bg-[#223042]/95 hover:bg-[#192433]'
@@ -89,7 +90,12 @@ export function ContextActionPill() {
     >
       <ActionIcon type={activeInteraction?.type ?? (sittingChairId ? 'StandFromChair' : 'SitOnChair')} />
       <span>{pending ? 'Đang xử lý…' : formattedLabel}</span>
-      <kbd className="font-mono-num rounded bg-[#DF7138] px-1.5 py-0.5 text-[11px] font-bold text-white">E</kbd>
+      <kbd
+        aria-hidden="true"
+        className="font-mono-num rounded bg-office-action px-1.5 py-0.5 text-[11px] font-bold text-white"
+      >
+        E
+      </kbd>
     </button>
   );
 }

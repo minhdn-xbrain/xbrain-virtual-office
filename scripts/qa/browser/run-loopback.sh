@@ -44,7 +44,7 @@ for ((attempt = 0; attempt < 30; attempt++)); do
     if (( ${#tests[@]} == 0 )); then
       node --import tsx --test --test-name-pattern='a guest reload recovers from interrupted' \
         scripts/qa/browser/test-session-restore-browser.ts
-      tests=(scripts/qa/browser/test-{startup,meeting-projector,shop-reload}-browser.ts)
+      tests=(scripts/qa/browser/test-{startup,meeting-projector,shop-reload,office-menu}-browser.ts)
     fi
     if node --import tsx --test --test-concurrency=1 "${tests[@]}"; then
       exit 0

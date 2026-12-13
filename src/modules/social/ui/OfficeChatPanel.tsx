@@ -33,7 +33,9 @@ export function OfficeChatPanel({
   const pendingSend = useRef(false);
   const [sending, setSending] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const listEndRef = useRef<HTMLDivElement>(null);
+  const historyRef = useRef<HTMLDivElement>(null);
+  const followsLatest = useRef(true);
+  const [showLatest, setShowLatest] = useState(false);
   const theme = getHudTheme(lightingMode);
 
   useEffect(() => {
@@ -45,18 +47,30 @@ export function OfficeChatPanel({
   }, [chatOpen]);
 
   useEffect(() => {
-    listEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [chatMessages.length]);
+    const history = historyRef.current;
+    if (history && followsLatest.current) history.scrollTop = history.scrollHeight;
+  }, [chatMessages]);
+
+  function jumpToLatest() {
+    const history = historyRef.current;
+    if (!history) return;
+    followsLatest.current = true;
+    history.scrollTop = history.scrollHeight;
+    setShowLatest(false);
+    history.focus({ preventScroll: true });
+  }
 
   const handleChatSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (pendingSend.current) return;
     const revision = draftRevision.current;
+    const form = e.currentTarget;
     const finishSend = (sent: boolean) => {
       if (!sent || draftRevision.current !== revision) return;
       setDraft('');
-      setChatOpen(false);
-      inputRef.current?.blur();
+      if (document.activeElement === document.body || form.contains(document.activeElement)) {
+        inputRef.current?.focus({ preventScroll: true });
+      }
     };
     const sent = sendChat(draft);
     if (typeof sent === 'boolean') return finishSend(sent);
@@ -75,7 +89,7 @@ export function OfficeChatPanel({
       aria-label="Khung trò chuyện nội bộ"
       data-overlay-id="chat"
       data-testid="office-chat-panel"
-      className={`pointer-events-auto w-full max-w-[262px] rounded-xl border md:max-w-[232px] lg:max-w-[288px] xl:max-w-[332px] ${theme.panel}`}
+      className={`pointer-events-auto w-full max-w-[262px] rounded-xl border md:max-w-[220px] lg:max-w-[288px] xl:max-w-[332px] ${theme.panel}`}
     >
       {!canJoinMeeting && (
         <p className={`px-2.5 pt-2 text-[10px] leading-relaxed ${theme.textMuted}`}>
@@ -110,8 +124,18 @@ export function OfficeChatPanel({
 
       {/* Message History */}
       <div
+        ref={historyRef}
+        role="log"
+        aria-label="Tin nhắn văn phòng"
+        aria-relevant="additions"
+        tabIndex={0}
+        onScroll={(event) => {
+          const history = event.currentTarget;
+          followsLatest.current = history.scrollHeight - history.clientHeight - history.scrollTop < 12;
+          setShowLatest(!followsLatest.current);
+        }}
         data-testid="chat-message-list"
-        className="chat-scroll max-h-20 space-y-1 overflow-y-auto px-2.5 py-2 text-xs leading-relaxed xl:max-h-24"
+        className={`chat-scroll max-h-24 space-y-1 overflow-y-auto overscroll-contain px-2.5 py-2 text-xs leading-relaxed xl:max-h-28 ${FOCUS_RING}`}
       >
         {chatMessages.map((msg) => {
           const invitation = readGameInvitation(msg.text);
@@ -146,8 +170,16 @@ export function OfficeChatPanel({
             </div>
           );
         })}
-        <div ref={listEndRef} />
       </div>
+      {showLatest && (
+        <button
+          type="button"
+          onClick={jumpToLatest}
+          className={`mx-2 mb-1 min-h-8 rounded-md px-2 text-xs font-semibold ${theme.buttonIdle} ${FOCUS_RING}`}
+        >
+          Đến tin mới nhất
+        </button>
+      )}
 
       {/* Chat Composer */}
       <div className={`border-t p-2 ${theme.borderDivider}`}>
@@ -176,7 +208,7 @@ export function OfficeChatPanel({
             <span
               className={`font-mono-num text-[10px] font-medium ${theme.isDark ? 'text-slate-300' : 'text-slate-600'}`}
             >
-              {draft.length}/140
+              {draft.length}/{CHAT_TEXT_MAX_LENGTH}
             </span>
             <button
               type="submit"

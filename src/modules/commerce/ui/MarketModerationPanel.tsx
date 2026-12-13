@@ -8,12 +8,17 @@ export function MarketModerationPanel() {
   const [listingId, setListing] = useState('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; itemName: string }>();
+  const openListings = listings.filter((listing) => listing.status === 'open');
+  const selected = openListings.find((listing) => listing.id === listingId);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (!listingId || reason.trim().length < 3 || busy) return;
+    if (!selected || reason.trim().length < 3 || busy) return;
     setBusy(true);
     try {
-      if (await moderate(listingId, reason)) {
+      const ok = await moderate(selected.id, reason.trim());
+      setResult({ ok: Boolean(ok), itemName: selected.itemName });
+      if (ok) {
         setListing('');
         setReason('');
       }
@@ -22,9 +27,16 @@ export function MarketModerationPanel() {
     }
   };
   return (
-    <details className="rounded-xl border border-slate-200 bg-white p-3.5 text-sm">
-      <summary className="cursor-pointer font-semibold text-slate-900">Kiểm duyệt chợ</summary>
-      <form className="mt-3 space-y-2.5" onSubmit={(event) => void submit(event)}>
+    <section aria-label="Kiểm duyệt chợ" className="max-w-xl space-y-3 text-sm">
+      {result && (
+        <p role={result.ok ? 'status' : 'alert'} className={result.ok ? 'text-emerald-800' : 'text-rose-800'}>
+          {result.ok
+            ? `Đã gỡ tin ${result.itemName} và trả vật phẩm.`
+            : `Chưa gỡ được tin ${result.itemName}. Kiểm tra tin và thử lại.`}
+        </p>
+      )}
+      {!openListings.length && <p className="text-slate-600">Không có tin đăng đang mở.</p>}
+      <form className="space-y-2.5" onSubmit={(event) => void submit(event)}>
         <label className="block text-xs font-semibold text-slate-700">
           Tin đang mở
           <select
@@ -34,13 +46,11 @@ export function MarketModerationPanel() {
             onChange={(event) => setListing(event.target.value)}
           >
             <option value="">Chọn tin đăng</option>
-            {listings
-              .filter((listing) => listing.status === 'open')
-              .map((listing) => (
-                <option key={listing.id} value={listing.id}>
-                  {listing.itemName} · {listing.sellerName} · {listing.price} OC
-                </option>
-              ))}
+            {openListings.map((listing) => (
+              <option key={listing.id} value={listing.id}>
+                {listing.itemName} · {listing.sellerName} · {listing.price} OC
+              </option>
+            ))}
           </select>
         </label>
         <label className="block text-xs font-semibold text-slate-700">
@@ -54,17 +64,20 @@ export function MarketModerationPanel() {
             onChange={(event) => setReason(event.target.value)}
           />
         </label>
-        <p className="text-xs text-slate-600">
-          Vật phẩm giữ hộ được trả về đúng kho người bán. Lý do được ghi vào nhật ký quản trị.
-        </p>
+        {selected && (
+          <p className="text-xs text-slate-600">
+            Gỡ tin {selected.itemName} và trả vật phẩm về kho của {selected.sellerName}. Lý do được ghi vào nhật ký quản
+            trị.
+          </p>
+        )}
         <button
           type="submit"
-          disabled={busy || !listingId || reason.trim().length < 3}
+          disabled={busy || !selected || reason.trim().length < 3}
           className={`min-h-9 rounded-lg bg-rose-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-50 ${FOCUS_RING}`}
         >
-          Xác nhận gỡ tin và trả vật phẩm
+          {busy ? 'Đang gỡ tin…' : 'Xác nhận gỡ tin và trả vật phẩm'}
         </button>
       </form>
-    </details>
+    </section>
   );
 }

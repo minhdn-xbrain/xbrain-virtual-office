@@ -134,7 +134,7 @@ export function WelcomeScreen({
           <BrandLogo size="lg" decorative />
           <div>
             <h1 className="text-2xl font-bold leading-tight tracking-tight text-slate-900">{BRAND.name}</h1>
-            <p className="text-xs font-medium text-slate-500">Văn phòng ảo Voxel 3D · Interaction Framework</p>
+            <p className="text-xs font-medium text-slate-500">Gặp gỡ và làm việc trong văn phòng ảo</p>
           </div>
         </div>
 
@@ -157,7 +157,7 @@ export function WelcomeScreen({
                 event.currentTarget.focus();
                 selectTab(id);
               }}
-              className={`min-h-10 rounded-lg px-3 py-2 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DF7138] ${activeTab === id ? 'bg-white text-[#DF7138] shadow-sm' : 'text-[#626568] hover:text-slate-900'}`}
+              className={`min-h-10 rounded-lg px-3 py-2 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DF7138] ${activeTab === id ? 'bg-white text-office-action shadow-sm' : 'text-[#626568] hover:text-slate-900'}`}
             >
               {label}
             </button>
@@ -204,8 +204,8 @@ export function WelcomeScreen({
                       </p>
                     )}
                     <p className="mt-2 rounded-lg border border-[#D8BB8E]/70 bg-[#f6f0e6] px-3 py-2 text-[11px] leading-relaxed text-[#626568]">
-                      Khách có thể di chuyển, trò chuyện khu vực, xem văn phòng và chơi thử mini-game. Ví OC, Cửa hàng,
-                      My Desk, thú cưng, quà tặng và nhiệm vụ thưởng cần tài khoản Nhân viên.
+                      Khách có thể tham quan, trò chuyện gần và chơi thử. Đăng nhập Nhân viên để dùng công cụ và nhận
+                      thưởng.
                     </p>
                   </div>
                 ) : (
@@ -299,7 +299,13 @@ export function WelcomeScreen({
                   </>
                 )}
                 {(activeTab === 'guest' || !useAccountAvatar) && (
-                  <>
+                  <details
+                    open={activeTab === 'employee' || undefined}
+                    className="space-y-3 rounded-xl border border-office-border p-3"
+                  >
+                    <summary className="cursor-pointer text-sm font-semibold text-office-ink">
+                      Tùy chỉnh nhân vật
+                    </summary>
                     <div>
                       <div className="flex items-baseline justify-between">
                         <span className="text-sm font-semibold text-slate-800">Chọn nhân vật</span>
@@ -307,7 +313,7 @@ export function WelcomeScreen({
                           {AVATAR_PRESETS.find((preset) => preset.id === avatarPresetId)?.roleVi}
                         </span>
                       </div>
-                      <div className="mt-2 grid grid-cols-5 gap-2">
+                      <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(54px,1fr))] gap-2">
                         {AVATAR_PRESETS.map((preset) => {
                           const selected = preset.id === avatarPresetId;
                           return (
@@ -340,7 +346,7 @@ export function WelcomeScreen({
                           {CLOTHING_COLORS.find((color) => color.id === clothingColorId)?.nameVi}
                         </span>
                       </div>
-                      <div className="mt-2 flex items-center gap-2.5">
+                      <div className="mt-2 flex flex-wrap items-center gap-2.5">
                         {CLOTHING_COLORS.map((color) => {
                           const selected = color.id === clothingColorId;
                           return (
@@ -359,7 +365,7 @@ export function WelcomeScreen({
                         })}
                       </div>
                     </div>
-                  </>
+                  </details>
                 )}
 
                 {displayedError && (
@@ -385,7 +391,7 @@ export function WelcomeScreen({
                   type="submit"
                   data-start="true"
                   disabled={isRestoringSession || isSubmitting}
-                  className="w-full rounded-xl bg-[#DF7138] px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-[#c65f2d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DF7138] focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-70"
+                  className="w-full rounded-xl bg-office-action px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-office-action-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DF7138] focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-70"
                 >
                   {isRestoringSession
                     ? restoringSessionLabel

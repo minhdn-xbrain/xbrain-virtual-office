@@ -1,3 +1,4 @@
+import { useCatalogDetail } from '../../../ui/shared/useCatalogDetail';
 import {
   lazy,
   Suspense,
@@ -81,6 +82,7 @@ export function ShopCatalogRefresh({ refresh, state }: { refresh?: () => void; s
 }
 
 interface ShopTabProps {
+  active?: boolean;
   initialQuery?: string;
   offersPanel?: ReactNode;
   refreshCatalog?: () => Promise<void>;
@@ -110,6 +112,7 @@ interface ShopTabProps {
 }
 
 export function ShopTab({
+  active = true,
   categoryFilter,
   setCategoryFilter,
   walletBalance,
@@ -137,6 +140,7 @@ export function ShopTab({
   const [catalogReadState, setCatalogReadState] = useState<CatalogReadState>('ready');
   const catalogReadInFlight = useRef<object | undefined>(undefined);
   const gridContainerRef = useRef<HTMLDivElement>(null);
+  const { containerRef, detailRef, detailOpen, openDetail, closeDetail } = useCatalogDetail();
 
   useEffect(
     () => () => {
@@ -289,7 +293,7 @@ export function ShopTab({
     [selectItem, selectedId, visibleCatalog],
   );
 
-  useEffect(() => bindCatalogGridKeyboard(window, stepSelection), [stepSelection]);
+  useEffect(() => (active ? bindCatalogGridKeyboard(window, stepSelection) : undefined), [active, stepSelection]);
 
   const toggleWishlist = async (itemId: string) => {
     if (!canPurchase || updatingWishlist) return;
@@ -348,11 +352,14 @@ export function ShopTab({
 
   return (
     <div
+      ref={containerRef}
       data-testid="shop-master-detail"
       className="flex min-h-0 flex-1 flex-col overflow-y-auto shop-split:grid shop-split:grid-cols-[minmax(0,3fr)_minmax(350px,2fr)] shop-split:overflow-hidden"
     >
       {/* LEFT PANE (~60%): Fast Browsing Catalog */}
-      <div className="order-2 flex min-h-0 flex-col bg-[#fbfaf7] shop-split:order-1 shop-split:overflow-hidden">
+      <div
+        className={`min-h-0 flex-col bg-office-surface shop-split:flex shop-split:overflow-hidden ${detailOpen ? 'hidden' : 'flex'}`}
+      >
         {/* Sticky Top Filter Bar */}
         <div className="shrink-0 space-y-2.5 border-b border-[#e8e1d5] bg-[#fbfaf7] px-4 py-3">
           {/* Category Tabs */}
@@ -698,7 +705,10 @@ export function ShopTab({
                     aria-selected={isSelected}
                     data-shop-card-id={item.id}
                     data-testid={`shop-item-${item.id}`}
-                    onClick={() => selectItem(item.id)}
+                    onClick={(event) => {
+                      openDetail(event.currentTarget);
+                      selectItem(item.id);
+                    }}
                     className={`group relative flex flex-col rounded-xl border p-2.5 text-left transition-all ${FOCUS_RING} ${
                       isSelected
                         ? 'border-[#df7138] bg-[#fff9f4] ring-2 ring-[#df7138]/30 shadow-xs'
@@ -769,10 +779,22 @@ export function ShopTab({
 
       {/* RIGHT PANE (~40%): Sticky 3D Preview Stage & Action Dock */}
       <aside
+        ref={detailRef}
+        tabIndex={-1}
         aria-label="Xem trước 3D và mua hàng"
         data-testid="shop-preview-pane"
-        className="order-1 flex shrink-0 flex-col border-b border-[#e8e1d5] bg-white shop-split:order-2 shop-split:min-h-0 shop-split:overflow-hidden shop-split:border-b-0 shop-split:border-l"
+        className={`min-w-0 shrink-0 flex-col bg-white shop-split:flex shop-split:min-h-0 shop-split:overflow-hidden shop-split:border-l shop-split:border-[#e8e1d5] ${detailOpen ? 'flex' : 'hidden'}`}
       >
+        <div className="px-3.5 pt-3 shop-split:hidden">
+          <button
+            type="button"
+            data-testid="shop-back-to-browse"
+            onClick={closeDetail}
+            className={`min-h-10 rounded-lg px-3 text-sm font-semibold text-office-ink hover:bg-office-surface ${FOCUS_RING}`}
+          >
+            Quay lại danh sách và giỏ hàng
+          </button>
+        </div>
         <div className="min-h-0 shop-split:flex-1 shop-split:overflow-y-auto">
           <div className="shrink-0 p-3.5 pb-2">
             <Suspense
@@ -782,16 +804,18 @@ export function ShopTab({
                 </div>
               }
             >
-              <VoxelPreviewStage
-                item={selectedItem}
-                enhancementLevel={selectedCanPreviewEnhance ? previewEnhancement : 0}
-                avatarPresetId={avatarPresetId}
-                currentIndex={selectedIndex}
-                totalCount={visibleCatalog.length}
-                onPrev={() => stepSelection('prev')}
-                onNext={() => stepSelection('next')}
-                stageHeightClass="h-44 sm:h-56 shop-split:h-[clamp(9rem,28dvh,18.5rem)]"
-              />
+              {active && (
+                <VoxelPreviewStage
+                  item={selectedItem}
+                  enhancementLevel={selectedCanPreviewEnhance ? previewEnhancement : 0}
+                  avatarPresetId={avatarPresetId}
+                  currentIndex={selectedIndex}
+                  totalCount={visibleCatalog.length}
+                  onPrev={() => stepSelection('prev')}
+                  onNext={() => stepSelection('next')}
+                  stageHeightClass="h-44 sm:h-56 shop-split:h-[clamp(9rem,28dvh,18.5rem)]"
+                />
+              )}
             </Suspense>
           </div>
 
@@ -932,7 +956,7 @@ export function ShopTab({
                   selectedAlreadyOwned
                     ? 'cursor-default border border-emerald-200 bg-emerald-50 text-emerald-800'
                     : selectedCanBuy
-                      ? 'bg-[#df7138] text-white shadow-xs hover:bg-[#c85f2c]'
+                      ? 'bg-office-action text-white shadow-xs hover:bg-office-action-hover'
                       : 'cursor-not-allowed border border-slate-200 bg-slate-100 text-slate-500'
                 }`}
               >

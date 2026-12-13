@@ -35,16 +35,15 @@ test(
     await page.setViewportSize({ width: 320, height: 568 });
     const dialog = page.getByRole('dialog', { name: 'Bảng thông báo công ty' });
     const close = dialog.getByRole('button', { name: 'Đóng bảng thông báo' });
-    const footer = dialog.getByRole('button', { name: 'Đóng', exact: true });
     assert.equal(await close.evaluate((el: HTMLElement) => el.ownerDocument.activeElement === el), true);
-    await footer.tap();
+    await close.tap();
     await dialog.waitFor({ state: 'hidden' });
 
     const prompt = page.getByTestId('contextual-interact-hint').filter({ hasText: 'Xem thông báo' });
     await prompt.tap();
     await board.waitFor({ state: 'visible' });
     assert.equal(await close.evaluate((el: HTMLElement) => el.ownerDocument.activeElement === el), true);
-    await footer.tap();
+    await close.tap();
     await dialog.waitFor({ state: 'hidden' });
     await page.waitForFunction(() =>
       Boolean(document.activeElement?.matches('[data-announcement-trigger], [data-testid="dock-office-menu-btn"]')),

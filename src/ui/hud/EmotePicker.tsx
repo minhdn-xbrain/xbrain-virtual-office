@@ -1,3 +1,4 @@
+import { moveListFocus } from '../shared/moveListFocus';
 import { useEffect, useRef } from 'react';
 import type { EmoteType } from '../../kernel/types/social';
 import { Smile } from 'lucide-react';
@@ -44,13 +45,7 @@ export function EmoteWheel({
           choose(keyed.type);
           return;
         }
-        if (!['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
-        event.preventDefault();
-        event.stopPropagation();
-        const actions = [...(ref.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])];
-        const index = actions.indexOf(document.activeElement as HTMLButtonElement);
-        const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
-        actions[(index + step + actions.length) % actions.length]?.focus();
+        if (moveListFocus(event, '[role="menuitem"]', 'both')) event.stopPropagation();
       }}
     >
       <button

@@ -72,6 +72,7 @@ export function ShopOffersPanel({
   const close = useCommerceStore((state) => state.closeOffer);
   const redeem = useCommerceStore((state) => state.redeemOffer);
   const sendGift = useCommerceStore((state) => state.sendOfferGift);
+  const [refreshError, setRefreshError] = useState(false);
   const [giftMode, setGiftMode] = useState(false);
   const [recognition, setRecognition] = useState<GiftRecognition | ''>('');
   const [recipient, setRecipient] = useState('');
@@ -182,13 +183,32 @@ export function ShopOffersPanel({
       ?.map((line) => `${line.quantity} × ${catalog.find((item) => item.id === line.itemId)?.nameVi ?? line.itemId}`)
       .join(' + ');
   return (
-    <section className="space-y-2 rounded-xl border border-blue-200 p-3" aria-label="Ưu đãi có thời hạn">
+    <section
+      className="space-y-2 rounded-xl border border-office-border bg-office-surface p-3"
+      aria-label="Ưu đãi có thời hạn"
+    >
       <div className="flex flex-wrap items-center justify-between gap-1">
         <h3 className="text-sm font-semibold">Ưu đãi có thời hạn</h3>
-        <button type="button" className={button} disabled={busy} onClick={() => void refresh().catch(() => {})}>
+        <button
+          type="button"
+          className={button}
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            void refresh()
+              .catch(() => setRefreshError(true))
+              .finally(() => setBusy(false));
+            setRefreshError(false);
+          }}
+        >
           Làm mới ưu đãi
         </button>
       </div>
+      {refreshError && (
+        <p role="alert" className="text-sm text-rose-700">
+          Không thể làm mới ưu đãi. Vui lòng thử lại.
+        </p>
+      )}
       {!relevant.length && <p className="text-xs">Chưa có ưu đãi đang mở.</p>}
       {relevant.map((offer) => {
         const item = catalog.find((item) => item.id === offer.itemId);
@@ -201,7 +221,7 @@ export function ShopOffersPanel({
         return (
           <div
             key={offer.id}
-            className="flex flex-wrap items-center justify-between gap-1 rounded border border-slate-200 p-2 text-xs"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-office-border py-3 text-xs"
           >
             <p>
               {sections[offer.section]} ·{' '}

@@ -41,8 +41,8 @@ test(
     const open = chat.getByRole('button', { name: /Nhấn Enter để nhắn tin/i });
     const composer = chat.getByRole('textbox', { name: 'Nhập tin nhắn trò chuyện' });
     const send = chat.getByRole('button', { name: 'Gửi tin nhắn' });
-    const first = 'Browser chat first message';
-    const second = 'Browser chat draft to recover';
+    const first = 'Browser chat first message. '.repeat(4).trim();
+    const second = 'Browser chat draft to recover. '.repeat(4).trim();
 
     await open.click();
     await composer.fill(first);
@@ -101,7 +101,22 @@ test(
     await send.click();
     await history.getByText(second, { exact: true }).waitFor({ state: 'visible' });
     assert.deepEqual(echoes, [first, second], 'the manual retry must receive exactly one own echo');
-    if (!(await composer.isVisible())) await open.click();
+    assert.equal(await composer.isVisible(), true, 'the composer stays open after a successful send');
     assert.equal(await composer.inputValue(), '', 'the accepted echo clears the draft');
+
+    await history.evaluate((log: HTMLElement) => {
+      log.scrollTop = 0;
+    });
+    const latest = chat.getByRole('button', { name: 'Đến tin mới nhất' });
+    await latest.waitFor();
+    const third = 'Browser chat arrives while reading older messages';
+    await composer.fill(third);
+    await new Promise((resolve) => setTimeout(resolve, 750));
+    await send.click();
+    await history.getByText(third, { exact: true }).waitFor();
+    assert.equal(await history.evaluate((log: HTMLElement) => log.scrollTop), 0);
+    await latest.click();
+    assert.equal(await latest.count(), 0);
+    assert.ok(await history.evaluate((log: HTMLElement) => log.scrollHeight - log.clientHeight - log.scrollTop < 2));
   },
 );

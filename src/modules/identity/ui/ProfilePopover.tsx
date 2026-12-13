@@ -79,7 +79,7 @@ export function ProfilePopover({
       aria-label="Hồ sơ và tùy chỉnh nhân vật"
       data-testid="profile-popover"
       data-overlay-id="popover:profile"
-      className={`pointer-events-auto absolute right-0 top-full z-30 mt-2 max-h-[80vh] w-[312px] max-w-full overflow-y-auto overscroll-contain rounded-2xl border p-4 ${theme.panelStrong}`}
+      className={`pointer-events-auto absolute right-0 top-full z-30 mt-2 max-h-[calc(100dvh-11rem)] w-[min(312px,calc(100vw-2rem))] overflow-y-auto overscroll-contain rounded-2xl border p-4 ${theme.panelStrong}`}
     >
       {/* Header */}
       <div className={`flex items-center justify-between gap-2 border-b pb-3 ${theme.borderDivider}`}>

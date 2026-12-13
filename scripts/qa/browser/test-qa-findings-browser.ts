@@ -235,9 +235,15 @@ for (const [options, touch, viewport] of [
       assert.equal(await dialog.isVisible(), true);
 
       for (const [destination, heading] of destinations) {
+        const item = dialog.getByTestId(`shop-tool-${destination}`);
+        if (destination === 'gifts' || destination === 'market') {
+          if (touch) await item.tap();
+          else await item.press('Enter');
+          await dialog.getByRole('heading', { name: heading, exact: true }).waitFor();
+          continue;
+        }
         if (touch) await trigger.tap();
         else await trigger.click();
-        const item = dialog.getByTestId(`shop-tool-${destination}`);
         if (touch) await item.tap();
         else if (destination === 'collections') {
           await page.waitForFunction(
@@ -389,6 +395,9 @@ def('QA-02 laptop Tetris retains keyboard movement and hard drop', async (browse
     await page.getByTestId('gamecenter-tab-tetris').click();
     const start = page.getByTestId('tetris-start-btn');
     await start.click();
+    await page.getByRole('button', { name: 'Tạm dừng', exact: true }).waitFor();
+    // Let the accepted start input clear the same pacing window as the following moves.
+    await page.waitForTimeout(85);
     const startColumn = await tetrisLeftEdge(page);
     await page.keyboard.press('ArrowLeft');
     await assertTetrisColumn(page, startColumn - 1);

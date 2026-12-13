@@ -1,4 +1,5 @@
-import { useRef } from 'react';
+import { useId, useLayoutEffect, useRef } from 'react';
+import { moveListFocus } from '../shared/moveListFocus';
 import { useOfficeOverlayStore } from '../overlay/useOfficeOverlayStore';
 import { ChevronDown, MapPin } from 'lucide-react';
 import { ZONE_SHORT_LABELS_VI } from '../../world/config/officeContent';
@@ -17,12 +18,21 @@ const ZONE_IDS: readonly ZoneId[] = ['A01', 'A02', 'A03', 'A04', 'A05', 'A06'];
  */
 export function ZoneNavDropdown() {
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const focusLastItem = useRef(false);
+  const menuId = useId();
   const currentZone = useWorldStore((s) => s.currentZone);
   const pendingZone = useWorldProjection((s) => s.pendingTravelZone);
   const lightingMode = useWorldStore((s) => s.lightingMode);
   const zoneDropdownOpen = useOfficeOverlayStore((s) => s.zoneDropdownOpen);
   const setZoneDropdownOpen = useOfficeOverlayStore((s) => s.setZoneDropdownOpen);
   const teleportToZone = useWorldStore((s) => s.teleportToZone);
+
+  useLayoutEffect(() => {
+    if (!zoneDropdownOpen) return;
+    const entries = menuRef.current?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]');
+    if (entries?.length) entries[focusLastItem.current ? entries.length - 1 : 0].focus({ preventScroll: true });
+  }, [zoneDropdownOpen]);
 
   const theme = getHudTheme(lightingMode);
 
@@ -37,7 +47,19 @@ export function ZoneNavDropdown() {
         data-testid="zone-nav-trigger"
         aria-expanded={zoneDropdownOpen}
         aria-haspopup="menu"
-        onClick={() => setZoneDropdownOpen(!zoneDropdownOpen)}
+        aria-controls={zoneDropdownOpen ? menuId : undefined}
+        data-overlay-trigger="dropdown:zone"
+        onClick={() => {
+          focusLastItem.current = false;
+          setZoneDropdownOpen(!zoneDropdownOpen);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+          if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          focusLastItem.current = event.key === 'ArrowUp';
+          setZoneDropdownOpen(true);
+        }}
         className={`flex min-h-[36px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap sm:px-3 ${FOCUS_RING} ${theme.panel} ${theme.buttonIdle}`}
       >
         <MapPin className={`h-3.5 w-3.5 shrink-0 ${theme.isDark ? 'text-amber-400' : 'text-amber-700'}`} />
@@ -62,9 +84,20 @@ export function ZoneNavDropdown() {
       </span>
       {zoneDropdownOpen && (
         <div
+          ref={menuRef}
+          id={menuId}
           role="menu"
+          aria-label="Đi nhanh đến khu vực"
           data-testid="zone-nav-menu"
-          className={`absolute left-0 top-full z-30 mt-1.5 w-56 rounded-xl border p-1.5 ${theme.panelStrong}`}
+          onKeyDown={(event) => {
+            if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+              triggerRef.current?.focus({ preventScroll: true });
+              setZoneDropdownOpen(false);
+              return;
+            }
+            moveListFocus(event, 'button[role="menuitem"]', 'vertical');
+          }}
+          className={`absolute left-0 top-full z-30 mt-1.5 max-h-[min(22rem,55dvh)] w-56 max-w-[calc(100vw-1.25rem)] overflow-y-auto overscroll-contain rounded-xl border p-1.5 ${theme.panelStrong}`}
         >
           <div className={`px-2.5 py-1 text-[11px] font-semibold ${theme.textMuted}`}>
             {pendingLabel || 'Đi nhanh đến khu vực'}
@@ -77,6 +110,7 @@ export function ZoneNavDropdown() {
                 key={zId}
                 type="button"
                 role="menuitem"
+                tabIndex={-1}
                 data-testid={`zone-nav-item-${zId}`}
                 aria-current={isCurrent ? 'location' : undefined}
                 onClick={(e) => {
@@ -96,7 +130,7 @@ export function ZoneNavDropdown() {
                   />
                   <span>{ZONE_SHORT_LABELS_VI[zId]}</span>
                 </span>
-                {isCurrent && <span className="text-[10px] font-semibold text-amber-200">Hiện tại</span>}
+                {isCurrent && <span className="text-[11px] font-semibold">Hiện tại</span>}
               </button>
             );
           })}

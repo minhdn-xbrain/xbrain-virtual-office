@@ -37,11 +37,11 @@ test('a guest can open A03 meeting notes from the edge of the projector screen',
   );
   const notes = page.getByTestId('modal-meeting-notes');
   await notes.waitFor({ state: 'visible', timeout: 8_000 });
-  const footer = notes.getByRole('button', { name: 'Đóng', exact: true });
+  const content = notes.getByRole('region', { name: 'Nội dung ghi chú' });
   await notes.locator('button[aria-label="Đóng ghi chú phòng họp"]:focus').waitFor();
   await page.keyboard.press('Shift+Tab');
-  await footer.evaluate((button: HTMLElement) => {
-    if (document.activeElement !== button) throw new Error('Shift+Tab should wrap to the footer');
+  await content.evaluate((button: HTMLElement) => {
+    if (document.activeElement !== button) throw new Error('Shift+Tab should wrap to the scroll region');
   });
   await page.keyboard.press('Tab');
   await notes.locator('button[aria-label="Đóng ghi chú phòng họp"]:focus').waitFor();

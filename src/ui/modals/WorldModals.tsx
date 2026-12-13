@@ -13,7 +13,13 @@ import { networkAdapter } from '../../world/store/worldBindings';
 import { useWorldProjection } from '../../world/store/useWorldProjection';
 import { LazyGameCenterModal } from '../../modules/activities/minigames';
 import { SEASONAL_EVENTS, useQuestsStore } from '../../modules/activities/quests';
-import { EconomyAdminPanel, MarketModerationPanel, OFFICE_COLLECTIONS, useCommerceStore } from '../../modules/commerce';
+import {
+  EconomyAdminPanel,
+  MarketModerationPanel,
+  OFFICE_COLLECTIONS,
+  ShopOffersPanel,
+  useCommerceStore,
+} from '../../modules/commerce';
 import { LazyDeskEditorModal, LazyDeskShowcaseGallery } from '../../modules/customization';
 import {
   DAILY_GAME_COIN_CAP,
@@ -151,28 +157,73 @@ function AdminConsoleRoute() {
       events={SEASONAL_EVENTS}
       listEmployees={listEmployees}
       employeeManagement={authAdapter.employeeManagement}
-      assetAdministration={
-        <div key={sessionUser?.id} className="space-y-3">
-          {hasPermission(sessionUser, 'admin.catalog.manage') && (
-            <CatalogManagerPanel collections={OFFICE_COLLECTIONS} />
-          )}
-          {hasPermission(sessionUser, 'admin.economy.manage') && <EconomyAdminPanel refresh={refreshOfficeSession} />}
-          {hasPermission(sessionUser, 'admin.market.moderate') && <MarketModerationPanel />}
-          {hasPermission(sessionUser, 'admin.employees.manage') && <AdminAssetPanel />}
-          {sessionUser && hasPermission(sessionUser, 'admin.gift.campaign') && (
-            <GiftCampaignPanel
-              actorId={sessionUser.id}
-              catalog={catalog}
-              refresh={refreshOfficeSession}
-              now={() => officeBusinessTime().now}
-              timeZone={officeBusinessTime().timeZone}
-              scheduledCheckIntervalMinutes={
-                networkAdapter.mode === 'multiplayer' ? GIFT_CAMPAIGN_SCHEDULE_CHECK_MINUTES : undefined
-              }
-            />
-          )}
-        </div>
-      }
+      administrationTools={[
+        ...(hasPermission(sessionUser, 'admin.employees.manage')
+          ? [{ id: 'assets' as const, label: 'Tài sản', content: <AdminAssetPanel /> }]
+          : []),
+        ...(hasPermission(sessionUser, 'admin.catalog.manage')
+          ? [
+              {
+                id: 'catalog' as const,
+                label: 'Danh mục',
+                content: <CatalogManagerPanel collections={OFFICE_COLLECTIONS} />,
+              },
+            ]
+          : []),
+        ...(hasPermission(sessionUser, 'admin.office.configure')
+          ? [
+              {
+                id: 'offers' as const,
+                label: 'Ưu đãi',
+                content: (
+                  <ShopOffersPanel
+                    catalog={catalog}
+                    canAdmin
+                    canBuy={false}
+                    canGift={false}
+                    walletBalance={0}
+                    businessNow={offerBusinessNow}
+                    timeZone={officeBusinessTime().timeZone}
+                    activeEvent={activeSeasonalEvent}
+                    refresh={refreshOfficeSession}
+                  />
+                ),
+              },
+            ]
+          : []),
+        ...(hasPermission(sessionUser, 'admin.economy.manage')
+          ? [
+              {
+                id: 'economy' as const,
+                label: 'Kinh tế',
+                content: <EconomyAdminPanel refresh={refreshOfficeSession} />,
+              },
+            ]
+          : []),
+        ...(hasPermission(sessionUser, 'admin.market.moderate')
+          ? [{ id: 'market' as const, label: 'Kiểm duyệt chợ', content: <MarketModerationPanel /> }]
+          : []),
+        ...(sessionUser && hasPermission(sessionUser, 'admin.gift.campaign')
+          ? [
+              {
+                id: 'campaigns' as const,
+                label: 'Chiến dịch quà',
+                content: (
+                  <GiftCampaignPanel
+                    actorId={sessionUser.id}
+                    catalog={catalog}
+                    refresh={refreshOfficeSession}
+                    now={offerBusinessNow}
+                    timeZone={officeBusinessTime().timeZone}
+                    scheduledCheckIntervalMinutes={
+                      networkAdapter.mode === 'multiplayer' ? GIFT_CAMPAIGN_SCHEDULE_CHECK_MINUTES : undefined
+                    }
+                  />
+                ),
+              },
+            ]
+          : []),
+      ]}
       npcEnabled={npcEnabled}
       updateNpcEnabled={
         networkAdapter.mode === 'multiplayer' ? networkAdapter.setNpcEnabled?.bind(networkAdapter) : undefined
@@ -188,22 +239,13 @@ function ModalLoadingFallback() {
       aria-live="polite"
       className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4"
     >
-      <div className="w-full max-w-md rounded-2xl border border-slate-300 bg-[#fbfaf7] p-5 shadow-2xl">
-        <div className="flex items-center gap-3">
+      <div className="rounded-xl border border-office-border bg-office-surface px-5 py-4 shadow-lg">
+        <div className="flex items-center gap-2.5">
           <span
-            className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-slate-800"
+            className="h-4 w-4 rounded-full border-2 border-slate-300 border-t-office-ink motion-safe:animate-spin"
             aria-hidden="true"
           />
-          <span className="text-xs font-bold text-slate-800">Đang tải giao diện...</span>
-        </div>
-        <div className="mt-4 space-y-2.5" aria-hidden="true">
-          <div className="h-3 w-3/4 rounded bg-slate-200" />
-          <div className="h-3 w-1/2 rounded bg-slate-200" />
-          <div className="grid grid-cols-3 gap-2 pt-2">
-            <div className="h-14 rounded-xl bg-slate-200/80" />
-            <div className="h-14 rounded-xl bg-slate-200/80" />
-            <div className="h-14 rounded-xl bg-slate-200/80" />
-          </div>
+          <span className="text-sm font-semibold text-office-ink">Đang mở công cụ…</span>
         </div>
       </div>
     </div>

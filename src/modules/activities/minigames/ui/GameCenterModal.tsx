@@ -1,3 +1,4 @@
+import { OfficeProgress } from '../../../../ui/shared/OfficeProgress';
 import { officeBusinessTime } from '../../../../app/officeBusinessClock';
 import { useOfficeOverlayStore } from '../../../../ui/overlay/useOfficeOverlayStore';
 import { overlayManager } from '../../../../ui/overlay/OverlayManager';
@@ -8,6 +9,8 @@ import { LeaderboardPanel } from './LeaderboardPanel';
 import type { DailyCapsState } from '../../../../kernel/types/economy';
 import type { LeaderboardPeriod, MiniGameId } from '../../../../kernel/types/activity';
 import { FOCUS_RING } from '../../../../ui/hud/hudTheme';
+import { moveListFocus } from '../../../../ui/shared/moveListFocus';
+import { useModalTabFocus } from '../../../../ui/overlay/useModalTabFocus';
 import { GomokuPanel } from './GomokuPanel';
 import { MemoryPanel } from './MemoryPanel';
 import { SnakePanel } from './SnakePanel';
@@ -83,30 +86,7 @@ export const GameCenterModal: React.FC<GameCenterProps> = ({
   const overlayId = isGomokuModal ? 'modal:gomoku' : 'modal:gameCenter';
   const dialogRef = useRef<HTMLDivElement>(null);
   const headerCloseRef = useRef<HTMLButtonElement>(null);
-  const footerCloseRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    const containTab = (event: KeyboardEvent) => {
-      if (event.key !== 'Tab' || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
-      const dialog = dialogRef.current;
-      const topmost = overlayManager.getTopmostOverlay();
-      if (!dialog || (topmost && topmost.id !== overlayId)) return;
-
-      const active = document.activeElement;
-      const activeDialog = active?.closest('dialog, [role="dialog"], [role="alertdialog"]');
-      if (activeDialog && activeDialog !== dialog && dialog.contains(activeDialog)) return;
-
-      // The Close buttons bracket every game/tab; allow native order inside those stable endpoints.
-      const fromEdge = event.shiftKey ? active === headerCloseRef.current : active === footerCloseRef.current;
-      if (!dialog.contains(active) || fromEdge) {
-        event.preventDefault();
-        (event.shiftKey ? footerCloseRef : headerCloseRef).current?.focus();
-      }
-    };
-    // A game control can become disabled or unmount and leave focus on body.
-    document.addEventListener('keydown', containTab);
-    return () => document.removeEventListener('keydown', containTab);
-  }, [overlayId]);
+  useModalTabFocus(overlayId, dialogRef);
 
   const closeFromControl = (event: React.MouseEvent<HTMLButtonElement>) => {
     if (event.detail !== 0 || !overlayManager.close(overlayId)) closeActiveModal();
@@ -149,7 +129,6 @@ export const GameCenterModal: React.FC<GameCenterProps> = ({
     [submitGameResult],
   );
 
-  const capPct = Math.min(100, Math.round((normalizedCaps.gameCoinsEarned / dailyGameCoinCap) * 100));
   const capReached = normalizedCaps.gameCoinsEarned >= dailyGameCoinCap;
 
   return (
@@ -179,7 +158,7 @@ export const GameCenterModal: React.FC<GameCenterProps> = ({
               <p className="text-xs text-slate-600">
                 {canEarnOc
                   ? 'Giải trí giờ nghỉ & nhận thưởng Office Coins (OC) mỗi ngày'
-                  : 'Chế độ Khách: chơi thử không lưu điểm OC'}
+                  : 'Chơi thử với tư cách Khách. Điểm và OC không được lưu.'}
               </p>
             </div>
           </div>
@@ -208,16 +187,16 @@ export const GameCenterModal: React.FC<GameCenterProps> = ({
         {/* Daily Cap Bar & Isolated Cooldown Badge */}
         {canEarnOc ? (
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-2 text-xs">
-            <div className="flex flex-1 items-center gap-2.5">
-              <span className="font-semibold text-slate-800 whitespace-nowrap" data-testid="daily-cap-label">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
+              <span className="font-semibold text-slate-800" data-testid="daily-cap-label">
                 Đã nhận {normalizedCaps.gameCoinsEarned} / {dailyGameCoinCap} OC hôm nay
               </span>
-              <div className="h-2 w-36 overflow-hidden rounded-full bg-slate-200">
-                <div
-                  className={`h-full rounded-full transition-all ${capReached ? 'bg-emerald-600' : 'bg-amber-500'}`}
-                  style={{ width: `${capPct}%` }}
-                />
-              </div>
+              <OfficeProgress
+                label="Thưởng trò chơi đã nhận hôm nay"
+                value={normalizedCaps.gameCoinsEarned}
+                max={dailyGameCoinCap}
+                className="w-36"
+              />
               {capReached && (
                 <span
                   title="Hết hạn mức OC hôm nay"
@@ -233,11 +212,7 @@ export const GameCenterModal: React.FC<GameCenterProps> = ({
               remainingCooldown={remainingCooldown}
             />
           </div>
-        ) : (
-          <div className="border-b border-slate-200 bg-[#fff8ee] px-5 py-2 text-xs text-[#8a482a]">
-            Bạn có thể chơi toàn bộ mini-game ở chế độ luyện tập; kết quả và OC không được lưu vào tài khoản.
-          </div>
-        )}
+        ) : null}
 
         {/* Tabs */}
         <div
@@ -248,34 +223,13 @@ export const GameCenterModal: React.FC<GameCenterProps> = ({
           }}
           onKeyDown={(event) => {
             if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-            const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-            const from = tabs.indexOf(event.target as HTMLButtonElement);
-            if (from < 0) return;
+            if (!(event.target instanceof Element) || !event.target.matches('[role="tab"]')) return;
             // Leave native activation in charge of Enter and Space, even while a game is open.
             if (event.key === 'Enter' || event.key === ' ') {
               event.stopPropagation();
               return;
             }
-            let next: number;
-            switch (event.key) {
-              case 'ArrowLeft':
-                next = (from + tabs.length - 1) % tabs.length;
-                break;
-              case 'ArrowRight':
-                next = (from + 1) % tabs.length;
-                break;
-              case 'Home':
-                next = 0;
-                break;
-              case 'End':
-                next = tabs.length - 1;
-                break;
-              default:
-                return;
-            }
-            event.preventDefault();
-            event.stopPropagation();
-            tabs[next].focus();
+            if (moveListFocus(event, 'button[role="tab"]', 'horizontal')) event.stopPropagation();
           }}
           className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 bg-white px-5 py-2"
         >
@@ -351,17 +305,6 @@ export const GameCenterModal: React.FC<GameCenterProps> = ({
         })}
 
         {/* Consistent Modal Footer */}
-        <div className="flex items-center justify-between border-t border-slate-200 bg-white px-5 py-2.5 text-xs text-slate-600">
-          <span>Nhấn Esc để đóng Trung tâm Game và quay lại văn phòng</span>
-          <button
-            ref={footerCloseRef}
-            type="button"
-            onClick={closeFromControl}
-            className={`min-h-[34px] rounded-lg bg-[#223042] px-3.5 py-1.5 font-semibold text-white transition-colors hover:bg-[#192433] ${FOCUS_RING}`}
-          >
-            Đóng
-          </button>
-        </div>
       </div>
     </div>
   );

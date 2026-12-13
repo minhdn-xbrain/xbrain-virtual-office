@@ -2,6 +2,15 @@
 
 @custom-variant shop-split (@media (min-width: 64rem) and (min-height: 42rem));
 
+@theme {
+  --color-office-action: #9a451f;
+  --color-office-action-hover: #773418;
+  --color-office-surface: #fbfaf7;
+  --color-office-preview: #f4efe6;
+  --color-office-ink: #223042;
+  --color-office-border: #dcd4c7;
+}
+
 @layer base {
   :root {
     --font-sans: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;

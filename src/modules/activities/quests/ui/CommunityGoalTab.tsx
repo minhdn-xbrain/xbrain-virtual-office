@@ -1,3 +1,4 @@
+import { OfficeProgress } from '../../../../ui/shared/OfficeProgress';
 import { useId } from 'react';
 import { FOCUS_RING } from '../../../../ui/hud/hudTheme';
 import { useQuestsStore } from '../store/useQuestsStore';
@@ -13,7 +14,7 @@ export function CommunityGoalTab() {
 
   return (
     <div className="space-y-4" data-testid="community-goal-panel">
-      <div className="rounded-2xl border border-indigo-200 bg-white p-5">
+      <div className="rounded-xl border border-office-border bg-office-surface p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="text-[11px] font-bold uppercase tracking-wide text-indigo-700">
@@ -33,20 +34,12 @@ export function CommunityGoalTab() {
             </span>
             <span aria-hidden="true">{communityPct}%</span>
           </div>
-          <div
-            role="progressbar"
-            aria-label="Tiến độ mục tiêu cộng đồng"
-            aria-valuemin={0}
-            aria-valuemax={communityGoal.targetCount}
-            aria-valuenow={communityGoal.currentCount}
+          <OfficeProgress
+            label="Tiến độ mục tiêu cộng đồng"
+            value={communityGoal.currentCount}
+            max={communityGoal.targetCount}
             aria-describedby={progressLabel}
-            className="h-3.5 w-full overflow-hidden rounded-full bg-slate-200"
-          >
-            <div
-              className="h-full rounded-full bg-indigo-600 motion-safe:transition-[width]"
-              style={{ width: `${communityPct}%` }}
-            />
-          </div>
+          />
         </div>
 
         <p className="mt-3 text-xs text-slate-600">

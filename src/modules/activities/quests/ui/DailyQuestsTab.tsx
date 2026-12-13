@@ -1,3 +1,4 @@
+import { OfficeProgress } from '../../../../ui/shared/OfficeProgress';
 import { CheckCircle2 } from 'lucide-react';
 import type { HiddenObjectSpawn } from '../../../../kernel/types/activity';
 import type { ZoneId } from '../../../../kernel/types/zone';
@@ -31,14 +32,13 @@ export function DailyQuestsTab({
             progress: 0,
             claimed: false,
           };
-          const pct = Math.min(100, Math.round((prog.progress / q.target) * 100));
           const ready = !prog.claimed && prog.progress >= q.target;
 
           return (
             <div
               key={q.id}
               data-testid={`quest-row-${q.id}`}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5"
+              className="flex flex-wrap items-center justify-between gap-3 border-b border-office-border py-3"
             >
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
@@ -49,14 +49,12 @@ export function DailyQuestsTab({
                 </div>
                 <p className="mt-0.5 text-xs text-slate-600">{q.descriptionVi}</p>
                 <div className="mt-2 flex items-center gap-2">
-                  <div className="h-2 w-40 overflow-hidden rounded-full bg-slate-200">
-                    <div
-                      className={`h-full rounded-full transition-all ${
-                        prog.claimed ? 'bg-emerald-600' : 'bg-blue-600'
-                      }`}
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
+                  <OfficeProgress
+                    label={`Tiến độ ${q.titleVi}`}
+                    value={prog.progress}
+                    max={q.target}
+                    className="w-40"
+                  />
                   <span className="text-[11px] font-semibold text-slate-700">
                     {prog.progress}/{q.target}
                   </span>

@@ -78,6 +78,7 @@ export function GiftCenter({
   const thank = useGiftsStore((state) => state.thankAssetGift);
   const settle = useGiftsStore((state) => state.settleAssetGift);
   const changePreference = useGiftsStore((state) => state.setAcceptsAssetGifts);
+  const [composing, setComposing] = useState(Boolean(shopGift || inventoryGift || draftRecipient));
   const [direction, setDirection] = useState<GiftMailboxDirection>('inbox');
   const [statusFilter, setStatusFilter] = useState<GiftMailboxFilter>('all');
   const [source, setSource] = useState<AssetGiftSource>(shopGift ? 'shop' : 'inventory');
@@ -217,6 +218,7 @@ export function GiftCenter({
         setDraftRecipient(null);
         setRecipient('');
         setDirection('outbox');
+        setComposing(false);
         setStatusFilter('all');
       }
     } finally {
@@ -252,277 +254,304 @@ export function GiftCenter({
   const { empty, visibleGifts } = selectGiftMailbox(gifts, actorId, direction, statusFilter, mailboxNow);
   return (
     <div className="space-y-4">
-      <header className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          aria-pressed={direction === 'inbox'}
-          className={direction === 'inbox' ? activeControl : control}
-          onClick={() => switchMailbox('inbox')}
-        >
-          Quà nhận
-        </button>
-        <button
-          type="button"
-          aria-pressed={direction === 'outbox'}
-          className={direction === 'outbox' ? activeControl : control}
-          onClick={() => switchMailbox('outbox')}
-        >
-          Quà gửi
-        </button>
-        <button
-          type="button"
-          className={control}
-          onClick={() => {
-            setError('');
-            void refresh().catch(() => setError('Không thể làm mới hộp quà.'));
-          }}
-        >
-          Làm mới
-        </button>
-        {canManage && (
-          <label className="inline-flex min-h-9 items-center gap-2 text-xs font-semibold text-slate-700">
-            <input
-              type="checkbox"
-              className="h-4 w-4 accent-[#223042]"
-              checked={accepts}
-              disabled={busy}
-              onChange={(event) => {
-                const checked = event.currentTarget.checked;
-                setBusy(true);
-                void changePreference(checked).finally(() => setBusy(false));
-              }}
-            />{' '}
-            Cho phép nhận quà
-          </label>
-        )}
-      </header>
-      <label className="block w-full text-xs font-semibold text-slate-700 sm:max-w-xs">
-        Lọc theo trạng thái
-        <select
-          className={inputClass}
-          value={statusFilter}
-          onChange={(event) => {
-            setStatusFilter(event.currentTarget.value as GiftMailboxFilter);
-            setConfirmTradeId(null);
-          }}
-        >
-          <option value="all">Tất cả trạng thái</option>
-          {ASSET_GIFT_STATUSES.map((status) => (
-            <option key={status} value={status}>
-              {status === 'expired' ? 'Đã quá hạn' : states[status]}
-            </option>
-          ))}
-        </select>
-      </label>
-      {error && (
-        <p
-          role="status"
-          className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
-        >
-          {error}
-        </p>
-      )}
-      {openedGift && (
-        <aside
-          key={openedGift.id}
-          aria-live="polite"
-          className="space-y-1.5 rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-950"
-        >
-          <p className="font-semibold">Đã nhận quà của {openedGift.sender}</p>
-          <p className="text-xs">{openedGift.items} đã vào kho.</p>
-          <button type="button" className={control} onClick={() => setOpenedGift(null)}>
-            Đóng
+      {canSend && (
+        <div role="group" aria-label="Công cụ hộp quà" className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className={composing ? control : activeControl}
+            aria-pressed={!composing}
+            onClick={() => setComposing(false)}
+          >
+            Hộp thư quà
           </button>
-        </aside>
-      )}
-      {visibleGifts.length === 0 ? (
-        <div
-          role="status"
-          className="rounded-xl border border-dashed border-slate-300 bg-white p-4 text-center text-xs text-slate-600"
-        >
-          {!empty
-            ? 'Không có quà hoặc đề nghị trao đổi nào khớp với bộ lọc.'
-            : direction === 'inbox'
-              ? 'Hộp thư quà nhận đang trống. Khi đồng nghiệp gửi quà hoặc đề nghị trao đổi, thông báo sẽ xuất hiện tại đây.'
-              : 'Bạn chưa gửi món quà hoặc đề nghị trao đổi nào.'}
+          <button
+            type="button"
+            className={composing ? activeControl : control}
+            aria-pressed={composing}
+            onClick={() => setComposing(true)}
+          >
+            Soạn quà hoặc trao đổi
+          </button>
         </div>
-      ) : (
-        <ul className="space-y-2">
-          {visibleGifts.map((gift) => {
-            const expiredPending = isGiftPastDue(gift, mailboxNow);
-            const reviewingTrade = confirmTradeId === gift.id && Boolean(gift.trade);
-            return (
-              <li key={gift.id} className="space-y-1.5 rounded-xl border border-slate-200 bg-white p-3 text-sm">
-                <p className="font-semibold text-slate-900">
-                  {direction === 'inbox' ? gift.sender.displayName : gift.recipient.displayName} ·{' '}
-                  <span className="text-slate-600">
-                    {expiredPending ? 'Đã quá hạn, có thể hoàn lại' : states[gift.status]}
-                  </span>
-                </p>
-                <p className="text-xs text-slate-700">
-                  {gift.lines
-                    .map(
-                      (line) =>
-                        `${line.quantity} × ${line.nameVi}${line.heldAsset ? ` +${line.heldAsset.enhancement}` : ''}`,
-                    )
-                    .join(', ')}{' '}
-                  · {gift.wrapping === 'celebration' ? 'Gói lễ hội' : 'Gói cổ điển'}
-                </p>
-                {gift.shopOffer && (
-                  <p className="text-xs text-slate-600">
-                    Quà ưu đãi · {gift.shopOffer.units} gói · đã trả {gift.totalPaid} OC
+      )}
+      <div hidden={composing} className="space-y-4">
+        <header className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={direction === 'inbox'}
+            className={direction === 'inbox' ? activeControl : control}
+            onClick={() => switchMailbox('inbox')}
+          >
+            Quà nhận
+          </button>
+          <button
+            type="button"
+            aria-pressed={direction === 'outbox'}
+            className={direction === 'outbox' ? activeControl : control}
+            onClick={() => switchMailbox('outbox')}
+          >
+            Quà gửi
+          </button>
+          <button
+            type="button"
+            className={control}
+            onClick={() => {
+              setError('');
+              void refresh().catch(() => setError('Không thể làm mới hộp quà.'));
+            }}
+          >
+            Làm mới
+          </button>
+          {canManage && (
+            <label className="inline-flex min-h-9 items-center gap-2 text-xs font-semibold text-slate-700">
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-[#223042]"
+                checked={accepts}
+                disabled={busy}
+                onChange={(event) => {
+                  const checked = event.currentTarget.checked;
+                  setBusy(true);
+                  void changePreference(checked).finally(() => setBusy(false));
+                }}
+              />{' '}
+              Cho phép nhận quà
+            </label>
+          )}
+        </header>
+        <label className="block w-full text-xs font-semibold text-slate-700 sm:max-w-xs">
+          Lọc theo trạng thái
+          <select
+            className={inputClass}
+            value={statusFilter}
+            onChange={(event) => {
+              setStatusFilter(event.currentTarget.value as GiftMailboxFilter);
+              setConfirmTradeId(null);
+            }}
+          >
+            <option value="all">Tất cả trạng thái</option>
+            {ASSET_GIFT_STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {status === 'expired' ? 'Đã quá hạn' : states[status]}
+              </option>
+            ))}
+          </select>
+        </label>
+        {error && (
+          <p
+            role="status"
+            className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
+          >
+            {error}
+          </p>
+        )}
+        {openedGift && (
+          <aside
+            key={openedGift.id}
+            aria-live="polite"
+            className="space-y-1.5 rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-950"
+          >
+            <p className="font-semibold">Đã nhận quà của {openedGift.sender}</p>
+            <p className="text-xs">{openedGift.items} đã vào kho.</p>
+            <button type="button" className={control} onClick={() => setOpenedGift(null)}>
+              Đóng
+            </button>
+          </aside>
+        )}
+        {visibleGifts.length === 0 ? (
+          <div
+            role="status"
+            className="rounded-xl border border-dashed border-slate-300 bg-white p-4 text-center text-xs text-slate-600"
+          >
+            {!empty
+              ? 'Không có quà hoặc đề nghị trao đổi nào khớp với bộ lọc.'
+              : direction === 'inbox'
+                ? 'Hộp thư quà nhận đang trống. Khi đồng nghiệp gửi quà hoặc đề nghị trao đổi, thông báo sẽ xuất hiện tại đây.'
+                : 'Bạn chưa gửi món quà hoặc đề nghị trao đổi nào.'}
+          </div>
+        ) : (
+          <ul className="space-y-2">
+            {visibleGifts.map((gift) => {
+              const expiredPending = isGiftPastDue(gift, mailboxNow);
+              const reviewingTrade = confirmTradeId === gift.id && Boolean(gift.trade);
+              return (
+                <li key={gift.id} className="space-y-1.5 rounded-xl border border-slate-200 bg-white p-3 text-sm">
+                  <p className="font-semibold text-slate-900">
+                    {direction === 'inbox' ? gift.sender.displayName : gift.recipient.displayName} ·{' '}
+                    <span className="text-slate-600">
+                      {expiredPending ? 'Đã quá hạn, có thể hoàn lại' : states[gift.status]}
+                    </span>
                   </p>
-                )}
-                {gift.campaignId && <p className="text-xs text-slate-600">Chiến dịch: {gift.campaignId}</p>}
-                {gift.recognition && (
-                  <p className="text-xs text-slate-700">Ghi nhận riêng: {GIFT_RECOGNITION_VI[gift.recognition]}</p>
-                )}
-                {gift.thankedAt != null && <p className="text-xs text-emerald-700">Người nhận đã gửi lời cảm ơn.</p>}
-                {direction === 'inbox' &&
-                  canManage &&
-                  !gift.trade &&
-                  gift.status === 'claimed' &&
-                  gift.thankedAt == null && (
-                    <button
-                      type="button"
-                      className={control}
-                      disabled={busy}
-                      onClick={() => {
-                        setBusy(true);
-                        void thank(gift.id).finally(() => setBusy(false));
-                      }}
-                    >
-                      Cảm ơn người gửi
-                    </button>
-                  )}
-                {gift.trade && (
                   <p className="text-xs text-slate-700">
-                    Trao đổi: người nhận gửi{' '}
-                    {gift.trade.requested
+                    {gift.lines
                       .map(
                         (line) =>
-                          `${line.quantity} × ${line.nameVi}${line.instance ? ` +${line.instance.expectedLevel} · ${line.instance.assetId.slice(-8)}` : ''}`,
+                          `${line.quantity} × ${line.nameVi}${line.heldAsset ? ` +${line.heldAsset.enhancement}` : ''}`,
                       )
                       .join(', ')}{' '}
-                    + {gift.trade.requestCoins} OC; người gửi thêm {gift.trade.offerCoins} OC.
+                    · {gift.wrapping === 'celebration' ? 'Gói lễ hội' : 'Gói cổ điển'}
                   </p>
-                )}
-                {gift.message && (
-                  <p className="whitespace-pre-wrap break-words rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700">
-                    {gift.message}
-                  </p>
-                )}
-                <p className="text-xs text-slate-500">Hạn nhận: {new Date(gift.expiresAt).toLocaleString('vi-VN')}</p>
-                {gift.status === 'pending' && canManage && (
-                  <div className="space-y-2 pt-1">
-                    {reviewingTrade && gift.trade ? (
-                      <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/75 p-2.5 text-xs text-slate-800">
-                        <p className="font-semibold text-slate-900">Xác nhận điều khoản trao đổi hai chiều</p>
-                        <p>
-                          <strong>Bạn nhận:</strong>{' '}
-                          {gift.lines
-                            .map(
-                              (line) =>
-                                `${line.quantity} × ${line.nameVi}${line.heldAsset ? ` +${line.heldAsset.enhancement}` : ''}`,
-                            )
-                            .join(', ')}
-                          {gift.trade.offerCoins > 0 ? ` + ${gift.trade.offerCoins.toLocaleString('vi-VN')} OC` : ''}
-                        </p>
-                        <p>
-                          <strong>Bạn gửi:</strong>{' '}
-                          {gift.trade.requested
-                            .map(
-                              (line) =>
-                                `${line.quantity} × ${line.nameVi}${line.instance ? ` +${line.instance.expectedLevel} · ${line.instance.assetId.slice(-8)}` : ''}`,
-                            )
-                            .join(', ')}
-                          {gift.trade.requestCoins > 0
-                            ? ` + ${gift.trade.requestCoins.toLocaleString('vi-VN')} OC`
-                            : ''}
-                        </p>
-                        <p className="text-slate-700">
-                          Số dư hiện tại: <strong>{walletBalance.toLocaleString('vi-VN')} OC</strong> · Dự kiến sau trao
-                          đổi:{' '}
-                          <strong>
-                            {Math.max(
-                              0,
-                              walletBalance - gift.trade.requestCoins + gift.trade.offerCoins,
-                            ).toLocaleString('vi-VN')}{' '}
-                            OC
-                          </strong>
-                        </p>
-                        <div className="flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            className={activeControl}
-                            disabled={busy || walletBalance < gift.trade.requestCoins}
-                            onClick={() => void act(gift.id, 'claim')}
-                          >
-                            {walletBalance < gift.trade.requestCoins ? 'Không đủ OC' : 'Đồng ý trao đổi'}
-                          </button>
-                          <button
-                            type="button"
-                            className={control}
-                            disabled={busy}
-                            onClick={() => setConfirmTradeId(null)}
-                          >
-                            Hủy
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex flex-wrap gap-2">
-                        {expiredPending ? (
-                          <button
-                            type="button"
-                            className={control}
-                            disabled={busy}
-                            onClick={() => void act(gift.id, 'reclaim-expired')}
-                          >
-                            Hoàn quà quá hạn
-                          </button>
-                        ) : direction === 'inbox' ? (
-                          <>
+                  {gift.shopOffer && (
+                    <p className="text-xs text-slate-600">
+                      Quà ưu đãi · {gift.shopOffer.units} gói · đã trả {gift.totalPaid} OC
+                    </p>
+                  )}
+                  {gift.campaignId && <p className="text-xs text-slate-600">Chiến dịch: {gift.campaignId}</p>}
+                  {gift.recognition && (
+                    <p className="text-xs text-slate-700">Ghi nhận riêng: {GIFT_RECOGNITION_VI[gift.recognition]}</p>
+                  )}
+                  {gift.thankedAt != null && <p className="text-xs text-emerald-700">Người nhận đã gửi lời cảm ơn.</p>}
+                  {direction === 'inbox' &&
+                    canManage &&
+                    !gift.trade &&
+                    gift.status === 'claimed' &&
+                    gift.thankedAt == null && (
+                      <button
+                        type="button"
+                        className={control}
+                        disabled={busy}
+                        onClick={() => {
+                          setBusy(true);
+                          void thank(gift.id).finally(() => setBusy(false));
+                        }}
+                      >
+                        Cảm ơn người gửi
+                      </button>
+                    )}
+                  {gift.trade && (
+                    <p className="text-xs text-slate-700">
+                      Trao đổi: người nhận gửi{' '}
+                      {gift.trade.requested
+                        .map(
+                          (line) =>
+                            `${line.quantity} × ${line.nameVi}${line.instance ? ` +${line.instance.expectedLevel} · ${line.instance.assetId.slice(-8)}` : ''}`,
+                        )
+                        .join(', ')}{' '}
+                      + {gift.trade.requestCoins} OC; người gửi thêm {gift.trade.offerCoins} OC.
+                    </p>
+                  )}
+                  {gift.message && (
+                    <p className="whitespace-pre-wrap break-words rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700">
+                      {gift.message}
+                    </p>
+                  )}
+                  <p className="text-xs text-slate-500">Hạn nhận: {new Date(gift.expiresAt).toLocaleString('vi-VN')}</p>
+                  {gift.status === 'pending' && canManage && (
+                    <div className="space-y-2 pt-1">
+                      {reviewingTrade && gift.trade ? (
+                        <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/75 p-2.5 text-xs text-slate-800">
+                          <p className="font-semibold text-slate-900">Xác nhận điều khoản trao đổi hai chiều</p>
+                          <p>
+                            <strong>Bạn nhận:</strong>{' '}
+                            {gift.lines
+                              .map(
+                                (line) =>
+                                  `${line.quantity} × ${line.nameVi}${line.heldAsset ? ` +${line.heldAsset.enhancement}` : ''}`,
+                              )
+                              .join(', ')}
+                            {gift.trade.offerCoins > 0 ? ` + ${gift.trade.offerCoins.toLocaleString('vi-VN')} OC` : ''}
+                          </p>
+                          <p>
+                            <strong>Bạn gửi:</strong>{' '}
+                            {gift.trade.requested
+                              .map(
+                                (line) =>
+                                  `${line.quantity} × ${line.nameVi}${line.instance ? ` +${line.instance.expectedLevel} · ${line.instance.assetId.slice(-8)}` : ''}`,
+                              )
+                              .join(', ')}
+                            {gift.trade.requestCoins > 0
+                              ? ` + ${gift.trade.requestCoins.toLocaleString('vi-VN')} OC`
+                              : ''}
+                          </p>
+                          <p className="text-slate-700">
+                            Số dư hiện tại: <strong>{walletBalance.toLocaleString('vi-VN')} OC</strong> · Dự kiến sau
+                            trao đổi:{' '}
+                            <strong>
+                              {Math.max(
+                                0,
+                                walletBalance - gift.trade.requestCoins + gift.trade.offerCoins,
+                              ).toLocaleString('vi-VN')}{' '}
+                              OC
+                            </strong>
+                          </p>
+                          <div className="flex flex-wrap gap-2">
                             <button
                               type="button"
                               className={activeControl}
-                              disabled={busy}
-                              onClick={() => {
-                                if (gift.trade) setConfirmTradeId(gift.id);
-                                else void act(gift.id, 'claim');
-                              }}
+                              disabled={busy || walletBalance < gift.trade.requestCoins}
+                              onClick={() => void act(gift.id, 'claim')}
                             >
-                              {gift.trade ? 'Xem & xác nhận trao đổi' : 'Nhận quà'}
+                              {walletBalance < gift.trade.requestCoins ? 'Không đủ OC' : 'Đồng ý trao đổi'}
                             </button>
                             <button
                               type="button"
                               className={control}
                               disabled={busy}
-                              onClick={() => void act(gift.id, 'decline')}
+                              onClick={() => setConfirmTradeId(null)}
                             >
-                              Từ chối
+                              Hủy
                             </button>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            className={control}
-                            disabled={busy}
-                            onClick={() => void act(gift.id, 'cancel')}
-                          >
-                            Hủy và hoàn lại
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap gap-2">
+                          {expiredPending ? (
+                            <button
+                              type="button"
+                              className={control}
+                              disabled={busy}
+                              onClick={() => void act(gift.id, 'reclaim-expired')}
+                            >
+                              Hoàn quà quá hạn
+                            </button>
+                          ) : direction === 'inbox' ? (
+                            <>
+                              <button
+                                type="button"
+                                className={activeControl}
+                                disabled={busy}
+                                onClick={() => {
+                                  if (gift.trade) setConfirmTradeId(gift.id);
+                                  else void act(gift.id, 'claim');
+                                }}
+                              >
+                                {gift.trade ? 'Xem & xác nhận trao đổi' : 'Nhận quà'}
+                              </button>
+                              <button
+                                type="button"
+                                className={control}
+                                disabled={busy}
+                                onClick={() => void act(gift.id, 'decline')}
+                              >
+                                Từ chối
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              className={control}
+                              disabled={busy}
+                              onClick={() => void act(gift.id, 'cancel')}
+                            >
+                              Hủy và hoàn lại
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+      {composing && error && (
+        <p role="alert" className="text-sm text-rose-700">
+          {error}
+        </p>
       )}
-      {canSend && (
+      {canSend && composing && (
         <form
           className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
           onSubmit={(event) => void submit(event)}

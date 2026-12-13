@@ -305,8 +305,9 @@ export function DeskPreview3D({
 
   return (
     <div
-      className={`relative ${heightClass} select-none overflow-hidden rounded-xl border border-[#dfd5c5] bg-[#ebe6df]`}
-      aria-label="Mô hình 3D bàn làm việc"
+      className={`relative ${heightClass} select-none overflow-hidden rounded-xl border border-office-border bg-office-preview`}
+      role="group"
+      aria-label={layout.showcase?.title ? `Mô hình 3D ${layout.showcase.title}` : 'Mô hình 3D bàn làm việc'}
       data-testid="desk-3d-preview"
       onPointerDown={(e) => {
         dragRef.current = { active: true, lastX: e.clientX };
@@ -343,7 +344,7 @@ export function DeskPreview3D({
 
       {/* Subtle Interactive Hint & Angle Reset */}
       <div className="pointer-events-none absolute top-2 left-2.5 right-2.5 flex items-center justify-between gap-2">
-        <span className="rounded-md bg-slate-900/70 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-xs">
+        <span className="rounded-md bg-slate-900/85 px-2 py-0.5 text-[10px] font-semibold text-white">
           {onSelectSlot
             ? occupiedCount === 0
               ? 'Kéo để xoay 3D · Nhấn vào ô mặt bàn để bắt đầu trang trí'

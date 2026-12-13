@@ -60,7 +60,7 @@ test(
       const page = await signIn(admin);
       try {
         await page.getByTestId('hud-open-admin-console-btn').click();
-        await page.getByRole('button', { name: 'Tài sản', exact: true }).click();
+        await page.getByRole('button', { name: 'Chiến dịch quà', exact: true }).click();
         const campaign = page.getByRole('region', { name: 'Chiến dịch quà' });
         await campaign.getByLabel('Mã chiến dịch').fill('qa-review');
         await campaign.getByLabel('Danh sách tên đăng nhập').fill(employee.username);
@@ -93,7 +93,7 @@ test(
       const page = await signIn(admin, true);
       try {
         await page.getByTestId('hud-open-admin-console-btn').click();
-        await page.getByRole('button', { name: 'Tài sản', exact: true }).click();
+        await page.getByRole('button', { name: 'Chiến dịch quà', exact: true }).click();
         const campaign = page.getByRole('region', { name: 'Chiến dịch quà' });
         await campaign.getByText('Tính năng tự động phát quà theo lịch đang tắt.').waitFor();
         assert.equal(await campaign.getByText(/kiểm tra lịch mỗi 15 phút/).count(), 0);

@@ -1,3 +1,4 @@
+import { overlayManager } from '../../../ui/overlay/OverlayManager';
 import { EmoteWheel } from '../../../ui/hud/EmotePicker';
 import type { MiniGameId } from '../../../kernel/types/activity';
 import type { ShowcaseCard } from '../../../kernel/types/showcase';
@@ -101,7 +102,7 @@ export function CharacterProfileCard({
       aria-label={`Thông tin đồng nghiệp ${character.nickname}`}
       data-testid="character-card"
       data-overlay-id="card:character"
-      className={`pointer-events-auto fixed right-3.5 top-[72px] z-20 max-h-[calc(100dvh-7rem)] w-[min(20rem,calc(100vw-1.75rem))] overflow-y-auto rounded-2xl border p-3.5 ${theme.panelStrong}`}
+      className={`pointer-events-auto fixed right-3.5 top-28 lg:top-[72px] z-20 max-h-[calc(100dvh-8.5rem)] lg:max-h-[calc(100dvh-7rem)] w-[min(20rem,calc(100vw-1.75rem))] overflow-y-auto rounded-2xl border p-3.5 ${theme.panelStrong}`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -140,7 +141,10 @@ export function CharacterProfileCard({
         <button
           type="button"
           data-testid="character-card-close"
-          onClick={() => selectCharacter(null)}
+          autoFocus
+          onClick={() => {
+            if (!overlayManager.close('card:character')) selectCharacter(null);
+          }}
           aria-label="Đóng thẻ nhân vật"
           className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ${FOCUS_RING} ${theme.subSurface}`}
         >

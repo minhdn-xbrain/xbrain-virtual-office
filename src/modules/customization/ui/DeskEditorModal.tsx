@@ -1,3 +1,4 @@
+import { OfficeConfirmation } from '../../../ui/shared/OfficeConfirmation';
 import { useOfficeOverlayStore } from '../../../ui/overlay/useOfficeOverlayStore';
 import { overlayManager } from '../../../ui/overlay/OverlayManager';
 import { useModalTabFocus } from '../../../ui/overlay/useModalTabFocus';
@@ -105,6 +106,12 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
   const [publishing, setPublishing] = useState(false);
 
   const savingRef = useRef(false);
+  const [deskReview, setDeskReview] = useState<'clear' | 'release' | null>(null);
+  const reviewOpener = useRef<HTMLButtonElement | null>(null);
+  const closeReview = () => {
+    setDeskReview(null);
+    reviewOpener.current?.focus({ preventScroll: true });
+  };
   const activeClaimedLayout = claimedDeskId ? (deskLayouts[claimedDeskId] ?? null) : null;
   const confirmedSlots = activeClaimedLayout?.slots ?? createEmptyDeskSlots();
   const occupiedCount = Object.values(confirmedSlots).filter(Boolean).length;
@@ -288,7 +295,7 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
                 type="button"
                 data-testid="teleport-mydesk-btn"
                 onClick={handleTeleportToMyDesk}
-                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#DF7138] px-3 py-1.5 text-xs font-bold text-white shadow-xs transition-colors hover:bg-[#c85e2a] ${FOCUS_RING}`}
+                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-office-action px-3 py-1.5 text-xs font-bold text-white shadow-xs transition-colors hover:bg-office-action-hover ${FOCUS_RING}`}
               >
                 <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                 Tới bàn của tôi
@@ -318,7 +325,11 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
         </div>
 
         {/* Body */}
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:p-5">
+        <div
+          className={`grid min-h-0 flex-1 content-start grid-cols-1 gap-4 overflow-y-auto p-4 shop-split:p-5 ${
+            claimedDeskId ? 'shop-split:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]' : 'mx-auto w-full max-w-2xl'
+          }`}
+        >
           {/* LEFT COLUMN: Prominent 3D Preview + Slot Bar + Secondary Controls */}
           <div className="min-w-0 space-y-3.5">
             {/* Unclaimed Primary Onboarding CTA */}
@@ -347,90 +358,112 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
               </div>
             )}
 
+            {deskReview && (
+              <OfficeConfirmation
+                label={deskReview === 'clear' ? 'Xem lại dọn bàn' : 'Xem lại trả bàn'}
+                confirmLabel={deskReview === 'clear' ? 'Xác nhận dọn bàn' : 'Xác nhận trả bàn'}
+                onCancel={closeReview}
+                onConfirm={() => {
+                  if (deskReview === 'clear') void handleClearAll();
+                  else void handleReleaseDesk();
+                  closeReview();
+                }}
+                busy={saving}
+              >
+                {deskReview === 'clear'
+                  ? `Gỡ ${occupiedCount} món trang trí khỏi mặt bàn. Vật phẩm vẫn thuộc kho đồ của bạn.`
+                  : `Trả ${getDeskDisplayLabelVi(claimedDeskId ?? '')}. Bàn này sẽ được mở lại cho đồng nghiệp.`}
+              </OfficeConfirmation>
+            )}
+
             {/* Interactive 3D Desk Stage */}
-            <div className="space-y-2.5 rounded-xl border border-[#e5ddd0] bg-white p-3.5 shadow-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-bold text-slate-900">
-                  Xem trước 3D mặt bàn{' '}
-                  <span className="font-mono-num font-semibold text-slate-500">({occupiedCount}/8 ô đã đặt)</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  {saving && (
-                    <span role="status" className="text-[11px] font-semibold text-[#b44e1d]">
-                      Đang lưu…
-                    </span>
-                  )}
-                  {claimedDeskId && occupiedCount > 0 && (
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={() => void handleClearAll()}
-                      className={`inline-flex min-h-[28px] items-center gap-1 rounded-md px-2 text-[11px] font-semibold text-slate-600 transition-colors hover:bg-rose-50 hover:text-rose-700 ${FOCUS_RING}`}
-                    >
-                      <Trash2 className="h-3 w-3" aria-hidden="true" />
-                      Dọn sạch bàn
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <DeskPreview3D
-                layout={previewLayout}
-                findItem={(id) => getCatalogItemById(id)}
-                selectedSlotId={claimedDeskId ? selectedSlotId : undefined}
-                onSelectSlot={claimedDeskId ? setSelectedSlotId : undefined}
-                disabled={!claimedDeskId || saving}
-                heightClass="h-60 sm:h-68"
-              />
-
-              {/* Accessible 8-Slot Strip synchronized with 3D Pads */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[11px] text-slate-600">
-                  <span>
-                    Ô đang chọn:{' '}
-                    <strong className="text-slate-900">{selectedSlotDef?.labelVi ?? selectedSlotId}</strong>
-                    {selectedSlotItem ? ` · ${selectedSlotItem.nameVi}` : ' · Đang trống'}
-                  </span>
-                  <span className="text-[10px] text-slate-500">Vùng màn hình &amp; bàn phím được bảo vệ</span>
-                </div>
-                <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="8 ô trang trí mặt bàn">
-                  {DESK_SLOT_DEFINITIONS.map((slot) => {
-                    const placedId = confirmedSlots[slot.id];
-                    const placedItem = placedId ? getCatalogItemById(placedId) : null;
-                    const isSelected = selectedSlotId === slot.id;
-                    return (
+            {claimedDeskId && (
+              <section aria-label="Bố trí mặt bàn" className="space-y-2.5 border-t border-office-border pt-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-slate-900">
+                    Xem trước 3D mặt bàn{' '}
+                    <span className="font-mono-num font-semibold text-slate-500">({occupiedCount}/8 ô đã đặt)</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {saving && (
+                      <span role="status" className="text-[11px] font-semibold text-[#b44e1d]">
+                        Đang lưu…
+                      </span>
+                    )}
+                    {claimedDeskId && occupiedCount > 0 && (
                       <button
-                        key={slot.id}
                         type="button"
-                        disabled={!claimedDeskId}
-                        data-testid={`desk-slot-${slot.id}`}
-                        aria-pressed={isSelected}
-                        title={!claimedDeskId ? 'Hãy nhận bàn A02 trước khi chọn ô' : slot.labelVi}
-                        onClick={() => setSelectedSlotId(slot.id)}
-                        className={`flex min-h-[38px] flex-col items-start justify-center rounded-lg border px-2 py-1 text-left transition-all disabled:opacity-50 ${FOCUS_RING} ${
-                          isSelected
-                            ? 'border-[#DF7138] bg-[#fff5ee] text-slate-900 ring-2 ring-[#DF7138]/30'
-                            : placedItem
-                              ? 'border-emerald-300 bg-emerald-50/50 text-slate-900 hover:bg-emerald-50'
-                              : 'border-dashed border-slate-300 bg-slate-50 text-slate-600 hover:bg-white'
-                        }`}
+                        disabled={saving}
+                        onClick={(event) => {
+                          reviewOpener.current = event.currentTarget;
+                          setDeskReview('clear');
+                        }}
+                        className={`inline-flex min-h-[28px] items-center gap-1 rounded-md px-2 text-[11px] font-semibold text-slate-600 transition-colors hover:bg-rose-50 hover:text-rose-700 ${FOCUS_RING}`}
                       >
-                        <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                          Ô {slot.id.slice(-2)}
-                        </span>
-                        <span className="w-full truncate text-[11px] font-semibold">
-                          {placedItem ? placedItem.nameVi : 'Trống'}
-                        </span>
+                        <Trash2 className="h-3 w-3" aria-hidden="true" />
+                        Dọn sạch bàn
                       </button>
-                    );
-                  })}
+                    )}
+                  </div>
                 </div>
-              </div>
-            </div>
+
+                <DeskPreview3D
+                  layout={previewLayout}
+                  findItem={(id) => getCatalogItemById(id)}
+                  selectedSlotId={selectedSlotId}
+                  onSelectSlot={setSelectedSlotId}
+                  disabled={saving}
+                  heightClass="h-60 sm:h-68"
+                />
+
+                {/* Accessible 8-Slot Strip synchronized with 3D Pads */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] text-slate-600">
+                    <span>
+                      Ô đang chọn:{' '}
+                      <strong className="text-slate-900">{selectedSlotDef?.labelVi ?? selectedSlotId}</strong>
+                      {selectedSlotItem ? ` · ${selectedSlotItem.nameVi}` : ' · Đang trống'}
+                    </span>
+                    <span className="text-[10px] text-slate-500">Vùng màn hình &amp; bàn phím được bảo vệ</span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="8 ô trang trí mặt bàn">
+                    {DESK_SLOT_DEFINITIONS.map((slot) => {
+                      const placedId = confirmedSlots[slot.id];
+                      const placedItem = placedId ? getCatalogItemById(placedId) : null;
+                      const isSelected = selectedSlotId === slot.id;
+                      return (
+                        <button
+                          key={slot.id}
+                          type="button"
+                          data-testid={`desk-slot-${slot.id}`}
+                          aria-pressed={isSelected}
+                          title={slot.labelVi}
+                          onClick={() => setSelectedSlotId(slot.id)}
+                          className={`flex min-h-[38px] flex-col items-start justify-center rounded-lg border px-2 py-1 text-left transition-all disabled:opacity-50 ${FOCUS_RING} ${
+                            isSelected
+                              ? 'border-[#DF7138] bg-[#fff5ee] text-slate-900 ring-2 ring-[#DF7138]/30'
+                              : placedItem
+                                ? 'border-emerald-300 bg-emerald-50/50 text-slate-900 hover:bg-emerald-50'
+                                : 'border-dashed border-slate-300 bg-slate-50 text-slate-600 hover:bg-white'
+                          }`}
+                        >
+                          <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                            Ô {slot.id.slice(-2)}
+                          </span>
+                          <span className="w-full truncate text-[11px] font-semibold">
+                            {placedItem ? placedItem.nameVi : 'Trống'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </section>
+            )}
 
             {/* Publish to Desk Showcase (Owned by My Desk) */}
             {canPublish && claimedDeskId && activeClaimedLayout && (
-              <div className="rounded-xl border border-[#e5ddd0] bg-white p-3.5 shadow-xs">
+              <div className="border-t border-office-border px-1 py-3.5">
                 <button
                   type="button"
                   aria-expanded={publishOpen}
@@ -600,7 +633,10 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
                           type="button"
                           data-testid="release-desk-btn"
                           disabled={saving}
-                          onClick={() => void handleReleaseDesk()}
+                          onClick={(event) => {
+                            reviewOpener.current = event.currentTarget;
+                            setDeskReview('release');
+                          }}
                           className={`min-h-[32px] rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 ${FOCUS_RING}`}
                         >
                           Trả bàn
@@ -666,39 +702,26 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
           </div>
 
           {/* RIGHT COLUMN: Visual Desk-Placeable Inventory */}
-          <div className="flex min-w-0 flex-col rounded-xl border border-[#e5ddd0] bg-white p-4 shadow-xs lg:min-h-0">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0 wrap-anywhere">
-                <h3 className="text-xs font-bold text-slate-900">Đồ đặt bàn trong kho ({ownedDecorItems.length})</h3>
-                <p className="text-[11px] text-slate-500">
-                  {claimedDeskId
-                    ? `Đang chỉnh: ${selectedSlotDef?.labelVi ?? selectedSlotId}`
-                    : 'Nhận bàn để bắt đầu đặt đồ lên mặt bàn'}
-                </p>
+          {claimedDeskId && (
+            <section className="flex min-w-0 flex-col border-t border-office-border py-3 shop-split:border-t-0 shop-split:border-l shop-split:pl-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0 wrap-anywhere">
+                  <h3 className="text-xs font-bold text-slate-900">Đồ đặt bàn trong kho ({ownedDecorItems.length})</h3>
+                  <p className="text-[11px] text-slate-500">Đang chỉnh: {selectedSlotDef?.labelVi ?? selectedSlotId}</p>
+                </div>
+                {ownedDecorItems.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={openShop}
+                    className={`inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-lg border border-[#dfd7ca] bg-[#faf6ef] px-2.5 text-[11px] font-semibold text-[#b44e1d] transition-colors hover:bg-[#f2e9db] ${FOCUS_RING}`}
+                  >
+                    <ShoppingBag className="h-3 w-3" aria-hidden="true" />
+                    Mua đồ bàn
+                  </button>
+                )}
               </div>
-              <button
-                type="button"
-                onClick={openShop}
-                className={`inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-lg border border-[#dfd7ca] bg-[#faf6ef] px-2.5 text-[11px] font-semibold text-[#b44e1d] transition-colors hover:bg-[#f2e9db] ${FOCUS_RING}`}
-              >
-                <ShoppingBag className="h-3 w-3" aria-hidden="true" />
-                Mua đồ bàn
-              </button>
-            </div>
 
-            {!claimedDeskId ? (
-              <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-6 text-center text-xs text-slate-600">
-                <p>Nhấn &ldquo;Nhận bàn gợi ý ngay&rdquo; để mở khóa trang trí 8 ô mặt bàn 3D.</p>
-                <button
-                  type="button"
-                  onClick={() => void handleClaimDesk(recommendedDesk?.id ?? selectedDeskToClaim)}
-                  className={`min-h-[36px] rounded-lg bg-[#223042] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#192433] ${FOCUS_RING}`}
-                >
-                  Nhận nhanh bàn gợi ý
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-2 lg:flex-1 lg:overflow-y-auto lg:pr-1">
+              <div className="space-y-2">
                 <button
                   type="button"
                   disabled={saving}
@@ -722,7 +745,7 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
                     <button
                       type="button"
                       onClick={openShop}
-                      className={`min-h-[34px] rounded-lg bg-[#DF7138] px-3.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#c85e2a] ${FOCUS_RING}`}
+                      className={`min-h-[34px] rounded-lg bg-office-action px-3.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-office-action-hover ${FOCUS_RING}`}
                     >
                       Mở Cửa hàng đồ trang trí
                     </button>
@@ -815,20 +838,8 @@ export const DeskEditorModal: React.FC<DeskEditorProps> = ({
                   </p>
                 )}
               </div>
-            )}
-          </div>
-        </div>
-
-        {/* Consistent Footer */}
-        <div className="flex shrink-0 items-center justify-between border-t border-slate-200 bg-white px-5 py-2.5 text-xs text-slate-600">
-          <span>Nhấn Esc để đóng Bàn của tôi</span>
-          <button
-            type="button"
-            onClick={closeDialog}
-            className={`min-h-[34px] rounded-lg bg-[#223042] px-3.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#192433] ${FOCUS_RING}`}
-          >
-            Đóng
-          </button>
+            </section>
+          )}
         </div>
       </div>
     </div>

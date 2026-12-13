@@ -17,7 +17,8 @@ export { InventoryTab } from './ui/InventoryTab';
 export { CatalogManagerPanel } from './ui/CatalogManagerPanel';
 export { AdminAssetPanel } from './ui/AdminAssetPanel';
 export { CraftingTab } from './ui/CraftingTab';
-export { ItemVoxelBadge, PetManagerTab } from './ui/PetManagerTab';
+export { ItemVoxelBadge } from './ui/ItemVoxelBadge';
+export { PetManagerTab } from './ui/PetManagerTab';
 
 export { itemBehaviorService } from './services/itemBehaviorService';
 

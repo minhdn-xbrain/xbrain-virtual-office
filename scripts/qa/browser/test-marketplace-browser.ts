@@ -68,20 +68,21 @@ test(
     const before = await snapshot();
     await page.getByTestId('dock-office-menu-btn').click();
     await page.getByTestId('hud-open-shop-btn').click();
-    await page.getByTestId('shop-secondary-tools-trigger').click();
+
     await page.getByTestId('shop-tool-market').click();
 
     const otherListing = page.getByText(admin.displayName).filter({ hasText: '60 OC' });
     await otherListing.waitFor();
+    await page.getByRole('button', { name: 'Đăng tin', exact: true }).click();
     const form = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Đăng bán vật phẩm' }) });
     await form.getByRole('combobox').selectOption(`stack:${coffeeId}`);
     await page.getByLabel('Giá cả lô (OC)').fill('40');
     await page.getByRole('button', { name: 'Xác nhận đăng bán' }).click();
-    const own = page.getByRole('button', { name: 'Đang xem tin của tôi' });
+    const own = page.getByRole('button', { name: 'Tin của tôi', exact: true });
     await own.waitFor();
-    await own.click();
+    await page.getByRole('button', { name: 'Duyệt tin', exact: true }).click();
     await otherListing.waitFor();
-    await page.getByRole('button', { name: 'Xem tin của tôi', exact: true }).click();
+    await own.click();
     assert.equal(await own.getAttribute('aria-pressed'), 'true');
     assert.equal(await otherListing.count(), 0);
     const listed = await snapshot();
@@ -117,7 +118,7 @@ test(
     const sellerBefore = await snapshot(peer);
 
     await t.test('a marketplace purchase settles the buyer and seller accounts', async () => {
-      await page.getByRole('button', { name: 'Đang xem tin của tôi' }).click();
+      await page.getByRole('button', { name: 'Duyệt tin', exact: true }).click();
       const sellerRow = page.getByRole('listitem').filter({ has: otherListing });
       await sellerRow.getByRole('button', { name: 'Mua lô này' }).click();
       await sellerRow.getByRole('button', { name: 'Xác nhận trả 60 OC' }).click();
@@ -132,16 +133,16 @@ test(
     });
 
     await t.test('a recipient can claim a gift or decline it for an exact refund', async () => {
-      await page.getByTestId('shop-secondary-tools-trigger').click();
       await page.getByTestId('shop-tool-gifts').click();
       await peer.getByTestId('dock-office-menu-btn').click();
       await peer.getByTestId('hud-open-shop-btn').click();
-      await peer.getByTestId('shop-secondary-tools-trigger').click();
+
       await peer.getByTestId('shop-tool-gifts').click();
 
       const senderBefore = await snapshot();
       const recipientBefore = await snapshot(peer);
       async function sendGift(message: string) {
+        await page.getByRole('button', { name: 'Soạn quà hoặc trao đổi' }).click();
         await page.getByLabel('Tên đăng nhập người nhận').fill(admin.username);
         await page.getByLabel('Nguồn quà').selectOption('shop');
         await page.getByLabel(/^Vật phẩm/).selectOption(`stack:${coffeeId}`);

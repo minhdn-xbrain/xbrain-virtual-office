@@ -239,20 +239,19 @@ test('A01 announcement delivery, initial-room catch-up, and native board focus',
       const dialog = page.getByRole('dialog', { name: 'Bảng thông báo công ty' });
       const close = dialog.getByRole('button', { name: 'Đóng bảng thông báo' });
       const content = dialog.getByRole('region', { name: 'Nội dung bảng thông báo' });
-      const footer = dialog.getByRole('button', { name: 'Đóng', exact: true });
       const focused = (locator: typeof close) =>
         locator.evaluate((el: HTMLElement) => el.ownerDocument.activeElement === el);
       assert.equal(await focused(close), true, 'the labeled announcement close starts focused');
       await page.keyboard.press('Shift+Tab');
-      assert.equal(await focused(footer), true, 'Shift+Tab wraps to the footer close');
+      assert.equal(await focused(content), true, 'Shift+Tab wraps to the scroll region');
       await page.keyboard.press('Tab');
       assert.equal(await focused(close), true, 'Tab wraps to the header close');
       await page.keyboard.press('Tab');
       assert.equal(await focused(content), true, 'keyboard reaches the native announcement scroll region');
       await page.keyboard.press('Tab');
-      assert.equal(await focused(footer), true);
+      assert.equal(await focused(close), true);
       if (mode === 'pointer') await close.click();
-      else if (mode === 'touch') await footer.tap();
+      else if (mode === 'touch') await close.tap();
       else await page.keyboard.press('Escape');
       await dialog.waitFor({ state: 'hidden' });
       const restored = await contextualOpener.evaluate((el: HTMLButtonElement) => {

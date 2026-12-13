@@ -1,6 +1,7 @@
 import type { AchievementId } from '../../../../kernel/types/activity';
 import type { EquippedPetLoadout } from '../../../../kernel/types/inventory';
 import { FOCUS_RING } from '../../../../ui/hud/hudTheme';
+import { OfficeProgress } from '../../../../ui/shared/OfficeProgress';
 import { ACHIEVEMENT_DEFINITIONS, getAchievementProgress } from '../domain/achievements';
 import { useAchievementsStore } from '../store/useAchievementsStore';
 
@@ -27,12 +28,10 @@ export function AchievementsTab({
         const isEquipped = activeBadgeId === ach.id;
 
         return (
-          <div
+          <article
             key={ach.id}
             data-testid={`achievement-${ach.id}`}
-            className={`flex flex-col justify-between rounded-xl border p-3.5 ${
-              unlocked ? 'border-slate-200 bg-white' : 'border-slate-200 bg-slate-50/80'
-            }`}
+            className="flex flex-col justify-between border-b border-office-border px-1 py-3"
           >
             <div>
               <div className="flex items-center justify-between gap-2">
@@ -46,12 +45,21 @@ export function AchievementsTab({
               </div>
               <h3 className="mt-2 text-sm font-bold text-slate-900">{ach.titleVi}</h3>
               <p className="mt-0.5 text-xs text-slate-600">{ach.descriptionVi}</p>
-              <div className="mt-2 text-[11px] font-semibold text-slate-700">
-                Tiến độ: {Math.min(currentVal, ach.target)}/{ach.target}
+              <div className="mt-2 flex items-center gap-2 text-xs font-semibold text-slate-700">
+                <OfficeProgress
+                  label={`Tiến độ ${ach.titleVi}`}
+                  value={currentVal}
+                  max={ach.target}
+                  className="flex-1"
+                />
+                <span>
+                  {Math.min(currentVal, ach.target)}/{ach.target}
+                </span>
               </div>
             </div>
 
-            <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-100 pt-2.5">
+            <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+              {claimed && <span className="mr-auto text-xs font-semibold text-emerald-800">Đã nhận thưởng</span>}
               {unlocked && !claimed && (
                 <button
                   type="button"
@@ -66,6 +74,7 @@ export function AchievementsTab({
                 <button
                   type="button"
                   data-testid={`equip-badge-${ach.id}`}
+                  aria-pressed={isEquipped}
                   onClick={() => void handleEquipBadge(isEquipped ? null : ach.id)}
                   className={`min-h-[34px] rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${FOCUS_RING} ${
                     isEquipped
@@ -78,7 +87,7 @@ export function AchievementsTab({
               )}
               {!unlocked && <span className="py-1 text-[11px] font-medium text-slate-600">Chưa mở khóa</span>}
             </div>
-          </div>
+          </article>
         );
       })}
     </div>

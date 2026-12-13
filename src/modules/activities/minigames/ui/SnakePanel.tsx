@@ -45,7 +45,10 @@ export function SnakePanel({ onComplete }: { onComplete: CompleteGame }) {
   return (
     <div className="flex flex-col items-center gap-3" data-testid="snake-game-panel">
       <GameTableStatus {...table} />
-      <div className="flex w-full max-w-[360px] items-center justify-between rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800">
+      <div
+        role="status"
+        className="flex w-full max-w-[360px] items-center justify-between rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800"
+      >
         <span>
           Điểm: <strong className="font-mono-num text-emerald-700">{state.score}</strong>
         </span>
@@ -55,6 +58,8 @@ export function SnakePanel({ onComplete }: { onComplete: CompleteGame }) {
       </div>
 
       <div
+        role="img"
+        aria-label={`Bàn rắn săn mồi. Điểm: ${state.score}. ${state.gameOver ? 'Đã kết thúc.' : running ? 'Đang chơi.' : 'Đang chờ.'}`}
         className="grid aspect-square w-full max-w-[319px] gap-px rounded-xl border-2 border-slate-800 bg-slate-800 p-1.5"
         style={{
           gridTemplateColumns: `repeat(${SNAKE_GRID_SIZE}, minmax(0, 1fr))`,

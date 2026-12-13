@@ -27,7 +27,11 @@ test('Game Center traps Tab and restores its keyboard launcher', { timeout: 90_0
         const opener = page.getByTestId('hud-open-gamecenter-btn');
         const dialog = page.getByTestId('game-center-modal');
         const close = dialog.getByTestId('close-gamecenter-btn');
-        const footer = dialog.getByRole('button', { name: 'Đóng', exact: true });
+        const lastControl = dialog
+          .locator(
+            ':is(a[href], button:enabled, input:enabled, select:enabled, textarea:enabled, [tabindex="0"]):not([tabindex="-1"]):visible',
+          )
+          .last();
         const assertFocused = async (control: typeof close, message: string) => {
           assert.equal(await control.evaluate((el: Element) => document.activeElement === el), true, message);
         };
@@ -47,7 +51,7 @@ test('Game Center traps Tab and restores its keyboard launcher', { timeout: 90_0
         for (const modality of ['keyboard', 'pointer'] as const) {
           await open(modality);
           await page.keyboard.press('Shift+Tab');
-          await assertFocused(footer, 'Shift+Tab wraps to the footer Close');
+          await assertFocused(lastControl, 'Shift+Tab wraps to the last control');
           await page.keyboard.press('Tab');
           await assertFocused(close, 'Tab wraps back to the header Close');
 

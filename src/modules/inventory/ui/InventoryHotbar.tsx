@@ -1,6 +1,6 @@
 import { useInventoryStore } from '../store/useInventoryStore';
 import { getItemDefinition } from '../domain/itemCatalog';
-import { ItemVoxelBadge } from './PetManagerTab';
+import { ItemVoxelBadge } from './ItemVoxelBadge';
 import { FOCUS_RING } from '../../../ui/hud/hudTheme';
 import { HOTBAR_SLOT_INDICES, type HotbarSlotIndex } from '../../../ui/hud/hotbarLogic';
 

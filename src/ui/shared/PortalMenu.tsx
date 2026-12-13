@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FOCUS_RING } from '../hud/hudTheme';
+import { moveListFocus } from './moveListFocus';
 
 export interface PortalMenuItem {
   id: string;
@@ -135,24 +136,7 @@ export function PortalMenu({
       triggerRef.current?.focus({ preventScroll: true });
       return;
     }
-    const buttons = Array.from(
-      menuRef.current?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]:not(:disabled)') ?? [],
-    );
-    if (!buttons.length) return;
-    const currentIndex = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      buttons[(currentIndex + 1 + buttons.length) % buttons.length]?.focus();
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      buttons[(currentIndex - 1 + buttons.length) % buttons.length]?.focus();
-    } else if (event.key === 'Home') {
-      event.preventDefault();
-      buttons[0]?.focus();
-    } else if (event.key === 'End') {
-      event.preventDefault();
-      buttons[buttons.length - 1]?.focus();
-    }
+    moveListFocus(event, 'button[role="menuitem"]:not(:disabled)', 'vertical');
   };
 
   useEffect(() => {
@@ -211,6 +195,7 @@ export function PortalMenu({
                 key={item.id}
                 type="button"
                 role="menuitem"
+                tabIndex={-1}
                 disabled={item.disabled}
                 title={item.title ?? item.label}
                 data-testid={item.testId}

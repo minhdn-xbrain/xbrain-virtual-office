@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react';
 import type { EmployeeManagementService } from '../../../kernel/ports/AuthPort';
 import {
@@ -310,6 +310,10 @@ export function EmployeeManagementPanel({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
+  const editorOpener = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    if (!editor && editorOpener.current?.isConnected) editorOpener.current.focus({ preventScroll: true });
+  }, [editor]);
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
@@ -336,7 +340,8 @@ export function EmployeeManagementPanel({
   }, [management, query, reload]);
 
   const filter = (patch: Partial<EmployeeQuery>) => setQuery((prior) => ({ ...prior, ...patch, page: 1 }));
-  const startEditing = (mode: Editor) => {
+  const startEditing = (mode: Editor, opener: HTMLButtonElement) => {
+    editorOpener.current = opener;
     setNotice('');
     setEditor(mode);
   };
@@ -362,7 +367,7 @@ export function EmployeeManagementPanel({
         <button
           type="button"
           className={primaryClass}
-          onClick={() => startEditing({ kind: 'create' })}
+          onClick={(event) => startEditing({ kind: 'create' }, event.currentTarget)}
           disabled={Boolean(editor)}
         >
           <Plus size={15} aria-hidden="true" /> Thêm nhân viên
@@ -487,7 +492,7 @@ export function EmployeeManagementPanel({
                   type="button"
                   className={buttonClass}
                   disabled={Boolean(editor)}
-                  onClick={() => startEditing({ kind: 'edit', employee })}
+                  onClick={(event) => startEditing({ kind: 'edit', employee }, event.currentTarget)}
                 >
                   Chỉnh sửa
                 </button>
@@ -495,7 +500,7 @@ export function EmployeeManagementPanel({
                   type="button"
                   className={buttonClass}
                   disabled={Boolean(editor)}
-                  onClick={() => startEditing({ kind: 'password', employee })}
+                  onClick={(event) => startEditing({ kind: 'password', employee }, event.currentTarget)}
                 >
                   Đặt lại mật khẩu
                 </button>

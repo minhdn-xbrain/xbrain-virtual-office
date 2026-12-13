@@ -66,6 +66,7 @@ export function MarketplaceTab({
   const [category, setCategory] = useState<CatalogCategory | 'all'>('all');
   const [maxPrice, setMaxPrice] = useState('');
   const [mine, setMine] = useState(false);
+  const [creating, setCreating] = useState(Boolean(initialSelection));
   const [confirm, setConfirm] = useState<{ id: string; revision?: number } | null>(null);
   const [buyQuantity, setBuyQuantity] = useState(1);
   const [busy, setBusy] = useState(false);
@@ -151,6 +152,7 @@ export function MarketplaceTab({
         setQuantity(1);
         setPartial(false);
         setMine(true);
+        setCreating(false);
       }
     } finally {
       setBusy(false);
@@ -168,197 +170,235 @@ export function MarketplaceTab({
   };
   return (
     <div className="space-y-3">
-      <CatalogBrowseControls
-        query={query}
-        setQuery={setQuery}
-        rank={rank}
-        setRank={setRank}
-        sort={sort}
-        setSort={setSort}
-        withPrice
-      />
-      <header className="flex flex-wrap items-end gap-2">
-        <label className="text-xs font-semibold text-slate-700">
-          Danh mục
-          <select
-            className={`mt-1 ${field}`}
-            value={category}
-            onChange={(event) => setCategory(event.target.value as CatalogCategory | 'all')}
-          >
-            <option value="all">Tất cả</option>
-            {Object.entries(categoryLabels).map(([id, label]) => (
-              <option value={id} key={id}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs font-semibold text-slate-700">
-          Giá tối đa (OC)
-          <input
-            className={`mt-1 w-32 ${field}`}
-            type="number"
-            min={1}
-            max={MARKET_MAX_PRICE}
-            placeholder="Không giới hạn"
-            value={maxPrice}
-            onChange={(event) => setMaxPrice(event.target.value)}
-          />
-        </label>
+      <div role="group" aria-label="Khu vực chợ" className="flex flex-wrap gap-2">
         <button
           type="button"
-          className={mine ? primaryButton : button}
-          aria-pressed={mine}
-          onClick={() => setMine(!mine)}
-        >
-          {mine ? 'Đang xem tin của tôi' : 'Xem tin của tôi'}
-        </button>
-        <button
-          className={button}
-          type="button"
+          className={!creating && !mine ? primaryButton : button}
+          aria-pressed={!creating && !mine}
           onClick={() => {
-            setError('');
-            void refresh().catch(() => setError('Không thể làm mới chợ.'));
+            setCreating(false);
+            setMine(false);
           }}
         >
-          Làm mới
+          Duyệt tin
         </button>
-      </header>
-      {error && (
-        <p role="status" className="text-xs font-semibold text-rose-700">
+        <button
+          type="button"
+          className={!creating && mine ? primaryButton : button}
+          aria-pressed={!creating && mine}
+          onClick={() => {
+            setCreating(false);
+            setMine(true);
+          }}
+        >
+          Tin của tôi
+        </button>
+        {canManage && (
+          <button
+            type="button"
+            className={creating ? primaryButton : button}
+            aria-pressed={creating}
+            onClick={() => setCreating(true)}
+          >
+            Đăng tin
+          </button>
+        )}
+      </div>
+      <div hidden={creating} className="space-y-3">
+        <CatalogBrowseControls
+          query={query}
+          setQuery={setQuery}
+          rank={rank}
+          setRank={setRank}
+          sort={sort}
+          setSort={setSort}
+          withPrice
+        />
+        <header className="flex flex-wrap items-end gap-2">
+          <label className="text-xs font-semibold text-slate-700">
+            Danh mục
+            <select
+              className={`mt-1 ${field}`}
+              value={category}
+              onChange={(event) => setCategory(event.target.value as CatalogCategory | 'all')}
+            >
+              <option value="all">Tất cả</option>
+              {Object.entries(categoryLabels).map(([id, label]) => (
+                <option value={id} key={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs font-semibold text-slate-700">
+            Giá tối đa (OC)
+            <input
+              className={`mt-1 w-32 ${field}`}
+              type="number"
+              min={1}
+              max={MARKET_MAX_PRICE}
+              placeholder="Không giới hạn"
+              value={maxPrice}
+              onChange={(event) => setMaxPrice(event.target.value)}
+            />
+          </label>
+          <button
+            className={button}
+            type="button"
+            onClick={() => {
+              setError('');
+              void refresh().catch(() => setError('Không thể làm mới chợ.'));
+            }}
+          >
+            Làm mới
+          </button>
+        </header>
+        {error && (
+          <p role="status" className="text-xs font-semibold text-rose-700">
+            {error}
+          </p>
+        )}
+        {!visible.length && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-slate-300 bg-white p-4 text-sm text-slate-600"
+          >
+            <span>Không có tin đăng phù hợp.</span>
+            {hasFilters && (
+              <button type="button" className={button} onClick={resetFilters}>
+                Xóa bộ lọc
+              </button>
+            )}
+          </div>
+        )}
+        <ul className="grid gap-3 md:grid-cols-2">
+          {visible.map((listing) => {
+            const item = items.get(listing.itemId);
+            const expired = businessNow() >= listing.expiresAt;
+            const own = listing.sellerId === actorId;
+            const reviewing = confirm?.id === listing.id && confirm.revision === listing.partial?.revision;
+            const lowestPrice = quoteMarketQuantity(listing, listing.partial ? 1 : listing.quantity) ?? listing.price;
+            const quote = quoteMarketQuantity(listing, listing.partial ? buyQuantity : listing.quantity);
+            return (
+              <li key={listing.id} className="space-y-2 rounded-xl border border-slate-200 bg-white p-3.5 text-sm">
+                <p className="flex flex-wrap items-center gap-2 font-semibold text-slate-900">
+                  {listing.quantity} × {listing.itemName}
+                  {listing.enhancement != null ? ` +${listing.enhancement}` : ''}{' '}
+                  {item && <ItemRankBadge rank={item.rank} />}
+                </p>
+                <p className="text-xs text-slate-700">
+                  {listing.sellerName} · <span className="font-bold text-slate-900">{listing.price} OC</span>{' '}
+                  {listing.partial ? 'cho số lượng còn lại' : 'cả lô'} · phí người bán{' '}
+                  {listing.feePercent ?? MARKET_FEE_PERCENT}%
+                </p>
+                <details className="text-xs text-slate-600">
+                  <summary className="cursor-pointer font-medium text-slate-700">Chi tiết tin đăng</summary>
+                  <p className="mt-1">{item?.descriptionVi}</p>
+                  {listing.partial && (
+                    <p>
+                      Số lượng ban đầu {listing.partial.originalQuantity} · Giá ban đầu {listing.partial.originalPrice}{' '}
+                      OC
+                    </p>
+                  )}
+                  <p>Hết hạn {new Date(listing.expiresAt).toLocaleString('vi-VN')}</p>
+                </details>
+                <p className="text-xs font-medium text-slate-600">
+                  {listing.status === 'sold'
+                    ? 'Đã bán'
+                    : listing.status === 'cancelled'
+                      ? 'Đã hủy'
+                      : listing.status === 'expired'
+                        ? 'Đã hoàn vật phẩm'
+                        : expired
+                          ? 'Đã quá hạn'
+                          : 'Đang mở'}
+                </p>
+                {listing.status === 'open' &&
+                  canManage &&
+                  (own ? (
+                    <button
+                      className={button}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void act(listing.id, expired ? 'reclaim-expired' : 'cancel')}
+                    >
+                      {expired ? 'Thu hồi tin quá hạn' : 'Hủy và lấy lại vật phẩm'}
+                    </button>
+                  ) : (
+                    canBuy &&
+                    !expired &&
+                    (reviewing ? (
+                      <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs">
+                        {listing.partial && (
+                          <label className="block font-semibold text-slate-700">
+                            Số lượng mua
+                            <input
+                              type="number"
+                              className={`mt-1 ${field}`}
+                              min={1}
+                              max={listing.quantity}
+                              value={buyQuantity}
+                              onChange={(event) => setBuyQuantity(Number(event.target.value))}
+                            />
+                          </label>
+                        )}
+                        {quote !== null && (
+                          <p className="text-slate-700">
+                            Ví hiện có: <span className="font-semibold">{walletBalance} OC</span> · Còn lại dự kiến:{' '}
+                            <span className="font-semibold">{Math.max(0, walletBalance - quote)} OC</span>
+                          </p>
+                        )}
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            className={primaryButton}
+                            type="button"
+                            disabled={busy || quote === null || walletBalance < quote}
+                            onClick={() =>
+                              void act(
+                                listing.id,
+                                'buy',
+                                listing.partial
+                                  ? { quantity: buyQuantity, revision: listing.partial.revision }
+                                  : undefined,
+                              )
+                            }
+                          >
+                            {quote === null ? 'Số lượng không hợp lệ' : `Xác nhận trả ${quote} OC`}
+                          </button>
+                          <button type="button" className={button} disabled={busy} onClick={() => setConfirm(null)}>
+                            Hủy
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className={primaryButton}
+                        disabled={busy || walletBalance < lowestPrice}
+                        onClick={() => {
+                          setConfirm({ id: listing.id, revision: listing.partial?.revision });
+                          setBuyQuantity(1);
+                        }}
+                      >
+                        {walletBalance < lowestPrice
+                          ? 'Thiếu OC'
+                          : listing.partial
+                            ? 'Chọn số lượng mua'
+                            : 'Mua lô này'}
+                      </button>
+                    ))
+                  ))}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+      {error && creating && (
+        <p role="alert" className="text-sm text-rose-700">
           {error}
         </p>
       )}
-      {!visible.length && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-slate-300 bg-white p-4 text-sm text-slate-600"
-        >
-          <span>Không có tin đăng phù hợp.</span>
-          {hasFilters && (
-            <button type="button" className={button} onClick={resetFilters}>
-              Xóa bộ lọc
-            </button>
-          )}
-        </div>
-      )}
-      <ul className="grid gap-3 md:grid-cols-2">
-        {visible.map((listing) => {
-          const item = items.get(listing.itemId);
-          const expired = businessNow() >= listing.expiresAt;
-          const own = listing.sellerId === actorId;
-          const reviewing = confirm?.id === listing.id && confirm.revision === listing.partial?.revision;
-          const lowestPrice = quoteMarketQuantity(listing, listing.partial ? 1 : listing.quantity) ?? listing.price;
-          const quote = quoteMarketQuantity(listing, listing.partial ? buyQuantity : listing.quantity);
-          return (
-            <li key={listing.id} className="space-y-2 rounded-xl border border-slate-200 bg-white p-3.5 text-sm">
-              <p className="flex flex-wrap items-center gap-2 font-semibold text-slate-900">
-                {listing.quantity} × {listing.itemName}
-                {listing.enhancement != null ? ` +${listing.enhancement}` : ''}{' '}
-                {item && <ItemRankBadge rank={item.rank} />}
-              </p>
-              <p className="text-xs text-slate-700">
-                {listing.sellerName} · <span className="font-bold text-slate-900">{listing.price} OC</span>{' '}
-                {listing.partial ? 'cho số lượng còn lại' : 'cả lô'} · phí người bán{' '}
-                {listing.feePercent ?? MARKET_FEE_PERCENT}%
-              </p>
-              <details className="text-xs text-slate-600">
-                <summary className="cursor-pointer font-medium text-slate-700">Chi tiết tin đăng</summary>
-                <p className="mt-1">{item?.descriptionVi}</p>
-                {listing.partial && (
-                  <p>
-                    Số lượng ban đầu {listing.partial.originalQuantity} · Giá ban đầu {listing.partial.originalPrice} OC
-                  </p>
-                )}
-                <p>Hết hạn {new Date(listing.expiresAt).toLocaleString('vi-VN')}</p>
-              </details>
-              <p className="text-xs font-medium text-slate-600">
-                {listing.status === 'sold'
-                  ? 'Đã bán'
-                  : listing.status === 'cancelled'
-                    ? 'Đã hủy'
-                    : listing.status === 'expired'
-                      ? 'Đã hoàn vật phẩm'
-                      : expired
-                        ? 'Đã quá hạn'
-                        : 'Đang mở'}
-              </p>
-              {listing.status === 'open' &&
-                canManage &&
-                (own ? (
-                  <button
-                    className={button}
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void act(listing.id, expired ? 'reclaim-expired' : 'cancel')}
-                  >
-                    {expired ? 'Thu hồi tin quá hạn' : 'Hủy và lấy lại vật phẩm'}
-                  </button>
-                ) : (
-                  canBuy &&
-                  !expired &&
-                  (reviewing ? (
-                    <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs">
-                      {listing.partial && (
-                        <label className="block font-semibold text-slate-700">
-                          Số lượng mua
-                          <input
-                            type="number"
-                            className={`mt-1 ${field}`}
-                            min={1}
-                            max={listing.quantity}
-                            value={buyQuantity}
-                            onChange={(event) => setBuyQuantity(Number(event.target.value))}
-                          />
-                        </label>
-                      )}
-                      {quote !== null && (
-                        <p className="text-slate-700">
-                          Ví hiện có: <span className="font-semibold">{walletBalance} OC</span> · Còn lại dự kiến:{' '}
-                          <span className="font-semibold">{Math.max(0, walletBalance - quote)} OC</span>
-                        </p>
-                      )}
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          className={primaryButton}
-                          type="button"
-                          disabled={busy || quote === null || walletBalance < quote}
-                          onClick={() =>
-                            void act(
-                              listing.id,
-                              'buy',
-                              listing.partial
-                                ? { quantity: buyQuantity, revision: listing.partial.revision }
-                                : undefined,
-                            )
-                          }
-                        >
-                          {quote === null ? 'Số lượng không hợp lệ' : `Xác nhận trả ${quote} OC`}
-                        </button>
-                        <button type="button" className={button} disabled={busy} onClick={() => setConfirm(null)}>
-                          Hủy
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      className={primaryButton}
-                      disabled={busy || walletBalance < lowestPrice}
-                      onClick={() => {
-                        setConfirm({ id: listing.id, revision: listing.partial?.revision });
-                        setBuyQuantity(1);
-                      }}
-                    >
-                      {walletBalance < lowestPrice ? 'Thiếu OC' : listing.partial ? 'Chọn số lượng mua' : 'Mua lô này'}
-                    </button>
-                  ))
-                ))}
-            </li>
-          );
-        })}
-      </ul>
-      {canManage && (
+      {canManage && creating && (
         <form
           onSubmit={(event) => void submit(event)}
           className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3.5"

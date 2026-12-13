@@ -21,7 +21,11 @@ test('shop contains keyboard focus and restores it when dismissed', { timeout: 9
   const office = page.getByTestId('dock-office-menu-btn');
   const shop = page.getByTestId('shop-inventory-modal');
   const headerClose = shop.getByTestId('close-shop-modal-btn');
-  const footerClose = shop.getByRole('button', { name: 'Đóng', exact: true });
+  const lastControl = shop
+    .locator(
+      ':is(a[href], button:enabled, input:enabled, select:enabled, textarea:enabled, [tabindex="0"]):not([tabindex="-1"]):visible',
+    )
+    .last();
   const focusedTestId = () => page.evaluate(() => document.activeElement?.getAttribute('data-testid'));
   const openShop = async () => {
     await office.click();
@@ -32,7 +36,7 @@ test('shop contains keyboard focus and restores it when dismissed', { timeout: 9
   await openShop();
   assert.equal(await focusedTestId(), 'close-shop-modal-btn', 'enter focus inside the dialog');
   await page.keyboard.press('Shift+Tab');
-  assert.equal(await footerClose.evaluate((button: Element) => button === document.activeElement), true);
+  assert.equal(await lastControl.evaluate((button: Element) => button === document.activeElement), true);
   await page.keyboard.press('Tab');
   assert.equal(await focusedTestId(), 'close-shop-modal-btn', 'forward Tab wraps back to the first control');
   await page.keyboard.press('Escape');
@@ -52,7 +56,7 @@ test('shop contains keyboard focus and restores it when dismissed', { timeout: 9
   const inventory = page.getByTestId('dock-all-items-btn');
   await inventory.press('Enter');
   await shop.waitFor({ state: 'visible' });
-  await footerClose.press('Enter');
+  await headerClose.press('Enter');
   await shop.waitFor({ state: 'hidden' });
   assert.equal(await focusedTestId(), 'dock-all-items-btn', 'restore the persistent inventory opener itself');
 });

@@ -20,6 +20,7 @@ export function AdminAssetPanel() {
   const [assetId, setAssetId] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [busy, setBusy] = useState(false);
+  const [resultText, setResultText] = useState('');
   const [inspection, setInspection] = useState<AssetInspection | undefined>();
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -37,10 +38,15 @@ export function AdminAssetPanel() {
         : action === 'revoke'
           ? { username, reason, action, assetId }
           : { username, reason, action };
+    setResultText('');
     setBusy(true);
     try {
       const result = await apply(payload);
-      if (result.ok) setInspection('inspection' in result ? result.inspection : undefined);
+      if (result.ok) {
+        setInspection('inspection' in result ? result.inspection : undefined);
+        if (action !== 'inspect')
+          setResultText(`Đã ${action === 'grant' ? 'cấp' : 'thu hồi'} tài sản cho @${username.trim()}.`);
+      } else setResultText('Thao tác chưa hoàn tất. Kiểm tra tài khoản, tài sản và lý do.');
     } finally {
       setBusy(false);
     }
@@ -127,10 +133,22 @@ export function AdminAssetPanel() {
             />
           </label>
         )}
+        {action !== 'inspect' && username.trim() && (
+          <p className="rounded-lg bg-office-surface px-3 py-2 text-sm text-slate-800">
+            {action === 'grant'
+              ? `Cấp ${quantity} × ${catalog.find((item) => item.id === itemId)?.nameVi ?? 'vật phẩm đã chọn'} vào kho @${username.trim()}.`
+              : `Thu hồi ${assetId || 'lô hoặc bản thể đã chọn'} khỏi kho @${username.trim()}.`}
+          </p>
+        )}
         <button type="submit" className={primaryButton} disabled={busy}>
           {action === 'inspect' ? 'Xem kho nhân viên' : action === 'grant' ? 'Xác nhận cấp' : 'Xác nhận thu hồi'}
         </button>
       </form>
+      {resultText && (
+        <p role="status" className="text-sm text-slate-800">
+          {resultText}
+        </p>
+      )}
       {inspection && (
         <section className="space-y-2 border-t border-slate-200 pt-2">
           <h4 className="text-sm font-semibold text-slate-900">Kho của {inspection.displayName}</h4>

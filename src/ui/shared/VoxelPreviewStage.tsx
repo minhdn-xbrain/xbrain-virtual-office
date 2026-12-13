@@ -440,7 +440,7 @@ export function VoxelPreviewStage({
   const activeAutoRotate = autoRotate && !dragging;
 
   const fallbackVisual = (
-    <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#f4efe6] p-4 text-center">
+    <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-office-preview p-4 text-center">
       {item?.avatarStylePayload ? (
         <AvatarPreviewSvg
           presetId={avatarPresetId}
@@ -463,7 +463,7 @@ export function VoxelPreviewStage({
       data-preview-item-id={item?.id ?? ''}
       data-preview-enhancement={enhancementLevel}
       data-stage-ready={canvasEl ? 'true' : 'false'}
-      className={`relative w-full shrink-0 overflow-hidden rounded-xl border border-[#e3dacb] bg-[#f4efe6] ${stageHeightClass}`}
+      className={`relative w-full shrink-0 overflow-hidden rounded-xl border border-office-border bg-office-preview ${stageHeightClass}`}
     >
       {item && mounted && !contextLost ? (
         <StageErrorBoundary fallback={fallbackVisual}>

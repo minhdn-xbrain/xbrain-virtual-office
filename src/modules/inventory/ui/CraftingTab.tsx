@@ -5,7 +5,7 @@ import { CRAFTING_RECIPES, type CraftingRecipe } from '../domain/craftingRecipes
 import { getItemDefinition } from '../domain/itemCatalog';
 import { getInventoryQuantity } from '../domain/ownership';
 import { useInventoryStore } from '../store/useInventoryStore';
-import { ItemVoxelBadge } from './PetManagerTab';
+import { ItemVoxelBadge } from './ItemVoxelBadge';
 
 export function CraftingTab({
   canCraft,
@@ -24,20 +24,20 @@ export function CraftingTab({
   const assets = useInventoryStore((state) => state.inventoryAssets);
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [review, setReview] = useState<string | null>(null);
+  const [result, setResult] = useState<{ recipeId: string; ok: boolean }>();
   const [busy, setBusy] = useState<string | null>(null);
   const craft = async (recipe: CraftingRecipe) => {
     if (busy || !canCraft || review !== recipe.id) return;
     setBusy(recipe.id);
     try {
       const id = selected[recipe.id];
-      if (
-        await submit({
-          recipeId: recipe.id,
-          revision: recipe.revision,
-          ...(recipe.inputInstanceId ? { instance: { assetId: id, expectedLevel: 0 } } : {}),
-        })
-      )
-        setReview(null);
+      const success = await submit({
+        recipeId: recipe.id,
+        revision: recipe.revision,
+        ...(recipe.inputInstanceId ? { instance: { assetId: id, expectedLevel: 0 } } : {}),
+      });
+      setResult({ recipeId: recipe.id, ok: Boolean(success) });
+      if (success) setReview(null);
     } finally {
       setBusy(null);
     }
@@ -68,7 +68,7 @@ export function CraftingTab({
           ? (getItemDefinition(recipe.inputInstanceId, catalogRevisions)?.nameVi ?? recipe.inputInstanceId)
           : '';
         return (
-          <section key={recipe.id} className="space-y-2 rounded-xl border border-slate-200 bg-white p-3.5">
+          <section key={recipe.id} className="space-y-2 border-b border-office-border px-1 py-3">
             <h3 className="font-bold text-slate-900">{recipe.nameVi}</h3>
             <div className="flex flex-wrap items-center gap-2 text-sm text-slate-800">
               <ItemVoxelBadge item={output} />
@@ -121,6 +121,11 @@ export function CraftingTab({
                 </li>
               ))}
             </ul>
+            {result?.recipeId === recipe.id && (
+              <p role="status" className={result.ok ? 'text-sm text-emerald-800' : 'text-sm text-rose-800'}>
+                {result.ok ? `Đã chế tạo ${output.nameVi}.` : 'Chưa thể chế tạo. Kiểm tra điều kiện và thử lại.'}
+              </p>
+            )}
             {review === recipe.id ? (
               <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs text-slate-800">
                 <p>

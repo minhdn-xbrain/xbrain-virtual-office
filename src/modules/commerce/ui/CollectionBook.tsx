@@ -1,3 +1,4 @@
+import { OfficeProgress } from '../../../ui/shared/OfficeProgress';
 import { useState } from 'react';
 import type { CatalogItem, InventoryEntry } from '../../../kernel/types/inventory';
 import { ItemRankBadge } from '../../../ui/hud/ItemRankBadge';
@@ -54,12 +55,7 @@ export function CollectionBook({
             <p className="text-sm text-slate-800">
               Đã sưu tầm {found}/{collection.itemIds.length} ({percent}%) · Thưởng {collection.reward} OC
             </p>
-            <progress
-              className="w-full"
-              value={found}
-              max={collection.itemIds.length}
-              aria-label={`Tiến độ ${collection.nameVi}`}
-            />
+            <OfficeProgress label={`Tiến độ ${collection.nameVi}`} value={found} max={collection.itemIds.length} />
             <button
               type="button"
               disabled={!canClaim || !available || done || found !== collection.itemIds.length || pending !== null}
