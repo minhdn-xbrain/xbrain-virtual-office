@@ -349,14 +349,14 @@ export function ShopTab({
   return (
     <div
       data-testid="shop-master-detail"
-      className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(350px,2fr)] lg:overflow-hidden"
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto shop-split:grid shop-split:grid-cols-[minmax(0,3fr)_minmax(350px,2fr)] shop-split:overflow-hidden"
     >
       {/* LEFT PANE (~60%): Fast Browsing Catalog */}
-      <div className="order-2 flex min-h-0 flex-col bg-[#fbfaf7] lg:order-1 lg:overflow-hidden">
+      <div className="order-2 flex min-h-0 flex-col bg-[#fbfaf7] shop-split:order-1 shop-split:overflow-hidden">
         {/* Sticky Top Filter Bar */}
         <div className="shrink-0 space-y-2.5 border-b border-[#e8e1d5] bg-[#fbfaf7] px-4 py-3">
           {/* Category Tabs */}
-          <div className="flex items-center gap-1 overflow-x-auto pb-0.5" role="group" aria-label="Danh mục cửa hàng">
+          <div className="flex flex-wrap items-center gap-1 pb-0.5" role="group" aria-label="Danh mục cửa hàng">
             {categories.map((cat) => (
               <button
                 key={cat.id}
@@ -513,7 +513,7 @@ export function ShopTab({
         <div
           ref={gridContainerRef}
           data-testid="shop-catalog-scroll"
-          className="min-h-0 flex-1 space-y-3 p-4 lg:overflow-y-auto"
+          className="min-h-0 flex-1 space-y-3 p-4 shop-split:overflow-y-auto"
         >
           {showOffers && offersPanel && <div>{offersPanel}</div>}
 
@@ -771,255 +771,251 @@ export function ShopTab({
       <aside
         aria-label="Xem trước 3D và mua hàng"
         data-testid="shop-preview-pane"
-        className="order-1 flex shrink-0 flex-col border-b border-[#e8e1d5] bg-white lg:order-2 lg:min-h-0 lg:overflow-hidden lg:border-b-0 lg:border-l"
+        className="order-1 flex shrink-0 flex-col border-b border-[#e8e1d5] bg-white shop-split:order-2 shop-split:min-h-0 shop-split:overflow-hidden shop-split:border-b-0 shop-split:border-l"
       >
-        {/* Top (~55%): Persistent Shared 3D Turntable Stage */}
-        <div className="shrink-0 p-3.5 pb-2">
-          <Suspense
-            fallback={
-              <div className="grid h-56 place-items-center rounded-xl border border-[#e3dacb] bg-[#f4efe6] text-xs text-slate-600 lg:h-[296px]">
-                Đang tải sân khấu 3D…
-              </div>
-            }
-          >
-            <VoxelPreviewStage
-              item={selectedItem}
-              enhancementLevel={selectedCanPreviewEnhance ? previewEnhancement : 0}
-              avatarPresetId={avatarPresetId}
-              currentIndex={selectedIndex}
-              totalCount={visibleCatalog.length}
-              onPrev={() => stepSelection('prev')}
-              onNext={() => stepSelection('next')}
-              stageHeightClass="h-44 sm:h-56 lg:h-[296px]"
-            />
-          </Suspense>
-        </div>
-
-        {/* Bottom (~45%): Selected Item Inspector & Action Dock */}
-        <div className="flex min-h-0 flex-1 flex-col justify-between gap-3 px-4 pt-1 pb-4 lg:overflow-y-auto">
-          {selectedItem ? (
-            <>
-              <div className="space-y-2.5">
-                {/* Title + Wishlist */}
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <h3 className="text-base font-bold leading-snug text-slate-900" data-testid="shop-detail-title">
-                      {selectedItem.nameVi}
-                    </h3>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500">
-                      <span>{categoryLabels[selectedItem.category]}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-semibold" style={{ color: selectedRankMeta?.color }}>
-                        {selectedRankMeta?.icon} Hạng {selectedItem.rank}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-mono-num">Tỉ lệ {selectedItem.scale}×</span>
-                      {selectedItem.deskPlaceable && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span>Đặt bàn</span>
-                        </>
-                      )}
-                      {selectedIsSeasonal && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-semibold text-rose-700">Sự kiện đang mở</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  {canPurchase && (
-                    <button
-                      type="button"
-                      aria-label={`Lưu ${selectedItem.nameVi} vào danh sách mong muốn`}
-                      aria-pressed={wishlist.has(selectedItem.id)}
-                      disabled={updatingWishlist !== null}
-                      onClick={() => void toggleWishlist(selectedItem.id)}
-                      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ${FOCUS_RING} ${
-                        wishlist.has(selectedItem.id)
-                          ? 'border-amber-300 bg-amber-50 text-amber-600'
-                          : 'border-[#dfd7ca] bg-white text-slate-500 hover:bg-[#f4efe6] hover:text-slate-800'
-                      }`}
-                    >
-                      <Star
-                        className="h-4 w-4"
-                        fill={wishlist.has(selectedItem.id) ? 'currentColor' : 'none'}
-                        aria-hidden="true"
-                      />
-                    </button>
-                  )}
+        <div className="min-h-0 shop-split:flex-1 shop-split:overflow-y-auto">
+          <div className="shrink-0 p-3.5 pb-2">
+            <Suspense
+              fallback={
+                <div className="grid h-44 place-items-center rounded-xl border border-[#e3dacb] bg-[#f4efe6] text-xs text-slate-600 sm:h-56 shop-split:h-[clamp(9rem,28dvh,18.5rem)]">
+                  Đang tải sân khấu 3D…
                 </div>
+              }
+            >
+              <VoxelPreviewStage
+                item={selectedItem}
+                enhancementLevel={selectedCanPreviewEnhance ? previewEnhancement : 0}
+                avatarPresetId={avatarPresetId}
+                currentIndex={selectedIndex}
+                totalCount={visibleCatalog.length}
+                onPrev={() => stepSelection('prev')}
+                onNext={() => stepSelection('next')}
+                stageHeightClass="h-44 sm:h-56 shop-split:h-[clamp(9rem,28dvh,18.5rem)]"
+              />
+            </Suspense>
+          </div>
 
-                <p className="text-xs leading-relaxed text-slate-600">{selectedItem.descriptionVi}</p>
-
-                {/* Enhancement Tier Preview Switcher */}
-                {selectedCanPreviewEnhance && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#f8f5ef] px-2.5 py-2">
-                    <span className="text-[11px] font-semibold text-slate-700">Xem thử nâng cấp</span>
-                    <div className="flex items-center gap-1" role="group" aria-label="Bậc nâng cấp xem trước">
-                      {ENHANCEMENT_PREVIEW_TIERS.map((tier) => (
-                        <button
-                          key={tier}
-                          type="button"
-                          aria-pressed={previewEnhancement === tier}
-                          data-testid={`shop-preview-tier-${tier}`}
-                          onClick={() => setPreviewEnhancement(tier)}
-                          className={`min-h-7 min-w-9 rounded-md border px-2 font-mono-num text-[11px] font-semibold transition-colors ${FOCUS_RING} ${
-                            previewEnhancement === tier
-                              ? 'border-[#223042] bg-[#223042] text-white'
-                              : 'border-[#dfd7ca] bg-white text-slate-700 hover:bg-[#efe8dc]'
-                          }`}
-                        >
-                          +{tier}
-                        </button>
-                      ))}
-                    </div>
+          {selectedItem && (
+            <div className="space-y-2.5 px-4 pt-1 pb-4">
+              {/* Title + Wishlist */}
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold leading-snug text-slate-900" data-testid="shop-detail-title">
+                    {selectedItem.nameVi}
+                  </h3>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500">
+                    <span>{categoryLabels[selectedItem.category]}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-semibold" style={{ color: selectedRankMeta?.color }}>
+                      {selectedRankMeta?.icon} Hạng {selectedItem.rank}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono-num">Tỉ lệ {selectedItem.scale}×</span>
+                    {selectedItem.deskPlaceable && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>Đặt bàn</span>
+                      </>
+                    )}
+                    {selectedIsSeasonal && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-semibold text-rose-700">Sự kiện đang mở</span>
+                      </>
+                    )}
                   </div>
+                </div>
+                {canPurchase && (
+                  <button
+                    type="button"
+                    aria-label={`Lưu ${selectedItem.nameVi} vào danh sách mong muốn`}
+                    aria-pressed={wishlist.has(selectedItem.id)}
+                    disabled={updatingWishlist !== null}
+                    onClick={() => void toggleWishlist(selectedItem.id)}
+                    className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ${FOCUS_RING} ${
+                      wishlist.has(selectedItem.id)
+                        ? 'border-amber-300 bg-amber-50 text-amber-600'
+                        : 'border-[#dfd7ca] bg-white text-slate-500 hover:bg-[#f4efe6] hover:text-slate-800'
+                    }`}
+                  >
+                    <Star
+                      className="h-4 w-4"
+                      fill={wishlist.has(selectedItem.id) ? 'currentColor' : 'none'}
+                      aria-hidden="true"
+                    />
+                  </button>
                 )}
               </div>
 
-              {/* Sticky Bottom Purchase Dock */}
-              <div className="space-y-2.5 border-t border-[#ece5d9] pt-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <div className="font-mono-num text-lg font-bold text-amber-800">
-                      {selectedTotal.toLocaleString('vi-VN')} OC
-                    </div>
-                    <p className="text-[11px] text-slate-500">
-                      {selectedAlreadyOwned
-                        ? 'Bạn đã sở hữu vật phẩm này'
-                        : selectedQty > 0
-                          ? `Đang có ${selectedQty} trong kho`
-                          : selectedCanAfford
-                            ? `Còn lại dự kiến: ${selectedRemainingAfterBuy.toLocaleString('vi-VN')} OC`
-                            : `Cần thêm ${(selectedTotal - walletBalance).toLocaleString('vi-VN')} OC`}
-                    </p>
-                  </div>
+              <p className="text-xs leading-relaxed text-slate-600">{selectedItem.descriptionVi}</p>
 
-                  {selectedItem.consumable && (
-                    <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                      SL
-                      <select
-                        aria-label={`Số lượng ${selectedItem.nameVi}`}
-                        className={selectInputClass}
-                        value={selectedPurchaseQty}
-                        disabled={!canPurchase || busyItemId === selectedItem.id || selectedReviewOpen}
-                        onChange={(event) => {
-                          const value = Number(event.currentTarget.value);
-                          setQuantities((previous) => ({ ...previous, [selectedItem.id]: value }));
-                        }}
+              {/* Enhancement Tier Preview Switcher */}
+              {selectedCanPreviewEnhance && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#f8f5ef] px-2.5 py-2">
+                  <span className="text-[11px] font-semibold text-slate-700">Xem thử nâng cấp</span>
+                  <div className="flex items-center gap-1" role="group" aria-label="Bậc nâng cấp xem trước">
+                    {ENHANCEMENT_PREVIEW_TIERS.map((tier) => (
+                      <button
+                        key={tier}
+                        type="button"
+                        aria-pressed={previewEnhancement === tier}
+                        data-testid={`shop-preview-tier-${tier}`}
+                        onClick={() => setPreviewEnhancement(tier)}
+                        className={`min-h-7 min-w-9 rounded-md border px-2 font-mono-num text-[11px] font-semibold transition-colors ${FOCUS_RING} ${
+                          previewEnhancement === tier
+                            ? 'border-[#223042] bg-[#223042] text-white'
+                            : 'border-[#dfd7ca] bg-white text-slate-700 hover:bg-[#efe8dc]'
+                        }`}
                       >
-                        {Array.from({ length: MAX_SHOP_PURCHASE_QUANTITY }, (_, index) => (
-                          <option key={index + 1} value={index + 1}>
-                            {index + 1}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
+                        +{tier}
+                      </button>
+                    ))}
+                  </div>
                 </div>
+              )}
+            </div>
+          )}
+        </div>
+        {selectedItem ? (
+          <div className="shrink-0 space-y-2.5 border-t border-[#ece5d9] px-4 pt-3 pb-4 shop-split:max-h-[40dvh] shop-split:overflow-y-auto">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="font-mono-num text-lg font-bold text-amber-800">
+                  {selectedTotal.toLocaleString('vi-VN')} OC
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  {selectedAlreadyOwned
+                    ? 'Bạn đã sở hữu vật phẩm này'
+                    : selectedQty > 0
+                      ? `Đang có ${selectedQty} trong kho`
+                      : selectedCanAfford
+                        ? `Còn lại dự kiến: ${selectedRemainingAfterBuy.toLocaleString('vi-VN')} OC`
+                        : `Cần thêm ${(selectedTotal - walletBalance).toLocaleString('vi-VN')} OC`}
+                </p>
+              </div>
 
-                {/* Primary & Secondary Action Buttons */}
-                <div className="flex flex-wrap items-center gap-2">
+              {selectedItem.consumable && (
+                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                  SL
+                  <select
+                    aria-label={`Số lượng ${selectedItem.nameVi}`}
+                    className={selectInputClass}
+                    value={selectedPurchaseQty}
+                    disabled={!canPurchase || busyItemId === selectedItem.id || selectedReviewOpen}
+                    onChange={(event) => {
+                      const value = Number(event.currentTarget.value);
+                      setQuantities((previous) => ({ ...previous, [selectedItem.id]: value }));
+                    }}
+                  >
+                    {Array.from({ length: MAX_SHOP_PURCHASE_QUANTITY }, (_, index) => (
+                      <option key={index + 1} value={index + 1}>
+                        {index + 1}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+
+            {/* Primary & Secondary Action Buttons */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={!selectedCanBuy}
+                aria-expanded={selectedReviewOpen}
+                data-testid={`buy-item-${selectedItem.id}`}
+                onClick={() => {
+                  if (!selectedCanBuy || checkoutInFlight.current) return;
+                  setReviewItemId(selectedReviewOpen ? null : selectedItem.id);
+                }}
+                className={`min-h-10 flex-1 whitespace-nowrap rounded-lg px-4 text-xs font-bold transition-colors ${FOCUS_RING} ${
+                  selectedAlreadyOwned
+                    ? 'cursor-default border border-emerald-200 bg-emerald-50 text-emerald-800'
+                    : selectedCanBuy
+                      ? 'bg-[#df7138] text-white shadow-xs hover:bg-[#c85f2c]'
+                      : 'cursor-not-allowed border border-slate-200 bg-slate-100 text-slate-500'
+                }`}
+              >
+                {selectedAlreadyOwned
+                  ? 'Đã sở hữu'
+                  : !selectedCanAfford
+                    ? 'Thiếu OC'
+                    : selectedItem.consumable
+                      ? `Mua ngay (+${selectedPurchaseQty})`
+                      : 'Mua ngay'}
+              </button>
+
+              <button
+                type="button"
+                disabled={!selectedCanAddToCart}
+                aria-label={`Thêm ${selectedItem.nameVi} vào giỏ`}
+                onClick={() => {
+                  setConfirmCart(null);
+                  setCart((previous) => {
+                    const current = previous[selectedItem.id]?.quantity ?? 0;
+                    if (
+                      (!current && Object.keys(previous).length >= MAX_SHOP_CART_LINES) ||
+                      current + selectedPurchaseQty > (selectedItem.consumable ? MAX_SHOP_PURCHASE_QUANTITY : 1)
+                    )
+                      return previous;
+                    return {
+                      ...previous,
+                      [selectedItem.id]: { item: selectedItem, quantity: current + selectedPurchaseQty },
+                    };
+                  });
+                }}
+                className={`min-h-10 shrink-0 whitespace-nowrap rounded-lg border border-[#d8cfc2] bg-white px-3 text-xs font-semibold text-slate-800 transition-colors hover:bg-[#f4efe6] disabled:opacity-45 ${FOCUS_RING}`}
+              >
+                + Giỏ{selectedInCart > 0 ? ` (${selectedInCart})` : ''}
+              </button>
+
+              {buyAsGift && selectedItem.capabilities.gift && (
+                <button
+                  type="button"
+                  disabled={purchaseLocked}
+                  onClick={() => buyAsGift(selectedItem.id, selectedPurchaseQty)}
+                  title="Mua làm quà tặng đồng nghiệp"
+                  className={`inline-flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#d8cfc2] bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-[#f4efe6] disabled:opacity-45 ${FOCUS_RING}`}
+                >
+                  <Gift className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Tặng</span>
+                </button>
+              )}
+            </div>
+
+            {/* Inline Purchase Confirmation */}
+            {selectedReviewOpen && (
+              <section
+                aria-label={`Xác nhận mua ${selectedItem.nameVi}`}
+                className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/80 p-2.5 text-xs text-slate-800"
+              >
+                <p className="font-semibold">
+                  Xác nhận mua {selectedPurchaseQty} × {selectedItem.nameVi} · {selectedTotal.toLocaleString('vi-VN')}{' '}
+                  OC
+                </p>
+                <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     disabled={!selectedCanBuy}
-                    aria-expanded={selectedReviewOpen}
-                    data-testid={`buy-item-${selectedItem.id}`}
                     onClick={() => {
                       if (!selectedCanBuy || checkoutInFlight.current) return;
-                      setReviewItemId(selectedReviewOpen ? null : selectedItem.id);
+                      setReviewItemId(null);
+                      void handleBuy(selectedItem, selectedPurchaseQty);
                     }}
-                    className={`min-h-10 flex-1 whitespace-nowrap rounded-lg px-4 text-xs font-bold transition-colors ${FOCUS_RING} ${
-                      selectedAlreadyOwned
-                        ? 'cursor-default border border-emerald-200 bg-emerald-50 text-emerald-800'
-                        : selectedCanBuy
-                          ? 'bg-[#df7138] text-white shadow-xs hover:bg-[#c85f2c]'
-                          : 'cursor-not-allowed border border-slate-200 bg-slate-100 text-slate-500'
-                    }`}
+                    className={`min-h-8 rounded-lg bg-[#223042] px-3 text-xs font-semibold text-white hover:bg-[#192433] disabled:bg-slate-500 ${FOCUS_RING}`}
                   >
-                    {selectedAlreadyOwned
-                      ? 'Đã sở hữu'
-                      : !selectedCanAfford
-                        ? 'Thiếu OC'
-                        : selectedItem.consumable
-                          ? `Mua ngay (+${selectedPurchaseQty})`
-                          : 'Mua ngay'}
+                    Xác nhận mua
                   </button>
-
-                  <button
-                    type="button"
-                    disabled={!selectedCanAddToCart}
-                    aria-label={`Thêm ${selectedItem.nameVi} vào giỏ`}
-                    onClick={() => {
-                      setConfirmCart(null);
-                      setCart((previous) => {
-                        const current = previous[selectedItem.id]?.quantity ?? 0;
-                        if (
-                          (!current && Object.keys(previous).length >= MAX_SHOP_CART_LINES) ||
-                          current + selectedPurchaseQty > (selectedItem.consumable ? MAX_SHOP_PURCHASE_QUANTITY : 1)
-                        )
-                          return previous;
-                        return {
-                          ...previous,
-                          [selectedItem.id]: { item: selectedItem, quantity: current + selectedPurchaseQty },
-                        };
-                      });
-                    }}
-                    className={`min-h-10 shrink-0 whitespace-nowrap rounded-lg border border-[#d8cfc2] bg-white px-3 text-xs font-semibold text-slate-800 transition-colors hover:bg-[#f4efe6] disabled:opacity-45 ${FOCUS_RING}`}
-                  >
-                    + Giỏ{selectedInCart > 0 ? ` (${selectedInCart})` : ''}
+                  <button type="button" onClick={() => setReviewItemId(null)} className={controlButtonClass}>
+                    Hủy
                   </button>
-
-                  {buyAsGift && selectedItem.capabilities.gift && (
-                    <button
-                      type="button"
-                      disabled={purchaseLocked}
-                      onClick={() => buyAsGift(selectedItem.id, selectedPurchaseQty)}
-                      title="Mua làm quà tặng đồng nghiệp"
-                      className={`inline-flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#d8cfc2] bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-[#f4efe6] disabled:opacity-45 ${FOCUS_RING}`}
-                    >
-                      <Gift className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Tặng</span>
-                    </button>
-                  )}
                 </div>
-
-                {/* Inline Purchase Confirmation */}
-                {selectedReviewOpen && (
-                  <section
-                    aria-label={`Xác nhận mua ${selectedItem.nameVi}`}
-                    className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/80 p-2.5 text-xs text-slate-800"
-                  >
-                    <p className="font-semibold">
-                      Xác nhận mua {selectedPurchaseQty} × {selectedItem.nameVi} ·{' '}
-                      {selectedTotal.toLocaleString('vi-VN')} OC
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        disabled={!selectedCanBuy}
-                        onClick={() => {
-                          if (!selectedCanBuy || checkoutInFlight.current) return;
-                          setReviewItemId(null);
-                          void handleBuy(selectedItem, selectedPurchaseQty);
-                        }}
-                        className={`min-h-8 rounded-lg bg-[#223042] px-3 text-xs font-semibold text-white hover:bg-[#192433] disabled:bg-slate-500 ${FOCUS_RING}`}
-                      >
-                        Xác nhận mua
-                      </button>
-                      <button type="button" onClick={() => setReviewItemId(null)} className={controlButtonClass}>
-                        Hủy
-                      </button>
-                    </div>
-                  </section>
-                )}
-              </div>
-            </>
-          ) : (
-            <p className="py-6 text-center text-xs text-slate-500">Không có vật phẩm nào khớp với bộ lọc hiện tại.</p>
-          )}
-        </div>
+              </section>
+            )}
+          </div>
+        ) : (
+          <p className="py-6 text-center text-xs text-slate-500">Không có vật phẩm nào khớp với bộ lọc hiện tại.</p>
+        )}
       </aside>
     </div>
   );

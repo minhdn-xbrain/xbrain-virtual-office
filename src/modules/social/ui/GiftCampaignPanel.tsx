@@ -149,7 +149,9 @@ export function GiftCampaignPanel({
               onChange={(event) => setDelay(Number(event.target.value))}
             />
             {!automaticDelivery && (
-              <span className="mt-1 block font-normal text-slate-600">Preview không tự động phát quà theo lịch.</span>
+              <span className="mt-1 block font-normal text-slate-600">
+                Tính năng tự động phát quà theo lịch đang tắt.
+              </span>
             )}
             {automaticDelivery && scheduledCheckIntervalMinutes !== undefined && (
               <span className="mt-1 block font-normal text-slate-600">

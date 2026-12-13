@@ -272,7 +272,15 @@ export function ensureOfficeInteractionRuntimeInitialized(): void {
     },
     openMeetingProjector: () => {
       movementCoordinator.cancel('modal-open');
-      useOfficeOverlayStore.getState().setActiveModal('meetingNotes');
+      const opener = document.activeElement;
+      useOfficeOverlayStore.getState().setActiveModal('meetingNotes', {
+        focus() {
+          if (opener instanceof HTMLElement && opener !== document.body) opener.focus({ preventScroll: true });
+          if (document.activeElement !== opener || opener === document.body) {
+            document.querySelector<HTMLElement>('[data-testid="dock-office-menu-btn"]')?.focus({ preventScroll: true });
+          }
+        },
+      });
     },
     openGomoku: () => {
       movementCoordinator.cancel('modal-open');

@@ -1,8 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { unstable_readConfig } from 'wrangler';
+import { BUILD_PROVENANCE_FILE, cleanBuildRevision, verifyCloudflareBuild } from '../build/build-provenance';
 
 const [target = 'prod', ...extraArgs] = process.argv.slice(2);
 if ((target !== 'dev' && target !== 'prod') || extraArgs.length > 0) {
@@ -29,10 +30,17 @@ if (!existsSync('dist/index.html')) {
   console.error('Run bun run build:cloudflare before deployment.');
   process.exit(1);
 }
-const git = spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' });
-const commit = process.env.WORKERS_CI_COMMIT_SHA ?? process.env.GITHUB_SHA ?? git.stdout?.trim();
-if (!commit || !/^[a-f0-9]{40}$/i.test(commit)) {
-  console.error('A full Git commit SHA is required to tag the Worker version.');
+const checkout = cleanBuildRevision();
+const commit = process.env.WORKERS_CI_COMMIT_SHA ?? process.env.GITHUB_SHA ?? checkout;
+if (!checkout || commit !== checkout) {
+  console.error('Deploy from a clean checkout of the release revision.');
+  process.exit(1);
+}
+try {
+  const stamp = join('dist', BUILD_PROVENANCE_FILE);
+  verifyCloudflareBuild(existsSync(stamp) ? readFileSync(stamp, 'utf8') : '', commit);
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
   process.exit(1);
 }
 const deployArgs =

@@ -25,7 +25,8 @@ bun run dev
 | `bun run build`                     | Build the frontend with the default runtime into `dist-local/`.                                            |
 | `bun run preview`                   | Serve the existing default build from `dist-local/` on your machine.                                       |
 | `bun run check`                     | Run source checks, build the Cloudflare frontend, validate assets, and package the Worker in dry-run mode. |
-| `bun run check:ci`                  | Run the same checks as GitHub Actions, including both builds and Worker integration tests.                 |
+| `bun run check:ci`                  | Run source checks, both builds, Worker packaging and Worker integration tests.                             |
+| `bun run test:browser`              | Run the release browser checks against a disposable loopback Worker after `bun run build:cloudflare`.      |
 | `bun run clean`                     | Remove `dist/`, `dist-local/`, and the legacy `server.js` build output.                                    |
 
 ### Repository scripts
@@ -40,11 +41,17 @@ bun run dev
 
 `bun run build:cloudflare` builds and validates the Cloudflare frontend in `dist/`. `bun run dev:cloudflare` also applies D1 migrations locally via `bun run db:migrate:local` and starts Wrangler. Use `bun run test:cloudflare` to build the frontend and run the Cloudflare adapter and Worker tests. Use `bun run test:worker` to rerun the Worker tests with an existing Cloudflare build. Worker test files run serially to reduce contention among disposable Wrangler and D1 instances.
 
-For production and Preview deployments, first-admin provisioning and rollback, see [Cloudflare deployment](AGENTS.md#cloudflare-deployment).
+For production and Preview deployments, first-admin provisioning and rollback, see [Cloudflare deployment](AGENTS.md#cloudflare-deployment). The deploy script checks that the Cloudflare build came from the clean checkout being released before it runs D1 migrations. Local builds from a dirty checkout remain usable for development and loopback verification.
+
+If the room is temporarily unavailable during publication, committed desk, community goal, and office moment updates wait in D1. Active rooms retry queued updates on their session-check alarm. The scheduled Worker also drains the outbox. Automatic campaign delivery can be disabled with `GIFT_CAMPAIGN_AUTOMATIC_DELIVERY=false`. Expired commerce holds and both outboxes still run.
 
 Desk edits sent by the editor include the displayed layout version. Both runtimes reject stale edits without changing the desk or its reserved items; the editor refreshes the layout for review before another save.
 
 If a catalog price changes during checkout, the shop keeps the cart and requires a new review of the current quote before charging Office Coins. If the response is lost while the cart is open, checking again uses the original quote and operation key.
+
+## Loopback browser checks
+
+The CI `browser` job runs Chromium against a local Worker and disposable D1. It covers guest session restoration, startup recovery, meeting-notes keyboard behavior, and checkout recovery. To run it locally, set `XBRAIN_PLAYWRIGHT_MODULE` to the absolute path of Playwright’s `index.mjs` and install Chromium and its runtime dependencies. The runner selects a free loopback port. Set `XBRAIN_BROWSER_PORT` to use a specific port. Pass a test filename to `bun run test:browser` to run just that test against fresh state. For the synthetic office admission and warm snapshot baseline, run `bun run test:browser scripts/qa/load/office-capacity.test.ts`.
 
 ## Optional live browser smoke
 

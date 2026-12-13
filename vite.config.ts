@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import { defineConfig } from 'vite';
+import { BUILD_PROVENANCE_FILE, cleanBuildRevision } from './scripts/build/build-provenance.ts';
 
 export default defineConfig(({ mode }) => {
   const isCloudflare = mode === 'cloudflare';
@@ -16,6 +17,20 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'build-provenance',
+        apply: 'build',
+        buildStart() {
+          this.emitFile({
+            type: 'asset',
+            fileName: BUILD_PROVENANCE_FILE,
+            source: JSON.stringify({
+              runtime: isCloudflare ? 'cloudflare' : 'local',
+              revision: cleanBuildRevision() ?? null,
+            }),
+          });
+        },
+      },
       // Keep URLs such as /src/assets/images/... (e.g. generate_image output)
       // available in both production builds.
       {

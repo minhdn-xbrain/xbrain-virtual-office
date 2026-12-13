@@ -460,14 +460,14 @@ test('Security & RBAC boundaries: guest and non-admin blocked from privileged co
   assert.equal(selfGift.ok, false);
 });
 
-test('D1 SQL migrations 0001..0031 pass fresh install and 0016->0031 legacy upgrade with foreign-key and integrity checks', () => {
+test('D1 SQL migrations 0001..0032 pass fresh install and 0016->0032 legacy upgrade with foreign-key and integrity checks', () => {
   const migrationsDir = resolve('migrations');
   const files = readdirSync(migrationsDir)
     .filter((name) => /^\d{4}_.+\.sql$/.test(name))
     .sort();
-  assert.equal(files.length, 31, `Expected 31 SQL migrations, found ${files.length}`);
+  assert.equal(files.length, 32, `Expected 32 SQL migrations, found ${files.length}`);
 
-  // 1. Fresh database: apply 0001..0031
+  // 1. Fresh database: apply 0001..0032
   const freshDb = new DatabaseSync(':memory:');
   try {
     freshDb.exec('PRAGMA foreign_keys = ON;');
@@ -488,7 +488,7 @@ test('D1 SQL migrations 0001..0031 pass fresh install and 0016->0031 legacy upgr
     freshDb.close();
   }
 
-  // 2. Upgrade database: apply 0001..0016, seed legacy rows, then apply 0017..0031
+  // 2. Upgrade database: apply 0001..0016, seed legacy rows, then apply 0017..0032
   const upgradeDb = new DatabaseSync(':memory:');
   try {
     upgradeDb.exec('PRAGMA foreign_keys = ON;');

@@ -5,20 +5,19 @@ import type { Env } from '../env';
 import { requireSession } from '../services/auth';
 import { ApiError, json, readJson } from '../middleware/http';
 import { hasPermission } from '../../src/modules/identity/domain/permissionPolicy';
-import { equippedAvatarAppearance } from '../../src/modules/customization/domain/avatarCosmetics';
-import { getItemDefinition } from '../../src/modules/inventory/domain/itemCatalog';
 import { listCampaignSchedules } from '../database/giftCampaignScheduleRepository';
 import { loadCommerceMetrics } from '../database/commerceMetricsRepository';
 import { loadPublicShowcases } from '../database/showcaseRepository';
-import { loadCommandSnapshot, loadProfile, loadWorld } from '../database/officeRepository';
+import { loadOfficeSnapshot, loadProfile, loadWorld } from '../database/officeRepository';
+import { flushOfficeWorldOutbox } from '../services/officeWorldOutbox';
 import { flushPrivateProfileOutbox } from '../services/privateProfileOutbox';
 import { submitCommand, visibleWorld } from '../services/officeCommands';
 import { updateSettings } from '../services/worldSettings';
-import type { PersistenceEvent } from '../realtime/RoomEventRevisions';
 import { resolveOffice } from '../realtime/roomRegistry';
 import { CloudflareGameSessions } from '../services/minigames';
 import { parseCommandIntent } from '../services/commandIntent';
 import { ZodError } from 'zod';
+import { automaticCampaignDeliveryEnabled } from '../services/campaignDelivery';
 
 export async function readProfile(request: Request, env: Env): Promise<Response> {
   const { user } = await requireSession(request, env.DB);
@@ -69,7 +68,7 @@ export async function readSnapshot(request: Request, env: Env): Promise<Response
           ...(await loadWorld(env.DB, timeZone, serverTimestamp)),
           profile: createEphemeralGuestProfile(user.id, serverTimestamp, timeZone),
         }
-      : await loadCommandSnapshot(env.DB, user.id, '@snapshot', serverTimestamp, timeZone);
+      : await loadOfficeSnapshot(env.DB, user.id, serverTimestamp, timeZone);
   const commerceMetrics = hasPermission(user, 'admin.economy.manage')
     ? await loadCommerceMetrics(env.DB, serverTimestamp)
     : undefined;
@@ -83,7 +82,7 @@ export async function readSnapshot(request: Request, env: Env): Promise<Response
     ? {
         ...snapshot.profile,
         campaignSchedules: await listCampaignSchedules(env.DB, user.id),
-        campaignAutomaticDelivery: env.GIFT_CAMPAIGN_AUTOMATIC_DELIVERY !== 'false',
+        campaignAutomaticDelivery: automaticCampaignDeliveryEnabled(env),
       }
     : snapshot.profile;
   return json({ profile, world: visibleWorld(world, user), revision: snapshot.revision, serverTimestamp, timeZone });
@@ -154,7 +153,7 @@ export async function executeCommand(request: Request, env: Env, ctx: ExecutionC
       throw error;
     }
   })();
-  const { result, before, now } = execution;
+  const { result, now } = execution;
   const room = resolveOffice(env);
   if (execution.privateProfilePending || result.deduplicated) {
     ctx.waitUntil(
@@ -164,36 +163,30 @@ export async function executeCommand(request: Request, env: Env, ctx: ExecutionC
     );
   }
   const revision = result.revision;
-  if (before && revision !== undefined) {
-    const events: PersistenceEvent[] = [];
-    const deskIds = new Set([...Object.keys(before.deskLayouts), ...Object.keys(result.world.deskLayouts)]);
-    for (const deskId of deskIds) {
-      const layout = result.world.deskLayouts[deskId] ?? null;
-      if (JSON.stringify(before.deskLayouts[deskId] ?? null) !== JSON.stringify(layout)) {
-        events.push({ type: 'DESK_LAYOUT_UPDATED', deskId, layout, revision });
-      }
-    }
-    if (JSON.stringify(before.communityGoal) !== JSON.stringify(result.world.communityGoal)) {
-      events.push({ type: 'COMMUNITY_GOAL_UPDATED', goal: result.world.communityGoal, revision });
-    }
-    if (JSON.stringify(before.officeMoments) !== JSON.stringify(result.world.officeMoments)) {
-      events.push({ type: 'OFFICE_MOMENTS_UPDATED', moments: result.world.officeMoments ?? [], revision });
-    }
-    const meta = result.meta;
-    if (
-      commandType === 'SEND_GIFT' &&
-      meta &&
-      typeof meta.toPlayerId === 'string' &&
-      typeof meta.toPlayerName === 'string' &&
-      typeof meta.itemId === 'string' &&
-      typeof meta.itemNameVi === 'string'
-    ) {
-      const giftKey = new TextEncoder().encode(JSON.stringify([user.id, result.commandId]));
-      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', giftKey));
-      const giftId = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
-      events.push({
-        type: 'GIFT_RECEIVED',
-        gift: {
+  if (revision !== undefined && (execution.officeWorldPending || result.deduplicated)) {
+    ctx.waitUntil(
+      flushOfficeWorldOutbox(
+        env.DB,
+        (events) => room.publishCommittedWorldEvents(events),
+        result.deduplicated ? undefined : revision,
+      ).catch((error) => console.error('Unable to drain office world outbox', error)),
+    );
+  }
+  const meta = result.meta;
+  if (
+    execution.privateGiftCommitted &&
+    meta &&
+    typeof meta.toPlayerId === 'string' &&
+    typeof meta.toPlayerName === 'string' &&
+    typeof meta.itemId === 'string' &&
+    typeof meta.itemNameVi === 'string'
+  ) {
+    const giftKey = new TextEncoder().encode(JSON.stringify([user.id, result.commandId]));
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', giftKey));
+    const giftId = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    ctx.waitUntil(
+      room
+        .publishGiftReceived({
           id: giftId,
           fromPlayerId: user.id,
           fromPlayerName: user.displayName,
@@ -202,24 +195,8 @@ export async function executeCommand(request: Request, env: Env, ctx: ExecutionC
           itemId: meta.itemId,
           itemNameVi: meta.itemNameVi,
           createdAt: now,
-        },
-      });
-    }
-    const { claimedDeskId, activeBadgeId, equippedPet } = result.profile;
-    const equippedAppearance = equippedAvatarAppearance(result.profile, (id) =>
-      getItemDefinition(id, result.world.catalogRevisions),
-    );
-    ctx.waitUntil(
-      room
-        .publishOfficeChanges(
-          events,
-          user.id,
-          { claimedDeskId, activeBadgeId, equippedPet, equippedAppearance },
-          revision,
-        )
-        .catch(() => {
-          console.error('Unable to publish committed office changes');
-        }),
+        })
+        .catch(() => console.error('Unable to publish committed gift notification')),
     );
   }
   return json({ result: { ...result, world: visibleWorld(result.world, user) }, serverTimestamp: now, timeZone });

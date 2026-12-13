@@ -24,10 +24,32 @@ if (isPhone) {
     </main>,
   );
 } else {
-  void Promise.all([import('./app/AppShell'), import('./app/bootstrap')]).then(
-    ([{ default: AppShell }, { bootstrapOffice }]) => {
+  root.render(
+    <main className="grid min-h-dvh place-items-center bg-[#f4efe6] p-4 text-slate-900">
+      <p role="status">Đang tải văn phòng…</p>
+    </main>,
+  );
+  void Promise.all([import('./app/AppShell'), import('./app/bootstrap')])
+    .then(([{ default: AppShell }, { bootstrapOffice }]) => {
       bootstrapOffice();
       root.render(<AppShell />);
-    },
-  );
+    })
+    .catch(() => {
+      root.render(
+        <main className="grid min-h-dvh place-items-center bg-[#f4efe6] p-4 text-slate-900">
+          <section className="w-full max-w-sm rounded-2xl border border-[#dcd4c7] bg-[#fbfaf7] p-6 shadow-lg">
+            <div role="alert">
+              <h1 className="text-lg font-bold">Không thể tải văn phòng</h1>
+            </div>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-4 min-h-11 rounded-lg bg-[#223042] px-4 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#223042]"
+            >
+              Tải lại văn phòng
+            </button>
+          </section>
+        </main>,
+      );
+    });
 }

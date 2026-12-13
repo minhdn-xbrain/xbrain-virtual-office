@@ -95,7 +95,7 @@ test(
         await page.getByTestId('hud-open-admin-console-btn').click();
         await page.getByRole('button', { name: 'Tài sản', exact: true }).click();
         const campaign = page.getByRole('region', { name: 'Chiến dịch quà' });
-        await campaign.getByText('Preview không tự động phát quà theo lịch.').waitFor();
+        await campaign.getByText('Tính năng tự động phát quà theo lịch đang tắt.').waitFor();
         assert.equal(await campaign.getByText(/kiểm tra lịch mỗi 15 phút/).count(), 0);
         assert.equal(await campaign.getByRole('spinbutton', { name: /0 = phát ngay/ }).isEnabled(), true);
       } finally {

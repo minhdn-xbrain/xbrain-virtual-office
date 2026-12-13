@@ -24,8 +24,11 @@ test(
     const { employee } = await createOfficeAccountFixtures(origin);
     const browser = await launchChromium();
     t.after(() => browser.close());
-    const page = await browser.newPage();
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     page.setDefaultTimeout(25_000);
+    await page.addInitScript(() => {
+      localStorage.setItem('xbrain_office.graphics', JSON.stringify({ schemaVersion: 1, quality: 'low' }));
+    });
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     await page.getByRole('tab', { name: 'Nhân viên (Employee)' }).click();
     await page.locator('#employee-username').fill(employee.username);
@@ -55,6 +58,16 @@ test(
     await page.getByTestId('dock-office-menu-btn').click();
     await page.getByTestId('hud-open-shop-btn').click();
     await page.getByTestId('shop-tab-shop').click();
+    const initialBuy = page.getByTestId('shop-preview-pane').locator('[data-testid^="buy-item-"]');
+    await initialBuy.waitFor();
+    assert.equal(
+      await initialBuy.evaluate((button: HTMLElement) => {
+        const rect = button.getBoundingClientRect();
+        return button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.bottom - 2));
+      }),
+      true,
+      'the purchase action is fully in view without scrolling the detail pane',
+    );
 
     const coffeeCard = page.getByTestId('shop-item-gift-iced-milk-coffee');
     await coffeeCard.click();
@@ -145,6 +158,30 @@ test(
     assert.equal(keys.length, 3, 'settled receipt is never sent again');
     assert.deepEqual(await snap(), once);
 
+    for (const viewport of [
+      { width: 768, height: 1024 },
+      { width: 640, height: 400 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await coffeeCard.click();
+      const purchaseButton = coffee.getByTestId(`buy-item-${coffeeId}`);
+      await purchaseButton.focus();
+      assert.equal(
+        await purchaseButton.evaluate((button: HTMLElement) => {
+          const rect = button.getBoundingClientRect();
+          const group = document.querySelector('[aria-label="Danh mục cửa hàng"]');
+          return Boolean(
+            group &&
+            group.scrollWidth <= group.clientWidth + 1 &&
+            button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)),
+          );
+        }),
+        true,
+        `wrapped filters and keyboard-reachable checkout at ${viewport.width}×${viewport.height}`,
+      );
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+
     await page.getByRole('button', { name: 'Đóng', exact: true }).click();
     const wallet = page.getByTestId('hud-coin-pill');
     assert.match(await wallet.innerText(), /465 OC/);
@@ -158,6 +195,7 @@ test(
     assert.equal(await invoice.count(), 1);
     await invoice.click();
     await invoices.getByText(/1 × .+ · 35 OC\/món/).waitFor();
+
     console.log(
       JSON.stringify({
         kind: 'employee-recovery-verified',

@@ -159,6 +159,7 @@ test(
       wrangler,
       [
         'dev',
+        'worker/tests/officeIntegrationWorker.ts',
         '--local',
         '--ip',
         '127.0.0.1',
@@ -716,12 +717,28 @@ test(
     assert.equal((await first.next('CHAT_MESSAGE')).message.text, 'Xin chào');
 
     const deskId = OFFICE_MAP_DATA.desks.find((desk) => desk.zoneId === 'A02')!.id;
-    const claim = await command('claim-desk', { type: 'CLAIM_DESK', payload: { deskId, playerName: 'Forged name' } });
+    const claimIntent = { type: 'CLAIM_DESK', payload: { deskId, playerName: 'Forged name' } };
+    const claim = await api('/api/commands', {
+      method: 'POST',
+      cookie: adminCookie,
+      headers: { 'X-QA-World-Publish': 'fail' },
+      body: { command: { ...claimIntent, idempotencyKey: 'claim-desk' } },
+    });
     assert.equal(claim.status, 200, log);
     assert.equal(claim.data.result.profile.claimedDeskId, deskId);
-    const deskUpdate = await second.next('DESK_LAYOUT_UPDATED');
-    assert.equal(deskUpdate.layout?.ownerId, employee.data.user.id);
-    assert.equal(deskUpdate.layout?.ownerName, employee.data.user.displayName);
+    await until(
+      () => log.includes('Undelivered office world update'),
+      () => log,
+    );
+    const retriedClaim = await command('claim-desk', claimIntent);
+    assert.equal(retriedClaim.status, 200, log);
+    assert.equal(retriedClaim.data.result.deduplicated, true);
+    for (const socket of [first, second]) {
+      const deskUpdate = await socket.next('DESK_LAYOUT_UPDATED');
+      assert.equal(deskUpdate.revision, claim.data.result.revision);
+      assert.equal(deskUpdate.layout?.ownerId, employee.data.user.id);
+      assert.equal(deskUpdate.layout?.ownerName, employee.data.user.displayName);
+    }
     first.send({ type: 'TRIGGER_EMOTE', emote: 'wave' });
     await until(() => second.state?.players.get(firstJoined.playerId)?.emote === 'wave');
 

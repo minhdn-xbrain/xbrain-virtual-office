@@ -37,7 +37,8 @@ import type { Env } from '../env';
 import { getLocalDateKey, getOfficeHour } from '../../src/kernel/types/dateKeys';
 import type { ActivityKind } from '../../src/kernel/types/activity';
 import { recordVerifiedActivity } from '../services/officeCommands';
-import { loadCommandSnapshot, loadWorld } from '../database/officeRepository';
+import { flushOfficeWorldOutbox, type OfficeWorldEvent } from '../services/officeWorldOutbox';
+import { loadOfficeSnapshot, loadWorld } from '../database/officeRepository';
 import { equippedAvatarAppearance } from '../../src/modules/customization/domain/avatarCosmetics';
 import { getItemDefinition } from '../../src/modules/inventory/domain/itemCatalog';
 import { CLOTHING_COLORS, getAvatarPresetById } from '../../src/world/config/avatars';
@@ -47,7 +48,7 @@ import { readSessionByHash, requireAdmin } from '../services/auth';
 import { officeMapWithDoor, petMapWithDoor } from '../../src/world/engine/officeDoors';
 import { acceptMovement, movementAck, zoneAt } from './MovementAuthority';
 import { RoomNpcs } from './RoomNpcs';
-import { RoomEventRevisions, type PersistenceEvent, type SharedRoomEvent } from './RoomEventRevisions';
+import { RoomEventRevisions, type SharedRoomEvent } from './RoomEventRevisions';
 import { RoomVisibility, roomVisibilityFrame } from './RoomVisibility';
 import { OfficeProps } from './OfficeProps';
 import { WorldAuthority } from './WorldAuthority';
@@ -180,12 +181,8 @@ export class OfficeRoomDurableObject extends Server<Env> {
     if (!outcome.result.deduplicated && outcome.result.revision !== undefined) {
       const revision = outcome.result.revision;
       this.send(socket, { type: 'OFFICE_PROFILE_UPDATED', revision });
-      if (JSON.stringify(outcome.before?.officeMoments) !== JSON.stringify(outcome.result.world.officeMoments)) {
-        this.publishWorldEvent({
-          type: 'OFFICE_MOMENTS_UPDATED',
-          moments: outcome.result.world.officeMoments ?? [],
-          revision,
-        });
+      if (outcome.officeWorldPending) {
+        await flushOfficeWorldOutbox(this.env.DB, (events) => this.publishCommittedWorldEvents(events), revision);
       }
     }
   }
@@ -360,25 +357,16 @@ export class OfficeRoomDurableObject extends Server<Env> {
     );
   }
 
-  async publishOfficeChanges(
-    events: PersistenceEvent[],
-    playerId: string,
-    metadata: OfficeMetadata,
-    revision: number,
-  ): Promise<void> {
+  async publishCommittedWorldEvents(events: OfficeWorldEvent[]): Promise<void> {
     await this.setName(PRIMARY_OFFICE_ROOM_ID);
-    this.revisions.ensureTable();
-    for (const event of events) {
-      if (event.type === 'GIFT_RECEIVED') {
-        for (const socket of this.members()) {
-          if (socket.state!.player!.id === event.gift.toPlayerId) this.send(socket, event);
-        }
-        continue;
-      }
-      this.publishWorldEvent(event);
+    for (const event of events) this.publishWorldEvent(event);
+  }
+
+  async publishGiftReceived(gift: Extract<RoomEvent, { type: 'GIFT_RECEIVED' }>['gift']): Promise<void> {
+    await this.setName(PRIMARY_OFFICE_ROOM_ID);
+    for (const socket of this.members()) {
+      if (socket.state?.player?.id === gift.toPlayerId) this.send(socket, { type: 'GIFT_RECEIVED', gift });
     }
-    const socket = this.members().find((member) => member.state!.player!.id === playerId);
-    if (socket) this.setMetadata(socket, metadata, revision);
   }
 
   async publishAnnouncementUpdate(revision: number): Promise<void> {
@@ -398,13 +386,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
       );
     if (!matching().length) return; // Offline clients load the current snapshot on reconnect.
     if (!matching().some((socket) => socket.state?.player)) throw new Error('Profile recipient is still joining');
-    const snapshot = await loadCommandSnapshot(
-      this.env.DB,
-      playerId,
-      '@snapshot',
-      Date.now(),
-      this.env.OFFICE_BUSINESS_TIME_ZONE,
-    );
+    const snapshot = await loadOfficeSnapshot(this.env.DB, playerId, Date.now(), this.env.OFFICE_BUSINESS_TIME_ZONE);
     if (snapshot.revision < revision) throw new Error('Private profile snapshot is behind its committed notice');
     const equippedAppearance = equippedAvatarAppearance(snapshot.profile, (id) =>
       getItemDefinition(id, snapshot.world.catalogRevisions),
@@ -468,7 +450,15 @@ export class OfficeRoomDurableObject extends Server<Env> {
       else if (now - state.lastSeenAt >= ROOM_IDLE_MS) this.disconnect(socket, 4408, 'Connection stale');
     }
     const candidates = [...this.connections()].filter((socket) => socket.state && socket.readyState === WebSocket.OPEN);
-    if (candidates.length && now >= this.nextSessionCheckAt) await this.checkSessions(candidates, now);
+    if (candidates.length && now >= this.nextSessionCheckAt) {
+      await this.checkSessions(candidates, now);
+      // A Worker can commit while room RPC is unavailable. Retry with active peers on the existing alarm.
+      if (this.members().length) {
+        await flushOfficeWorldOutbox(this.env.DB, (events) => this.publishCommittedWorldEvents(events)).catch((error) =>
+          console.error('Room could not drain office world outbox', error),
+        );
+      }
+    }
     this.expireMovement(now);
     const open = [...this.connections()].flatMap((socket) => (socket.state ? [socket.state] : []));
     if (open.length) {
@@ -544,7 +534,7 @@ export class OfficeRoomDurableObject extends Server<Env> {
       const { user, tokenHash } = current.identity;
       const snapshot =
         user.accountType === 'employee'
-          ? await loadCommandSnapshot(this.env.DB, user.id, '@snapshot', Date.now(), this.env.OFFICE_BUSINESS_TIME_ZONE)
+          ? await loadOfficeSnapshot(this.env.DB, user.id, Date.now(), this.env.OFFICE_BUSINESS_TIME_ZONE)
           : undefined;
       const profile = snapshot?.profile;
       const state = socket.state;

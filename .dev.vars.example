@@ -9,5 +9,8 @@ REALTIME_SFU_APP_SECRET=
 # Positive room-level daily egress estimate in bytes, reset at midnight UTC.
 REALTIME_SFU_DAILY_BYTES=
 
+# Set false to leave scheduled campaigns pending while other maintenance runs.
+GIFT_CAMPAIGN_AUTOMATIC_DELIVERY=true
+
 # IANA time zone for office days, weeks and after-hours activity.
 OFFICE_BUSINESS_TIME_ZONE=Asia/Ho_Chi_Minh

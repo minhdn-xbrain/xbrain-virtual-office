@@ -212,6 +212,10 @@ export async function loadProfile(db: D1Database, playerId: string, now = Date.n
   return decodeProfile(initialized, playerId, now, timeZone);
 }
 
+export async function loadOfficeSnapshot(db: D1Database, playerId: string, now: number, timeZone?: string) {
+  return readOfficeSnapshot(db, playerId, now, timeZone);
+}
+
 export async function loadCommandSnapshot(
   db: D1Database,
   playerId: string,
@@ -219,15 +223,20 @@ export async function loadCommandSnapshot(
   now: number,
   timeZone?: string,
 ) {
-  const queries = [
-    profileQuery(db, playerId),
-    worldQuery(db),
-    db
-      .prepare(
-        'SELECT fingerprint, result_json, fingerprint_version FROM command_idempotency WHERE player_id = ? AND idempotency_key = ?',
-      )
-      .bind(playerId, key),
-  ];
+  return readOfficeSnapshot(db, playerId, now, timeZone, key);
+}
+
+async function readOfficeSnapshot(db: D1Database, playerId: string, now: number, timeZone?: string, key?: string) {
+  const queries = [profileQuery(db, playerId), worldQuery(db)];
+  if (key !== undefined) {
+    queries.push(
+      db
+        .prepare(
+          'SELECT fingerprint, result_json, fingerprint_version FROM command_idempotency WHERE player_id = ? AND idempotency_key = ?',
+        )
+        .bind(playerId, key),
+    );
+  }
   let [profile, world, command] = await db.batch<Row>(queries);
   if (!profile.results[0] || !world.results[0]) {
     if (!world.results[0]) await initializeWorld(db, now, timeZone);
@@ -235,14 +244,15 @@ export async function loadCommandSnapshot(
     [profile, world, command] = await db.batch<Row>(queries);
   }
   if (!profile.results[0] || !world.results[0]) throw new Error('Office snapshot is incomplete');
+  const row = command?.results[0];
   return {
     ...decodeWorld(world.results[0]),
     profile: decodeProfile(profile.results[0], playerId, now, timeZone),
-    recorded: command.results[0] && {
-      fingerprint: String(command.results[0].fingerprint),
-      version: Number(command.results[0].fingerprint_version),
-      receipt: command.results[0].result_json
-        ? (JSON.parse(String(command.results[0].result_json)) as Pick<EconomyCommandResult, 'coinsDelta' | 'meta'>)
+    recorded: row && {
+      fingerprint: String(row.fingerprint),
+      version: Number(row.fingerprint_version),
+      receipt: row.result_json
+        ? (JSON.parse(String(row.result_json)) as Pick<EconomyCommandResult, 'coinsDelta' | 'meta'>)
         : undefined,
     },
   };

@@ -1,7 +1,7 @@
 import { PRIMARY_OFFICE_ROOM_ID } from '../../shared/multiplayer/protocol/version';
 import type { Env } from '../env';
 
-export function resolveOffice(env: Env) {
+export function resolveOffice(env: Pick<Env, 'OFFICE_ROOM'>) {
   return env.OFFICE_ROOM.getByName(PRIMARY_OFFICE_ROOM_ID);
 }
 

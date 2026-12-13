@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef } from 'react';
 import { Calendar, CheckCircle2, Circle, ClipboardList, Megaphone, X } from 'lucide-react';
 import { useOfficeAdminStore } from '../../modules/identity';
 import { COMPANY_ANNOUNCEMENTS, MEETING_NOTES_A03 } from '../../world/config/officeContent';
+import { overlayManager } from '../overlay/OverlayManager';
+import { useModalTabFocus } from '../overlay/useModalTabFocus';
 import { FOCUS_RING } from '../hud/hudTheme';
 import { dismissAnnouncementOverlay, registerAnnouncementOverlay } from '../overlay/announcementFocus';
 
@@ -14,11 +16,19 @@ export function OfficeInfoModal({
 }) {
   const announcementMessage = useOfficeAdminStore((s) => s.announcementMessage);
   const boardClose = useRef<HTMLButtonElement>(null);
+  const notesDialog = useRef<HTMLDivElement>(null);
+  const notesClose = useRef<HTMLButtonElement>(null);
+  useModalTabFocus('modal:meetingNotes', notesDialog, activeModal === 'meetingNotes');
+  const dismissNotes = () => {
+    if (!overlayManager.close('modal:meetingNotes')) closeActiveModal();
+  };
   const boardFooterClose = useRef<HTMLButtonElement>(null);
 
   useLayoutEffect(() => {
     if (activeModal === 'announcements' && registerAnnouncementOverlay()) {
       boardClose.current?.focus({ preventScroll: true });
+    } else if (activeModal === 'meetingNotes') {
+      notesClose.current?.focus({ preventScroll: true });
     }
   }, [activeModal]);
 
@@ -125,13 +135,14 @@ export function OfficeInfoModal({
   if (activeModal === 'meetingNotes') {
     return (
       <div
+        ref={notesDialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby="meeting-notes-modal-title"
         data-testid="modal-meeting-notes"
         className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-slate-950/45 p-4"
         onClick={(e) => {
-          if (e.target === e.currentTarget) closeActiveModal();
+          if (e.target === e.currentTarget) dismissNotes();
         }}
       >
         <div className="flex max-h-[85vh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-slate-300 bg-[#fbfaf7] shadow-2xl">
@@ -154,8 +165,9 @@ export function OfficeInfoModal({
             </div>
             <button
               type="button"
+              ref={notesClose}
               data-testid="modal-close-button"
-              onClick={closeActiveModal}
+              onClick={dismissNotes}
               aria-label="Đóng ghi chú phòng họp"
               className={`flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900 ${FOCUS_RING}`}
             >
@@ -163,7 +175,12 @@ export function OfficeInfoModal({
             </button>
           </div>
 
-          <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4 text-xs">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Nội dung ghi chú"
+            className={`flex-1 space-y-4 overflow-y-auto px-5 py-4 text-xs ${FOCUS_RING}`}
+          >
             <section>
               <h3 className="text-xs font-bold text-slate-800">Chương trình họp</h3>
               <ol className="mt-1.5 list-decimal space-y-1 pl-4 leading-relaxed text-slate-700">
@@ -197,6 +214,7 @@ export function OfficeInfoModal({
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="font-semibold text-slate-900">{act.taskVi}</div>
+                      <span className="sr-only">{act.done ? 'Đã hoàn thành' : 'Chưa hoàn thành'}</span>
                       <div className="mt-0.5 text-[11px] text-slate-600">
                         Phụ trách: {act.ownerVi} · Hạn: {act.dueVi}
                       </div>
@@ -211,7 +229,7 @@ export function OfficeInfoModal({
             <span>Nhấn Esc để đóng ghi chú</span>
             <button
               type="button"
-              onClick={closeActiveModal}
+              onClick={dismissNotes}
               className={`min-h-[34px] rounded-lg bg-[#223042] px-3.5 py-1.5 font-semibold text-white transition-colors hover:bg-[#192433] ${FOCUS_RING}`}
             >
               Đóng

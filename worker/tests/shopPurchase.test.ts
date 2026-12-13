@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
+import type { Env } from '../env';
 import type { SessionUser } from '../../src/kernel/types/identity';
 import { isClaimableA02Desk } from '../../src/modules/customization';
 import { OFFICE_MAP_DATA } from '../../src/world/map/officeMapData';
@@ -17,7 +18,12 @@ import { loadPublicShowcases } from '../database/showcaseRepository';
 import { loadWorld, loadProfile } from '../database/officeRepository';
 import { parseCommandIntent } from '../services/commandIntent';
 import { listCampaignSchedules } from '../database/giftCampaignScheduleRepository';
-import { deliverScheduledGiftCampaigns, settleExpiredCommerceHolds } from '../services/commerceMaintenance';
+import {
+  deliverScheduledGiftCampaigns,
+  reconcileExpiredCommerce,
+  settleExpiredCommerceHolds,
+} from '../services/commerceMaintenance';
+import { flushOfficeWorldOutbox, type OfficeWorldEvent } from '../services/officeWorldOutbox';
 import { flushPrivateProfileOutbox } from '../services/privateProfileOutbox';
 import { submitCommand, visibleWorld } from '../services/officeCommands';
 import { getLocalD1Proxy } from './localD1Proxy';
@@ -1134,6 +1140,20 @@ test(
           .prepare('UPDATE gift_campaign_schedules SET created_at = ?, due_at = ? WHERE campaign_id = ?')
           .bind(now - 2000, now - 1000, plan.campaignId)
           .run();
+        await reconcileExpiredCommerce({
+          ...proxy.env,
+          OFFICE_ROOM: {
+            getByName: () => ({
+              invalidatePrivateProfile: async () => {},
+              publishCommittedWorldEvents: async () => {},
+            }),
+          } as unknown as Env['OFFICE_ROOM'],
+          GIFT_CAMPAIGN_AUTOMATIC_DELIVERY: 'false',
+        });
+        assert.equal(
+          (await listCampaignSchedules(db, adminSession.id)).find((row) => row.id === plan.campaignId)?.status,
+          'scheduled',
+        );
         await deliverScheduledGiftCampaigns(db);
         await deliverScheduledGiftCampaigns(db);
         assert.equal(
@@ -1164,7 +1184,28 @@ test(
           .bind(now - 2000, now - 1000, relinquishedPlan.campaignId)
           .run();
         await db.prepare('UPDATE employee_accounts SET is_admin = 0 WHERE id = ?').bind(adminSession.id).run();
+        await db
+          .prepare(
+            `
+          WITH RECURSIVE backlog(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM backlog WHERE n < 21)
+          INSERT INTO gift_campaign_schedules
+            (campaign_id, owner_id, due_at, created_at, recipient_count, request_json, status)
+          SELECT 'backlog-' || n, owner_id, due_at + 1, created_at, recipient_count, request_json, 'scheduled'
+          FROM gift_campaign_schedules CROSS JOIN backlog WHERE campaign_id = ?
+        `,
+          )
+          .bind(relinquishedPlan.campaignId)
+          .run();
+        const backlogCount = () =>
+          db
+            .prepare(
+              "SELECT count(*) AS remaining FROM gift_campaign_schedules WHERE campaign_id LIKE 'backlog-%' AND status = 'scheduled'",
+            )
+            .first<number>('remaining');
         await deliverScheduledGiftCampaigns(db);
+        assert.equal(await backlogCount(), 2, 'one bounded sweep preserves the remaining backlog');
+        await deliverScheduledGiftCampaigns(db);
+        assert.equal(await backlogCount(), 0);
         assert.equal(
           (await listCampaignSchedules(db, adminSession.id)).find((row) => row.id === relinquishedPlan.campaignId)
             ?.status,
@@ -1261,6 +1302,39 @@ test(
         );
         assert.equal(placed.result.ok, true, placed.result.errorVi);
         assert.equal((await loadProfile(db, occupant.id)).deskPlacementAssetIds?.slot_01, assetId);
+        const revision = placed.result.revision!;
+        let failedDeliveryAttempts = 0;
+        await flushOfficeWorldOutbox(
+          db,
+          async () => {
+            failedDeliveryAttempts += 1;
+            throw new Error('Room unavailable after commit');
+          },
+          revision,
+        );
+        assert.equal(failedDeliveryAttempts, 1);
+        const seen: OfficeWorldEvent[] = [];
+        let deliveryCount = 0;
+        const notify = async (events: OfficeWorldEvent[]) => {
+          deliveryCount += 1;
+          seen.push(...events);
+        };
+        await flushOfficeWorldOutbox(db, notify, revision);
+        await flushOfficeWorldOutbox(db, notify, revision);
+        assert.equal(deliveryCount, 1);
+        assert.ok(seen.every((event) => event.revision === revision));
+        assert.deepEqual(
+          seen.filter((event) => event.type === 'DESK_LAYOUT_UPDATED'),
+          [
+            {
+              type: 'DESK_LAYOUT_UPDATED',
+              deskId,
+              layout: JSON.parse(JSON.stringify(placed.result.world.deskLayouts[deskId])),
+              revision,
+            },
+          ],
+        );
+
         const savedDesk = await execute(
           'visual:preset',
           'MANAGE_DESK_PRESET',

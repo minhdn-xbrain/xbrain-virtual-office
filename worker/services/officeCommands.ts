@@ -61,6 +61,7 @@ import {
   worldWrites,
 } from '../database/officeRepository';
 import { ApiError } from '../middleware/http';
+import { officeWorldNoticeWrites } from './officeWorldOutbox';
 import { matchesLegacyFingerprint, type CommandIntent } from './commandIntent';
 
 export function visibleWorld(world: OfficeWorldState, user: SessionUser): OfficeWorldState {
@@ -77,7 +78,8 @@ export interface CommandRuntime {
 
 type Execution = {
   result: EconomyCommandResult;
-  before?: OfficeWorldState;
+  officeWorldPending?: boolean;
+  privateGiftCommitted?: boolean;
   privateProfilePending?: boolean;
   commandType: EconomyCommandEnvelope['type'];
   now: number;
@@ -419,9 +421,11 @@ async function execute(
         [...(result.profile.shopOffers ?? []).filter((offer) => offer.id !== release.offer.id), release.offer],
         now,
       );
+    const worldNotices = officeWorldNoticeWrites(db, snapshot.world, result.world, snapshot.revision + 1);
     try {
       await db.batch([
         ...worldWrites(db, snapshot.revision, snapshot.world, result.world, now),
+        ...worldNotices,
         commandReceiptWrite(
           db,
           user.id,
@@ -452,7 +456,8 @@ async function execute(
       log?.('command_committed', { revision: snapshot.revision + 1, coinsDelta: result.coinsDelta ?? 0 });
       return {
         result: { ...result, commandId: idempotencyKey, revision: snapshot.revision + 1 },
-        before: snapshot.world,
+        officeWorldPending: worldNotices.length > 0,
+        privateGiftCommitted: type === 'SEND_GIFT',
         privateProfilePending: noticeRecipients.length > 0,
         commandType: type,
         now,
